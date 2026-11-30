@@ -185,7 +185,14 @@ others tend to score poorly and cost more here.
    [`examples/models.reasoning-openrouter.example.json`](./examples/models.reasoning-openrouter.example.json)
    into a model file, run it on the System One run's difficult decisions, combine
    the two runs, then score and export the combined run. `<reasoning>` is the
-   reasoning profile's `id`, such as `gpt-6-luna-medium`:
+   reasoning profile's `id`, such as `gpt-6-luna-medium`.
+
+   Before you set `parameters.reasoning.effort`, check that the model accepts
+   it: `reasoning.supported_efforts` in the model's entry at
+   `https://openrouter.ai/api/v1/models` lists the efforts it takes. OpenRouter
+   maps an effort the model does not take to the nearest one it does, without an
+   error, so the profile's `id` would name an effort that never ran. DeepSeek
+   V4.1 Flash, for example, takes `max`, `high`, `low` and `none`, not `medium`.
 
    ```sh
    bun cli.mjs run --repo ../.. --models models.<reasoning>.local.json \
