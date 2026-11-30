@@ -95,7 +95,7 @@ export function renderChart(data) {
     ),
   ];
   const notes = [
-    "Top left is the best value. Cost at OpenRouter list prices; score after the plugin's gates.",
+    "Top left is the best value. Cost per 1,000 reviews as billed or listed (the basis of each row is in RESULTS.md); score after the plugin's gates.",
     FOOTNOTE,
     g.caption,
   ].filter(Boolean);

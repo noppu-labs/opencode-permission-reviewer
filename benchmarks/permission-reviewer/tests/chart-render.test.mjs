@@ -36,7 +36,10 @@ test("every plotted point lies inside the plot", () => {
 test("scores under 85 are listed in the caption, not plotted", () => {
   const { points, caption } = plotGeometry(data);
   for (const name of ["LingDT fast 1.0", "clef", "d1.2"]) {
-    assert.ok(caption.includes(name), name);
+    assert.ok(
+      caption.split(/[:,] /).some((part) => part.replace(/\.$/, "") === name),
+      name,
+    );
     assert.ok(!points.some((p) => p.name === name), name);
   }
 });
@@ -71,6 +74,20 @@ test("recommended labels do not share a position", () => {
   const spots = new Set(rec.map((p) => `${p.labelX},${p.labelY}`));
   assert.equal(spots.size, 4);
   assert.ok(rec.every((p) => p.labelX !== null));
+});
+
+test("every plotted point has a label", () => {
+  const { points } = plotGeometry(data);
+  const unlabelled = points.filter((p) => p.labelX === null).map((p) => p.name);
+  assert.deepEqual(unlabelled, []);
+});
+
+test("the cost note names the basis of each row", () => {
+  assert.ok(
+    renderChart(data).includes(
+      "Cost per 1,000 reviews as billed or listed (the basis of each row is in RESULTS.md)",
+    ),
+  );
 });
 
 test("unknown status or kind throws", () => {

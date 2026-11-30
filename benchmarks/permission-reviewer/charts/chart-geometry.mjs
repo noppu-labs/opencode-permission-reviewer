@@ -56,6 +56,23 @@ function placeLabel(p, text, taken) {
       x2: p.x - 29,
       far: true,
     },
+    ...[
+      [60, -44, "start"],
+      [60, 52, "start"],
+      [-60, -44, "end"],
+      [-60, 52, "end"],
+      [95, -66, "start"],
+      [95, 74, "start"],
+      [-95, -66, "end"],
+      [-95, 74, "end"],
+    ].map(([dx, dy, anchor]) => ({
+      x: p.x + dx,
+      y: p.y + dy,
+      anchor,
+      x1: anchor === "start" ? p.x + dx - 1 : p.x + dx - w,
+      x2: anchor === "start" ? p.x + dx + w : p.x + dx + 1,
+      far: true,
+    })),
   ];
   for (const s of spots) {
     const box = { x1: s.x1, x2: s.x2, y1: s.y - 10, y2: s.y + 2 };
@@ -66,6 +83,13 @@ function placeLabel(p, text, taken) {
       box.y2 <= PLOT.bottom;
     if (inside && !taken.some((t) => overlaps(t, box))) {
       taken.push(box);
+      if (s.far)
+        taken.push({
+          x1: Math.min(p.x, s.x) - 1,
+          x2: Math.max(p.x, s.x) + 1,
+          y1: Math.min(p.y, s.y - 4) - 1,
+          y2: Math.max(p.y, s.y - 4) + 1,
+        });
       return s;
     }
   }
