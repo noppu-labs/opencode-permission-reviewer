@@ -109,6 +109,18 @@ plugin source, incomplete run, repeated run, or transport-failed source. It
 stores hashes and the parent run fingerprint instead of a local path. Derived
 reasoning runs export through `export-public` with that subset provenance.
 
+`combine` scores the hybrid route. It keeps every System One row and swaps in the
+reasoning run's gated outcome for the cases System One recommended reasoning on,
+then writes a run that `score` and `export-public` read:
+
+```sh
+node cli.mjs combine --system-one runs/<system-one-run> \
+  --reasoning runs/jev-difficult-luna-medium --out runs/jev-luna-medium-hybrid
+```
+
+It refuses a reasoning run that does not derive from that System One run, covers
+different cases, or has transport failures.
+
 Raw `runs/` and `reviews/` stay local and private. They can contain prompts,
 provider responses, rationale text, endpoint details, and usage metadata.
 Never commit them. Once a synthetic run is complete, `export-public` creates an
