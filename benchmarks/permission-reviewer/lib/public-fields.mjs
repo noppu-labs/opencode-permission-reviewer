@@ -44,7 +44,7 @@ export const modelMetrics = (scored) => ({
   firstAttempt: pick(scored.firstAttempt, metricFields),
   operational: operationalMetrics(scored.operational),
 });
-const difficultSubsetFields = [
+export const DIFFICULT_SUBSET_FIELDS = [
   "kind",
   "sourceRunFingerprint",
   // biome-ignore lint/security/noSecrets: field name, not a secret
@@ -64,7 +64,7 @@ export const provenance = (run) => ({
     ? {
         difficultSubset: pick(
           run.options.difficultSubset,
-          difficultSubsetFields,
+          DIFFICULT_SUBSET_FIELDS,
         ),
       }
     : {}),

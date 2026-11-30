@@ -56,5 +56,13 @@ export function replayAdapter(snapshot, core) {
     prepare: (input, model) => prepare(core, input, model),
     finish: (prepared, parsed, errorKind, parsedSystemOne) =>
       finish(core, prepared, parsed, errorKind, parsedSystemOne),
+    jevCriticalHolds: (jev, trigger, routing) =>
+      core.systemOneHandoff.jevCriticalHolds(jev, trigger, routing),
+    reasoningResult: (result, handoff) =>
+      core.systemOneResults.reasoningResult(result, handoff, undefined),
+    reevaluate: (prepared, result) =>
+      evaluate(core.engine, prepared.envelope, prepared.config, async () =>
+        structuredClone(result),
+      ),
   };
 }

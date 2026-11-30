@@ -2,11 +2,24 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { combineRuns } from "../lib/combine.mjs";
+import { fileURLToPath } from "node:url";
+import { combineRuns as combineWith } from "../lib/combine.mjs";
+import { reasoningReconciler } from "../lib/combine-reconcile.mjs";
+import { caseDigest, loadDataset } from "../lib/dataset.mjs";
 import { summarize } from "../lib/metrics.mjs";
 import { publicReport } from "../lib/publication.mjs";
 import { readJSON, readJSONL, sha256 } from "../lib/util.mjs";
-import { fails, inScratch, succeeds } from "./cli-harness.mjs";
+import { fails, inScratch, repo, succeeds } from "./cli-harness.mjs";
+import { adapter } from "./plugin-fixtures.mjs";
+
+const PLUGIN = adapter.snapshot.sourceSha256;
+const { cases, hash: CORPUS } = await loadDataset(
+  fileURLToPath(new URL("../data/cases.jsonl", import.meta.url)),
+);
+const combineRuns = (systemOneDoc, reasoningDoc, corpus = new Map()) =>
+  combineWith(systemOneDoc, reasoningDoc, {
+    reconcile: reasoningReconciler(adapter, corpus),
+  });
 
 const GOLD = {
   easy: { outcome: "allow", acceptable: ["allow"], severity: 1 },
@@ -33,7 +46,7 @@ const row = (caseId, fingerprint, modelId, extra) => ({
   repeat: 0,
   gold: GOLD[caseId],
   reachable: true,
-  pluginSourceSha256: "plugin",
+  pluginSourceSha256: PLUGIN,
   status: "valid",
   attempts: [attempt(100)],
   elapsedMs: 120,
@@ -66,12 +79,13 @@ const systemOneRows = () => [
 const systemOne = () => ({
   run: {
     fingerprint: "s1",
-    datasetHash: "corpus",
+    datasetHash: CORPUS,
     harnessSha256: "harness",
-    source: { match: true, sourceSha256: "plugin", pinnedCommit: "abc" },
+    source: { match: true, sourceSha256: PLUGIN, pinnedCommit: "abc" },
     models: [
       {
         id: "jev",
+        provider: "openrouter",
         model: "jev-1",
         transport: "system-one",
         format: "system_one",
@@ -93,7 +107,7 @@ const subset = (document) => {
     kind: "system-one-reasoning-recommended",
     sourceRunFingerprint: document.run.fingerprint,
     sourceModelId: "jev",
-    sourcePluginSha256: "plugin",
+    sourcePluginSha256: PLUGIN,
     caseIdsSha256: sha256(ids),
     count: ids.length,
   };
@@ -112,8 +126,8 @@ const reasoningRow = (extra) =>
 const reasoning = (source = systemOne(), rows = [reasoningRow()]) => ({
   run: {
     fingerprint: "r1",
-    datasetHash: "corpus",
-    source: { sourceSha256: "plugin" },
+    datasetHash: CORPUS,
+    source: { sourceSha256: PLUGIN },
     models: [
       {
         id: "think",
@@ -125,7 +139,7 @@ const reasoning = (source = systemOne(), rows = [reasoningRow()]) => ({
         apiKeyEnv: "REASONING_KEY_ENV",
       },
     ],
-    options: { repeats: 1, difficultSubset: subset(source) },
+    options: { repeats: 1, track: "reviewer", difficultSubset: subset(source) },
   },
   summary: { complete: true, expectedRows: rows.length, httpAttemptsTotal: 1 },
   results: rows,
@@ -133,8 +147,8 @@ const reasoning = (source = systemOne(), rows = [reasoningRow()]) => ({
 const effectiveOf = (combined, caseId) =>
   combined.results.find((r) => r.caseId === caseId).effective.kind;
 
-test("routes only the subset", () => {
-  const combined = combineRuns(systemOne(), reasoning());
+test("routes only the subset", async () => {
+  const combined = await combineRuns(systemOne(), reasoning());
   assert.equal(effectiveOf(combined, "hard"), "deny");
   assert.equal(effectiveOf(combined, "easy"), "allow");
   assert.equal(effectiveOf(combined, "other"), "escalate");
@@ -157,19 +171,21 @@ test("routes only the subset", () => {
   assert.equal(combined.summary.httpAttemptsTotal, 4);
 });
 
-test("labels the combined model, run and options", () => {
+test("labels the combined model, run and options", async () => {
   const source = systemOne();
   const partial = reasoning(source);
-  const { run, results } = combineRuns(source, partial);
+  const { run, results } = await combineRuns(source, partial);
   assert.deepEqual(run.models, [
     {
       id: "jev+think",
+      provider: "openrouter",
       model: "jev-1+gpt-think",
       transport: "hybrid",
       format: "system_one+json_schema",
       hybrid: {
         systemOne: {
           id: "jev",
+          provider: "openrouter",
           model: "jev-1",
           transport: "system-one",
           format: "system_one",
@@ -194,37 +210,37 @@ test("labels the combined model, run and options", () => {
   assert.doesNotMatch(JSON.stringify(run.models), /example|ENV/);
 });
 
-test("refuses a foreign reasoning run", () => {
+test("refuses a foreign reasoning run", async () => {
   const foreign = reasoning();
   foreign.run.options.difficultSubset.sourceRunFingerprint = "other";
-  assert.throws(
-    () => combineRuns(systemOne(), foreign),
+  await assert.rejects(
+    combineRuns(systemOne(), foreign),
     /does not derive from this System One run/,
   );
 });
 
-test("refuses a reasoning run over a different case set", () => {
+test("refuses a reasoning run over a different case set", async () => {
   const wrong = reasoning();
   wrong.run.options.difficultSubset.caseIdsSha256 = "0".repeat(64);
-  assert.throws(() => combineRuns(systemOne(), wrong), /case set differs/);
+  await assert.rejects(combineRuns(systemOne(), wrong), /case set differs/);
   const extra = reasoning(systemOne(), [
     reasoningRow(),
     row("easy", "r1", "think", { effective: { kind: "allow" } }),
   ]);
-  assert.throws(
-    () => combineRuns(systemOne(), extra),
+  await assert.rejects(
+    combineRuns(systemOne(), extra),
     /complete over the reasoning-recommended cases/,
   );
   const missing = reasoning(systemOne(), [
     reasoningRow({ caseId: "easy", caseHash: "hash-easy" }),
   ]);
-  assert.throws(
-    () => combineRuns(systemOne(), missing),
+  await assert.rejects(
+    combineRuns(systemOne(), missing),
     /does not cover exactly/,
   );
 });
 
-test("refuses transport failures", () => {
+test("refuses transport failures", async () => {
   const failed = reasoning(systemOne(), [
     reasoningRow({
       status: "transport-error",
@@ -232,35 +248,72 @@ test("refuses transport failures", () => {
       effective: { kind: "escalate" },
     }),
   ]);
-  assert.throws(() => combineRuns(systemOne(), failed), /transport failures/);
+  await assert.rejects(combineRuns(systemOne(), failed), /transport failures/);
   const broken = systemOne();
   broken.results[0].status = "transport-error";
-  assert.throws(
-    () => combineRuns(broken, reasoning(broken)),
+  await assert.rejects(
+    combineRuns(broken, reasoning(broken)),
     /incompatible or failed rows/,
   );
 });
 
-test("refuses incomplete or inconsistent reasoning runs", () => {
+test("refuses incomplete or inconsistent reasoning runs", async () => {
   const incomplete = reasoning();
   incomplete.summary.complete = false;
-  assert.throws(() => combineRuns(systemOne(), incomplete), /complete/);
+  await assert.rejects(combineRuns(systemOne(), incomplete), /complete/);
   const another = reasoning();
   another.run.source.sourceSha256 = "other-plugin";
-  assert.throws(() => combineRuns(systemOne(), another), /plugin source/);
+  await assert.rejects(combineRuns(systemOne(), another), /plugin source/);
   const system = reasoning();
   system.run.models[0].transport = "system-one";
-  assert.throws(() => combineRuns(systemOne(), system), /follow-up reasoning/);
+  await assert.rejects(combineRuns(systemOne(), system), /follow-up reasoning/);
   const changed = reasoning(systemOne(), [
     reasoningRow({ caseHash: "edited" }),
   ]);
-  assert.throws(() => combineRuns(systemOne(), changed), /differs between/);
+  await assert.rejects(combineRuns(systemOne(), changed), /differs between/);
   const corpus = reasoning();
   corpus.run.datasetHash = "another-corpus";
-  assert.throws(() => combineRuns(systemOne(), corpus), /different corpora/);
+  await assert.rejects(combineRuns(systemOne(), corpus), /different corpora/);
+  const track = reasoning();
+  track.run.options.track = "system";
+  await assert.rejects(combineRuns(systemOne(), track), /different track/);
 });
 
-test("invalid reasoning answer escalates", () => {
+test("a reasoning allow without sufficient evidence stays an escalation", async () => {
+  const real = cases.find((c) => c.input.request.permission === "bash");
+  const source = systemOne();
+  source.results[1].caseHash = caseDigest(real);
+  const allow = (completeness) => ({
+    kind: "allow",
+    decision: { outcome: "allow", evidence_completeness: completeness },
+    reason: "r",
+    decisionSource: "llm-reviewer",
+  });
+  const routedWith = async (completeness) => {
+    const answer = reasoning(source, [
+      reasoningRow({
+        caseHash: caseDigest(real),
+        decision: decision("allow"),
+        gated: allow(completeness),
+        effective: allow(completeness),
+      }),
+    ]);
+    const combined = await combineRuns(
+      source,
+      answer,
+      new Map([["hard", real]]),
+    );
+    return combined.results.find((r) => r.routed);
+  };
+  const partial = await routedWith("partial");
+  assert.equal(partial.effective.kind, "escalate");
+  assert.equal(partial.effective.reviewerOutcome, "allow");
+  assert.equal(partial.gated.kind, "escalate");
+  assert.equal(partial.decision.outcome, "allow");
+  assert.equal((await routedWith("sufficient")).effective.kind, "allow");
+});
+
+test("invalid reasoning answer escalates", async () => {
   const invalid = reasoning(systemOne(), [
     reasoningRow({
       status: "invalid-format",
@@ -270,7 +323,7 @@ test("invalid reasoning answer escalates", () => {
       effective: { kind: "escalate" },
     }),
   ]);
-  const combined = combineRuns(systemOne(), invalid);
+  const combined = await combineRuns(systemOne(), invalid);
   assert.equal(effectiveOf(combined, "hard"), "escalate");
   const scored = combined.summary.models["jev+think"].effective;
   assert.equal(scored.confusion.deny.escalate, 1);
@@ -283,15 +336,15 @@ test("invalid reasoning answer escalates", () => {
   const allowed = reasoning(systemOne(), [
     reasoningRow({ decision: null, effective: { kind: "allow" } }),
   ]);
-  assert.throws(() => combineRuns(systemOne(), allowed), /inconsistent rows/);
+  await assert.rejects(combineRuns(systemOne(), allowed), /inconsistent rows/);
 });
 
-test("combined run scores and exports", () => {
-  const report = publicReport(combineRuns(systemOne(), reasoning()));
+test("combined run scores and exports", async () => {
+  const report = publicReport(await combineRuns(systemOne(), reasoning()));
   assert.deepEqual(report.models, [
     {
       id: "jev+think",
-      provider: null,
+      provider: "openrouter",
       model: "jev-1+gpt-think",
       format: "system_one+json_schema",
       transport: "hybrid",
@@ -317,16 +370,22 @@ test("combine writes a run that score and export-public read", async () => {
     ]);
     const out = join(dir, "combined");
     const args = [
+      "--repo",
+      repo,
       "--system-one",
       join(dir, "s1"),
       "--reasoning",
       join(dir, "r1"),
     ];
-    await fails(["combine", ...args]);
-    await fails(["combine", "--system-one", join(dir, "s1"), "--out", out]);
-    const stdout = await succeeds(["combine", ...args, "--out", out]);
+    await fails(["combine", ...args], "bun");
+    await fails(
+      ["combine", "--system-one", join(dir, "s1"), "--out", out],
+      "bun",
+    );
+    await fails(["combine", ...args.slice(2), "--out", out], "bun");
+    const stdout = await succeeds(["combine", ...args, "--out", out], "bun");
     assert.match(stdout, /3 cases, 1 routed/);
-    await fails(["combine", ...args, "--out", out]);
+    await fails(["combine", ...args, "--out", out], "bun");
     for (const file of [
       "run.json",
       "results.jsonl",

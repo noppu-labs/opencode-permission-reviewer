@@ -1,11 +1,13 @@
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { combineRuns } from "./combine.mjs";
+import { pluginReconciler } from "./combine-reconcile.mjs";
 import { runPaths } from "./run-manifest.mjs";
 import { claimOutput } from "./run-output.mjs";
-import { atomicJSON, toJsonl } from "./util.mjs";
+import { assert, atomicJSON, readJSON, toJsonl } from "./util.mjs";
 
 /** Write the combined run in the layout `run` produces, so score and export-public read it. */
-export async function writeCombined(directory, { run, summary, results }) {
+async function writeCombined(directory, { run, summary, results }) {
   const paths = runPaths(resolve(directory));
   const { fingerprint, ...manifest } = run;
   await claimOutput(paths, false, manifest, fingerprint);
@@ -33,4 +35,21 @@ export async function writeCombined(directory, { run, summary, results }) {
     atomicJSON(resolve(directory, "summary.json"), summary),
     atomicJSON(resolve(directory, "results.json"), { run, summary, results }),
   ]);
+}
+const document = (path) => readJSON(resolve(path, "results.json"));
+export async function combine(a, { bootstrap, seed }) {
+  assert(
+    a["system-one"] && a.reasoning && a.out,
+    "Specify --system-one RUN, --reasoning RUN and --out RUN.",
+  );
+  const systemOne = await document(a["system-one"]);
+  const combined = await combineRuns(systemOne, await document(a.reasoning), {
+    reconcile: await pluginReconciler(a, systemOne.run),
+    bootstrap,
+    seed,
+  });
+  await writeCombined(a.out, combined);
+  console.log(
+    `Combined run: ${resolve(a.out, "results.json")} (${combined.results.length} cases, ${combined.summary.routedCount} routed to reasoning).`,
+  );
 }

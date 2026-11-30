@@ -102,11 +102,15 @@ plugin source, incomplete run, repeated run, or transport-failed source. It
 stores hashes and the parent run fingerprint instead of a local path. Derived
 reasoning runs export through `export-public` with that subset provenance.
 
-`combine` scores the hybrid route. It keeps every System One row and swaps in the
-reasoning run's gated outcome for the cases System One recommended reasoning on,
-then writes a run that `score` and `export-public` read. It refuses a reasoning
-run that does not derive from that System One run, covers different cases, or
-has transport failures. Step 5 of the procedure below shows both commands.
+`combine` scores the hybrid route. It keeps every System One row and, for the
+cases System One recommended reasoning on, swaps in the reasoning run's answer
+as the plugin handles a hand-off: the plugin's own hand-off code keeps a
+reasoning `allow` only with `sufficient` evidence, and otherwise the request
+stays an escalation, which then goes through the core's post-review gates again.
+It needs Bun and `--repo` with the plugin source both runs used, and the same
+corpus. It refuses a reasoning run that does not derive from that System One
+run, covers different cases, used another track, or has transport failures.
+Step 5 of the procedure below shows both commands.
 
 Raw `runs/` and `reviews/` stay local and private. They can contain prompts,
 provider responses, rationale text, endpoint details, and usage metadata.
@@ -173,7 +177,7 @@ Use `<slug>` for a short label of the model.
    bun cli.mjs run --repo ../.. --models models.<reasoning>.local.json \
      --difficult-from runs/<slug> --out runs/<slug>+<reasoning> \
      --concurrency 2 --format-retries 0 --http-retries 2 --max-calls 600
-   node cli.mjs combine --system-one runs/<slug> \
+   bun cli.mjs combine --repo ../.. --system-one runs/<slug> \
      --reasoning runs/<slug>+<reasoning> --out runs/<slug>+<reasoning>-combined
    node cli.mjs score --run runs/<slug>+<reasoning>-combined
    node cli.mjs export-public --run runs/<slug>+<reasoning>-combined \
