@@ -150,9 +150,12 @@ Use `<slug>` for a short label of the model.
      --concurrency 2 --format-retries 0 --http-retries 2
    ```
 
-3. Run the complete corpus. If some cases end in transport failures, rerun the
-   same command once with `--resume`; a run counts as complete and valid only
-   when every case was attempted and none has a `transport-error` row.
+3. Run the complete corpus. A run counts as complete and valid only when every
+   case was attempted and none has a `transport-error` row. `--resume` finishes
+   cases an interrupted run never reached; it does not retry a case that ended
+   in a transport failure. If some cases failed, run the corpus again into a new
+   `--out` directory. For rate limits (HTTP 429), add `--concurrency 1` and a
+   `--min-request-delay-ms` and `--max-request-delay-ms` gap between requests.
 
    ```sh
    bun cli.mjs run --repo ../.. --models models.<slug>.local.json \
