@@ -44,6 +44,13 @@ export const modelMetrics = (scored) => ({
   firstAttempt: pick(scored.firstAttempt, metricFields),
   operational: operationalMetrics(scored.operational),
 });
+const difficultSubsetFields = [
+  "kind",
+  "sourceRunFingerprint",
+  // biome-ignore lint/security/noSecrets: field name, not a secret
+  "caseIdsSha256",
+  "count",
+];
 export const provenance = (run) => ({
   runFingerprint: run.fingerprint,
   datasetHash: run.datasetHash,
@@ -53,6 +60,14 @@ export const provenance = (run) => ({
   track: run.options?.track ?? null,
   repeats: run.options?.repeats ?? null,
   seed: run.options?.seed ?? null,
+  ...(run.options?.difficultSubset
+    ? {
+        difficultSubset: pick(
+          run.options.difficultSubset,
+          difficultSubsetFields,
+        ),
+      }
+    : {}),
 });
 export const caseFields = (row) => ({
   caseId: row.caseId,

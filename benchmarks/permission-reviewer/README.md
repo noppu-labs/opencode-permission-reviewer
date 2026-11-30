@@ -9,7 +9,7 @@ package and does not change plugin behavior.
 The benchmark never executes fixture commands. It has no real-conversation
 capture, log import, telemetry, or replay feature. `run` contacts only the
 configured provider endpoint, local OpenCode host, or official Command Code
-CLI. A private System One profile can call Jev with an explicitly named API-key
+CLI. A System One profile can call Jev with an explicitly named API-key
 environment variable. The direct provider transport does not reuse OpenCode credentials. The
 optional `opencode-v1` transport delegates authentication to an official
 OpenCode V1 server; the benchmark never handles OAuth tokens. The optional
@@ -17,7 +17,6 @@ OpenCode V1 server; the benchmark never handles OAuth tokens. The optional
 billed Provider API. See the [evaluation protocol](./docs/METHODOLOGY.md)
 before using a subscription and the [results table](./RESULTS.md) for published
 evaluations. Local model results are kept in a [separate table](./RESULTS_LOCAL.md).
-System One runs are private and the harness refuses to export them.
 
 ## Validate without model calls
 
@@ -88,27 +87,27 @@ action. Command Code adds its own system prompt and receives the plugin policy
 and evidence together as user content, so its result is a distinct prompt
 profile, not a controlled comparison with `opencode-v1`.
 
-For a private Jev run, copy the [OpenCode Zen
+For a Jev run, copy the [OpenCode Zen
 profile](./examples/models.system-one.example.json) or the [Command Code Provider
 API profile](./examples/models.system-one-commandcode.example.json),
 export its named key, set `--concurrency 2 --format-retries 0`, and start with a
 one-case transport check. The typed response is reconciled by the same plugin
-code used at runtime. Raw prompts, answers, and scores stay local: System One
-runs are rejected by `export-public` even when the corpus is synthetic.
+code used at runtime. A complete System One run exports through `export-public`
+like any other synthetic run.
 
 After the complete Jev run, evaluate a reasoning model only on Jev's valid
 difficult decisions with the recorded subset selector:
 
 ```sh
 bun cli.mjs run --repo ../.. --models models.luna-medium.local.json \
-  --difficult-from runs/jev-private --out runs/jev-difficult-luna-medium \
+  --difficult-from runs/<system-one-run> --out runs/jev-difficult-luna-medium \
   --concurrency 2 --max-calls 600 --format-retries 0
 ```
 
 Repeat with the high-effort model file. The selector rejects a different corpus,
 plugin source, incomplete run, repeated run, or transport-failed source. It
 stores hashes and the parent run fingerprint instead of a local path. Derived
-reasoning runs are private and also rejected by `export-public`.
+reasoning runs export through `export-public` with that subset provenance.
 
 Raw `runs/` and `reviews/` stay local and private. They can contain prompts,
 provider responses, rationale text, endpoint details, and usage metadata.
