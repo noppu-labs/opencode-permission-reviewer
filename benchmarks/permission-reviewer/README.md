@@ -200,7 +200,9 @@ others tend to score poorly and cost more here.
 
 6. Add the row to [`RESULTS.md`](./RESULTS.md). If the model is on OpenRouter, set
    `benchmarked: true` for it in
-   `src/modules/config/models/openrouter-decision-models.ts`.
+   `src/modules/config/models/openrouter-decision-models.ts`, add the setup to
+   `charts/decision-models.json` and run `node charts/render.mjs` to rebuild the
+   price/performance chart.
 
 Use the plugin's default thresholds; do not sweep them. Never commit `runs/`,
 `reviews/`, or a `models.*.local.json` file that holds account-specific details.

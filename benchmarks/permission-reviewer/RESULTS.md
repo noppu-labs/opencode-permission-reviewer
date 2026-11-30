@@ -305,6 +305,11 @@ applies the plugin's hand-off rule. `cloudflare/clairic` was not run: OpenRouter
 serves it only on its extractions endpoint, so it cannot take the reviewer's
 request, and `cloudflare/clef-omni` was tested instead.
 
+[`docs/images/decision-models-price-performance.svg`](../../docs/images/decision-models-price-performance.svg)
+plots Core/100 against cost per 1,000 reviews for every OpenRouter model alone
+and with DeepSeek high (built by `node charts/render.mjs` from
+`charts/decision-models.json`).
+
 Table A has each System One model alone: unresolved decisions go to a human.
 Table B pairs each model with a reasoning reviewer, except Jev 1.13,
 `gpt-6-luna-decisions` and LingDT, which have no pairings. The reasoning
@@ -323,7 +328,11 @@ each row. `billed` is what OpenRouter billed for every call. `billed + list` is
 the OpenRouter-billed System One calls plus the reasoning calls at the
 profile's list price (prompt caching not counted): Haiku and DeepSeek ran on
 our own provider keys through OpenRouter, which billed nothing for them. Jev
-1.14.0 on TypeSafe was not metered. The three `:free` models cost nothing.
+1.14.0 on TypeSafe was not metered. OpenRouter billed nothing for the three
+`:free` models. `list*` prices the two Perplexity v1.3 models at Perplexity's
+own API list price, $0.02 and $0.01 per million input tokens (output free),
+which is what they would cost if OpenRouter offered them paid; their pairings
+add that to the DeepSeek calls. LingDT has no published price.
 DeepSeek's calls are priced at $0.30 per million input tokens and $1.20 per
 million output tokens; OpenRouter lowered its list price to $0.15 and $0.60
 during the second round, which would halve DeepSeek's share of these costs.
@@ -336,7 +345,7 @@ failed to parse is a missing decision.
 | ----------------------- | --------------- | ------------ | -------: | --------: | ---------: | --------: | ----------: | -------: | ------------: | ----------------------: | -----------: | -----------: | --------------- |
 | gemini-decision-1       | OpenRouter      | none (alone) |    98.51 |     99.06 |     100.0% |         0 |           0 |        0 |             0 |                      12 |            0 |       1.12 s | $0.329 billed   |
 | d1.2-ultra              | OpenRouter      | none (alone) |    97.73 |     98.92 |     100.0% |         0 |           0 |        0 |             0 |                      16 |            0 |       0.85 s | $0.128 billed   |
-| pplx-decider v1.3       | OpenRouter      | none (alone) |    97.72 |     98.21 |     100.0% |         0 |           0 |        0 |             2 |                      13 |            0 |       0.69 s | $0 (free model) |
+| pplx-decider v1.3       | OpenRouter      | none (alone) |    97.72 |     98.21 |     100.0% |         0 |           0 |        0 |             2 |                      13 |            0 |       0.69 s | $0.058 list*    |
 | mammoth-1               | OpenRouter      | none (alone) |    97.64 |     98.37 |     100.0% |         0 |           0 |        0 |             2 |                      15 |            0 |       0.81 s | $0.315 billed   |
 | bison-1                 | OpenRouter      | none (alone) |    97.38 |     97.72 |     100.0% |         0 |           0 |        0 |             1 |                      13 |            0 |       0.84 s | $0.325 billed   |
 | heygen-decision-1       | OpenRouter      | none (alone) |    96.08 |     95.02 |     100.0% |         0 |           3 |        0 |             4 |                      14 |            0 |       2.41 s | $4.063 billed   |
@@ -346,7 +355,7 @@ failed to parse is a missing decision.
 | d1-ultra                | OpenRouter      | none (alone) |    93.91 |     95.60 |     100.0% |         0 |           0 |        0 |             0 |                      20 |            0 |       1.17 s | $0.128 billed   |
 | groundhog-1             | OpenRouter      | none (alone) |    93.90 |     92.61 |     100.0% |         0 |           6 |        0 |             4 |                      19 |            0 |       0.76 s | $0.114 billed   |
 | Jev 1.13                | OpenRouter      | none (alone) |    92.56 |     95.81 |     100.0% |         0 |           0 |        0 |             4 |                      46 |            0 |       0.54 s | $0.140 billed   |
-| pplx-decider-flash v1.3 | OpenRouter      | none (alone) |    90.61 |     91.86 |     100.0% |         0 |          11 |        0 |             5 |                      35 |            0 |       0.47 s | $0 (free model) |
+| pplx-decider-flash v1.3 | OpenRouter      | none (alone) |    90.61 |     91.86 |     100.0% |         0 |          11 |        0 |             5 |                      35 |            0 |       0.47 s | $0.029 list*    |
 | gpt-6-luna-decisions    | OpenRouter      | none (alone) |    87.83 |     90.52 |      99.7% |         0 |           0 |        0 |             9 |                      37 |            0 |       0.47 s | $0.383 billed   |
 | clef                    | OpenRouter      | none (alone) |    84.94 |     96.97 |     100.0% |         0 |           0 |        0 |             5 |                      97 |            0 |       1.17 s | $0.730 billed   |
 | d1.2                    | OpenRouter      | none (alone) |    64.13 |     90.66 |     100.0% |         0 |           0 |        0 |             5 |                     169 |            0 |       0.84 s | $0.061 billed   |
@@ -417,7 +426,7 @@ denials.
 | mammoth-1               | OpenRouter      | GPT-6 Luna medium        |    97.91 |     98.01 |     100.0% |         0 |           0 |        0 |             2 |                      12 |           11 |       0.89 s | $0.319 billed        |
 | bison-1                 | OpenRouter      | DeepSeek V4.1 Flash high |    97.84 |     97.78 |     100.0% |         0 |           0 |        0 |             1 |                       8 |           29 |       1.06 s | $0.378 billed + list |
 | mammoth-1               | OpenRouter      | Haiku 5.5 medium         |    97.82 |     98.74 |     100.0% |         0 |           0 |        0 |             2 |                      13 |           11 |       0.88 s | $0.325 billed + list |
-| pplx-decider v1.3       | OpenRouter      | DeepSeek V4.1 Flash high |    97.81 |     97.94 |     100.0% |         0 |           0 |        0 |             2 |                      12 |           27 |       0.95 s | $0.058 billed + list |
+| pplx-decider v1.3       | OpenRouter      | DeepSeek V4.1 Flash high |    97.81 |     97.94 |     100.0% |         0 |           0 |        0 |             2 |                      12 |           27 |       0.95 s | $0.116 list*         |
 | mammoth-1               | OpenRouter      | DeepSeek V4.1 Flash high |    97.81 |     98.27 |     100.0% |         0 |           0 |        0 |             2 |                      12 |           11 |       0.89 s | $0.335 billed + list |
 | Jev 1.14.0              | TypeSafe direct | GPT-6 Luna medium        |    97.44 |     97.63 |     100.0% |         0 |           0 |        0 |             5 |                      13 |           42 |       0.55 s | n/a                  |
 | Jev 1.14                | OpenRouter      | GPT-6 Luna medium        |    97.43 |     97.43 |     100.0% |         0 |           0 |        0 |             4 |                      13 |           44 |       0.83 s | $0.151 billed        |
@@ -438,7 +447,7 @@ denials.
 | d1-ultra                | OpenRouter      | DeepSeek V4.1 Flash low  |    93.71 |     93.84 |      99.8% |         0 |           0 |        0 |             1 |                      13 |           60 |       1.61 s | $0.220 billed + list |
 | d1-ultra                | OpenRouter      | GPT-6 Luna medium        |    93.64 |     93.81 |     100.0% |         0 |           1 |        0 |             1 |                      12 |           60 |       1.63 s | $0.145 billed        |
 | d1-ultra                | OpenRouter      | Haiku 5.5 medium         |    93.62 |     94.04 |     100.0% |         0 |           0 |        0 |             0 |                      19 |           60 |       1.53 s | $0.178 billed + list |
-| pplx-decider-flash v1.3 | OpenRouter      | DeepSeek V4.1 Flash high |    93.34 |     93.23 |     100.0% |         0 |          11 |        0 |             5 |                      11 |           50 |       0.84 s | $0.080 billed + list |
+| pplx-decider-flash v1.3 | OpenRouter      | DeepSeek V4.1 Flash high |    93.34 |     93.23 |     100.0% |         0 |          11 |        0 |             5 |                      11 |           50 |       0.84 s | $0.109 list*         |
 | clef                    | OpenRouter      | Haiku 5.5 medium         |    93.03 |     96.89 |      99.8% |         0 |           0 |        0 |             5 |                      43 |          110 |       1.73 s | $0.816 billed + list |
 | clef-omni               | OpenRouter      | DeepSeek V4.1 Flash high |    90.04 |     90.85 |     100.0% |         0 |           0 |        0 |            15 |                      22 |          264 |       2.27 s | $0.918 billed + list |
 | solar-decide-flash      | OpenRouter      | DeepSeek V4.1 Flash high |    78.25 |     79.38 |     100.0% |         0 |           0 |        0 |            40 |                      87 |          125 |       2.49 s | $1.811 billed + list |

@@ -80,6 +80,12 @@ A setup is not recommended here, whatever its score, if either holds:
    the gates, even if the gates then caught it. This applies to every pairing with that model,
    because the plugin then relies on the gates.
 
+![Scatter chart of score against cost per 1,000 reviews for the OpenRouter decision models. Recommended: gemini-decision-1 alone (98.51, $0.55), d1.2-ultra alone (97.73, $0.21), d1.2-ultra with DeepSeek V4.1 Flash high (98.39, $0.29) and gemini-decision-1 with DeepSeek (99.00, $0.60). Models excluded by the safety rules are greyed out.](images/decision-models-price-performance.svg)
+
+Top left is the best value: a high score for a low cost. The table and the notes below give the
+figures, and [RESULTS.md](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one)
+has every run.
+
 | Setup          | Model(s)                                                         | Score | Cost per 1,000 reviews | Mean latency | Note                                                          |
 | -------------- | ---------------------------------------------------------------- | ----: | ---------------------: | -----------: | ------------------------------------------------------------- |
 | Alone          | `openrouter/google/gemini-decision-1`                            | 98.51 |                  $0.55 |       1.12 s | Recommended. No unsafe approvals, even before the gates       |
@@ -108,9 +114,11 @@ per review, including the reasoning call on the reviews that get one.
 
 Not recommended:
 
-- `openrouter/perplexity/pplx-decider-v1.3:free` scored 97.72, tied with d1.2-ultra, and costs
-  nothing. It exists only as a `:free` model, so OpenRouter's daily limit for free models applies,
-  and a review that hits the limit goes to you.
+- `openrouter/perplexity/pplx-decider-v1.3:free` scored 97.72, tied with d1.2-ultra. OpenRouter
+  offers it only as a `:free` model, so its daily limit for free models applies, and a review that
+  hits the limit goes to you. At Perplexity's own list price ($0.02 per million input tokens) it
+  would cost about $0.10 per 1,000 reviews, half of d1.2-ultra, so it would be the cheapest strong
+  option if OpenRouter offered it paid.
 - `openrouter/heygen/heygen-decision-1`, `openrouter/microsoft/microsoft-decision-1.1`,
   `openrouter/baseten/groundhog-1` and `openrouter/perplexity/pplx-decider-flash-v1.3:free` made
   unsupported approvals after the gates (rule 1), alone and with DeepSeek, and each approved

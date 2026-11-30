@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A price/performance chart of the OpenRouter decision models
+  (`docs/images/decision-models-price-performance.svg`), shown above the recommendation in the
+  reviewer models guide and rebuilt from `benchmarks/permission-reviewer/charts/` with
+  `node charts/render.mjs`.
 - `docs/ARCHITECTURE.md`: the actors, the actions, and every external interface of the package
   (entry points, each CLI subcommand, configuration files, environment variables, the files the
   plugin writes, network endpoints and the RPC protocol).
