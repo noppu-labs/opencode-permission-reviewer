@@ -26,15 +26,16 @@ export function resolveSystemOneModel(model, providers) {
     reason === undefined,
     `${model.id}: ${label} is incompatible: ${reason}`,
   );
-  if (provider.baseURL !== undefined && model.endpoint !== undefined)
+  const endpoint = provider.baseURL ?? SDK_DEFAULT_ENDPOINT;
+  if (model.endpoint !== undefined)
     assert(
       withoutTrailingSlashes(model.endpoint) ===
-        withoutTrailingSlashes(provider.baseURL),
-      `${model.id}: endpoint must be ${provider.baseURL} for System One provider ${model.provider}`,
+        withoutTrailingSlashes(endpoint),
+      `${model.id}: endpoint must be ${endpoint} for System One provider ${model.provider}`,
     );
   return {
     ...model,
-    endpoint: model.endpoint ?? provider.baseURL ?? SDK_DEFAULT_ENDPOINT,
+    endpoint: model.endpoint ?? endpoint,
     apiKeyEnv: model.apiKeyEnv ?? provider.keyEnv,
   };
 }

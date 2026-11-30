@@ -161,6 +161,28 @@ test("an SDK-default provider gets the SDK's endpoint", () => {
   assert.equal(resolved.apiKeyEnv, "TYPESAFE_API_KEY");
 });
 
+test("refuses a foreign typesafe endpoint", () => {
+  const typesafe = { ...clef, provider: "typesafe-ai", model: "jev-1.14" };
+  assert.throws(
+    () =>
+      resolveSystemOneModel(
+        { ...typesafe, endpoint: "https://evil.invalid" },
+        stub,
+      ),
+    {
+      message:
+        "clef: endpoint must be https://api.typesafe.ai for System One provider typesafe-ai",
+    },
+  );
+  assert.equal(
+    resolveSystemOneModel(
+      { ...typesafe, endpoint: "https://api.typesafe.ai/" },
+      stub,
+    ).provider,
+    "typesafe-ai",
+  );
+});
+
 test("an explicit apiKeyEnv is kept", () => {
   const resolved = resolveSystemOneModel(
     { ...clef, apiKeyEnv: "MY_KEY" },
