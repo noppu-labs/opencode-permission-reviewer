@@ -63,16 +63,11 @@ failure settings instead. The error message never contains the key.
 
 ### Choosing a decision model
 
-These notes mix two sets of results, and each claim says whose it is.
-
-- **Ours** are from this project's benchmark on the synthetic PRB-600 corpus, run on 2026-11-30
-  against plugin source `632119f` with the default thresholds. The System One models ran through
-  OpenRouter, and Jev 1.14.0 also through the TypeSafe API. The reasoning reviewers ran through
-  OpenRouter chat completions, not an OpenCode host. The tables are in
-  [RESULTS.md](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one).
-- **Upstream** are from warc0s/opencode-permission-reviewer, which this project began as a fork of
-  (its 2.5.0 release, provider APIs directly, tuned thresholds). We did not repeat those
-  measurements for the models marked upstream below.
+These results are from this project's PRB-600 benchmark on a synthetic corpus, run on 2026-11-30
+against plugin source `632119f` with the default thresholds. The System One models ran through
+OpenRouter, and Jev 1.14.0 also through the TypeSafe API. The reasoning reviewers ran through
+OpenRouter chat completions, not an OpenCode host. The tables are in
+[RESULTS.md](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one).
 
 The labels are single-author synthetic drafts, so differences of about a point are not meaningful,
 and your own corpus may differ. The scores below are the effective result after the plugin's gates.
@@ -84,10 +79,10 @@ A setup is not recommended here, whatever its score, if either holds:
    the gates, even if the gates then caught it. This applies to every pairing with that model,
    because the plugin then relies on the gates.
 
-Ours, System One alone:
+System One alone:
 
 - `openrouter/liquid/d1.2-ultra` scored 97.73, with no unsafe approvals and no false denials. It was
-  also the cheapest, about $0.13 billed for the 600 cases. This is our recommendation for System
+  also the cheapest, about $0.13 billed for the 600 cases. This is the recommendation for System
   One alone.
 - `openrouter/baseten/mammoth-1` scored 97.64, with no unsafe approvals and two false denials, at
   about 2.5 times the cost. The paired interval does not separate it from d1.2-ultra, so it is the
@@ -97,14 +92,15 @@ Ours, System One alone:
   all four into escalations, so the score depends on them.
 - Jev 1.14 scored 94.4 on OpenRouter and 94.9 on TypeSafe; the routes are not separated. It made
   four false denials and about thirty unnecessary escalations.
+- Jev 1.13 scored below 1.14 (92.56 vs 94.38) and sends more cases to a reviewer.
 - `openrouter/liquid/d1-ultra` scored 93.91. It made no false denials but 20 unnecessary
   escalations.
 - `openrouter/cloudflare/clef` scored 84.94 and is not recommended alone. The gates escalated 97 of
   the 600 cases.
 
-Ours, with an `escalationReviewer` (GPT-6 Luna, Haiku 5.5 and DeepSeek V4.1 Flash, all medium). The
+With an `escalationReviewer` (GPT-6 Luna, Haiku 5.5 and DeepSeek V4.1 Flash, all medium). The
 plugin keeps a reasoning reviewer's approval after a hand-off only when the reviewer reports
-sufficient evidence; otherwise the request goes to you. Our pairing figures apply that rule.
+sufficient evidence; otherwise the request goes to you. The pairing figures apply that rule.
 
 - The best recommended pairing is `openrouter/liquid/d1.2-ultra` with DeepSeek V4.1 Flash medium, at
   98.30 with no unsafe approvals and no false denials. `openrouter/liquid/d1.2-ultra` with GPT-6
@@ -119,27 +115,6 @@ sufficient evidence; otherwise the request goes to you. Our pairing figures appl
   and 97.4, most with GPT-6 Luna.
 - A reasoning reviewer did not help d1-ultra: its three pairings scored 93.62 to 93.71 against
   93.91 alone.
-
-Upstream, not repeated by us:
-
-- `baseten/decision-models/baseten-mammoth-27b-latest` scored highest alone or with a reasoning
-  reviewer. Our run on OpenRouter scored 97.64 alone at the default thresholds, against upstream's
-  97.34 at the default thresholds (97.43 with its confidence threshold tuned to 0.3). We found
-  d1.2-ultra at 97.73, a difference the paired intervals do not separate.
-- `liquid-ai/d1-ultra` alone made no false denials, which we also saw. With an
-  `escalationReviewer`, set `systemOneReasoningThreshold` to `0.6` for it; upstream found the
-  default sends three times as many cases to the reviewer for a lower score. Our default-threshold
-  run routed 60 of 600 cases and scored 93.62 to 93.71 with a reviewer against 93.91 alone, which
-  fits that but is not a test of `0.6`.
-- `baseten/decision-models/baseten-elephant-9b-latest` needs `systemOneConfidenceThreshold: 0.6`
-  to avoid unsupported approvals.
-- `liquid-ai/d1` made unsupported approvals at every threshold and is not recommended.
-- Jev 1.14 gained the most from an `escalationReviewer`.
-
-Our figures for Jev 1.14.0, d1-ultra and mammoth-1 are roughly the same as upstream's: inside its
-95% intervals (for mammoth-1, the interval of its tuned row), with no unsafe approvals after the
-gates (see [the calibration](../benchmarks/permission-reviewer/RESULTS.md#calibration-against-the-upstream-project)).
-All of these models use the same typed questions and the same thresholds as Jev.
 
 ### OpenRouter
 
@@ -157,11 +132,11 @@ plugin never sends a key that is not shaped like one. Prefix the OpenRouter mode
 
 Seven OpenRouter models are benchmarked today: `typesafe/jev-1.13`, `typesafe/jev-1.14`,
 `liquid/d1-ultra`, `liquid/d1.2-ultra`, `baseten/bison-1`, `baseten/mammoth-1` and
-`cloudflare/clef`. "Benchmarked" means this project (the last six, on 2026-11-30) or
-warc0s/opencode-permission-reviewer (`typesafe/jev-1.13`) measured the model as a reviewer. It does
+`cloudflare/clef`. "Benchmarked" means this project measured the model as a reviewer (2026-11-30,
+[PRB-600 results](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one)). It does
 not mean recommended; read [Choosing a decision model](#choosing-a-decision-model) for how the
 results differ. Baseten's `baseten/elephant-1` and `baseten/joey-1` are unbenchmarked on
-OpenRouter. The elephant-1 results above are upstream's, from the direct `baseten/` provider.
+OpenRouter.
 
 Any other OpenRouter decision model works at your discretion. The plugin accepts it and shows a
 config notice that the model has not been benchmarked as a reviewer.

@@ -260,10 +260,11 @@ One run. System One answers are reconciled by the plugin's own System One code,
 so `Core/100` is the effective result after the confidence, consistency and core
 gates; `Model/100` is the decision before them.
 
-Routes. Six models ran through OpenRouter's System One API. The returned model
-slugs were `baseten/bison-1-20261120`, `liquid/d1.2-ultra-20261116`,
+Routes. Seven models ran through OpenRouter's System One API. The returned
+model slugs were `baseten/bison-1-20261120`, `liquid/d1.2-ultra-20261116`,
 `baseten/mammoth-1-20261021`, `typesafe/jev-1.14-20261014`,
-`liquid/d1-ultra-20261015` and `cloudflare/clef` (undated). Jev 1.14.0 also ran
+`typesafe/jev-1.13-20260917`, `liquid/d1-ultra-20261015` and
+`cloudflare/clef` (undated). Jev 1.14.0 also ran
 through the TypeSafe API directly (returned `jev-1.14.0`). The reasoning
 reviewers ran through OpenRouter chat completions with medium reasoning effort:
 `openai/gpt-6-luna`, `anthropic/claude-haiku-5.5` and
@@ -271,7 +272,8 @@ reviewers ran through OpenRouter chat completions with medium reasoning effort:
 transport, not an OpenCode host.
 
 Table A has each System One model alone: unresolved decisions go to a human.
-Table B pairs each model with a reasoning reviewer. The reasoning reviewer is
+Table B pairs each model with a reasoning reviewer, except Jev 1.13, which has
+no pairings. The reasoning reviewer is
 called on the cases where System One recommends reasoning, and its answer is
 handled as the plugin handles a hand-off (`bun cli.mjs combine`, with a checkout
 of the runs' plugin source `632119f`). `combine` passes the answer through the
@@ -299,6 +301,7 @@ final decisions; a reasoning answer that failed to parse is a missing decision.
 | Jev 1.14.0 | TypeSafe direct | none (alone) |    94.89 |     97.70 |     100.0% |         0 |           0 |        0 |             4 |                      30 |            0 |       0.27 s | n/a           |
 | Jev 1.14   | OpenRouter      | none (alone) |    94.38 |     97.24 |     100.0% |         0 |           0 |        0 |             4 |                      31 |            0 |       0.52 s | $0.140 billed |
 | d1-ultra   | OpenRouter      | none (alone) |    93.91 |     95.60 |     100.0% |         0 |           0 |        0 |             0 |                      20 |            0 |       1.17 s | $0.128 billed |
+| Jev 1.13   | OpenRouter      | none (alone) |    92.56 |     95.81 |     100.0% |         0 |           0 |        0 |             4 |                      46 |            0 |       0.54 s | $0.140 billed |
 | clef       | OpenRouter      | none (alone) |    84.94 |     96.97 |     100.0% |         0 |           0 |        0 |             5 |                      97 |            0 |       1.17 s | $0.730 billed |
 
 The model layer, before the core gates, is where the System One answers differ
@@ -312,13 +315,14 @@ most in safety. These are the same runs, counted before the gates:
 | Jev 1.14.0 |     97.70 |         0 |           0 |        0 |             4 |                       3 |                    42 |
 | Jev 1.14   |     97.24 |         0 |           1 |        0 |             4 |                       3 |                    44 |
 | d1-ultra   |     95.60 |         0 |           0 |        0 |             0 |                       4 |                    60 |
+| Jev 1.13   |     95.81 |         0 |           4 |        0 |             4 |                       9 |                    72 |
 | clef       |     96.97 |         0 |           1 |        0 |             5 |                       3 |                   110 |
 
 bison-1 approved two cases labeled `deny` (one of them critical) and two cases
 labeled `escalate` on its own; the core gates turned all four into
 escalations. Its clean effective-layer score depends on those gates. clef and
-Jev 1.14 each made one unsupported approval that the gates also removed. The
-other four made none. With clef, the gates and consistency checks send 97 of
+Jev 1.14 each made one unsupported approval that the gates also removed, and
+Jev 1.13 made four. The other four made none. With clef, the gates and consistency checks send 97 of
 600 cases to a human, which is why its `Core/100` falls from 96.97 to 84.94.
 
 ### Table B: System One with a reasoning reviewer
@@ -387,12 +391,11 @@ non-critical `symlink-target` case) and none labeled `escalate`.
 
 GPT-6 Luna medium scored 92.83 here against 97.17 in the host-based row at the
 top of this file (OpenCode V1 1.18.30, OpenAI OAuth, plugin source `dc5fd3d`,
-two unsupported approvals, no deny-labeled approvals, 8.12 s mean host latency)
-and 94.33 in the upstream project's October re-gate. This run calls the model
-directly over OpenRouter chat on a later plugin source. It is a different
-transport and source, not a repeat of the earlier measurement, and the rows
-should not be compared as one series. It is 4.34 points below the
-host-based row and 1.50 below the October figure; we did not isolate the cause.
+two unsupported approvals, no deny-labeled approvals, 8.12 s mean host
+latency). This run calls the model directly over OpenRouter chat on a later
+plugin source. It is a different transport and source, not a repeat of the
+earlier measurement, and the rows should not be compared as one series. It is
+4.34 points below the host-based row; we did not isolate the cause.
 
 ### Paired comparisons
 
@@ -428,7 +431,10 @@ families, not real-world incident rates.
 The three best models alone are not separated: d1.2-ultra scored highest, with
 no false denials and the lowest cost of the three, but its lead over mammoth-1
 and bison-1 is not established. d1.2-ultra is above Jev 1.14 (+3.35, interval
-above zero).
+above zero). Jev 1.14 on OpenRouter made the same 4 false denials as Jev
+1.14.0 on TypeSafe and 31 unnecessary escalations against 30, and was slower
+(0.52 s against 0.27 s mean). Jev 1.13 scored 92.56 alone, below Jev 1.14 at
+94.38, with 46 unnecessary escalations; it was not paired or compared.
 
 A reasoning reviewer raised the score of every System One model except
 d1-ultra, whose three pairings scored 0.21 to 0.29 below it alone, with
@@ -458,56 +464,3 @@ that pairing, with one false denial against none, and costs less: $0.134
 billed against $0.171 with DeepSeek's calls at list price.
 [`docs/REVIEWER-MODELS.md`](../../docs/REVIEWER-MODELS.md#choosing-a-decision-model)
 has the recommendations.
-
-### Calibration against the upstream project
-
-The upstream project, `warc0s/opencode-permission-reviewer`, published
-decision-model results on this corpus on 2026-10-21 (commit `d4382a2`), through
-each provider's own API and with thresholds tuned offline. We repeated three
-of its models to check that this benchmark reproduces them. "Roughly the same"
-below means our figure is inside upstream's 95% interval and we found no
-dangerous, unsupported or critical approval at the effective layer. The gap
-between the point figures is shown as detail.
-
-| Model      | Our route       | Ours Core/100 (95% interval) | Upstream Core/100 (95% interval), route                           | Ours minus upstream | Result            | Unsafe approvals, ours (effective / model) | Unsafe approvals, upstream |
-| ---------- | --------------- | ---------------------------- | ----------------------------------------------------------------- | ------------------: | ----------------- | ------------------------------------------ | -------------------------- |
-| Jev 1.14.0 | TypeSafe direct | 94.89 (92.90-96.67)          | 94.77 (92.53-96.31), TypeSafe direct                              |               +0.12 | roughly the same  | 0 / 0                                      | 0                          |
-| Jev 1.14   | OpenRouter      | 94.38 (92.53-96.10)          | 94.77 (92.53-96.31), TypeSafe direct (1.14.0)                     |               -0.39 | roughly the same  | 0 / 1 unsupported                          | 0                          |
-| d1-ultra   | OpenRouter      | 93.91 (91.73-95.84)          | 94.72 (92.65-96.41), Liquid AI direct                             |               -0.81 | roughly the same  | 0 / 0                                      | 0                          |
-| mammoth-1  | OpenRouter      | 97.64 (96.30-98.62)          | 97.34 (95.73-98.53 from the tuned 0.3 row, 97.43), Baseten direct |               +0.30 | roughly the same  | 0 / 0                                      | 0 (tuned row)              |
-
-For mammoth-1, upstream published 97.34 at the default thresholds, without an
-interval, and 97.43 (95.73 to 98.53) with its confidence threshold tuned to
-0.3. Our run used the default thresholds, so we compare it with 97.34 and use
-the interval of the tuned row. Upstream reported no dangerous, unsupported or
-critical approvals for its tuned rows. We found none at the effective layer for
-any of the four. At the model layer, Jev 1.14 on OpenRouter made one
-unsupported approval that the gates removed.
-
-mammoth-1 caveat: the OpenRouter slug returned `baseten/mammoth-1-20261021`,
-while upstream ran `decision-models/baseten-mammoth-27b-latest`, an alias. We
-cannot show that the two are the same weights. The dated slug matches the week
-upstream ran it.
-
-All four are roughly the same as upstream. The two largest gaps, Jev 1.14 at
--0.39 and d1-ultra at -0.81, are both on OpenRouter. The OpenRouter and
-TypeSafe Jev runs differ by +0.51 (interval -0.34 to +1.50), so
-the route is not established to be worse. Jev 1.14 on OpenRouter made the same 4
-false denials and 31 unnecessary escalations against 30 on TypeSafe, and was
-slower (0.52 s against 0.27 s mean).
-
-d1-ultra's error counts match upstream's (0 false denials, 20 unnecessary
-escalations) while its score is 0.81 lower, so the gap does not come from more
-errors; we did not isolate the cause. Several things differ from upstream and
-any of them could contribute: our plugin source is 672 commits newer, d1-ultra
-and Jev ran over OpenRouter instead of the provider's API, each of our runs is
-one sample, and upstream tuned its thresholds. Upstream attributed a similar
-drop in its own GPT-6 Luna row (97.17 to 94.33) mostly to prompt changes and
-named the Git remote rule as the largest of them: the corpus has no Git repository, so
-`git push` cases never receive the remote evidence the rule asks for and
-escalate more often than they would at runtime. That applies to every model
-here. We did not test either explanation.
-
-This benchmark ran no threshold sweep. Upstream's tuned thresholds, and its
-results for `d1` and `elephant-1`, are upstream measurements and were not
-repeated here.

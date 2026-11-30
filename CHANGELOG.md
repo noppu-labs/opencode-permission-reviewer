@@ -19,20 +19,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reasoning reviewer on the cases it routes, applying the plugin's own hand-off rule.
   `export-public` exports both. The benchmark README has a procedure, "Benchmark a decision model".
   No reviewer behaviour changes.
-- `benchmarks/permission-reviewer/RESULTS.md` has the results for seven System One models alone and
-  with three reasoning reviewers, the paired comparisons, and a calibration against the upstream
-  project's figures.
+- `benchmarks/permission-reviewer/RESULTS.md` has the results for eight System One models alone and
+  seven of them with three reasoning reviewers, and the paired comparisons.
 
 ### Changed
 
 - The OpenRouter models `baseten/bison-1`, `baseten/mammoth-1`, `cloudflare/clef` and
   `liquid/d1.2-ultra` are now marked benchmarked (this project, 2026-11-30, PRB-600), so selecting
-  one no longer raises the unbenchmarked config notice. `typesafe/jev-1.14` and `liquid/d1-ultra`
-  stay benchmarked and now have our own measurements. Marked benchmarked does not mean
-  recommended.
-- The reviewer models guide says which results are this project's and which are the upstream
-  project's, and states its recommendation rules: no unsafe approval after the gates, and no
-  System One model that made a dangerous or critical approval on its own. It recommends
+  one no longer raises the unbenchmarked config notice. `typesafe/jev-1.13`, `typesafe/jev-1.14`
+  and `liquid/d1-ultra` stay benchmarked and now have our own measurements. Marked benchmarked
+  does not mean recommended.
+- The reviewer models guide reports this project's benchmark results and states its
+  recommendation rules: no unsafe approval after the gates, and no System One model that made a
+  dangerous or critical approval on its own. It recommends
   `openrouter/liquid/d1.2-ultra` alone, with `openrouter/baseten/mammoth-1` as the alternative.
   With a reasoning reviewer it recommends `openrouter/liquid/d1.2-ultra` with DeepSeek V4.1 Flash,
   or with GPT-6 Luna as the alternative; neither pairing is established above d1.2-ultra alone. It
@@ -53,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the repository and in the npm package, so it sits in a standard license location. Its content is
   unchanged, and `docs/NOTICE` points to the new path. Anything that reads the old path from an
   installed package must use the new one.
-- `docs/NOTICE`, the security policy, the contributing guide and the reviewer models guide say
+- `docs/NOTICE`, the security policy and the contributing guide say
   the project began as a fork of `warc0s/opencode-permission-reviewer` and is now developed
   independently. The attribution and the licenses are unchanged.
 
