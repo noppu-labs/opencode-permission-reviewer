@@ -166,7 +166,8 @@ Use `<slug>` for a short label of the model.
 5. Optional, for each reasoning model: copy a profile from
    [`examples/models.reasoning-openrouter.example.json`](./examples/models.reasoning-openrouter.example.json)
    into a model file, run it on the System One run's difficult decisions, combine
-   the two runs, then score and export the combined run:
+   the two runs, then score and export the combined run. `<reasoning>` is the
+   reasoning profile's `id`, such as `gpt-6-luna-medium`:
 
    ```sh
    bun cli.mjs run --repo ../.. --models models.<reasoning>.local.json \
