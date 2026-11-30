@@ -35,14 +35,14 @@
       }
     },
     {
-      "id": "deepseek-v4.1-flash-medium",
+      "id": "deepseek-v4.1-flash-high",
       "model": "deepseek/deepseek-v4.1-flash-1017",
       "endpoint": "https://openrouter.ai/api/v1/chat/completions",
       "apiKeyEnv": "OPENROUTER_API_KEY",
       "format": "text",
       "parameters": {
         "reasoning": {
-          "effort": "medium"
+          "effort": "high"
         },
         "max_tokens": 8000
       },

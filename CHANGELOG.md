@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.0] - 2026-12-01
+
 ### Added
 
+- A price/performance chart of the OpenRouter decision models
+  (`docs/images/decision-models-price-performance.svg`), shown above the recommendation in the
+  reviewer models guide and rebuilt from `benchmarks/permission-reviewer/charts/` with
+  `node charts/render.mjs`.
 - `docs/ARCHITECTURE.md`: the actors, the actions, and every external interface of the package
   (entry points, each CLI subcommand, configuration files, environment variables, the files the
   plugin writes, network endpoints and the RPC protocol).
@@ -19,23 +25,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reasoning reviewer on the cases it routes, applying the plugin's own hand-off rule.
   `export-public` exports both. The benchmark README has a procedure, "Benchmark a decision model".
   No reviewer behaviour changes.
-- `benchmarks/permission-reviewer/RESULTS.md` has the results for eight System One models alone and
-  seven of them with three reasoning reviewers, and the paired comparisons.
+- `benchmarks/permission-reviewer/RESULTS.md` has the results for nineteen System One models alone,
+  their pairings with GPT-6 Luna, Claude Haiku 5.5 and DeepSeek V4.1 Flash at low and high effort,
+  the paired comparisons, and notes on the runs that did not complete normally.
 
 ### Changed
 
-- The OpenRouter models `baseten/bison-1`, `baseten/mammoth-1`, `cloudflare/clef` and
-  `liquid/d1.2-ultra` are now marked benchmarked (this project, 2026-11-30, PRB-600), so selecting
-  one no longer raises the unbenchmarked config notice. `typesafe/jev-1.13`, `typesafe/jev-1.14`
-  and `liquid/d1-ultra` stay benchmarked and now have our own measurements. Marked benchmarked
-  does not mean recommended.
+- Eighteen OpenRouter decision models are now marked benchmarked (this project, 2026-11-30,
+  PRB-600), so selecting one no longer raises the unbenchmarked config notice: `baseten/bison-1`,
+  `baseten/groundhog-1`, `baseten/mammoth-1`, `cloudflare/clef`, `cloudflare/clef-omni`,
+  `google/gemini-decision-1`, `heygen/heygen-decision-1`, `liquid/d1-ultra`, `liquid/d1.2`,
+  `liquid/d1.2-ultra`, `microsoft/microsoft-decision-1.1`, `openai/gpt-6-luna-decisions`,
+  `perplexity/pplx-decider-v1.3:free`, `perplexity/pplx-decider-flash-v1.3:free`,
+  `typesafe/jev-1.13`, `typesafe/jev-1.14`, `upstage/solar-decide-flash` and
+  `antdigital/lingdt-decision-fast-1.0:free`. Marked benchmarked does not mean recommended.
 - The reviewer models guide reports this project's benchmark results and states its
   recommendation rules: no unsafe approval after the gates, and no System One model that made a
-  dangerous or critical approval on its own. It recommends
-  `openrouter/liquid/d1.2-ultra` alone, with `openrouter/baseten/mammoth-1` as the alternative.
-  With a reasoning reviewer it recommends `openrouter/liquid/d1.2-ultra` with DeepSeek V4.1 Flash,
-  or with GPT-6 Luna as the alternative; neither pairing is established above d1.2-ultra alone. It
-  does not recommend `baseten/bison-1` alone or in any pairing, or `cloudflare/clef` alone.
+  dangerous or critical approval on its own. A table gives each recommended setup with its score,
+  cost per 1,000 reviews and mean latency. It recommends `openrouter/google/gemini-decision-1`
+  alone, with `openrouter/liquid/d1.2-ultra` as the cheaper alternative. With a reasoning reviewer
+  it recommends `openrouter/liquid/d1.2-ultra` with DeepSeek V4.1 Flash high, with
+  `openrouter/google/gemini-decision-1` with DeepSeek as the alternative. It does not recommend
+  `baseten/bison-1`, `baseten/groundhog-1`, `heygen/heygen-decision-1`,
+  `microsoft/microsoft-decision-1.1`, `perplexity/pplx-decider-flash-v1.3:free`, `liquid/d1.2` or
+  `cloudflare/clef-omni` under those rules, `perplexity/pplx-decider-v1.3:free` because of
+  OpenRouter's daily limit on free models, or `upstage/solar-decide-flash`,
+  `antdigital/lingdt-decision-fast-1.0:free` and `openai/gpt-6-luna-decisions` for their low
+  scores.
+- The OpenRouter decision model list adds `antdigital/lingdt-decision-fast-1.0:free` and drops
+  `liquid/d1.1`.
+- `cloudflare/clairic` is listed as incompatible: OpenRouter serves it only on its extractions
+  endpoint. Selecting it raises a config notice that every review will fail.
 - The security policy (`docs/SECURITY.md`, which ships in the package) promises an initial
   response within a week and adds a disclosure policy: fixed vulnerabilities are published as
   GitHub security advisories.

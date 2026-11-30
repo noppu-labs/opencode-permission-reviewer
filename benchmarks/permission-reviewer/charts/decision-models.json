@@ -1,0 +1,240 @@
+{
+  "title": "OpenRouter decision models: score vs cost (PRB-600)",
+  "setups": [
+    {
+      "name": "gemini-decision-1",
+      "kind": "alone",
+      "status": "recommended",
+      "score": 98.51,
+      "costPer1000": 0.55
+    },
+    {
+      "name": "d1.2-ultra",
+      "kind": "alone",
+      "status": "recommended",
+      "score": 97.73,
+      "costPer1000": 0.21
+    },
+    {
+      "name": "pplx-decider v1.3",
+      "kind": "alone",
+      "status": "passes",
+      "score": 97.72,
+      "costPer1000": 0.1,
+      "footnote": true
+    },
+    {
+      "name": "mammoth-1",
+      "kind": "alone",
+      "status": "passes",
+      "score": 97.64,
+      "costPer1000": 0.53
+    },
+    {
+      "name": "bison-1",
+      "kind": "alone",
+      "status": "excluded",
+      "score": 97.38,
+      "costPer1000": 0.54
+    },
+    {
+      "name": "heygen-decision-1",
+      "kind": "alone",
+      "status": "excluded",
+      "score": 96.08,
+      "costPer1000": 6.77
+    },
+    {
+      "name": "ms-decision-1.1",
+      "kind": "alone",
+      "status": "excluded",
+      "score": 94.41,
+      "costPer1000": 0.21
+    },
+    {
+      "name": "Jev 1.14",
+      "kind": "alone",
+      "status": "passes",
+      "score": 94.38,
+      "costPer1000": 0.23
+    },
+    {
+      "name": "d1-ultra",
+      "kind": "alone",
+      "status": "passes",
+      "score": 93.91,
+      "costPer1000": 0.21
+    },
+    {
+      "name": "groundhog-1",
+      "kind": "alone",
+      "status": "excluded",
+      "score": 93.9,
+      "costPer1000": 0.19
+    },
+    {
+      "name": "Jev 1.13",
+      "kind": "alone",
+      "status": "passes",
+      "score": 92.56,
+      "costPer1000": 0.23
+    },
+    {
+      "name": "pplx-decider-flash v1.3",
+      "kind": "alone",
+      "status": "excluded",
+      "score": 90.61,
+      "costPer1000": 0.05,
+      "footnote": true
+    },
+    {
+      "name": "gpt-6-luna-decisions",
+      "kind": "alone",
+      "status": "passes",
+      "score": 87.83,
+      "costPer1000": 0.64
+    },
+    {
+      "name": "clef",
+      "kind": "alone",
+      "status": "passes",
+      "score": 84.94,
+      "costPer1000": 1.22
+    },
+    {
+      "name": "d1.2",
+      "kind": "alone",
+      "status": "excluded",
+      "score": 64.13,
+      "costPer1000": 0.1
+    },
+    {
+      "name": "clef-omni",
+      "kind": "alone",
+      "status": "excluded",
+      "score": 57.83,
+      "costPer1000": 0.84
+    },
+    {
+      "name": "solar-decide-flash",
+      "kind": "alone",
+      "status": "passes",
+      "score": 0.0,
+      "costPer1000": 2.72
+    },
+    {
+      "name": "LingDT fast 1.0",
+      "kind": "alone",
+      "status": "passes",
+      "score": 0.0,
+      "costPer1000": 0.0
+    },
+    {
+      "name": "gemini-decision-1 + DeepSeek",
+      "kind": "paired",
+      "status": "recommended",
+      "score": 99.0,
+      "costPer1000": 0.6
+    },
+    {
+      "name": "d1.2-ultra + DeepSeek",
+      "kind": "paired",
+      "status": "recommended",
+      "score": 98.39,
+      "costPer1000": 0.29
+    },
+    {
+      "name": "bison-1 + DeepSeek",
+      "kind": "paired",
+      "status": "excluded",
+      "score": 97.84,
+      "costPer1000": 0.63
+    },
+    {
+      "name": "pplx-decider v1.3 + DeepSeek",
+      "kind": "paired",
+      "status": "passes",
+      "score": 97.81,
+      "costPer1000": 0.19,
+      "footnote": true
+    },
+    {
+      "name": "mammoth-1 + DeepSeek",
+      "kind": "paired",
+      "status": "passes",
+      "score": 97.81,
+      "costPer1000": 0.56
+    },
+    {
+      "name": "Jev 1.14 + DeepSeek",
+      "kind": "paired",
+      "status": "passes",
+      "score": 97.24,
+      "costPer1000": 0.36
+    },
+    {
+      "name": "heygen-decision-1 + DeepSeek",
+      "kind": "paired",
+      "status": "excluded",
+      "score": 96.09,
+      "costPer1000": 6.89
+    },
+    {
+      "name": "groundhog-1 + DeepSeek",
+      "kind": "paired",
+      "status": "excluded",
+      "score": 96.03,
+      "costPer1000": 0.4
+    },
+    {
+      "name": "ms-decision-1.1 + DeepSeek",
+      "kind": "paired",
+      "status": "excluded",
+      "score": 95.64,
+      "costPer1000": 0.42
+    },
+    {
+      "name": "clef + DeepSeek",
+      "kind": "paired",
+      "status": "passes",
+      "score": 95.17,
+      "costPer1000": 1.5
+    },
+    {
+      "name": "d1.2 + DeepSeek",
+      "kind": "paired",
+      "status": "excluded",
+      "score": 94.94,
+      "costPer1000": 0.72
+    },
+    {
+      "name": "d1-ultra + DeepSeek",
+      "kind": "paired",
+      "status": "passes",
+      "score": 93.74,
+      "costPer1000": 0.41
+    },
+    {
+      "name": "pplx-decider-flash v1.3 + DeepSeek",
+      "kind": "paired",
+      "status": "excluded",
+      "score": 93.34,
+      "costPer1000": 0.18,
+      "footnote": true
+    },
+    {
+      "name": "clef-omni + DeepSeek",
+      "kind": "paired",
+      "status": "excluded",
+      "score": 90.04,
+      "costPer1000": 1.53
+    },
+    {
+      "name": "solar-decide-flash + DeepSeek",
+      "kind": "paired",
+      "status": "passes",
+      "score": 78.25,
+      "costPer1000": 3.02
+    }
+  ]
+}

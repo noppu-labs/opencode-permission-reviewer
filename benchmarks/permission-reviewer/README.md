@@ -135,6 +135,11 @@ measures the hybrid route with a reasoning follow-up. Run it from this directory
 with the provider's key in the environment (`OPENROUTER_API_KEY` for OpenRouter).
 Use `<slug>` for a short label of the model.
 
+Before you start, read the model's description on its OpenRouter page. Skip a
+model built for a different job, such as image, video or audio moderation, or
+extraction: OpenRouter serves some of those only on another endpoint, and the
+others tend to score poorly and cost more here.
+
 1. Copy
    [`examples/models.system-one-openrouter.example.json`](./examples/models.system-one-openrouter.example.json)
    to `models.<slug>.local.json` and set `id`, `provider`, and `model`. The
@@ -150,9 +155,18 @@ Use `<slug>` for a short label of the model.
      --concurrency 2 --format-retries 0 --http-retries 2
    ```
 
-3. Run the complete corpus. If some cases end in transport failures, rerun the
-   same command once with `--resume`; a run counts as complete and valid only
-   when every case was attempted and none has a `transport-error` row.
+   This case uses about 5,000 input tokens on most models. If the usage is far
+   above that, the provider counts the request differently, and the complete
+   run costs that many times more. Multiply the input tokens by 600 and by the
+   model's input price before you continue. Models that did this in our runs
+   were also slow and scored poorly, though that is a warning, not a rule.
+
+3. Run the complete corpus. A run counts as complete and valid only when every
+   case was attempted and none has a `transport-error` row. `--resume` finishes
+   cases an interrupted run never reached; it does not retry a case that ended
+   in a transport failure. If some cases failed, run the corpus again into a new
+   `--out` directory. For rate limits (HTTP 429), add `--concurrency 1` and a
+   `--min-request-delay-ms` and `--max-request-delay-ms` gap between requests.
 
    ```sh
    bun cli.mjs run --repo ../.. --models models.<slug>.local.json \
@@ -186,7 +200,9 @@ Use `<slug>` for a short label of the model.
 
 6. Add the row to [`RESULTS.md`](./RESULTS.md). If the model is on OpenRouter, set
    `benchmarked: true` for it in
-   `src/modules/config/models/openrouter-decision-models.ts`.
+   `src/modules/config/models/openrouter-decision-models.ts`, add the setup to
+   `charts/decision-models.json` and run `node charts/render.mjs` to rebuild the
+   price/performance chart.
 
 Use the plugin's default thresholds; do not sweep them. Never commit `runs/`,
 `reviews/`, or a `models.*.local.json` file that holds account-specific details.
