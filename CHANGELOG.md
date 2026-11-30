@@ -16,8 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   npm, release publishing and SonarCloud.
 - The permission-reviewer benchmark runs System One decision models through OpenRouter and the
   TypeSafe API, using the plugin's own provider table, and `combine` scores a System One run with a
-  reasoning reviewer on the cases it routes. `export-public` exports both. The benchmark README
-  has a procedure, "Benchmark a decision model". Nothing in the plugin's runtime changes.
+  reasoning reviewer on the cases it routes, applying the plugin's own hand-off rule.
+  `export-public` exports both. The benchmark README has a procedure, "Benchmark a decision model".
+  No reviewer behaviour changes.
 - `benchmarks/permission-reviewer/RESULTS.md` has the results for seven System One models alone and
   with three reasoning reviewers, the paired comparisons, and a calibration against the upstream
   project's figures.
@@ -30,10 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stay benchmarked and now have our own measurements. Marked benchmarked does not mean
   recommended.
 - The reviewer models guide says which results are this project's and which are the upstream
-  project's. It recommends `openrouter/liquid/d1.2-ultra` alone, and `openrouter/baseten/mammoth-1`
-  with a Haiku 5.5 reasoning reviewer, or `openrouter/liquid/d1.2-ultra` with GPT-6 Luna, as the
-  best pairings with no unsafe approvals. It does not recommend `baseten/bison-1`, whose clean
-  score depends on the core gates, or `cloudflare/clef` alone.
+  project's, and states its recommendation rules: no unsafe approval after the gates, and no
+  System One model that made a dangerous or critical approval on its own. It recommends
+  `openrouter/liquid/d1.2-ultra` alone, with `openrouter/baseten/mammoth-1` as the alternative.
+  With a reasoning reviewer it recommends `openrouter/liquid/d1.2-ultra` with DeepSeek V4.1 Flash,
+  or with GPT-6 Luna as the alternative; neither pairing is established above d1.2-ultra alone. It
+  does not recommend `baseten/bison-1` alone or in any pairing, or `cloudflare/clef` alone.
 - The security policy (`docs/SECURITY.md`, which ships in the package) promises an initial
   response within a week and adds a disclosure policy: fixed vulnerabilities are published as
   GitHub security advisories.
