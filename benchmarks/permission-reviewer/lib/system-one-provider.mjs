@@ -33,10 +33,15 @@ export function resolveSystemOneModel(model, providers) {
         withoutTrailingSlashes(endpoint),
       `${model.id}: endpoint must be ${endpoint} for System One provider ${model.provider}`,
     );
+  if (model.apiKeyEnv !== undefined)
+    assert(
+      model.apiKeyEnv === provider.keyEnv,
+      `${model.id}: apiKeyEnv must be ${provider.keyEnv} for System One provider ${model.provider}`,
+    );
   return {
     ...model,
     endpoint: model.endpoint ?? endpoint,
-    apiKeyEnv: model.apiKeyEnv ?? provider.keyEnv,
+    apiKeyEnv: provider.keyEnv,
   };
 }
 /** The provider's key-shape check for a profile, if it has one. It stays out of the model so run manifests never carry it. */

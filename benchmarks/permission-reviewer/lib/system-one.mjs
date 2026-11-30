@@ -8,7 +8,9 @@ export async function requestSystemOne(
   { timeoutMs = 120000, signal, fetchImpl, keyShape } = {},
 ) {
   const started = performance.now();
-  const key = process.env[model.apiKeyEnv];
+  const raw = process.env[model.apiKeyEnv];
+  // The plugin trims a provider's key; a legacy profile's key is sent as set.
+  const key = model.provider === undefined ? raw : raw?.trim();
   if (!key)
     throw new Error(
       `Missing credential environment variable ${model.apiKeyEnv}`,

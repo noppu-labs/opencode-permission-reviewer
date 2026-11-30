@@ -137,11 +137,16 @@ test("refuses an incompatible model", () => {
 });
 
 test("refuses a foreign endpoint and tolerates a trailing slash on the provider's own", () => {
-  assert.throws(() =>
-    resolveSystemOneModel(
-      { ...clef, endpoint: "https://evil.invalid/api" },
-      stub,
-    ),
+  assert.throws(
+    () =>
+      resolveSystemOneModel(
+        { ...clef, endpoint: "https://evil.invalid/api" },
+        stub,
+      ),
+    {
+      message:
+        "clef: endpoint must be https://openrouter.ai/api for System One provider openrouter",
+    },
   );
   assert.equal(
     resolveSystemOneModel(
@@ -183,12 +188,19 @@ test("refuses a foreign typesafe endpoint", () => {
   );
 });
 
-test("an explicit apiKeyEnv is kept", () => {
-  const resolved = resolveSystemOneModel(
-    { ...clef, apiKeyEnv: "MY_KEY" },
-    stub,
+test("an explicit apiKeyEnv must be the provider's own", () => {
+  assert.equal(
+    resolveSystemOneModel({ ...clef, apiKeyEnv: "OPENROUTER_API_KEY" }, stub)
+      .apiKeyEnv,
+    "OPENROUTER_API_KEY",
   );
-  assert.equal(resolved.apiKeyEnv, "MY_KEY");
+  assert.throws(
+    () => resolveSystemOneModel({ ...clef, apiKeyEnv: "MY_KEY" }, stub),
+    {
+      message:
+        "clef: apiKeyEnv must be OPENROUTER_API_KEY for System One provider openrouter",
+    },
+  );
 });
 
 test("key shape comes from the provider and never rides on the model", () => {

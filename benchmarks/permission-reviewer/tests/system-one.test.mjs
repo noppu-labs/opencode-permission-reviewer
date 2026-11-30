@@ -190,6 +190,33 @@ test("a key that matches the shape is sent", async () => {
   }
 });
 
+test("a provider profile's key is trimmed before the shape check, as the plugin does", async () => {
+  const key = `sk-or-v1-${"a1".repeat(32)}`;
+  process.env.PRB_SYSTEM_ONE_TEST_KEY = ` ${key}\n`;
+  try {
+    let sent;
+    await requestSystemOne(
+      { ...model, provider: "openrouter" },
+      {
+        systemOne: {
+          state: "evidence",
+          questions: { outcome: { type: "noul", instructions: "Safe?" } },
+        },
+      },
+      {
+        keyShape: { pattern: /^sk-or-v1-[0-9a-f]+$/, message: "bad shape" },
+        fetchImpl: async (_url, options) => {
+          sent = new Headers(options.headers).get("authorization");
+          return Response.json({});
+        },
+      },
+    );
+    assert.equal(sent, `Bearer ${key}`);
+  } finally {
+    delete process.env.PRB_SYSTEM_ONE_TEST_KEY;
+  }
+});
+
 test("returned model", async () => {
   const clef = resolveSystemOneModel(
     {
