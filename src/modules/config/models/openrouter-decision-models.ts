@@ -13,7 +13,6 @@ export const OPENROUTER_DECISION_MODELS = {
     "baseten/groundhog-1": { benchmarked: false },
     "baseten/joey-1": { benchmarked: false },
     "baseten/mammoth-1": { benchmarked: true },
-    "cloudflare/clairic": { benchmarked: false },
     "cloudflare/clef": { benchmarked: true },
     "cloudflare/clef-flash": { benchmarked: false },
     "cloudflare/clef-omni": { benchmarked: false },
@@ -50,6 +49,7 @@ export const OPENROUTER_DECISION_MODELS = {
     "~typesafe/jev-latest": { benchmarked: false },
   },
   incompatible: {
+    "cloudflare/clairic": "served only on the extractions endpoint",
     "respan/span-01": "requires a different state shape",
     "respan/span-01-lite": "requires a different state shape",
     "respan/span-01-lite:free": "requires a different state shape",
