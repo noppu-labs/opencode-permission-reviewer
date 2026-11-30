@@ -146,9 +146,9 @@ config notice that the model has not been benchmarked as a reviewer.
   `openrouter/typesafe/jev-1.14:nitro`.
 - New models reach the list through a weekly pull request and arrive as unbenchmarked. Releases of
   the `typesafe/jev-<n>` and `liquid/d1…` families work before that pull request lands.
-- Three models are known to be incompatible with the reviewer's request: `respan/span-01`,
-  `respan/span-01-lite` and `scaledown/classify-1`. Every review with them fails, and the
-  config notice says so.
+- Four models are known to be incompatible with the reviewer's request: `respan/span-01`,
+  `respan/span-01-lite`, `scaledown/classify-1` and `cloudflare/clairic`, which OpenRouter serves
+  only as an extraction model. Every review with them fails, and the config notice says so.
 
 ### System One only
 
