@@ -7,6 +7,7 @@ export interface OpenRouterDecisionModels {
 // biome-ignore lint/nursery/useExplicitType: `as const satisfies` keeps the literal ids; an annotation would widen them
 export const OPENROUTER_DECISION_MODELS = {
   models: {
+    "antdigital/lingdt-decision-fast-1.0:free": { benchmarked: false },
     "baseten/bison-1": { benchmarked: true },
     "baseten/elephant-1": { benchmarked: false },
     "baseten/groundhog-1": { benchmarked: false },
@@ -21,7 +22,6 @@ export const OPENROUTER_DECISION_MODELS = {
     "heygen/heygen-decision-1-turbo": { benchmarked: false },
     "jaredpalmer/kev-4b": { benchmarked: false },
     "liquid/d1-ultra": { benchmarked: true },
-    "liquid/d1.1": { benchmarked: false },
     "liquid/d1.2": { benchmarked: false },
     "liquid/d1.2-ultra": { benchmarked: true },
     "microsoft/microsoft-decision-1": { benchmarked: false },
