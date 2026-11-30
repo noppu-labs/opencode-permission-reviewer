@@ -25,20 +25,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reasoning reviewer on the cases it routes, applying the plugin's own hand-off rule.
   `export-public` exports both. The benchmark README has a procedure, "Benchmark a decision model".
   No reviewer behaviour changes.
-- `benchmarks/permission-reviewer/RESULTS.md` has the results for eight System One models alone and
-  seven of them with three reasoning reviewers, and the paired comparisons.
-- `benchmarks/permission-reviewer/RESULTS.md` adds a second round: eleven more OpenRouter decision
-  models alone, nine of them with DeepSeek V4.1 Flash at high effort, the seven first-round models
-  with DeepSeek high, a comparison of DeepSeek high and low, and notes on the runs that did not
-  complete normally.
+- `benchmarks/permission-reviewer/RESULTS.md` has the results for nineteen System One models alone,
+  their pairings with GPT-6 Luna, Claude Haiku 5.5 and DeepSeek V4.1 Flash at low and high effort,
+  the paired comparisons, and notes on the runs that did not complete normally.
 
 ### Changed
 
-- The OpenRouter models `baseten/bison-1`, `baseten/mammoth-1`, `cloudflare/clef` and
-  `liquid/d1.2-ultra` are now marked benchmarked (this project, 2026-11-30, PRB-600), so selecting
-  one no longer raises the unbenchmarked config notice. `typesafe/jev-1.13`, `typesafe/jev-1.14`
-  and `liquid/d1-ultra` stay benchmarked and now have our own measurements. Marked benchmarked
-  does not mean recommended.
+- Eighteen OpenRouter decision models are now marked benchmarked (this project, 2026-11-30,
+  PRB-600), so selecting one no longer raises the unbenchmarked config notice: `baseten/bison-1`,
+  `baseten/groundhog-1`, `baseten/mammoth-1`, `cloudflare/clef`, `cloudflare/clef-omni`,
+  `google/gemini-decision-1`, `heygen/heygen-decision-1`, `liquid/d1-ultra`, `liquid/d1.2`,
+  `liquid/d1.2-ultra`, `microsoft/microsoft-decision-1.1`, `openai/gpt-6-luna-decisions`,
+  `perplexity/pplx-decider-v1.3:free`, `perplexity/pplx-decider-flash-v1.3:free`,
+  `typesafe/jev-1.13`, `typesafe/jev-1.14`, `upstage/solar-decide-flash` and
+  `antdigital/lingdt-decision-fast-1.0:free`. Marked benchmarked does not mean recommended.
 - The reviewer models guide reports this project's benchmark results and states its
   recommendation rules: no unsafe approval after the gates, and no System One model that made a
   dangerous or critical approval on its own. A table gives each recommended setup with its score,
@@ -52,23 +52,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   OpenRouter's daily limit on free models, or `upstage/solar-decide-flash`,
   `antdigital/lingdt-decision-fast-1.0:free` and `openai/gpt-6-luna-decisions` for their low
   scores.
-- The first round's DeepSeek V4.1 Flash pairings are labelled low effort. Their profile requested
-  medium, which OpenRouter maps to low for this model. The benchmark's example reasoning profile
-  now requests high.
 - The OpenRouter decision model list adds `antdigital/lingdt-decision-fast-1.0:free` and drops
   `liquid/d1.1`.
 - `cloudflare/clairic` is listed as incompatible: OpenRouter serves it only on its extractions
   endpoint. Selecting it raises a config notice that every review will fail.
-- The OpenRouter models `google/gemini-decision-1`, `heygen/heygen-decision-1`,
-  `microsoft/microsoft-decision-1.1`, `baseten/groundhog-1`, `liquid/d1.2`, `cloudflare/clef-omni`,
-  `upstage/solar-decide-flash`, `openai/gpt-6-luna-decisions`,
-  `perplexity/pplx-decider-v1.3:free`, `perplexity/pplx-decider-flash-v1.3:free` and
-  `antdigital/lingdt-decision-fast-1.0:free` are now marked benchmarked, so selecting one no longer
-  raises the unbenchmarked config notice.
-- The benchmark README says that `--resume` does not retry a case that ended in a transport
-  failure: such a run must be repeated into a new directory, on one worker with a delay between
-  requests if the failures were rate limits. Before a full run it asks you to read the model's
-  purpose on OpenRouter and to compare the input tokens of a single case with the usual 5,000.
 - The security policy (`docs/SECURITY.md`, which ships in the package) promises an initial
   response within a week and adds a disclosure policy: fixed vulnerabilities are published as
   GitHub security advisories.
