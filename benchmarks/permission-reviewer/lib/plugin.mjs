@@ -9,6 +9,7 @@ const CORE_MODULES = {
   policy: "src/modules/context/services/prompt/policy.ts",
   context: "src/modules/context/services/prompt/context.ts",
   config: "src/modules/config/services/config.ts",
+  providers: "src/modules/config/models/system-one-providers.ts",
   decision: "src/modules/decision/decision.ts",
   decisionGates: "src/modules/decision/decision-gates.ts",
   decisionSchema: "src/modules/decision/decision-schema.ts",

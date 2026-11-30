@@ -4,19 +4,23 @@ export const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
 export const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function systemOneRules(model, url) {
-  assert(url.protocol === "https:", "System One endpoint must use HTTPS.");
-  assert(
-    /^jev(?:-|$)/.test(model.model) || model.model === "typesafe/jev",
-    "System One transport requires a Jev model ID.",
-  );
+  const profile = model.provider === undefined;
+  if (url)
+    assert(url.protocol === "https:", "System One endpoint must use HTTPS.");
+  if (profile)
+    assert(
+      /^jev(?:-|$)/.test(model.model) || model.model === "typesafe/jev",
+      "System One transport requires a Jev model ID.",
+    );
   assert(
     model.format === "system_one",
     "System One transport requires system_one format.",
   );
-  assert(
-    model.apiKeyEnv !== undefined,
-    "System One transport requires apiKeyEnv.",
-  );
+  if (profile)
+    assert(
+      model.apiKeyEnv !== undefined,
+      "System One transport requires apiKeyEnv.",
+    );
   assert(
     model.parameters === undefined,
     "System One transport does not accept parameters.",

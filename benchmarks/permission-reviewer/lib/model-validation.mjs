@@ -22,6 +22,7 @@ const FORMATS = new Set(["text", "json_schema", "tool", "system_one"]);
 const ALLOWED = new Set([
   "id",
   "model",
+  "provider",
   "endpoint",
   "apiKeyEnv",
   "format",
@@ -37,6 +38,12 @@ const ALLOWED = new Set([
 
 function endpointURL(model, transport) {
   if (transport === "command-code-cli") return null;
+  if (
+    transport === "system-one" &&
+    model.provider !== undefined &&
+    model.endpoint === undefined
+  )
+    return null;
   assert(typeof model.endpoint === "string", `${model.id}: endpoint missing`);
   const url = new URL(model.endpoint);
   assert(
@@ -95,6 +102,13 @@ export function validateModel(model) {
   );
   const transport = model.transport ?? "chat-completions";
   assert(TRANSPORTS.includes(transport), `${model.id}: unsupported transport`);
+  if (model.provider !== undefined)
+    assert(
+      transport === "system-one" &&
+        typeof model.provider === "string" &&
+        model.provider.length > 0,
+      `${model.id}: provider names a System One provider and needs the system-one transport`,
+    );
   const url = endpointURL(model, transport);
   assert(
     FORMATS.has(model.format ?? "text"),

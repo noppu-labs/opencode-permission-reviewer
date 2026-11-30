@@ -49,6 +49,7 @@ export function replayAdapter(snapshot, core) {
     snapshot,
     schema: core.decisionSchema.DECISION_SCHEMA,
     promptVersion: core.policy.REVIEWER_PROMPT_VERSION,
+    systemOneProviders: core.providers.SYSTEM_ONE_PROVIDERS,
     parse: (text) => core.decision.parseDecisionFromText(text),
     parseObject: (obj) => core.decision.parseDecision(obj),
     parseSystemOne: (obj, cfg) => core.systemOne.parseSystemOneReview(obj, cfg),

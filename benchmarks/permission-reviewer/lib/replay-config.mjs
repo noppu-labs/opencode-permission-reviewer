@@ -19,15 +19,17 @@ const SYSTEM_ONE_KEY_ENVS = {
 const lookup = (table, key) =>
   Object.hasOwn(table, key) ? table[key] : undefined;
 const systemOneProvider = (model) =>
-  model.model === "typesafe/jev"
-    ? "commandcode"
-    : ((model.endpoint === undefined
-        ? undefined
-        : lookup(SYSTEM_ONE_ENDPOINTS, model.endpoint.replace(/\/+$/, ""))) ??
-      (model.apiKeyEnv === undefined
-        ? undefined
-        : lookup(SYSTEM_ONE_KEY_ENVS, model.apiKeyEnv)) ??
-      "typesafe-ai");
+  model.provider !== undefined
+    ? model.provider
+    : model.model === "typesafe/jev"
+      ? "commandcode"
+      : ((model.endpoint === undefined
+          ? undefined
+          : lookup(SYSTEM_ONE_ENDPOINTS, model.endpoint.replace(/\/+$/, ""))) ??
+        (model.apiKeyEnv === undefined
+          ? undefined
+          : lookup(SYSTEM_ONE_KEY_ENVS, model.apiKeyEnv)) ??
+        "typesafe-ai");
 const reviewerModel = (model, base) =>
   model?.transport === "system-one"
     ? `${systemOneProvider(model)}/${model.model}`

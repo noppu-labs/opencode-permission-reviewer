@@ -32,3 +32,28 @@ export const replay = (prepared, result) =>
     auxiliarySession: () => false,
     observe: () => {},
   });
+const questions = await core(
+  "src/modules/reviewer/services/system-one-questions.ts",
+);
+const AUTHORIZED = new Set(["material_authorization", "within_intent_scope"]);
+/** A confident allow answer to every System One question. */
+export const allowAnswers = () =>
+  Object.fromEntries(
+    Object.entries(questions.SYSTEM_ONE_QUESTIONS).map(([key, question]) => {
+      if (question.type === "noul")
+        return [key, { type: "noul", noul: AUTHORIZED.has(key) ? 1 : 0 }];
+      const [first, ...rest] = Object.keys(question.criteria);
+      return [
+        key,
+        {
+          type: "choice",
+          choice: first,
+          confidence: 1,
+          probabilities: Object.fromEntries([
+            [first, 1],
+            ...rest.map((other) => [other, 0]),
+          ]),
+        },
+      ];
+    }),
+  );

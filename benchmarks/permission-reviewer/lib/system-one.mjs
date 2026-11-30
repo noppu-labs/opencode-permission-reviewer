@@ -5,7 +5,7 @@ import { safeError } from "./util.mjs";
 export async function requestSystemOne(
   model,
   prepared,
-  { timeoutMs = 120000, signal, fetchImpl } = {},
+  { timeoutMs = 120000, signal, fetchImpl, keyShape } = {},
 ) {
   const started = performance.now();
   const key = process.env[model.apiKeyEnv];
@@ -13,6 +13,14 @@ export async function requestSystemOne(
     throw new Error(
       `Missing credential environment variable ${model.apiKeyEnv}`,
     );
+  if (keyShape && !keyShape.pattern.test(key))
+    return {
+      ok: false,
+      status: null,
+      error: keyShape.message,
+      rawText: "",
+      latencyMs: performance.now() - started,
+    };
   try {
     const client = new TypeSafeClient({
       apiKey: key,

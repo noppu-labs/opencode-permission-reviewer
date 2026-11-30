@@ -3,7 +3,13 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { validateModel } from "../lib/model-validation.mjs";
 import { sha256 } from "../lib/util.mjs";
-import { adapter, bashInput, core, textModel } from "./plugin-fixtures.mjs";
+import {
+  adapter,
+  allowAnswers,
+  bashInput,
+  core,
+  textModel,
+} from "./plugin-fixtures.mjs";
 
 const { DEFAULT_CONFIG } = await core("src/modules/config/services/config.ts");
 const policy = await core("src/modules/context/services/prompt/policy.ts");
@@ -154,29 +160,6 @@ test("the adapter's parsers are the core's decision and System One parsers", asy
   );
   assert.deepEqual(adapter.promptVersion, policy.REVIEWER_PROMPT_VERSION);
 });
-
-const AUTHORIZED = new Set(["material_authorization", "within_intent_scope"]);
-/** A confident allow answer to every System One question. */
-const allowAnswers = () =>
-  Object.fromEntries(
-    Object.entries(questions.SYSTEM_ONE_QUESTIONS).map(([key, question]) => {
-      if (question.type === "noul")
-        return [key, { type: "noul", noul: AUTHORIZED.has(key) ? 1 : 0 }];
-      const [first, ...rest] = Object.keys(question.criteria);
-      return [
-        key,
-        {
-          type: "choice",
-          choice: first,
-          confidence: 1,
-          probabilities: Object.fromEntries([
-            [first, 1],
-            ...rest.map((other) => [other, 0]),
-          ]),
-        },
-      ];
-    }),
-  );
 
 test("a Jev answer parses under each example System One profile", async () => {
   for (const [file, returned, expected] of [
