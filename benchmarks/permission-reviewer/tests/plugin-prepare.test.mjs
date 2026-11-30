@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { validateModel } from "../lib/model-validation.mjs";
+import { resolveSystemOneModel } from "../lib/system-one-provider.mjs";
 import { sha256 } from "../lib/util.mjs";
 import {
   adapter,
@@ -173,13 +174,20 @@ test("a Jev answer parses under each example System One profile", async () => {
       "typesafe/jev",
       "commandcode/typesafe/jev",
     ],
+    [
+      "models.system-one-openrouter.example.json",
+      "cloudflare/clef",
+      "openrouter/cloudflare/clef",
+    ],
   ]) {
     const { models } = JSON.parse(
       await readFile(new URL(`../examples/${file}`, import.meta.url), "utf8"),
     );
     const { config } = await adapter.prepare(
       bashInput(),
-      validateModel(models[0]),
+      validateModel(
+        resolveSystemOneModel(models[0], adapter.systemOneProviders),
+      ),
     );
     assert.equal(config.model, expected);
     const parsed = adapter.parseSystemOne(

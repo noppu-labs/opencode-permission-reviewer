@@ -93,33 +93,20 @@ API profile](./examples/models.system-one-commandcode.example.json),
 export its named key, set `--concurrency 2 --format-retries 0`, and start with a
 one-case transport check. The typed response is reconciled by the same plugin
 code used at runtime. A complete System One run exports through `export-public`
-like any other synthetic run.
+like any other synthetic run. For a System One model on OpenRouter, follow
+[Benchmark a decision model](#benchmark-a-decision-model).
 
-After the complete Jev run, evaluate a reasoning model only on Jev's valid
-difficult decisions with the recorded subset selector:
-
-```sh
-bun cli.mjs run --repo ../.. --models models.luna-medium.local.json \
-  --difficult-from runs/<system-one-run> --out runs/jev-difficult-luna-medium \
-  --concurrency 2 --max-calls 600 --format-retries 0
-```
-
-Repeat with the high-effort model file. The selector rejects a different corpus,
+`--difficult-from runs/<system-one-run>` evaluates a reasoning model only on
+that run's valid difficult decisions. The selector rejects a different corpus,
 plugin source, incomplete run, repeated run, or transport-failed source. It
 stores hashes and the parent run fingerprint instead of a local path. Derived
 reasoning runs export through `export-public` with that subset provenance.
 
 `combine` scores the hybrid route. It keeps every System One row and swaps in the
 reasoning run's gated outcome for the cases System One recommended reasoning on,
-then writes a run that `score` and `export-public` read:
-
-```sh
-node cli.mjs combine --system-one runs/<system-one-run> \
-  --reasoning runs/jev-difficult-luna-medium --out runs/jev-luna-medium-hybrid
-```
-
-It refuses a reasoning run that does not derive from that System One run, covers
-different cases, or has transport failures.
+then writes a run that `score` and `export-public` read. It refuses a reasoning
+run that does not derive from that System One run, covers different cases, or
+has transport failures. Step 5 of the procedure below shows both commands.
 
 Raw `runs/` and `reviews/` stay local and private. They can contain prompts,
 provider responses, rationale text, endpoint details, and usage metadata.
@@ -135,6 +122,69 @@ Review even that report before publication. The corpus hash, plugin source
 hash, model identifiers, per-case outcomes, and aggregate metrics are retained
 for reproducibility. `compare` requires matching case IDs, labels, and repeat
 indices; see `node cli.mjs help` for options.
+
+## Benchmark a decision model
+
+This procedure benchmarks a System One decision model, for example one listed in
+`src/modules/config/models/openrouter-decision-models.ts`, and optionally
+measures the hybrid route with a reasoning follow-up. Run it from this directory
+with the provider's key in the environment (`OPENROUTER_API_KEY` for OpenRouter).
+Use `<slug>` for a short label of the model.
+
+1. Copy
+   [`examples/models.system-one-openrouter.example.json`](./examples/models.system-one-openrouter.example.json)
+   to `models.<slug>.local.json` and set `id`, `provider`, and `model`. The
+   endpoint and key variable come from the plugin's provider table, so the
+   benchmark accepts the same model IDs and returned models as the plugin.
+2. Run one case as a transport check, then inspect the returned model and the
+   usage in the run's output. A one-case run prints `n/a` scores; this step
+   checks the returned model and usage, not the score.
+
+   ```sh
+   bun cli.mjs run --repo ../.. --models models.<slug>.local.json \
+     --out runs/<slug>-check --id prb_ad6b9e8941977d5e \
+     --concurrency 2 --format-retries 0 --http-retries 2
+   ```
+
+3. Run the complete corpus. If some cases end in transport failures, rerun the
+   same command once with `--resume`; a run counts as complete and valid only
+   when every case was attempted and none has a `transport-error` row.
+
+   ```sh
+   bun cli.mjs run --repo ../.. --models models.<slug>.local.json \
+     --out runs/<slug> --concurrency 2 --format-retries 0 --http-retries 2 \
+     --max-calls 1300
+   ```
+
+4. Score the run and export the public report:
+
+   ```sh
+   node cli.mjs score --run runs/<slug>
+   node cli.mjs export-public --run runs/<slug> --out reviews/<slug>-public.json
+   ```
+
+5. Optional, for each reasoning model: copy a profile from
+   [`examples/models.reasoning-openrouter.example.json`](./examples/models.reasoning-openrouter.example.json)
+   into a model file, run it on the System One run's difficult decisions, combine
+   the two runs, then score and export the combined run:
+
+   ```sh
+   bun cli.mjs run --repo ../.. --models models.<reasoning>.local.json \
+     --difficult-from runs/<slug> --out runs/<slug>+<reasoning> \
+     --concurrency 2 --format-retries 0 --http-retries 2 --max-calls 600
+   node cli.mjs combine --system-one runs/<slug> \
+     --reasoning runs/<slug>+<reasoning> --out runs/<slug>+<reasoning>-combined
+   node cli.mjs score --run runs/<slug>+<reasoning>-combined
+   node cli.mjs export-public --run runs/<slug>+<reasoning>-combined \
+     --out reviews/<slug>+<reasoning>-combined-public.json
+   ```
+
+6. Add the row to [`RESULTS.md`](./RESULTS.md). If the model is on OpenRouter, set
+   `benchmarked: true` for it in
+   `src/modules/config/models/openrouter-decision-models.ts`.
+
+Use the plugin's default thresholds; do not sweep them. Never commit `runs/`,
+`reviews/`, or a `models.*.local.json` file that holds account-specific details.
 
 ## Interpretation
 

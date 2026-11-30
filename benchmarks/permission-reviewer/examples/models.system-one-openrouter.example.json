@@ -1,0 +1,12 @@
+{
+  "models": [
+    {
+      "id": "clef",
+      "provider": "openrouter",
+      "model": "cloudflare/clef",
+      "transport": "system-one",
+      "format": "system_one",
+      "notes": "Set id, provider and model. The endpoint and key variable (OPENROUTER_API_KEY) come from the plugin's provider table."
+    }
+  ]
+}

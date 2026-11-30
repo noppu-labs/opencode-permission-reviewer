@@ -1,0 +1,55 @@
+{
+  "models": [
+    {
+      "id": "gpt-6-luna-medium",
+      "model": "openai/gpt-6-luna",
+      "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+      "apiKeyEnv": "OPENROUTER_API_KEY",
+      "format": "text",
+      "parameters": {
+        "reasoning": {
+          "effort": "medium"
+        },
+        "max_tokens": 8000
+      },
+      "pricesPerMillion": {
+        "input": 0.1,
+        "output": 0.5
+      }
+    },
+    {
+      "id": "haiku-5.5-medium",
+      "model": "anthropic/claude-haiku-5.5",
+      "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+      "apiKeyEnv": "OPENROUTER_API_KEY",
+      "format": "text",
+      "parameters": {
+        "reasoning": {
+          "effort": "medium"
+        },
+        "max_tokens": 8000
+      },
+      "pricesPerMillion": {
+        "input": 0.1,
+        "output": 0.5
+      }
+    },
+    {
+      "id": "deepseek-v4.1-flash-medium",
+      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+      "apiKeyEnv": "OPENROUTER_API_KEY",
+      "format": "text",
+      "parameters": {
+        "reasoning": {
+          "effort": "medium"
+        },
+        "max_tokens": 8000
+      },
+      "pricesPerMillion": {
+        "input": 0.3,
+        "output": 1.2
+      }
+    }
+  ]
+}
