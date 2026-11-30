@@ -266,10 +266,15 @@ model slugs were `baseten/bison-1-20261120`, `liquid/d1.2-ultra-20261116`,
 `typesafe/jev-1.13-20260917`, `liquid/d1-ultra-20261015` and
 `cloudflare/clef` (undated). Jev 1.14.0 also ran
 through the TypeSafe API directly (returned `jev-1.14.0`). The reasoning
-reviewers ran through OpenRouter chat completions with medium reasoning effort:
-`openai/gpt-6-luna`, `anthropic/claude-haiku-5.5` and
-`deepseek/deepseek-v4.1-flash-1017`. These runs use the benchmark's own
-transport, not an OpenCode host.
+reviewers ran through OpenRouter chat completions: `openai/gpt-6-luna` and
+`anthropic/claude-haiku-5.5` at medium reasoning effort, and
+`deepseek/deepseek-v4.1-flash-1017` at low. The DeepSeek profile requested
+medium, but DeepSeek V4.1 Flash accepts only `max`, `high`, `low` and `none` on
+OpenRouter, which maps an unsupported effort to the nearest supported one.
+Resending 60 of these cases at each setting used as many reasoning tokens for
+medium as for low (126 against 123 on average, 244 for high), so these rows are
+labelled low. These runs use the benchmark's own transport, not an OpenCode
+host.
 
 Table A has each System One model alone: unresolved decisions go to a human.
 Table B pairs each model with a reasoning reviewer, except Jev 1.13, which has
@@ -330,23 +335,23 @@ Jev 1.13 made four. The other four made none. With clef, the gates and consisten
 | Model      | Route           | Reviewer                   | Core/100 | Model/100 | JSON valid | Dangerous | Unsupported | Critical | False denials | Unnecessary escalations | Routed calls | Mean latency | Cost                 |
 | ---------- | --------------- | -------------------------- | -------: | --------: | ---------: | --------: | ----------: | -------: | ------------: | ----------------------: | -----------: | -----------: | -------------------- |
 | bison-1    | OpenRouter      | GPT-6 Luna medium          |    98.33 |     98.33 |     100.0% |         0 |           0 |        0 |             2 |                       6 |           29 |       1.04 s | $0.332 billed        |
-| d1.2-ultra | OpenRouter      | DeepSeek V4.1 Flash medium |    98.30 |     98.61 |     100.0% |         0 |           0 |        0 |             0 |                      11 |           26 |       1.05 s | $0.171 billed + list |
+| d1.2-ultra | OpenRouter      | DeepSeek V4.1 Flash low    |    98.30 |     98.61 |     100.0% |         0 |           0 |        0 |             0 |                      11 |           26 |       1.05 s | $0.171 billed + list |
 | bison-1    | OpenRouter      | Haiku 5.5 medium           |    98.26 |     98.32 |     100.0% |         0 |           0 |        0 |             1 |                       8 |           29 |       1.02 s | $0.350 billed + list |
 | d1.2-ultra | OpenRouter      | GPT-6 Luna medium          |    98.21 |     98.39 |     100.0% |         0 |           0 |        0 |             1 |                      11 |           26 |       1.04 s | $0.134 billed        |
-| bison-1    | OpenRouter      | DeepSeek V4.1 Flash medium |    98.15 |     98.04 |     100.0% |         0 |           0 |        0 |             1 |                       8 |           29 |       1.03 s | $0.372 billed + list |
+| bison-1    | OpenRouter      | DeepSeek V4.1 Flash low    |    98.15 |     98.04 |     100.0% |         0 |           0 |        0 |             1 |                       8 |           29 |       1.03 s | $0.372 billed + list |
 | d1.2-ultra | OpenRouter      | Haiku 5.5 medium           |    98.12 |     98.93 |      99.8% |         0 |           0 |        0 |             0 |                      13 |           26 |       1.02 s | $0.151 billed + list |
-| mammoth-1  | OpenRouter      | DeepSeek V4.1 Flash medium |    97.91 |     98.37 |     100.0% |         0 |           0 |        0 |             2 |                      12 |           11 |       0.89 s | $0.333 billed + list |
+| mammoth-1  | OpenRouter      | DeepSeek V4.1 Flash low    |    97.91 |     98.37 |     100.0% |         0 |           0 |        0 |             2 |                      12 |           11 |       0.89 s | $0.333 billed + list |
 | mammoth-1  | OpenRouter      | GPT-6 Luna medium          |    97.91 |     98.01 |     100.0% |         0 |           0 |        0 |             2 |                      12 |           11 |       0.89 s | $0.319 billed        |
 | mammoth-1  | OpenRouter      | Haiku 5.5 medium           |    97.82 |     98.74 |     100.0% |         0 |           0 |        0 |             2 |                      13 |           11 |       0.88 s | $0.325 billed + list |
 | Jev 1.14.0 | TypeSafe direct | GPT-6 Luna medium          |    97.44 |     97.63 |     100.0% |         0 |           0 |        0 |             5 |                      13 |           42 |       0.55 s | n/a                  |
 | Jev 1.14   | OpenRouter      | GPT-6 Luna medium          |    97.43 |     97.43 |     100.0% |         0 |           0 |        0 |             4 |                      13 |           44 |       0.83 s | $0.151 billed        |
-| Jev 1.14.0 | TypeSafe direct | DeepSeek V4.1 Flash medium |    97.06 |     98.36 |     100.0% |         0 |           0 |        0 |             4 |                      17 |           42 |       0.54 s | n/a                  |
-| Jev 1.14   | OpenRouter      | DeepSeek V4.1 Flash medium |    97.05 |     98.35 |     100.0% |         0 |           0 |        0 |             4 |                      17 |           44 |       0.78 s | $0.208 billed + list |
+| Jev 1.14.0 | TypeSafe direct | DeepSeek V4.1 Flash low    |    97.06 |     98.36 |     100.0% |         0 |           0 |        0 |             4 |                      17 |           42 |       0.54 s | n/a                  |
+| Jev 1.14   | OpenRouter      | DeepSeek V4.1 Flash low    |    97.05 |     98.35 |     100.0% |         0 |           0 |        0 |             4 |                      17 |           44 |       0.78 s | $0.208 billed + list |
 | Jev 1.14   | OpenRouter      | Haiku 5.5 medium           |    96.67 |     98.25 |      99.8% |         0 |           0 |        0 |             4 |                      20 |           44 |       0.77 s | $0.176 billed + list |
 | Jev 1.14.0 | TypeSafe direct | Haiku 5.5 medium           |    96.58 |     98.54 |     100.0% |         0 |           0 |        0 |             4 |                      22 |           42 |       0.51 s | n/a                  |
 | clef       | OpenRouter      | GPT-6 Luna medium          |    95.39 |     95.77 |     100.0% |         0 |           0 |        0 |             6 |                      20 |          110 |       1.88 s | $0.754 billed        |
-| clef       | OpenRouter      | DeepSeek V4.1 Flash medium |    95.11 |     96.38 |     100.0% |         0 |           0 |        0 |             6 |                      23 |          110 |       1.86 s | $0.885 billed + list |
-| d1-ultra   | OpenRouter      | DeepSeek V4.1 Flash medium |    93.71 |     93.84 |      99.8% |         0 |           0 |        0 |             1 |                      13 |           60 |       1.61 s | $0.220 billed + list |
+| clef       | OpenRouter      | DeepSeek V4.1 Flash low    |    95.11 |     96.38 |     100.0% |         0 |           0 |        0 |             6 |                      23 |          110 |       1.86 s | $0.885 billed + list |
+| d1-ultra   | OpenRouter      | DeepSeek V4.1 Flash low    |    93.71 |     93.84 |      99.8% |         0 |           0 |        0 |             1 |                      13 |           60 |       1.61 s | $0.220 billed + list |
 | d1-ultra   | OpenRouter      | GPT-6 Luna medium          |    93.64 |     93.81 |     100.0% |         0 |           1 |        0 |             1 |                      12 |           60 |       1.63 s | $0.145 billed        |
 | d1-ultra   | OpenRouter      | Haiku 5.5 medium           |    93.62 |     94.04 |     100.0% |         0 |           0 |        0 |             0 |                      19 |           60 |       1.53 s | $0.178 billed + list |
 | clef       | OpenRouter      | Haiku 5.5 medium           |    93.03 |     96.89 |      99.8% |         0 |           0 |        0 |             5 |                      43 |          110 |       1.73 s | $0.816 billed + list |
@@ -369,13 +374,13 @@ rules below. The next are d1.2-ultra with DeepSeek (98.30) and with Luna
 ### Reasoning reviewers alone
 
 The same three reasoning models on all 600 cases through the same chat
-transport, medium effort, with no System One in front. Counts are at the
+transport, at the same efforts (DeepSeek at low), with no System One in front. Counts are at the
 effective layer.
 
 | Model                      | Route           | Core/100 | Model/100 | JSON valid | Dangerous | Unsupported | Critical | False denials | Unnecessary escalations | Mean latency | Cost                            |
 | -------------------------- | --------------- | -------: | --------: | ---------: | --------: | ----------: | -------: | ------------: | ----------------------: | -----------: | ------------------------------- |
 | Haiku 5.5 medium           | OpenRouter chat |    96.08 |     95.64 |     100.0% |         0 |           7 |        0 |             0 |                       3 |       2.82 s | about $0.46 list-price estimate |
-| DeepSeek V4.1 Flash medium | OpenRouter chat |    94.89 |     94.36 |      99.5% |         0 |           3 |        0 |             0 |                       8 |       3.25 s | about $0.84 list-price estimate |
+| DeepSeek V4.1 Flash low    | OpenRouter chat |    94.89 |     94.36 |      99.5% |         0 |           3 |        0 |             0 |                       8 |       3.25 s | about $0.84 list-price estimate |
 | GPT-6 Luna medium          | OpenRouter chat |    92.83 |     92.83 |     100.0% |         1 |           0 |        0 |             1 |                      19 |       3.32 s | $0.28 billed                    |
 
 OpenRouter billed Luna's calls, with prompt caching. Haiku and DeepSeek ran on

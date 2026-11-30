@@ -98,11 +98,12 @@ System One alone:
 - `openrouter/cloudflare/clef` scored 84.94 and is not recommended alone. The gates escalated 97 of
   the 600 cases.
 
-With an `escalationReviewer` (GPT-6 Luna, Haiku 5.5 and DeepSeek V4.1 Flash, all medium). The
+With an `escalationReviewer` (GPT-6 Luna and Haiku 5.5 at medium effort, DeepSeek V4.1 Flash at
+low; DeepSeek has no medium effort on OpenRouter, which maps a medium request to low). The
 plugin keeps a reasoning reviewer's approval after a hand-off only when the reviewer reports
 sufficient evidence; otherwise the request goes to you. The pairing figures apply that rule.
 
-- The best recommended pairing is `openrouter/liquid/d1.2-ultra` with DeepSeek V4.1 Flash medium, at
+- The best recommended pairing is `openrouter/liquid/d1.2-ultra` with DeepSeek V4.1 Flash low, at
   98.30 with no unsafe approvals and no false denials. `openrouter/liquid/d1.2-ultra` with GPT-6
   Luna medium is the alternative, at 98.21 with one false denial and a lower cost; the paired
   interval between them crosses zero. Neither is established above d1.2-ultra alone: the
