@@ -121,7 +121,7 @@ const protocols = {
   opencode:
     "OpenCode V1 session transport + actual plugin evidence/prompt/parser/core replay; NOT permission lifecycle E2E",
   systemOne:
-    "System One typed-decision transport + actual plugin evidence/reconciliation/core replay; PRIVATE EVALUATION",
+    "System One typed-decision transport + actual plugin evidence/reconciliation/core replay",
   commandCode:
     "Command Code CLI headless transport with role-folded user prompt + actual plugin evidence/parser/core replay; NOT controlled with OpenCode V1 or permission lifecycle E2E",
 };

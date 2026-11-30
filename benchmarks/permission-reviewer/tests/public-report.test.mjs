@@ -56,6 +56,7 @@ test("a sparse complete run exports nulls and empty defaults in the published ke
     models: [
       {
         id: "candidate",
+        provider: null,
         model: "candidate-version",
         format: null,
         transport: null,
@@ -107,18 +108,6 @@ test("a sparse complete run exports nulls and empty defaults in the published ke
 
 test("each export refusal names its reason, checked in order", () => {
   const table = [
-    [
-      (d) => (d.run.models[0].transport = "system-one"),
-      "System One evaluation runs are private and cannot be exported by this harness.",
-    ],
-    [
-      (d) => (d.run.models[0].format = "system_one"),
-      "System One evaluation runs are private and cannot be exported by this harness.",
-    ],
-    [
-      (d) => (d.run.options = { difficultSubset: null }),
-      "Runs derived from a private System One evaluation cannot be exported by this harness.",
-    ],
     [(d) => delete d.run, "Missing run provenance."],
     [(d) => delete d.run.fingerprint, "Missing run provenance."],
     [(d) => delete d.run.datasetHash, "Missing run provenance."],

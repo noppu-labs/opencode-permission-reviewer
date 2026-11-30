@@ -36,6 +36,8 @@ const VALUES = new Set([
   "sample",
   "track",
   "difficult-from",
+  "system-one",
+  "reasoning",
 ]);
 /** `--name value` and boolean `--flag` options, each known and given once. */
 export function parseOptions(argv) {

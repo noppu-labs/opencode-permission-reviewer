@@ -49,11 +49,20 @@ export function replayAdapter(snapshot, core) {
     snapshot,
     schema: core.decisionSchema.DECISION_SCHEMA,
     promptVersion: core.policy.REVIEWER_PROMPT_VERSION,
+    systemOneProviders: core.providers.SYSTEM_ONE_PROVIDERS,
     parse: (text) => core.decision.parseDecisionFromText(text),
     parseObject: (obj) => core.decision.parseDecision(obj),
     parseSystemOne: (obj, cfg) => core.systemOne.parseSystemOneReview(obj, cfg),
     prepare: (input, model) => prepare(core, input, model),
     finish: (prepared, parsed, errorKind, parsedSystemOne) =>
       finish(core, prepared, parsed, errorKind, parsedSystemOne),
+    jevCriticalHolds: (jev, trigger, routing) =>
+      core.systemOneHandoff.jevCriticalHolds(jev, trigger, routing),
+    reasoningResult: (result, handoff) =>
+      core.systemOneResults.reasoningResult(result, handoff, undefined),
+    reevaluate: (prepared, result) =>
+      evaluate(core.engine, prepared.envelope, prepared.config, async () =>
+        structuredClone(result),
+      ),
   };
 }

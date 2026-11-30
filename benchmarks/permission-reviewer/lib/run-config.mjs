@@ -93,7 +93,7 @@ export function protocolFor(safeModels) {
   return uses("command-code-cli")
     ? "Command Code CLI headless transport with role-folded user prompt + actual plugin evidence/parser/core replay; NOT controlled with OpenCode V1 or permission lifecycle E2E"
     : uses("system-one")
-      ? "System One typed-decision transport + actual plugin evidence/reconciliation/core replay; PRIVATE EVALUATION"
+      ? "System One typed-decision transport + actual plugin evidence/reconciliation/core replay"
       : uses("opencode-v1")
         ? "OpenCode V1 session transport + actual plugin evidence/prompt/parser/core replay; NOT permission lifecycle E2E"
         : "direct-chat-completions + actual plugin evidence/prompt/parser/core replay; NOT native OpenCode host E2E";

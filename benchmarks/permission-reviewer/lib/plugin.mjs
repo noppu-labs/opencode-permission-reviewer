@@ -9,6 +9,7 @@ const CORE_MODULES = {
   policy: "src/modules/context/services/prompt/policy.ts",
   context: "src/modules/context/services/prompt/context.ts",
   config: "src/modules/config/services/config.ts",
+  providers: "src/modules/config/models/system-one-providers.ts",
   decision: "src/modules/decision/decision.ts",
   decisionGates: "src/modules/decision/decision-gates.ts",
   decisionSchema: "src/modules/decision/decision-schema.ts",
@@ -18,6 +19,8 @@ const CORE_MODULES = {
   analyzer: "src/modules/analysis/capability/bash-analyzer.ts",
   systemOne: "src/modules/reviewer/services/review.ts",
   systemOneQuestions: "src/modules/reviewer/services/system-one-questions.ts",
+  systemOneHandoff: "src/modules/reviewer/services/system-one-handoff.ts",
+  systemOneResults: "src/modules/reviewer/services/system-one-results.ts",
 };
 async function loadCore(repo) {
   const names = Object.keys(CORE_MODULES);

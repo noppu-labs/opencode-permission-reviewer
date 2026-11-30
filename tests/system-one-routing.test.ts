@@ -248,10 +248,13 @@ describe("System One model warnings", () => {
   test.each([
     ["openrouter/typesafe/jev-1.14", []],
     ["openrouter/typesafe/jev-1.14:nitro", []],
-    ["openrouter/cloudflare/clef", [unbenchmarked("cloudflare/clef")]],
     [
-      "openrouter/cloudflare/clef:nitro",
-      [unbenchmarked("cloudflare/clef:nitro")],
+      "openrouter/cloudflare/clef-flash",
+      [unbenchmarked("cloudflare/clef-flash")],
+    ],
+    [
+      "openrouter/cloudflare/clef-flash:nitro",
+      [unbenchmarked("cloudflare/clef-flash:nitro")],
     ],
     ["openrouter/typesafe/jev-1.15", [unbenchmarked("typesafe/jev-1.15")]],
     [
@@ -290,7 +293,7 @@ describe("System One model warnings", () => {
   test("follows the invalid-value and routing warnings and precedes the budget floor", () => {
     expect(
       resolveConfig({
-        model: "openrouter/cloudflare/clef",
+        model: "openrouter/cloudflare/clef-flash",
         escalationReviewer: REVIEWER,
         systemOneEscalation: "on",
         timeoutMs: 10_000,
@@ -298,7 +301,7 @@ describe("System One model warnings", () => {
       }).configWarnings,
     ).toEqual([
       'systemOneEscalation "on" is not "standard" or "reasoning-first"; using "standard"',
-      unbenchmarked("cloudflare/clef"),
+      unbenchmarked("cloudflare/clef-flash"),
       "reviewBudgetMs 20000 leaves less than 15000 ms after timeoutMs; hand-offs to the reasoning reviewer will escalate to you instead",
     ]);
   });

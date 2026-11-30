@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { requestSystemOne } from "../lib/system-one.mjs";
+import { resolveSystemOneModel } from "../lib/system-one-provider.mjs";
+import { adapter, allowAnswers, bashInput } from "./plugin-fixtures.mjs";
 
 const model = {
   model: "jev-1.13-free",
@@ -133,4 +135,105 @@ test("System One transport redacts a credential echoed by an error", async () =>
   } finally {
     delete process.env.PRB_SYSTEM_ONE_TEST_KEY;
   }
+});
+
+test("system-one key shape", async () => {
+  process.env.PRB_SYSTEM_ONE_TEST_KEY = "not-a-key-SECRET";
+  try {
+    const { keyShape } = adapter.systemOneProviders.openrouter;
+    let calls = 0;
+    const result = await requestSystemOne(
+      model,
+      { systemOne: { state: {}, questions: {} } },
+      {
+        keyShape,
+        fetchImpl: async () => {
+          calls++;
+          return Response.json({});
+        },
+      },
+    );
+    assert.equal(result.ok, false);
+    assert.equal(result.status, null);
+    assert.equal(result.error, keyShape.message);
+    assert(!result.error.includes("SECRET"));
+    assert.equal(calls, 0);
+  } finally {
+    delete process.env.PRB_SYSTEM_ONE_TEST_KEY;
+  }
+});
+
+test("a key that matches the shape is sent", async () => {
+  const key = `sk-or-v1-${"a1".repeat(32)}`;
+  process.env.PRB_SYSTEM_ONE_TEST_KEY = key;
+  try {
+    let sent;
+    await requestSystemOne(
+      model,
+      {
+        systemOne: {
+          state: "evidence",
+          questions: { outcome: { type: "noul", instructions: "Safe?" } },
+        },
+      },
+      {
+        keyShape: adapter.systemOneProviders.openrouter.keyShape,
+        fetchImpl: async (_url, options) => {
+          sent = new Headers(options.headers).get("authorization");
+          return Response.json({});
+        },
+      },
+    );
+    assert.equal(sent, `Bearer ${key}`);
+  } finally {
+    delete process.env.PRB_SYSTEM_ONE_TEST_KEY;
+  }
+});
+
+test("a provider profile's key is trimmed before the shape check, as the plugin does", async () => {
+  const key = `sk-or-v1-${"a1".repeat(32)}`;
+  process.env.PRB_SYSTEM_ONE_TEST_KEY = ` ${key}\n`;
+  try {
+    let sent;
+    await requestSystemOne(
+      { ...model, provider: "openrouter" },
+      {
+        systemOne: {
+          state: "evidence",
+          questions: { outcome: { type: "noul", instructions: "Safe?" } },
+        },
+      },
+      {
+        keyShape: { pattern: /^sk-or-v1-[0-9a-f]+$/, message: "bad shape" },
+        fetchImpl: async (_url, options) => {
+          sent = new Headers(options.headers).get("authorization");
+          return Response.json({});
+        },
+      },
+    );
+    assert.equal(sent, `Bearer ${key}`);
+  } finally {
+    delete process.env.PRB_SYSTEM_ONE_TEST_KEY;
+  }
+});
+
+test("returned model", async () => {
+  const clef = resolveSystemOneModel(
+    {
+      id: "clef",
+      provider: "openrouter",
+      model: "cloudflare/clef",
+      transport: "system-one",
+      format: "system_one",
+    },
+    adapter.systemOneProviders,
+  );
+  const { config } = await adapter.prepare(bashInput(), clef);
+  assert.equal(config.model, "openrouter/cloudflare/clef");
+  const answer = (returned) => ({ model: returned, answers: allowAnswers() });
+  assert(adapter.parseSystemOne(answer("cloudflare/clef-20261101"), config));
+  assert.equal(
+    adapter.parseSystemOne(answer("cloudflare/clef-flash"), config),
+    undefined,
+  );
 });

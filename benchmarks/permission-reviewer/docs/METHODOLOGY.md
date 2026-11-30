@@ -199,7 +199,7 @@ but does not call the optional runtime reasoning reviewer. Follow-up Luna runs
 must therefore use a separately selected difficult-case subset and retain the
 parent Jev run as provenance.
 
-Use `--difficult-from runs/jev-private` for those follow-up runs. The selector
+Use `--difficult-from runs/<system-one-run>` for those follow-up runs. The selector
 requires one complete System One model with one repeat, rejects transport-failed
 rows, verifies the corpus and plugin source, and records the parent fingerprint
 plus a hash of the selected case IDs. Run medium and high as separate immutable
@@ -212,10 +212,10 @@ control. Start with one case, verify the returned model and usage, then run the
 complete corpus. Keep the model file ignored if it contains account-specific
 details, even though the credential itself is only read from the environment.
 
-System One evaluations are private. Raw runs, derived subsets, comparisons, and
-scores must remain local and uncommitted. The harness rejects `export-public`
-for any run containing a System One transport or format, so it cannot be added
-to the public results table through the normal publication path.
+System One runs and runs derived with `--difficult-from` export like any other
+complete synthetic run. `export-public` adds the model provider and, for derived
+runs, the subset kind, parent run fingerprint, case ID hash, and case count. It
+still omits prompts, raw responses, rationales, endpoints, and credential names.
 
 ## Logs, quotas, and publication
 
