@@ -135,6 +135,11 @@ measures the hybrid route with a reasoning follow-up. Run it from this directory
 with the provider's key in the environment (`OPENROUTER_API_KEY` for OpenRouter).
 Use `<slug>` for a short label of the model.
 
+Before you start, read the model's description on its OpenRouter page. Skip a
+model built for a different job, such as image, video or audio moderation, or
+extraction: OpenRouter serves some of those only on another endpoint, and the
+others tend to score poorly and cost more here.
+
 1. Copy
    [`examples/models.system-one-openrouter.example.json`](./examples/models.system-one-openrouter.example.json)
    to `models.<slug>.local.json` and set `id`, `provider`, and `model`. The
@@ -149,6 +154,12 @@ Use `<slug>` for a short label of the model.
      --out runs/<slug>-check --id prb_ad6b9e8941977d5e \
      --concurrency 2 --format-retries 0 --http-retries 2
    ```
+
+   This case uses about 5,000 input tokens on most models. If the usage is far
+   above that, the provider counts the request differently, and the complete
+   run costs that many times more. Multiply the input tokens by 600 and by the
+   model's input price before you continue. Models that did this in our runs
+   were also slow and scored poorly, though that is a warning, not a rule.
 
 3. Run the complete corpus. A run counts as complete and valid only when every
    case was attempted and none has a `transport-error` row. `--resume` finishes
