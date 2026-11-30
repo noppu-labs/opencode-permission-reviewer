@@ -14,9 +14,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plugin writes, network endpoints and the RPC protocol).
 - `docs/GOVERNANCE.md`: the roles, and who holds access to the repository, security advisories,
   npm, release publishing and SonarCloud.
+- The permission-reviewer benchmark runs System One decision models through OpenRouter and the
+  TypeSafe API, using the plugin's own provider table, and `combine` scores a System One run with a
+  reasoning reviewer on the cases it routes. `export-public` exports both. The benchmark README
+  has a procedure, "Benchmark a decision model". Nothing in the plugin's runtime changes.
+- `benchmarks/permission-reviewer/RESULTS.md` has the results for seven System One models alone and
+  with three reasoning reviewers, the paired comparisons, and a calibration against the upstream
+  project's figures.
 
 ### Changed
 
+- The OpenRouter models `baseten/bison-1`, `baseten/mammoth-1`, `cloudflare/clef` and
+  `liquid/d1.2-ultra` are now marked benchmarked (this project, 2026-11-30, PRB-600), so selecting
+  one no longer raises the unbenchmarked config notice. `typesafe/jev-1.14` and `liquid/d1-ultra`
+  stay benchmarked and now have our own measurements. Marked benchmarked does not mean
+  recommended.
+- The reviewer models guide says which results are this project's and which are the upstream
+  project's. It recommends `openrouter/liquid/d1.2-ultra` alone, and `openrouter/baseten/mammoth-1`
+  with a Haiku 5.5 reasoning reviewer, or `openrouter/liquid/d1.2-ultra` with GPT-6 Luna, as the
+  best pairings with no unsafe approvals. It does not recommend `baseten/bison-1`, whose clean
+  score depends on the core gates, or `cloudflare/clef` alone.
 - The security policy (`docs/SECURITY.md`, which ships in the package) promises an initial
   response within a week and adds a disclosure policy: fixed vulnerabilities are published as
   GitHub security advisories.

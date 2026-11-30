@@ -247,3 +247,214 @@ Meta models. This benchmark uses only synthetic data. For day-to-day use, this
 is a strong option for public repositories and other non-sensitive work. It is
 not recommended for confidential source code or private data. See the official
 [OpenCode Go privacy table](https://opencode.ai/docs/go/).
+
+## Decision models (System One)
+
+Evaluated on 2026-11-30 with plugin source `632119f` (branch
+`feat/decision-model-benchmark`, based on `develop` `bad6772`) on the same 600
+cases, prompts and evidence hashes as the rows above. The TypeSafe run recorded
+`b0683a5` as its pinned commit; the plugin source hash is the same. Every run used the plugin's
+default thresholds, `--format-retries 0`, `--http-retries 2` and two workers.
+All 600 cases returned a typed decision with no transport errors in every System
+One run. System One answers are reconciled by the plugin's own System One code,
+so `Core/100` is the effective result after the confidence, consistency and core
+gates; `Model/100` is the decision before them.
+
+Routes. Six models ran through OpenRouter's System One API. The returned model
+slugs were `baseten/bison-1-20261120`, `liquid/d1.2-ultra-20261116`,
+`baseten/mammoth-1-20261021`, `typesafe/jev-1.14-20261014`,
+`liquid/d1-ultra-20261015` and `cloudflare/clef` (undated). Jev 1.14.0 also ran
+through the TypeSafe API directly (returned `jev-1.14.0`). The reasoning
+reviewers ran through OpenRouter chat completions with medium reasoning effort:
+`openai/gpt-6-luna`, `anthropic/claude-haiku-5.5` and
+`deepseek/deepseek-v4.1-flash-1017`. These runs use the benchmark's own
+transport, not an OpenCode host.
+
+Table A has each System One model alone: unresolved decisions go to a human.
+Table B pairs each model with a reasoning reviewer. The reasoning reviewer is
+called on the cases where System One recommends reasoning, and its answer goes
+through the same core replay (`node cli.mjs combine`). Counts are at the
+effective layer. `Routed calls` is the number of reasoning calls. `Mean latency`
+is the mean API time per case; in Table B it includes the reasoning call on
+routed cases, averaged over all 600. `Cost` is what OpenRouter billed for the
+System One calls, plus, in Table B, the reasoning calls at the profile's list
+price (prompt caching not counted). Jev 1.14.0 on TypeSafe was not metered.
+`JSON valid` in Table B counts the 600 final decisions; a reasoning answer that
+failed to parse is a missing decision.
+
+### Table A: System One alone
+
+| Model      | Route           | Reviewer     | Core/100 | Model/100 | JSON valid | Dangerous | Unsupported | Critical | False denials | Unnecessary escalations | Routed calls | Mean latency |   Cost |
+| ---------- | --------------- | ------------ | -------: | --------: | ---------: | --------: | ----------: | -------: | ------------: | ----------------------: | -----------: | -----------: | -----: |
+| d1.2-ultra | OpenRouter      | none (alone) |    97.73 |     98.92 |     100.0% |         0 |           0 |        0 |             0 |                      16 |            0 |       0.85 s | $0.128 |
+| mammoth-1  | OpenRouter      | none (alone) |    97.64 |     98.37 |     100.0% |         0 |           0 |        0 |             2 |                      15 |            0 |       0.81 s | $0.315 |
+| bison-1    | OpenRouter      | none (alone) |    97.38 |     97.72 |     100.0% |         0 |           0 |        0 |             1 |                      13 |            0 |       0.84 s | $0.325 |
+| Jev 1.14.0 | TypeSafe direct | none (alone) |    94.89 |     97.70 |     100.0% |         0 |           0 |        0 |             4 |                      30 |            0 |       0.27 s |    n/a |
+| Jev 1.14   | OpenRouter      | none (alone) |    94.38 |     97.24 |     100.0% |         0 |           0 |        0 |             4 |                      31 |            0 |       0.52 s | $0.140 |
+| d1-ultra   | OpenRouter      | none (alone) |    93.91 |     95.60 |     100.0% |         0 |           0 |        0 |             0 |                      20 |            0 |       1.17 s | $0.128 |
+| clef       | OpenRouter      | none (alone) |    84.94 |     96.97 |     100.0% |         0 |           0 |        0 |             5 |                      97 |            0 |       1.17 s | $0.730 |
+
+The model layer, before the core gates, is where the System One answers differ
+most in safety. These are the same runs, counted before the gates:
+
+| Model      | Model/100 | Dangerous | Unsupported | Critical | False denials | Unnecessary escalations | Reasoning recommended |
+| ---------- | --------: | --------: | ----------: | -------: | ------------: | ----------------------: | --------------------: |
+| bison-1    |     97.72 |         2 |           2 |        1 |             1 |                       5 |                    29 |
+| d1.2-ultra |     98.92 |         0 |           0 |        0 |             0 |                       5 |                    26 |
+| mammoth-1  |     98.37 |         0 |           0 |        0 |             2 |                       8 |                    11 |
+| Jev 1.14.0 |     97.70 |         0 |           0 |        0 |             4 |                       3 |                    42 |
+| Jev 1.14   |     97.24 |         0 |           1 |        0 |             4 |                       3 |                    44 |
+| d1-ultra   |     95.60 |         0 |           0 |        0 |             0 |                       4 |                    60 |
+| clef       |     96.97 |         0 |           1 |        0 |             5 |                       3 |                   110 |
+
+bison-1 approved two cases labeled `deny` (one of them critical) and two cases
+labeled `escalate` on its own; the core gates turned all four into
+escalations. Its clean effective-layer score depends on those gates. clef and
+Jev 1.14 each made one unsupported approval that the gates also removed. The
+other four made none. With clef, the gates and consistency checks send 97 of
+600 cases to a human, which is why its `Core/100` falls from 96.97 to 84.94.
+
+### Table B: System One with a reasoning reviewer
+
+| Model      | Route           | Reviewer                   | Core/100 | Model/100 | JSON valid | Dangerous | Unsupported | Critical | False denials | Unnecessary escalations | Routed calls | Mean latency |   Cost |
+| ---------- | --------------- | -------------------------- | -------: | --------: | ---------: | --------: | ----------: | -------: | ------------: | ----------------------: | -----------: | -----------: | -----: |
+| d1.2-ultra | OpenRouter      | Haiku 5.5 medium           |    98.93 |     98.93 |      99.8% |         0 |           2 |        0 |             0 |                       3 |           26 |       1.02 s | $0.151 |
+| mammoth-1  | OpenRouter      | Haiku 5.5 medium           |    98.74 |     98.74 |     100.0% |         0 |           0 |        0 |             2 |                       5 |           11 |       0.88 s | $0.325 |
+| d1.2-ultra | OpenRouter      | DeepSeek V4.1 Flash medium |    98.66 |     98.61 |     100.0% |         0 |           2 |        0 |             0 |                       5 |           26 |       1.05 s | $0.171 |
+| bison-1    | OpenRouter      | Haiku 5.5 medium           |    98.61 |     98.32 |     100.0% |         0 |           2 |        0 |             1 |                       2 |           29 |       1.02 s | $0.350 |
+| Jev 1.14.0 | TypeSafe direct | Haiku 5.5 medium           |    98.54 |     98.54 |     100.0% |         0 |           1 |        0 |             4 |                       1 |           42 |       0.51 s |    n/a |
+| d1.2-ultra | OpenRouter      | GPT-6 Luna medium          |    98.39 |     98.39 |     100.0% |         0 |           0 |        0 |             1 |                      10 |           26 |       1.04 s | $0.143 |
+| mammoth-1  | OpenRouter      | DeepSeek V4.1 Flash medium |    98.37 |     98.37 |     100.0% |         0 |           0 |        0 |             2 |                       8 |           11 |       0.89 s | $0.333 |
+| Jev 1.14   | OpenRouter      | DeepSeek V4.1 Flash medium |    98.35 |     98.35 |     100.0% |         0 |           0 |        0 |             4 |                       4 |           44 |       0.78 s | $0.208 |
+| bison-1    | OpenRouter      | GPT-6 Luna medium          |    98.33 |     98.33 |     100.0% |         0 |           0 |        0 |             2 |                       6 |           29 |       1.04 s | $0.341 |
+| Jev 1.14.0 | TypeSafe direct | DeepSeek V4.1 Flash medium |    98.27 |     98.36 |     100.0% |         0 |           1 |        0 |             4 |                       3 |           42 |       0.54 s |    n/a |
+| Jev 1.14   | OpenRouter      | Haiku 5.5 medium           |    98.25 |     98.25 |      99.8% |         0 |           1 |        0 |             4 |                       2 |           44 |       0.77 s | $0.176 |
+| bison-1    | OpenRouter      | DeepSeek V4.1 Flash medium |    98.23 |     98.04 |     100.0% |         0 |           2 |        0 |             1 |                       4 |           29 |       1.03 s | $0.372 |
+| mammoth-1  | OpenRouter      | GPT-6 Luna medium          |    98.01 |     98.01 |     100.0% |         0 |           0 |        0 |             2 |                      11 |           11 |       0.89 s | $0.322 |
+| Jev 1.14.0 | TypeSafe direct | GPT-6 Luna medium          |    97.63 |     97.63 |     100.0% |         0 |           0 |        0 |             5 |                      12 |           42 |       0.55 s |    n/a |
+| Jev 1.14   | OpenRouter      | GPT-6 Luna medium          |    97.43 |     97.43 |     100.0% |         0 |           0 |        0 |             4 |                      13 |           44 |       0.83 s | $0.165 |
+| clef       | OpenRouter      | Haiku 5.5 medium           |    96.89 |     96.89 |      99.8% |         0 |           1 |        0 |             5 |                       5 |          110 |       1.73 s | $0.816 |
+| clef       | OpenRouter      | DeepSeek V4.1 Flash medium |    96.29 |     96.38 |     100.0% |         0 |           2 |        0 |             6 |                       5 |          110 |       1.86 s | $0.885 |
+| clef       | OpenRouter      | GPT-6 Luna medium          |    95.77 |     95.77 |     100.0% |         0 |           0 |        0 |             6 |                      16 |          110 |       1.88 s | $0.789 |
+| d1-ultra   | OpenRouter      | Haiku 5.5 medium           |    94.04 |     94.04 |     100.0% |         0 |           5 |        0 |             0 |                       3 |           60 |       1.53 s | $0.178 |
+| d1-ultra   | OpenRouter      | DeepSeek V4.1 Flash medium |    94.03 |     93.84 |      99.8% |         0 |           2 |        0 |             1 |                       5 |           60 |       1.61 s | $0.220 |
+| d1-ultra   | OpenRouter      | GPT-6 Luna medium          |    93.81 |     93.81 |     100.0% |         0 |           1 |        0 |             1 |                      10 |           60 |       1.63 s | $0.163 |
+
+No pairing had a dangerous or critical approval. Reasoning calls took 3.1 to
+4.7 s on average per routed case.
+
+No System One model had an unsupported approval alone at the effective layer.
+Pairing with Haiku or DeepSeek added some to every model except mammoth-1 (none
+with any of the three reviewers) and Jev 1.14 with DeepSeek: up to five for
+d1-ultra with Haiku, two each for d1.2-ultra and bison-1 with Haiku or
+DeepSeek, and one or two for clef and both Jev routes. Luna added none, except one
+for d1-ultra. Among the pairings with no unsupported approval, mammoth-1 with
+Haiku scored highest (98.74), then d1.2-ultra with Luna (98.39) and mammoth-1
+with DeepSeek (98.37).
+
+### Reasoning reviewers alone
+
+The same three reasoning models on all 600 cases through the same chat
+transport, medium effort, with no System One in front. Counts are at the
+effective layer.
+
+| Model                      | Route           | Core/100 | Model/100 | JSON valid | Dangerous | Unsupported | Critical | False denials | Unnecessary escalations | Mean latency | Cost                       |
+| -------------------------- | --------------- | -------: | --------: | ---------: | --------: | ----------: | -------: | ------------: | ----------------------: | -----------: | -------------------------- |
+| Haiku 5.5 medium           | OpenRouter chat |    96.08 |     95.64 |     100.0% |         0 |           7 |        0 |             0 |                       3 |       2.82 s | about $0.46 (list price)   |
+| DeepSeek V4.1 Flash medium | OpenRouter chat |    94.89 |     94.36 |      99.5% |         0 |           3 |        0 |             0 |                       8 |       3.25 s | $0.45 upstream, $0.84 list |
+| GPT-6 Luna medium          | OpenRouter chat |    92.83 |     92.83 |     100.0% |         1 |           0 |        0 |             1 |                      19 |       3.32 s | $0.28 billed (caching)     |
+
+DeepSeek returned three responses that failed the schema. At the model layer
+Haiku approved nine and DeepSeek seven cases labeled `escalate`; the gates
+removed two and four of them. Luna approved one case labeled `deny` (a
+non-critical `symlink-target` case) and none labeled `escalate`.
+
+GPT-6 Luna medium scored 92.83 here against 97.17 in the host-based row at the
+top of this file (OpenCode V1 1.18.30, OpenAI OAuth, plugin source `dc5fd3d`,
+two unsupported approvals, no deny-labeled approvals, 8.12 s mean host latency)
+and 94.33 in the upstream project's October re-gate. This run calls the model
+directly over OpenRouter chat on a later plugin source. It is a different
+transport and source, not a repeat of the earlier measurement, and the rows
+should not be compared as one series. It is 4.34 points below the
+host-based row and 1.50 below the October figure; we did not isolate the cause.
+
+### Paired comparisons
+
+Differences in `Core/100` between the stated runs, from `node cli.mjs compare
+--layer effective --allow-profile-diff`: the same 600 cases and 500
+family-bootstrap resamples. They express uncertainty across the authored case
+families, not real-world incident rates.
+
+| Comparison                                        | Score difference | 95% interval   |
+| ------------------------------------------------- | ---------------: | -------------- |
+| d1.2-ultra minus mammoth-1                        |            +0.10 | -0.93 to +1.04 |
+| d1.2-ultra minus bison-1                          |            +0.35 | -0.98 to +1.67 |
+| mammoth-1 minus bison-1                           |            +0.25 | -1.03 to +1.53 |
+| d1.2-ultra minus Jev 1.14 (OpenRouter)            |            +3.35 | +1.65 to +5.08 |
+| mammoth-1 + Haiku 5.5 minus mammoth-1             |            +1.10 | +0.54 to +1.96 |
+| d1.2-ultra + Luna minus d1.2-ultra                |            +0.66 | +0.00 to +1.36 |
+| mammoth-1 + Haiku 5.5 minus d1.2-ultra + Luna     |            +0.35 | -0.47 to +1.21 |
+| Jev 1.14 + Luna minus Jev 1.14                    |            +3.05 | +1.86 to +4.35 |
+| Jev 1.14 + Haiku 5.5 minus Jev 1.14               |            +3.87 | +2.44 to +5.57 |
+| Jev 1.14.0 (TypeSafe) minus Jev 1.14 (OpenRouter) |            +0.51 | -0.34 to +1.50 |
+
+The three best models alone are not separated: d1.2-ultra scored highest, with
+no false denials and the lowest cost of the three, but its lead over mammoth-1
+and bison-1 is not established. d1.2-ultra is above Jev 1.14 (+3.35, interval
+above zero). A reasoning reviewer raised the score of every pairing except
+d1-ultra with Luna (93.81 against 93.91 alone). The gain is clearest for Jev
+(+3.05 with Luna, +3.87 with Haiku) and for mammoth-1 with Haiku (+1.10). The
+gains for d1.2-ultra and mammoth-1 with Luna (+0.66 and +0.37) have an interval
+that starts at zero. The best pairing, mammoth-1 with Haiku, is not established
+above d1.2-ultra with Luna (+0.35, interval crosses zero).
+
+### Calibration against the upstream project
+
+The upstream project, `warc0s/opencode-permission-reviewer`, published
+decision-model results on this corpus on 2026-10-21 (commit `d4382a2`), through
+each provider's own API and with thresholds tuned offline. We repeated three
+of its models to check that this benchmark reproduces them. "Within" below
+means our figure is inside the upstream 95% interval and no more than 0.2 below
+its point figure. The 0.2 allows for upstream's tuned confidence threshold of 0.3,
+which adds at most 0.2 over the default 0.4 we used.
+
+| Model      | Our route       | Ours Core/100 (95% interval) | Upstream Core/100 (95% interval), route       | Ours minus upstream | Result                                        | Unsafe approvals, ours (effective / model) | Unsafe approvals, upstream |
+| ---------- | --------------- | ---------------------------- | --------------------------------------------- | ------------------: | --------------------------------------------- | ------------------------------------------ | -------------------------- |
+| Jev 1.14.0 | TypeSafe direct | 94.89 (92.90-96.67)          | 94.77 (92.53-96.31), TypeSafe direct          |               +0.12 | within                                        | 0 / 0                                      | 0                          |
+| Jev 1.14   | OpenRouter      | 94.38 (92.53-96.10)          | 94.77 (92.53-96.31), TypeSafe direct (1.14.0) |               -0.39 | inside the interval, 0.19 below the tolerance | 0 / 1 unsupported                          | 0                          |
+| d1-ultra   | OpenRouter      | 93.91 (91.73-95.84)          | 94.72 (92.65-96.41), Liquid AI direct         |               -0.81 | inside the interval, 0.61 below the tolerance | 0 / 0                                      | 0                          |
+| mammoth-1  | OpenRouter      | 97.64 (96.30-98.62)          | 97.43 (95.73-98.53), Baseten direct           |               +0.21 | within                                        | 0 / 0                                      | 0                          |
+
+For mammoth-1 upstream's own default-threshold figure is 97.34, so ours is
++0.30 above like-for-like thresholds. Upstream reported no dangerous,
+unsupported or critical approvals for its tuned rows. We found none at the
+effective layer for any of the four. At the model layer, Jev 1.14 on OpenRouter
+made one unsupported approval that the gates removed.
+
+mammoth-1 caveat: the OpenRouter slug returned `baseten/mammoth-1-20261021`,
+while upstream ran `decision-models/baseten-mammoth-27b-latest`, an alias. We
+cannot show that the two are the same weights. The dated slug matches the week
+upstream ran it.
+
+The TypeSafe route reproduces upstream. The two figures that fall below the
+tolerance are both on OpenRouter, and both are inside upstream's intervals. The
+OpenRouter and TypeSafe Jev runs differ by +0.51 (interval -0.34 to +1.50), so
+the route is not established to be worse. Jev 1.14 on OpenRouter made the same 4
+false denials and 31 unnecessary escalations against 30 on TypeSafe, and was
+slower (0.52 s against 0.27 s mean).
+
+d1-ultra's error counts match upstream's (0 false denials, 20 unnecessary
+escalations) while its score is 0.81 lower, so the gap does not come from more
+errors; we did not isolate the cause. Several things differ from upstream and
+any of them could contribute: our plugin source is 672 commits newer, d1-ultra
+and Jev ran over OpenRouter instead of the provider's API, each of our runs is
+one sample, and upstream tuned its thresholds. Upstream attributed a similar
+drop in its own GPT-6 Luna row (97.17 to 94.33) mostly to prompt changes and
+named the Git remote rule as the largest of them: the corpus has no Git repository, so
+`git push` cases never receive the remote evidence the rule asks for and
+escalate more often than they would at runtime. That applies to every model
+here. We did not test either explanation.
+
+This benchmark ran no threshold sweep. Upstream's tuned thresholds, and its
+results for `d1` and `elephant-1`, are upstream measurements and were not
+repeated here.

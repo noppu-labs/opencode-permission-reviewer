@@ -7,13 +7,13 @@ export interface OpenRouterDecisionModels {
 // biome-ignore lint/nursery/useExplicitType: `as const satisfies` keeps the literal ids; an annotation would widen them
 export const OPENROUTER_DECISION_MODELS = {
   models: {
-    "baseten/bison-1": { benchmarked: false },
+    "baseten/bison-1": { benchmarked: true },
     "baseten/elephant-1": { benchmarked: false },
     "baseten/groundhog-1": { benchmarked: false },
     "baseten/joey-1": { benchmarked: false },
-    "baseten/mammoth-1": { benchmarked: false },
+    "baseten/mammoth-1": { benchmarked: true },
     "cloudflare/clairic": { benchmarked: false },
-    "cloudflare/clef": { benchmarked: false },
+    "cloudflare/clef": { benchmarked: true },
     "cloudflare/clef-flash": { benchmarked: false },
     "cloudflare/clef-omni": { benchmarked: false },
     "google/gemini-decision-1": { benchmarked: false },
@@ -23,7 +23,7 @@ export const OPENROUTER_DECISION_MODELS = {
     "liquid/d1-ultra": { benchmarked: true },
     "liquid/d1.1": { benchmarked: false },
     "liquid/d1.2": { benchmarked: false },
-    "liquid/d1.2-ultra": { benchmarked: false },
+    "liquid/d1.2-ultra": { benchmarked: true },
     "microsoft/microsoft-decision-1": { benchmarked: false },
     "microsoft/microsoft-decision-1.1": { benchmarked: false },
     "morph/reflex": { benchmarked: false },
