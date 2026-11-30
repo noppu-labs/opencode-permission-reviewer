@@ -20,6 +20,8 @@ brought to you.
 You can use any LLM or [System One model](docs/REVIEWER-MODELS.md#system-one-reviewers) as the
 reviewer, or even a combination of both, with System One handing its hard calls to an LLM
 ([Reviewer models](docs/REVIEWER-MODELS.md#system-one-with-selective-reasoning-escalation)).
+For the decision models we recommend, alone or with a reasoning reviewer, see
+[Choosing a decision model](docs/REVIEWER-MODELS.md#choosing-a-decision-model).
 
 For a short overview with the install steps, see the
 [OpenCode Permission Reviewer page](https://toolkit.noppu.com/opencode/opencode-permission-reviewer)

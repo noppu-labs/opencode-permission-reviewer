@@ -21,6 +21,14 @@ const systemOne = {
   transport: "system-one",
   format: "system_one",
 };
+const providerProfile = {
+  id: "clef",
+  provider: "openrouter",
+  model: "cloudflare/clef",
+  endpoint: "https://openrouter.ai/api",
+  transport: "system-one",
+  format: "system_one",
+};
 const opencode = {
   id: "host",
   model: "openai/model",
@@ -83,6 +91,22 @@ const rejected = [
   [
     { ...systemOne, model: "typesafe/other" },
     "System One transport requires a Jev model ID.",
+  ],
+  [
+    { ...chat, provider: "openrouter" },
+    "chat: provider names a System One provider and needs the system-one transport",
+  ],
+  [
+    { ...providerProfile, provider: "" },
+    "clef: provider names a System One provider and needs the system-one transport",
+  ],
+  [
+    { ...providerProfile, endpoint: "http://localhost/api" },
+    "System One endpoint must use HTTPS.",
+  ],
+  [
+    { ...providerProfile, format: undefined },
+    "System One transport requires system_one format.",
   ],
   [
     { ...systemOne, format: undefined },
@@ -184,6 +208,12 @@ test("model validation rejects each invalid profile with its exact message, in c
   rejected.forEach(([model, message]) => {
     assert.throws(() => validateModel(model), { message }, message);
   }));
+
+test("a System One profile with a provider needs no apiKeyEnv or Jev model ID, nor an endpoint", () => {
+  assert.equal(validateModel(providerProfile).id, "clef");
+  const { endpoint, ...bare } = providerProfile;
+  assert.equal(validateModel(bare).provider, "openrouter");
+});
 
 test("an unparsable endpoint is the runtime's URL error", () => {
   assert.throws(() => validateModel({ ...chat, endpoint: "not a url" }), {

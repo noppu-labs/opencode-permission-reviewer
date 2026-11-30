@@ -1,6 +1,6 @@
 {
   "name": "@noppu-labs/opencode-permission-reviewer",
-  "version": "3.7.0",
+  "version": "3.8.0",
   "description": "Let OpenCode run unattended, securely: a System One or LLM reviewer answers permission prompts and asks you only when it should.",
   "type": "module",
   "main": "./dist/index.js",
@@ -109,7 +109,7 @@
     "@types/semver": "7.8.0",
     "fta-cli": "3.1.0",
     "get-east-asian-width": "1.7.0",
-    "knip": "6.46.1",
+    "knip": "6.47.0",
     "string-width": "9.0.0",
     "tsdown": "0.23.7",
     "typescript": "7.0.2"

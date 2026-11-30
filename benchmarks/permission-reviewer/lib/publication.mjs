@@ -10,17 +10,6 @@ import { assert } from "./util.mjs";
 const syntheticOrigins = new Set(["authored-synthetic", "metamorphic-context"]);
 function assertPublishable(run, summary, results) {
   assert(
-    !(run?.models ?? []).some(
-      (model) =>
-        model.transport === "system-one" || model.format === "system_one",
-    ),
-    "System One evaluation runs are private and cannot be exported by this harness.",
-  );
-  assert(
-    run?.options?.difficultSubset === undefined,
-    "Runs derived from a private System One evaluation cannot be exported by this harness.",
-  );
-  assert(
     run?.fingerprint && run?.datasetHash && run?.source?.sourceSha256,
     "Missing run provenance.",
   );
@@ -47,7 +36,7 @@ export function publicReport(document) {
   const { run, summary, results } = document;
   assertPublishable(run, summary, results);
   const models = (run.models ?? []).map((model) =>
-    pick(model, ["id", "model", "format", "transport", "variant"]),
+    pick(model, ["id", "provider", "model", "format", "transport", "variant"]),
   );
   assert(models.length > 0, "Missing model provenance.");
   const metrics = Object.fromEntries(

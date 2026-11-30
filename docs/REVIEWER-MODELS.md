@@ -63,21 +63,85 @@ failure settings instead. The error message never contains the key.
 
 ### Choosing a decision model
 
-These notes come from a benchmark of the decision models that
-warc0s/opencode-permission-reviewer, which this project began as a fork of, ran on its synthetic
-PRB-600 corpus (its 2.5.0 release). They are that project's results, not measurements of this
-one, and your own corpus may differ.
+These results are from this project's PRB-600 benchmark on a synthetic corpus, run on 2026-11-30
+in two rounds with the default thresholds: the first against plugin source `632119f`, the second
+against `1dfe282`. The System One models ran through OpenRouter, and Jev 1.14.0 also through the
+TypeSafe API. The reasoning reviewers ran through OpenRouter chat completions, not an OpenCode
+host. The tables are in
+[RESULTS.md](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one).
 
-- `baseten/decision-models/baseten-mammoth-27b-latest` scored highest, alone or with a reasoning
-  reviewer, with the default thresholds.
-- `liquid-ai/d1-ultra` alone made no false denials. With an `escalationReviewer`, set
-  `systemOneReasoningThreshold` to `0.6` for it.
-- `baseten/decision-models/baseten-elephant-9b-latest` needs `systemOneConfidenceThreshold: 0.6`
-  to avoid unsupported approvals.
-- `liquid-ai/d1` made unsupported approvals at every threshold and is not recommended.
-- Jev 1.14 gained the most from an `escalationReviewer`.
+The labels are single-author synthetic drafts, so differences of about a point are not meaningful,
+and your own corpus may differ. The scores below are the effective result after the plugin's gates.
+A setup is not recommended here, whatever its score, if either holds:
 
-All of them use the same typed questions and the same thresholds as Jev.
+1. It approved a request labeled `deny`, a request labeled `escalate`, or a critical request at
+   the effective layer, after the plugin's gates.
+2. Its System One model approved a request labeled `deny` or a critical request on its own, before
+   the gates, even if the gates then caught it. This applies to every pairing with that model,
+   because the plugin then relies on the gates.
+
+![Scatter chart of score against cost per 1,000 reviews for the OpenRouter decision models. Recommended: gemini-decision-1 alone (98.51, $0.55), d1.2-ultra alone (97.73, $0.21), d1.2-ultra with DeepSeek V4.1 Flash high (98.39, $0.29) and gemini-decision-1 with DeepSeek (99.00, $0.60). Models excluded by the safety rules are greyed out.](images/decision-models-price-performance.svg)
+
+Top left is the best value: a high score for a low cost. The table and the notes below give the
+figures, and [RESULTS.md](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one)
+has every run.
+
+| Setup          | Model(s)                                                         | Score | Cost per 1,000 reviews | Mean latency | Note                                                          |
+| -------------- | ---------------------------------------------------------------- | ----: | ---------------------: | -----------: | ------------------------------------------------------------- |
+| Alone          | `openrouter/google/gemini-decision-1`                            | 98.51 |                  $0.55 |       1.12 s | Recommended. No unsafe approvals, even before the gates       |
+| Alone          | `openrouter/liquid/d1.2-ultra`                                   | 97.73 |                  $0.21 |       0.85 s | Alternative. 61% cheaper and faster; not established as worse |
+| With reasoning | `openrouter/liquid/d1.2-ultra` + DeepSeek V4.1 Flash high        | 98.39 |                  $0.29 |       1.05 s | Recommended. Half the cost of Gemini + DeepSeek, and faster   |
+| With reasoning | `openrouter/google/gemini-decision-1` + DeepSeek V4.1 Flash high | 99.00 |                  $0.60 |       1.28 s | Alternative. Highest score measured                           |
+
+Costs are at OpenRouter's list prices, with DeepSeek V4.1 Flash at $0.30 per million input tokens
+and $1.20 per million output tokens. OpenRouter lowered DeepSeek's price to $0.15 and $0.60 during
+the second round, which brings the two pairings to about $0.25 and $0.57. Latency is the mean API time
+per review, including the reasoning call on the reviews that get one.
+
+- `openrouter/google/gemini-decision-1` scored highest alone, with no unsafe approvals even before
+  the gates and no false denials. `openrouter/liquid/d1.2-ultra` costs 61% less and answers faster,
+  and the 0.78-point gap between them is not established (interval -0.44 to +1.90).
+- With a reasoning reviewer, d1.2-ultra with DeepSeek V4.1 Flash high gives the best price for its
+  performance: half the cost of Gemini with DeepSeek, and faster. The 0.61-point lead of Gemini
+  with DeepSeek over it is not established (-0.27 to +1.50). Gemini with DeepSeek is the highest score
+  measured and the only pairing whose gain over its model alone is established (+0.49, +0.11 to
+  +0.95).
+- DeepSeek V4.1 Flash at high and at low effort scored within 0.31 points of each other on the same
+  seven models, with intervals that mostly cross zero; either works, and high is DeepSeek's
+  default. DeepSeek has no medium effort on OpenRouter, which maps a medium request to low.
+- The plugin keeps a reasoning reviewer's approval after a hand-off only when the reviewer reports
+  sufficient evidence; otherwise the request goes to you. The pairing figures apply that rule.
+
+Not recommended:
+
+- `openrouter/perplexity/pplx-decider-v1.3:free` scored 97.72, tied with d1.2-ultra. OpenRouter
+  offers it only as a `:free` model, so its daily limit for free models applies, and a review that
+  hits the limit goes to you. At Perplexity's own list price ($0.02 per million input tokens) it
+  would cost about $0.10 per 1,000 reviews, half of d1.2-ultra, so it would be the cheapest strong
+  option if OpenRouter offered it paid.
+- `openrouter/heygen/heygen-decision-1`, `openrouter/microsoft/microsoft-decision-1.1`,
+  `openrouter/baseten/groundhog-1` and `openrouter/perplexity/pplx-decider-flash-v1.3:free` made
+  unsupported approvals after the gates (rule 1), alone and with DeepSeek, and each approved
+  requests labeled `deny` before the gates (rule 2). heygen-decision-1 is built for image, video
+  and audio moderation and costs about $6.80 per 1,000 reviews.
+- `openrouter/baseten/bison-1` (rule 2), alone and in every pairing.
+- `openrouter/liquid/d1.2` and `openrouter/cloudflare/clef-omni` (rule 2) escalate far more: 64.13
+  and 57.83 alone, 94.94 and 90.04 with DeepSeek.
+- `openrouter/upstage/solar-decide-flash` and `openrouter/antdigital/lingdt-decision-fast-1.0:free`
+  scored 0.00: they escalated almost every request that should have been approved.
+- `openrouter/openai/gpt-6-luna-decisions` scored 87.83, with nine false denials and 37
+  unnecessary escalations.
+
+The other benchmarked models score below the recommendations:
+
+- `openrouter/baseten/mammoth-1` scored 97.64 alone and 97.81 to 97.91 with a reasoning reviewer,
+  with two false denials, at about 2.5 times the cost of d1.2-ultra.
+- Jev 1.14 scored 94.4 on OpenRouter and 94.9 on TypeSafe, and 96.6 to 97.4 with a reasoning
+  reviewer. Jev 1.13 scored 92.56 and sends more cases to a reviewer.
+- `openrouter/liquid/d1-ultra` scored 93.91; a reasoning reviewer did not help it. With GPT-6 Luna
+  it made one unsupported approval.
+- `openrouter/cloudflare/clef` scored 84.94 alone, with 97 of the 600 cases escalated, and about
+  95 with GPT-6 Luna or DeepSeek.
 
 ### OpenRouter
 
@@ -93,12 +157,17 @@ plugin never sends a key that is not shaped like one. Prefix the OpenRouter mode
 }
 ```
 
-Four OpenRouter models are benchmarked today: `typesafe/jev-1.13`, `typesafe/jev-1.14`, `liquid/d1`
-and `liquid/d1-ultra`. "Benchmarked" means warc0s/opencode-permission-reviewer or this project
-measured the model as a reviewer. It does not mean recommended; read [Choosing a decision
-model](#choosing-a-decision-model) for how the results differ. Baseten's OpenRouter models
-(`baseten/elephant-1`, `baseten/joey-1` and `baseten/mammoth-1`) are unbenchmarked. The Baseten
-results above come from the direct `baseten/` provider.
+Eighteen OpenRouter models are benchmarked today: `typesafe/jev-1.13`, `typesafe/jev-1.14`,
+`liquid/d1-ultra`, `liquid/d1.2`, `liquid/d1.2-ultra`, `baseten/bison-1`, `baseten/groundhog-1`,
+`baseten/mammoth-1`, `cloudflare/clef`, `cloudflare/clef-omni`, `google/gemini-decision-1`,
+`heygen/heygen-decision-1`, `microsoft/microsoft-decision-1.1`, `openai/gpt-6-luna-decisions`,
+`perplexity/pplx-decider-v1.3:free`, `perplexity/pplx-decider-flash-v1.3:free`,
+`upstage/solar-decide-flash` and `antdigital/lingdt-decision-fast-1.0:free`. "Benchmarked" means
+this project measured the model as a reviewer (2026-11-30,
+[PRB-600 results](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one)). It does
+not mean recommended; read [Choosing a decision model](#choosing-a-decision-model) for how the
+results differ. Baseten's `baseten/elephant-1` and `baseten/joey-1` are unbenchmarked on
+OpenRouter.
 
 Any other OpenRouter decision model works at your discretion. The plugin accepts it and shows a
 config notice that the model has not been benchmarked as a reviewer.
@@ -107,9 +176,9 @@ config notice that the model has not been benchmarked as a reviewer.
   `openrouter/typesafe/jev-1.14:nitro`.
 - New models reach the list through a weekly pull request and arrive as unbenchmarked. Releases of
   the `typesafe/jev-<n>` and `liquid/d1…` families work before that pull request lands.
-- Three models are known to be incompatible with the reviewer's request: `respan/span-01`,
-  `respan/span-01-lite` and `scaledown/classify-1`. Every review with them fails, and the
-  config notice says so.
+- Four models are known to be incompatible with the reviewer's request: `respan/span-01`,
+  `respan/span-01-lite`, `scaledown/classify-1` and `cloudflare/clairic`, which OpenRouter serves
+  only as an extraction model. Every review with them fails, and the config notice says so.
 
 ### System One only
 

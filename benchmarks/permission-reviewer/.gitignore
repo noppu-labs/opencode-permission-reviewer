@@ -3,3 +3,4 @@ reviews/
 models.local.json
 .env
 __pycache__/
+models.*.local.json

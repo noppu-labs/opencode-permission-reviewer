@@ -208,6 +208,10 @@ export const PINNED_BLOBS = {
     "c2578fdee786a974c5cc9dc92199c73473138e4b",
   "src/modules/reviewer/services/system-one-verdict.ts":
     "281ed11080a78c65febe3b71c6abcba969bc8051",
+  "src/modules/reviewer/services/system-one-handoff.ts":
+    "621111b79d361bdfa055abfacfcc6d2145c77175",
+  "src/modules/reviewer/services/system-one-results.ts":
+    "5b83675ff9e26453bbd32633bb9c27b58e108315",
   "src/modules/analysis/capability/capability-facts.ts":
     "1df5af1b01e96b26de9763f313496baea819f78a",
   "src/modules/analysis/capability/capability-report.ts":

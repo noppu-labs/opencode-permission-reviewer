@@ -5,6 +5,7 @@ import test from "node:test";
 import { loadDataset, modelInput } from "../lib/dataset.mjs";
 import { validateModel } from "../lib/model-validation.mjs";
 import { openPlugin } from "../lib/plugin.mjs";
+import { resolveSystemOneModel } from "../lib/system-one-provider.mjs";
 import { readJSON, readJSONL } from "../lib/util.mjs";
 import { benchmark, fails, inScratch, repo, succeeds } from "./cli-harness.mjs";
 
@@ -24,14 +25,23 @@ test("render needs models and a new output directory, then writes one request pe
     const config = JSON.parse(
       await readFile(join(examples, "models.local.example.json"), "utf8"),
     );
-    const systemOne = JSON.parse(
-      await readFile(join(examples, "models.system-one.example.json"), "utf8"),
+    const [systemOne, clef, reasoning] = await Promise.all(
+      [
+        "models.system-one.example.json",
+        "models.system-one-openrouter.example.json",
+        "models.reasoning-openrouter.example.json",
+      ].map(async (file) =>
+        JSON.parse(await readFile(join(examples, file), "utf8")),
+      ),
     );
+    const listed = [
+      ...config.models,
+      ...systemOne.models,
+      ...clef.models,
+      ...reasoning.models,
+    ];
     const models = join(dir, "models.json");
-    await writeFile(
-      models,
-      JSON.stringify([...config.models, ...systemOne.models]),
-    );
+    await writeFile(models, JSON.stringify(listed));
     const out = join(dir, "render");
     const args = [
       "render",
@@ -48,10 +58,12 @@ test("render needs models and a new output directory, then writes one request pe
     ]);
     assert.equal(
       await succeeds([...args, "--models", models, "--out", out], "bun"),
-      "4 rendered requests; ZERO network calls and ZERO fixture executions.\n",
+      "12 rendered requests; ZERO network calls and ZERO fixture executions.\n",
     );
     const cases = data.cases.filter((c) => c.split === "dev").slice(0, 2);
-    const checked = [...config.models, ...systemOne.models].map(validateModel);
+    const checked = listed.map((model) =>
+      validateModel(resolveSystemOneModel(model, adapter.systemOneProviders)),
+    );
     const pairs = cases.flatMap((c) => checked.map((model) => [c, model]));
     const prepared = await Promise.all(
       pairs.map(([c, model]) => adapter.prepare(modelInput(c), model)),
@@ -77,12 +89,15 @@ test("render needs models and a new output directory, then writes one request pe
     );
     assert.deepEqual(await readJSON(join(out, "render-manifest.json")), {
       cases: 2,
-      models: 2,
+      models: 6,
       source: adapter.snapshot,
       datasetHash: data.hash,
       promptVersion: adapter.promptVersion,
     });
-    assert.equal((await readJSONL(join(out, "requests.jsonl"))).rows.length, 4);
+    assert.equal(
+      (await readJSONL(join(out, "requests.jsonl"))).rows.length,
+      12,
+    );
     await fails([...args, "--models", models, "--out", out], "bun");
   });
 });

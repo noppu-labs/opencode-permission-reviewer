@@ -94,13 +94,47 @@ test("public export rejects private, incomplete, and drifted runs", () => {
   const drifted = document();
   drifted.run.source.match = false;
   assert.throws(() => publicReport(drifted), /pinned/);
+});
+
+test("exports a complete System One run", () => {
   const systemOne = document();
-  systemOne.run.models[0].transport = "system-one";
-  systemOne.run.models[0].format = "system_one";
-  assert.throws(() => publicReport(systemOne), /private/);
+  systemOne.run.models = [
+    {
+      id: "clef",
+      provider: "openrouter",
+      model: "cloudflare/clef",
+      transport: "system-one",
+      format: "system_one",
+      endpoint: `https://${privateText}.invalid`,
+      apiKeyEnv: privateText,
+    },
+  ];
+  systemOne.summary.models.clef = systemOne.summary.models.candidate;
+  systemOne.results[0].modelId = "clef";
+  const report = publicReport(systemOne);
+  assert.equal(report.models[0].provider, "openrouter");
+  assert.equal(report.models[0].format, "system_one");
+  assert(!JSON.stringify(report).includes(privateText));
+});
+
+test("exports a difficult-subset run with its provenance", () => {
   const derived = document();
-  derived.run.options.difficultSubset = { kind: "system-one-difficult" };
-  assert.throws(() => publicReport(derived), /private/);
+  derived.run.options.difficultSubset = {
+    kind: "system-one-reasoning-recommended",
+    sourceRunFingerprint: "parent-hash",
+    sourceModelId: "clef",
+    sourcePluginSha256: "source-hash",
+    caseIdsSha256: "ids-hash",
+    count: 12,
+  };
+  const { difficultSubset } = publicReport(derived).provenance;
+  assert.deepEqual(difficultSubset, {
+    kind: "system-one-reasoning-recommended",
+    sourceRunFingerprint: "parent-hash",
+    caseIdsSha256: "ids-hash",
+    count: 12,
+  });
+  assert.equal(publicReport(document()).provenance.difficultSubset, undefined);
 });
 
 test("private output handling does not chmod an existing public directory", async () => {

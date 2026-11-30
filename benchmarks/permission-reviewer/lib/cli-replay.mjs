@@ -3,7 +3,12 @@ import { render } from "./cli-render.mjs";
 import { validateModel } from "./model-validation.mjs";
 import { openPlugin } from "./plugin.mjs";
 import { runBenchmark } from "./run.mjs";
+import { transportCompletion } from "./run-config.mjs";
 import { printSummary } from "./summary-table.mjs";
+import {
+  resolveSystemOneModel,
+  systemOneKeyShape,
+} from "./system-one-provider.mjs";
 import { assert, numberArg, readJSON } from "./util.mjs";
 
 async function selectedModels(a, difficultSubset) {
@@ -22,6 +27,18 @@ async function selectedModels(a, difficultSubset) {
     );
   return models;
 }
+// The key shape comes from the plugin's provider table at request time and is never stored with the model.
+const providerCompletion = (adapter) => (model, prepared, request) =>
+  transportCompletion(
+    model,
+    prepared,
+    model.transport === "system-one"
+      ? {
+          ...request,
+          keyShape: systemOneKeyShape(model, adapter.systemOneProviders),
+        }
+      : request,
+  );
 const runOptions = (a, { repeats, seed, bootstrap, difficultSubset }) => ({
   repeats,
   concurrency: numberArg(a.concurrency, 2, 1, 32, "concurrency"),
@@ -63,6 +80,7 @@ async function run(a, { adapter, models, cases, data, ...settings }) {
     datasetHash: data.hash,
     models,
     adapter,
+    completion: providerCompletion(adapter),
     out: a.out,
     options,
     onProgress: (p) => {
@@ -99,7 +117,9 @@ export async function pluginCommand(command, a, context) {
     console.log(JSON.stringify(adapter.snapshot, null, 2));
     return;
   }
-  const models = await selectedModels(a, difficultSubset);
+  const models = (await selectedModels(a, difficultSubset)).map((model) =>
+    validateModel(resolveSystemOneModel(model, adapter.systemOneProviders)),
+  );
   assert(a.out, "Specify a new output directory via --out.");
   const next = command === "render" ? render : run;
   await next(a, { ...context, adapter, models });
