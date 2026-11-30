@@ -2,7 +2,11 @@ import { assert } from "./util.mjs";
 
 // The TypeSafe SDK's own default, which the plugin's typesafe-ai entry leaves unset.
 const SDK_DEFAULT_ENDPOINT = "https://api.typesafe.ai";
-const withoutTrailingSlashes = (url) => url.replace(/\/+$/, "");
+const withoutTrailingSlashes = (url) => {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === "/") end -= 1;
+  return url.slice(0, end);
+};
 const providerOf = (model, providers) =>
   Object.hasOwn(providers, model.provider)
     ? providers[model.provider]
