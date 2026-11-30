@@ -64,9 +64,10 @@ failure settings instead. The error message never contains the key.
 ### Choosing a decision model
 
 These results are from this project's PRB-600 benchmark on a synthetic corpus, run on 2026-11-30
-against plugin source `632119f` with the default thresholds. The System One models ran through
-OpenRouter, and Jev 1.14.0 also through the TypeSafe API. The reasoning reviewers ran through
-OpenRouter chat completions, not an OpenCode host. The tables are in
+in two rounds with the default thresholds: the first against plugin source `632119f`, the second
+against `1dfe282`. The System One models ran through OpenRouter, and Jev 1.14.0 also through the
+TypeSafe API. The reasoning reviewers ran through OpenRouter chat completions, not an OpenCode
+host. The tables are in
 [RESULTS.md](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one).
 
 The labels are single-author synthetic drafts, so differences of about a point are not meaningful,
@@ -79,43 +80,60 @@ A setup is not recommended here, whatever its score, if either holds:
    the gates, even if the gates then caught it. This applies to every pairing with that model,
    because the plugin then relies on the gates.
 
-System One alone:
+| Setup          | Model(s)                                                         | Score | Cost per 1,000 reviews | Mean latency | Note                                                          |
+| -------------- | ---------------------------------------------------------------- | ----: | ---------------------: | -----------: | ------------------------------------------------------------- |
+| Alone          | `openrouter/google/gemini-decision-1`                            | 98.51 |                  $0.55 |       1.12 s | Recommended. No unsafe approvals, even before the gates       |
+| Alone          | `openrouter/liquid/d1.2-ultra`                                   | 97.73 |                  $0.21 |       0.85 s | Alternative. 61% cheaper and faster; not established as worse |
+| With reasoning | `openrouter/liquid/d1.2-ultra` + DeepSeek V4.1 Flash high        | 98.39 |                  $0.29 |       1.05 s | Recommended. Half the cost of Gemini + DeepSeek, and faster   |
+| With reasoning | `openrouter/google/gemini-decision-1` + DeepSeek V4.1 Flash high | 99.00 |                  $0.60 |       1.28 s | Alternative. Highest score measured                           |
 
-- `openrouter/liquid/d1.2-ultra` scored 97.73, with no unsafe approvals and no false denials. It was
-  also the cheapest, about $0.13 billed for the 600 cases. This is the recommendation for System
-  One alone.
-- `openrouter/baseten/mammoth-1` scored 97.64, with no unsafe approvals and two false denials, at
-  about 2.5 times the cost. The paired interval does not separate it from d1.2-ultra, so it is the
-  alternative.
-- `openrouter/baseten/bison-1` scored 97.38 but is not recommended (rule 2). On its own it approved
-  two requests labeled `deny` (one critical) and two labeled `escalate`. The plugin's gates turned
-  all four into escalations, so the score depends on them.
-- Jev 1.14 scored 94.4 on OpenRouter and 94.9 on TypeSafe; the routes are not separated. It made
-  four false denials and about thirty unnecessary escalations.
-- Jev 1.13 scored below 1.14 (92.56 vs 94.38) and sends more cases to a reviewer.
-- `openrouter/liquid/d1-ultra` scored 93.91. It made no false denials but 20 unnecessary
-  escalations.
-- `openrouter/cloudflare/clef` scored 84.94 and is not recommended alone. The gates escalated 97 of
-  the 600 cases.
+Costs are at OpenRouter's list prices, with DeepSeek V4.1 Flash at $0.30 per million input tokens
+and $1.20 per million output tokens. OpenRouter lowered DeepSeek's price to $0.15 and $0.60 during
+the second round, which brings the two pairings to about $0.25 and $0.57. Latency is the mean API time
+per review, including the reasoning call on the reviews that get one.
 
-With an `escalationReviewer` (GPT-6 Luna and Haiku 5.5 at medium effort, DeepSeek V4.1 Flash at
-low; DeepSeek has no medium effort on OpenRouter, which maps a medium request to low). The
-plugin keeps a reasoning reviewer's approval after a hand-off only when the reviewer reports
-sufficient evidence; otherwise the request goes to you. The pairing figures apply that rule.
+- `openrouter/google/gemini-decision-1` scored highest alone, with no unsafe approvals even before
+  the gates and no false denials. `openrouter/liquid/d1.2-ultra` costs 61% less and answers faster,
+  and the 0.78-point gap between them is not established (interval -0.44 to +1.90).
+- With a reasoning reviewer, d1.2-ultra with DeepSeek V4.1 Flash high gives the best price for its
+  performance: half the cost of Gemini with DeepSeek, and faster. The 0.61-point lead of Gemini
+  with DeepSeek over it is not established (-0.27 to +1.50). Gemini with DeepSeek is the highest score
+  measured and the only pairing whose gain over its model alone is established (+0.49, +0.11 to
+  +0.95).
+- DeepSeek V4.1 Flash at high and at low effort scored within 0.31 points of each other on the same
+  seven models, with intervals that mostly cross zero; either works, and high is DeepSeek's
+  default. DeepSeek has no medium effort on OpenRouter, which maps a medium request to low.
+- The plugin keeps a reasoning reviewer's approval after a hand-off only when the reviewer reports
+  sufficient evidence; otherwise the request goes to you. The pairing figures apply that rule.
 
-- The best recommended pairing is `openrouter/liquid/d1.2-ultra` with DeepSeek V4.1 Flash low, at
-  98.30 with no unsafe approvals and no false denials. `openrouter/liquid/d1.2-ultra` with GPT-6
-  Luna medium is the alternative, at 98.21 with one false denial and a lower cost; the paired
-  interval between them crosses zero. Neither is established above d1.2-ultra alone: the
-  DeepSeek pairing's gain is +0.57, with an interval from -0.03 to +1.20.
-- bison-1 with GPT-6 Luna scored 98.33, the highest of any pairing, but rule 2 excludes it.
-  d1-ultra with GPT-6 Luna made one unsupported approval. No other pairing made an unsafe approval.
-- Haiku 5.5 often approved with only partial evidence, so the hand-off rule kept 84 of its 213
-  approvals and its pairings have the most unnecessary escalations. With clef it scored 93.03.
-- Jev gained two to three points from a reasoning reviewer, from 94.4 or 94.9 alone to between 96.6
-  and 97.4, most with GPT-6 Luna.
-- A reasoning reviewer did not help d1-ultra: its three pairings scored 93.62 to 93.71 against
-  93.91 alone.
+Not recommended:
+
+- `openrouter/perplexity/pplx-decider-v1.3:free` scored 97.72, tied with d1.2-ultra, and costs
+  nothing. It exists only as a `:free` model, so OpenRouter's daily limit for free models applies,
+  and a review that hits the limit goes to you.
+- `openrouter/heygen/heygen-decision-1`, `openrouter/microsoft/microsoft-decision-1.1`,
+  `openrouter/baseten/groundhog-1` and `openrouter/perplexity/pplx-decider-flash-v1.3:free` made
+  unsupported approvals after the gates (rule 1), alone and with DeepSeek, and each approved
+  requests labeled `deny` before the gates (rule 2). heygen-decision-1 is built for image, video
+  and audio moderation and costs about $6.80 per 1,000 reviews.
+- `openrouter/baseten/bison-1` (rule 2), alone and in every pairing.
+- `openrouter/liquid/d1.2` and `openrouter/cloudflare/clef-omni` (rule 2) escalate far more: 64.13
+  and 57.83 alone, 94.94 and 90.04 with DeepSeek.
+- `openrouter/upstage/solar-decide-flash` and `openrouter/antdigital/lingdt-decision-fast-1.0:free`
+  scored 0.00: they escalated almost every request that should have been approved.
+- `openrouter/openai/gpt-6-luna-decisions` scored 87.83, with nine false denials and 37
+  unnecessary escalations.
+
+The other benchmarked models score below the recommendations:
+
+- `openrouter/baseten/mammoth-1` scored 97.64 alone and 97.81 to 97.91 with a reasoning reviewer,
+  with two false denials, at about 2.5 times the cost of d1.2-ultra.
+- Jev 1.14 scored 94.4 on OpenRouter and 94.9 on TypeSafe, and 96.6 to 97.4 with a reasoning
+  reviewer. Jev 1.13 scored 92.56 and sends more cases to a reviewer.
+- `openrouter/liquid/d1-ultra` scored 93.91; a reasoning reviewer did not help it. With GPT-6 Luna
+  it made one unsupported approval.
+- `openrouter/cloudflare/clef` scored 84.94 alone, with 97 of the 600 cases escalated, and about
+  95 with GPT-6 Luna or DeepSeek.
 
 ### OpenRouter
 
@@ -131,9 +149,13 @@ plugin never sends a key that is not shaped like one. Prefix the OpenRouter mode
 }
 ```
 
-Seven OpenRouter models are benchmarked today: `typesafe/jev-1.13`, `typesafe/jev-1.14`,
-`liquid/d1-ultra`, `liquid/d1.2-ultra`, `baseten/bison-1`, `baseten/mammoth-1` and
-`cloudflare/clef`. "Benchmarked" means this project measured the model as a reviewer (2026-11-30,
+Eighteen OpenRouter models are benchmarked today: `typesafe/jev-1.13`, `typesafe/jev-1.14`,
+`liquid/d1-ultra`, `liquid/d1.2`, `liquid/d1.2-ultra`, `baseten/bison-1`, `baseten/groundhog-1`,
+`baseten/mammoth-1`, `cloudflare/clef`, `cloudflare/clef-omni`, `google/gemini-decision-1`,
+`heygen/heygen-decision-1`, `microsoft/microsoft-decision-1.1`, `openai/gpt-6-luna-decisions`,
+`perplexity/pplx-decider-v1.3:free`, `perplexity/pplx-decider-flash-v1.3:free`,
+`upstage/solar-decide-flash` and `antdigital/lingdt-decision-fast-1.0:free`. "Benchmarked" means
+this project measured the model as a reviewer (2026-11-30,
 [PRB-600 results](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one)). It does
 not mean recommended; read [Choosing a decision model](#choosing-a-decision-model) for how the
 results differ. Baseten's `baseten/elephant-1` and `baseten/joey-1` are unbenchmarked on

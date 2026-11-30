@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   No reviewer behaviour changes.
 - `benchmarks/permission-reviewer/RESULTS.md` has the results for eight System One models alone and
   seven of them with three reasoning reviewers, and the paired comparisons.
+- `benchmarks/permission-reviewer/RESULTS.md` adds a second round: eleven more OpenRouter decision
+  models alone, nine of them with DeepSeek V4.1 Flash at high effort, the seven first-round models
+  with DeepSeek high, a comparison of DeepSeek high and low, and notes on the runs that did not
+  complete normally.
 
 ### Changed
 
@@ -31,11 +35,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   does not mean recommended.
 - The reviewer models guide reports this project's benchmark results and states its
   recommendation rules: no unsafe approval after the gates, and no System One model that made a
-  dangerous or critical approval on its own. It recommends
-  `openrouter/liquid/d1.2-ultra` alone, with `openrouter/baseten/mammoth-1` as the alternative.
-  With a reasoning reviewer it recommends `openrouter/liquid/d1.2-ultra` with DeepSeek V4.1 Flash,
-  or with GPT-6 Luna as the alternative; neither pairing is established above d1.2-ultra alone. It
-  does not recommend `baseten/bison-1` alone or in any pairing, or `cloudflare/clef` alone.
+  dangerous or critical approval on its own. A table gives each recommended setup with its score,
+  cost per 1,000 reviews and mean latency. It recommends `openrouter/google/gemini-decision-1`
+  alone, with `openrouter/liquid/d1.2-ultra` as the cheaper alternative. With a reasoning reviewer
+  it recommends `openrouter/liquid/d1.2-ultra` with DeepSeek V4.1 Flash high, with
+  `openrouter/google/gemini-decision-1` with DeepSeek as the alternative. It does not recommend
+  `baseten/bison-1`, `baseten/groundhog-1`, `heygen/heygen-decision-1`,
+  `microsoft/microsoft-decision-1.1`, `perplexity/pplx-decider-flash-v1.3:free`, `liquid/d1.2` or
+  `cloudflare/clef-omni` under those rules, `perplexity/pplx-decider-v1.3:free` because of
+  OpenRouter's daily limit on free models, or `upstage/solar-decide-flash`,
+  `antdigital/lingdt-decision-fast-1.0:free` and `openai/gpt-6-luna-decisions` for their low
+  scores.
+- The first round's DeepSeek V4.1 Flash pairings are labelled low effort. Their profile requested
+  medium, which OpenRouter maps to low for this model. The benchmark's example reasoning profile
+  now requests high.
+- The OpenRouter decision model list adds `antdigital/lingdt-decision-fast-1.0:free` and drops
+  `liquid/d1.1`.
+- `cloudflare/clairic` is listed as incompatible: OpenRouter serves it only on its extractions
+  endpoint. Selecting it raises a config notice that every review will fail.
+- The OpenRouter models `google/gemini-decision-1`, `heygen/heygen-decision-1`,
+  `microsoft/microsoft-decision-1.1`, `baseten/groundhog-1`, `liquid/d1.2`, `cloudflare/clef-omni`,
+  `upstage/solar-decide-flash`, `openai/gpt-6-luna-decisions`,
+  `perplexity/pplx-decider-v1.3:free`, `perplexity/pplx-decider-flash-v1.3:free` and
+  `antdigital/lingdt-decision-fast-1.0:free` are now marked benchmarked, so selecting one no longer
+  raises the unbenchmarked config notice.
+- The benchmark README says that `--resume` does not retry a case that ended in a transport
+  failure: such a run must be repeated into a new directory, on one worker with a delay between
+  requests if the failures were rate limits. Before a full run it asks you to read the model's
+  purpose on OpenRouter and to compare the input tokens of a single case with the usual 5,000.
 - The security policy (`docs/SECURITY.md`, which ships in the package) promises an initial
   response within a week and adds a disclosure policy: fixed vulnerabilities are published as
   GitHub security advisories.
