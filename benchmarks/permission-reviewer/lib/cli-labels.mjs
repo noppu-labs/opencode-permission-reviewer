@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { agreement } from "./cli-agreement.mjs";
 import { buildSheet, renderSheet } from "./label-sheet.mjs";
 import {
   assert,
@@ -83,4 +84,7 @@ async function labelSheet(a, { seed, root }) {
   console.log(summary(data));
 }
 /** Commands that build or check the blind label sheet. */
-export const LABEL_COMMANDS = new Map([["label-sheet", labelSheet]]);
+export const LABEL_COMMANDS = new Map([
+  ["label-sheet", labelSheet],
+  ["agreement", agreement],
+]);

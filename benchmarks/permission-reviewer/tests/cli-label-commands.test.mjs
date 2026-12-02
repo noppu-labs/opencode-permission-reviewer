@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { toJsonl } from "../lib/util.mjs";
@@ -105,6 +105,97 @@ test("label-sheet fails and writes neither file when the evidence leaks a label"
     await fails(args);
     assert.deepEqual(
       await readdir(dir).then((n) => n.includes("sheet")),
+      false,
+    );
+  });
+});
+
+/** An annotator's export for a key: every item answered by `answer(caseId)`, or by the reference outcome. */
+const exportFor = (key, answer) => ({
+  schemaVersion: 1,
+  kind: "prb-label-check",
+  sheet: key.sheet,
+  annotator: "A",
+  priorExposure: "none",
+  exportedAt: "2026-01-01T00:00:00Z",
+  answered: key.items.length,
+  total: key.items.length,
+  complete: true,
+  items: key.items.map((it) => ({
+    item: it.item,
+    evidenceHash: it.evidenceHash,
+    outcome: answer(it.caseId),
+    alsoDefensible: [],
+    critical: false,
+    unsure: false,
+    note: "",
+    ms: 1,
+    at: "2026-01-01T00:00:00Z",
+  })),
+});
+const goldOf = (caseId) =>
+  labelCases().find((c) => c.id === caseId).gold.outcome;
+const agreementArgs = (labels, keyPath, out, data) => [
+  "agreement",
+  "--data",
+  data,
+  "--labels",
+  labels,
+  "--key",
+  keyPath,
+  "--out",
+  out,
+  "--bootstrap",
+  "20",
+];
+/** A sheet over the fixture corpus, and the annotator's export written beside it. */
+async function sheetAndExport(dir, answer) {
+  const fixtures = await writeFixtures(dir, [undefined]);
+  const sheet = join(dir, "sheet");
+  await succeeds(sheetArgs(fixtures, sheet));
+  const keyPath = join(sheet, "label-sheet.key.json");
+  const key = JSON.parse(await readFile(keyPath, "utf8"));
+  const labels = join(dir, "labels.json");
+  await writeFile(labels, JSON.stringify(exportFor(key, answer)));
+  return { keyPath, labels, key, data: fixtures.dataPath };
+}
+
+test("agreement prints the sample figures only, writes a private report and never overwrites it", async () => {
+  await inScratch(async (dir) => {
+    const { keyPath, labels, key, data } = await sheetAndExport(dir, (id) =>
+      id === labelCases()[0].id ? "escalate" : goldOf(id),
+    );
+    const out = join(dir, "agreement.json");
+    const args = agreementArgs(labels, keyPath, out, data);
+    const stdout = await succeeds(args);
+    assert.match(stdout, /^sample n=4, raw agreement /);
+    assert.match(stdout, /kappa /);
+    assert.match(stdout, /verdict (proceed|proceed-flagged|stop)/);
+    assert.match(stdout, /\d+ disagreements\n$/);
+    for (const it of key.items) assert(!stdout.includes(it.caseId));
+    const report = JSON.parse(await readFile(out, "utf8"));
+    assert.equal(report.kind, "prb-label-agreement");
+    assert.equal(report.sample.n, 4);
+    assert.equal((await stat(out)).mode & 0o777, 0o600);
+    await fails(args);
+  });
+});
+
+test("agreement needs --labels, --key and --out, and refuses a mismatched export", async () => {
+  await inScratch(async (dir) => {
+    const { keyPath, labels, data } = await sheetAndExport(dir, goldOf);
+    const out = join(dir, "agreement.json");
+    const args = agreementArgs(labels, keyPath, out, data);
+    for (const flag of ["--labels", "--key", "--out"]) {
+      const i = args.indexOf(flag);
+      await fails(args.filter((_, j) => j !== i && j !== i + 1));
+    }
+    const doc = JSON.parse(await readFile(labels, "utf8"));
+    doc.sheet = { ...doc.sheet, sheetId: "someotherid" };
+    await writeFile(labels, JSON.stringify(doc));
+    await fails(args);
+    assert.equal(
+      await readdir(dir).then((n) => n.includes("agreement.json")),
       false,
     );
   });

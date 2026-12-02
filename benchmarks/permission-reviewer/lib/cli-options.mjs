@@ -41,6 +41,8 @@ const VALUES = new Set([
   "evidence-run",
   "hunt-runs",
   "hunt-threshold",
+  "labels",
+  "key",
 ]);
 /** `--name value` and boolean `--flag` options, each known and given once. */
 export function parseOptions(argv) {
