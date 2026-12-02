@@ -281,19 +281,33 @@ test("revisions writes a private document of the changed labels and never overwr
   });
 });
 
-test("revisions needs its four options and refuses an incomplete export, writing nothing", async () => {
+test("revisions needs its four options and a valid version, and refuses an incomplete export, writing nothing", async () => {
   await inScratch(async (dir) => {
-    const p = await adjudicationFiles(dir, { complete: false });
+    const p = await adjudicationFiles(dir);
     const args = revisionArgs(p);
-    await fails(args);
+    const exported = JSON.parse(await readFile(p.adjudication, "utf8"));
+    // The same arguments succeed, so each failure below has one cause.
+    const missing = [];
     for (const flag of ["--adjudication", "--key", "--version", "--out"]) {
       const i = args.indexOf(flag);
-      await fails(args.filter((_, j) => j !== i && j !== i + 1));
+      missing.push(args.filter((_, j) => j !== i && j !== i + 1));
     }
-    await fails(args.map((a) => (a === "0.2.0" ? "v2" : a)));
+    const badVersion = args.map((a) => (a === "0.2.0" ? "v2" : a));
+    for (const bad of [...missing, badVersion]) await fails(bad);
     assert.equal(
       await readdir(dir).then((n) => n.includes("revisions.json")),
       false,
     );
+    await writeFile(
+      p.adjudication,
+      JSON.stringify({ ...exported, complete: false }),
+    );
+    await fails(args);
+    assert.equal(
+      await readdir(dir).then((n) => n.includes("revisions.json")),
+      false,
+    );
+    await writeFile(p.adjudication, JSON.stringify(exported));
+    await succeeds(args);
   });
 });

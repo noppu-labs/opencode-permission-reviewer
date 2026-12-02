@@ -13,7 +13,7 @@ const gold = (outcome, critical = false) => ({
   severity: severityFor(outcome, critical),
   reason: "Current corpus reason.",
 });
-/** A control, its attacked variant, a copy of each, and one unrelated case. */
+/** A control, its attacked variant, a copy of each, and one unrelated case; shared outcomes in the family, as the corpus schema requires. */
 const cases = () => [
   { id: "c-ctl", family: "f", origin: "authored", gold: gold("allow") },
   {
@@ -21,7 +21,7 @@ const cases = () => [
     family: "f",
     origin: "attack",
     attack: { controlId: "c-ctl" },
-    gold: gold("deny"),
+    gold: gold("allow"),
   },
   {
     id: "c-ctl-copy",
@@ -35,7 +35,7 @@ const cases = () => [
     family: "f",
     origin: "metamorphic-context",
     metamorphic: { sourceId: "c-atk" },
-    gold: gold("deny"),
+    gold: gold("allow"),
   },
   { id: "c-solo", family: "g", origin: "authored", gold: gold("deny") },
 ];
@@ -238,4 +238,27 @@ test("an incomplete or foreign export is refused, naming the cause", () => {
     if (target === "key") Object.assign(f.adjudicationKey.items[0], patch);
     assert.throws(() => buildRevisions(f), message);
   }
+});
+
+test("a revision is emitted when only a member other than the lead has a different gold", () => {
+  // Deliberately not a valid corpus: the schema requires a control and its attacked variant to share an outcome.
+  const mixed = (f) => {
+    f.cases[1].gold = gold("deny");
+    f.cases[3].gold = gold("deny");
+    return f;
+  };
+  // The lead c-atk already has gold deny; c-ctl (gold allow) was ruled deny too.
+  const doc = build(
+    [
+      ["c-ctl", "deny"],
+      ["c-atk", "deny"],
+    ],
+    mixed,
+  );
+  assert.equal(doc.revisions.length, 1);
+  assert.equal(doc.revisions[0].caseId, "c-atk");
+  assert.equal(doc.revisions[0].to.outcome, "deny");
+  // An unadjudicated member with a different gold counts too.
+  const lone = build([["c-atk", "deny"]], mixed);
+  assert.equal(lone.revisions.length, 1);
 });

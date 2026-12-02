@@ -112,17 +112,18 @@ function collapse(finals, cases) {
     const key = preservationGroup(cases, f.caseId).join("\n");
     groups.set(key, [...(groups.get(key) ?? []), f]);
   }
-  return [...groups.values()].map((members) => {
+  return [...groups.entries()].map(([key, members]) => {
     agreeing(members);
     const lead = members.reduce((a, b) => (b.caseId < a.caseId ? b : a));
     return {
       ...lead,
+      group: key.split("\n"),
       set: members.some((m) => m.set === "sample") ? "sample" : "hunt",
     };
   });
 }
 
-/** True when the final label differs from the case's gold in outcome, acceptable set or critical. */
+/** True when the final label differs from a gold in outcome, acceptable set or critical. */
 const differs = (f, gold) =>
   f.outcome !== gold.outcome ||
   f.critical !== (gold.critical === true) ||
@@ -142,7 +143,7 @@ export function buildRevisions({
     finalLabel(k, given.get(k.item), byId),
   );
   const revisions = collapse(finals, cases)
-    .filter((f) => differs(f, byId.get(f.caseId).gold))
+    .filter((f) => f.group.some((id) => differs(f, byId.get(id).gold)))
     .map((f) => ({
       caseId: f.caseId,
       source: f.set,
