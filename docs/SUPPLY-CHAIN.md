@@ -56,8 +56,9 @@ Through 3.6.0, `@opentui/solid` brought `glob` 9.3.5 and `minimatch` 8.0.7 into 
 by way of `babel-plugin-module-resolver`, with the moderate GHSA-3g3m-2fjr-6pw4 and
 GHSA-g3hv-75wg-m249. `@opentui/solid` dropped that dependency in 0.9.8, and neither package
 reaches a consumer install now. The root `overrides` for `glob` and `minimatch` remain for the dev
-dependency `@opencode/plugin`, which a consumer install doesn't pull in. Issue #128 tracks
-removing them.
+dependency `@opencode/plugin`, which a consumer install doesn't pull in. The `cross-spawn` and
+`tar` overrides also cover only the dev dependencies `@opencode-ai/plugin` and `@opencode/plugin`
+([Development](DEVELOPMENT.md#audit-advisories)). Issue #128 tracks removing all four.
 
 The build toolchain (tsdown, Rolldown and its native bindings) is a dev dependency and is never
 shipped. The consumer surveillance test also asserts that no `esbuild` reaches a consumer tree.
