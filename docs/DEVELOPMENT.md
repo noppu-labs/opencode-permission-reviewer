@@ -237,8 +237,9 @@ that fixes its advisories:
   `@opencode/util` both pin 7.0.6 exactly.
 - `ws` 8.23.0: GHSA-37g9-w4hg-h9qr, through `@opencode/util`'s `@effect/platform-node-shared`.
 - `tar` 8.0.0: the `node-tar` extraction advisories, among them GHSA-25mm-r35j-6hgm, have no 7.x
-  fix. This override crosses the `^7` range that `node-gyp` asks for. Here `node-gyp` sits under
-  `@opencode/util`'s `@npmcli/arborist` and never runs, since installs pass `--ignore-scripts`.
+  fix. This override crosses the `^7` ranges that `pacote` and `node-gyp` ask for. Both come in
+  through the npm install code in `@opencode/util`, which nothing in this repository runs: `src/`
+  imports only types from `@opencode/plugin`.
 
 Overrides apply to this repository's tree only. A consumer install doesn't pull in
 `@opencode-ai/plugin` or `@opencode/plugin`, so none of these packages reaches it
