@@ -148,7 +148,13 @@ def _disposable_profile(tmp_path: Path, generation: str, profile: str | None) ->
 
 
 def _isolated_env(root: Path, home: Path) -> dict[str, str]:
-    """The host's whole environment: nothing from the caller's, so no user config or credentials."""
+    """The host's whole environment: nothing from the caller's, so no user config or credentials.
+
+    A first boot with a plugin makes the host npm-install its plugin package into the config
+    directory, and npm audits that install. A critical advisory against a dependency of the package
+    makes the audit walk every published version of it, which outlasts the activation timeout, so
+    the audit is turned off.
+    """
     return {
         "PATH": os.defpath,
         "HOME": str(home),
@@ -157,6 +163,7 @@ def _isolated_env(root: Path, home: Path) -> dict[str, str]:
         "XDG_CACHE_HOME": str(root / "cache"),
         "XDG_STATE_HOME": str(root / "state"),
         "TERM": "xterm-256color",
+        "npm_config_audit": "false",
     }
 
 
