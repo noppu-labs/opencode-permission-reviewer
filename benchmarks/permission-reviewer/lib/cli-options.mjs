@@ -38,6 +38,9 @@ const VALUES = new Set([
   "difficult-from",
   "system-one",
   "reasoning",
+  "evidence-run",
+  "hunt-runs",
+  "hunt-threshold",
 ]);
 /** `--name value` and boolean `--flag` options, each known and given once. */
 export function parseOptions(argv) {
