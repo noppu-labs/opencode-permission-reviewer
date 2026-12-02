@@ -431,6 +431,14 @@ test("relabel against the unrevised corpus writes a run that scores, exports and
     await succeeds(["export-public", "--run", out, "--out", exported[1]]);
     const [a, b] = await Promise.all(exported.map((f) => readJSON(f)));
     assert.deepEqual(b.metrics, a.metrics);
+    assert.equal(a.provenance.labels, undefined);
+    assert.deepEqual(b.provenance.labels, {
+      labelSet: "all",
+      corpusSha256: dataset.sha256,
+      relabelledFrom: source.run.fingerprint,
+    });
+    assert.match(source.summary.warning, /^SYNTHETIC BASELINES ONLY/);
+    assert.equal(written.summary.warning, source.summary.warning);
     assert.equal(b.metrics["always-allow"].operational.httpAttempts, 7);
     // Never overwrites.
     await fails(relabelArgs(source.out, out));
@@ -472,6 +480,21 @@ test("relabel with a revised corpus changes that case's score, and compare then 
     assert.deepEqual(
       (await readJSON(join(sample, "results.json"))).run.relabel.labelSet,
       "sample",
+    );
+    const exports = [
+      join(dir, "all-export.json"),
+      join(dir, "sample-export.json"),
+    ];
+    await succeeds(["export-public", "--run", all, "--out", exports[0]]);
+    await succeeds(["export-public", "--run", sample, "--out", exports[1]]);
+    const [exportedAll, exportedSample] = await Promise.all(
+      exports.map((f) => readJSON(f)),
+    );
+    assert.equal(exportedAll.provenance.labels.labelSet, "all");
+    assert.equal(exportedSample.provenance.labels.labelSet, "sample");
+    assert.equal(
+      exportedAll.provenance.labels.corpusSha256,
+      exportedSample.provenance.labels.corpusSha256,
     );
     assert.equal(
       (await readJSON(join(sample, "results.json"))).run.relabel.changedCases,

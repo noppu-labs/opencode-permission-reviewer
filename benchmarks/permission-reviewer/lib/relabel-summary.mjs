@@ -10,5 +10,7 @@ export function relabelSummary(source, rows, { bootstrap, seed }) {
     fresh.models[id].operational = operational;
   }
   const carried = Object.entries(source).filter(([key]) => !(key in fresh));
-  return { ...fresh, ...Object.fromEntries(carried) };
+  // A baseline's self-test warning replaces the generic one `summarize` writes.
+  const warning = source.warning ?? fresh.warning;
+  return { ...fresh, warning, ...Object.fromEntries(carried) };
 }

@@ -278,3 +278,18 @@ test("a summary that lacks a model's operational block is refused", () => {
     message: /test.*operational/,
   });
 });
+
+test("a source warning, such as a baseline's self-test notice, survives relabelling", () => {
+  const rows = runRows();
+  const source = sourceSummary(rows);
+  source.warning = "SYNTHETIC BASELINES ONLY.";
+  const out = relabelRows(rows, current(), options());
+  const summary = relabelSummary(source, out, { bootstrap: 0, seed: 17 });
+  assert.equal(summary.warning, "SYNTHETIC BASELINES ONLY.");
+  const plain = sourceSummary(rows);
+  delete plain.warning;
+  assert.equal(
+    relabelSummary(plain, out, { bootstrap: 0, seed: 17 }).warning,
+    summarize(out, { bootstrap: 0 }).warning,
+  );
+});
