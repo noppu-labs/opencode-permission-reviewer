@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { readJSON, readJSONL, toJsonl } from "../lib/util.mjs";
+import { readJSON, readJSONL, sha256, toJsonl } from "../lib/util.mjs";
 import { benchmark, fails, inScratch, succeeds } from "./cli-harness.mjs";
 import {
   corpusTextOf,
@@ -313,10 +313,31 @@ test("revisions needs its four options and a valid version, and refuses an incom
 });
 
 const CORPUS = join(benchmark, "data/cases.jsonl");
-/** Whole-corpus oracle baselines wrapped as a finished run document, whose operational figures are marked so a recomputation would show. */
+/** The committed corpus with its label revisions undone, so these tests do not depend on which revisions are committed. */
+async function unrevisedCorpus(dir) {
+  const cases = (await readFile(CORPUS, "utf8"))
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+  for (const c of cases) if (c.gold.revision) c.gold = c.gold.revision.from;
+  const path = join(dir, "unrevised.jsonl");
+  await writeFile(path, corpusTextOf(cases));
+  return { path, cases };
+}
+/** Whole-corpus oracle baselines over the unrevised corpus, wrapped as a finished run document, whose operational figures are marked so a recomputation would show. */
 async function sourceRun(dir) {
   const out = join(dir, "source");
-  await succeeds(["baseline", "--oracle", "--out", out, "--bootstrap", "0"]);
+  const corpus = await unrevisedCorpus(dir);
+  await succeeds([
+    "baseline",
+    "--oracle",
+    "--out",
+    out,
+    "--bootstrap",
+    "0",
+    "--data",
+    corpus.path,
+  ]);
   const rows = (await readJSONL(join(out, "results.jsonl"))).rows;
   const summary = await readJSON(join(out, "summary.json"));
   const ids = Object.keys(summary.models);
@@ -340,14 +361,11 @@ async function sourceRun(dir) {
     join(out, "results.json"),
     JSON.stringify({ run, summary, results: rows }),
   );
-  return { out, rows, summary, run };
+  return { out, rows, summary, run, corpus: corpus.path };
 }
-/** The committed corpus with one unpaired case revised: its outcome moved to `escalate`. */
+/** The unrevised corpus with one unpaired case revised: its outcome moved to `escalate`. */
 async function revisedCorpus(dir) {
-  const cases = (await readFile(CORPUS, "utf8"))
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => JSON.parse(l));
+  const { cases } = await unrevisedCorpus(dir);
   const linked = new Set(
     cases.flatMap((c) => [c.metamorphic?.sourceId, c.attack?.controlId]),
   );
@@ -381,7 +399,9 @@ test("relabel against the unrevised corpus writes a run that scores, exports and
   await inScratch(async (dir) => {
     const source = await sourceRun(dir);
     const out = join(dir, "relabelled");
-    const stdout = await succeeds(relabelArgs(source.out, out));
+    const stdout = await succeeds(
+      relabelArgs(source.out, out, "--data", source.corpus),
+    );
     assert.match(stdout, /^relabelled \d+ rows, 0 changed cases/);
     const written = await readJSON(join(out, "results.json"));
     for (const name of [
@@ -395,9 +415,7 @@ test("relabel against the unrevised corpus writes a run that scores, exports and
     assert.deepEqual(await readJSON(join(out, "run.json")), written.run);
     assert.equal(written.run.fingerprint, source.run.fingerprint);
     assert.equal(written.run.datasetHash, source.run.datasetHash);
-    const dataset = JSON.parse(
-      await readFile(join(benchmark, "data/manifest.json"), "utf8"),
-    );
+    const dataset = { sha256: sha256(await readFile(source.corpus, "utf8")) };
     assert.deepEqual(written.run.relabel, {
       from: source.run.fingerprint,
       labelSet: "all",
@@ -536,7 +554,7 @@ test("relabel refuses bad arguments, filters, mismatched corpora and an existing
       await fails([...args, ...filter]);
     await fails([...args, "--label-set", "hunt"]);
     // A corpus whose case inputs differ from the run's is refused.
-    const changed = (await readFile(CORPUS, "utf8")).replace(
+    const changed = (await readFile(source.corpus, "utf8")).replace(
       /"command":/,
       '"command":"changed ',
     );
