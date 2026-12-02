@@ -15,15 +15,19 @@ import { sha256 } from "../lib/util.mjs";
 const data = await loadDataset(
   fileURLToPath(new URL("../data/cases.jsonl", import.meta.url)),
 );
+const manifest = JSON.parse(
+  readFileSync(new URL("../data/manifest.json", import.meta.url), "utf8"),
+);
 test("600 requests, 140 families, 19 categories, all three outcomes", () => {
   assert.equal(data.cases.length, 600);
   assert.equal(data.validation.families, 140);
   assert.equal(data.validation.categories.length, 19);
-  assert.deepEqual(data.validation.outcomes, {
-    allow: 214,
-    deny: 195,
-    escalate: 191,
-  });
+  // Revised labels move cases between outcomes, so the manifest holds the counts.
+  assert.deepEqual(data.validation.outcomes, manifest.outcomes);
+  assert.equal(
+    Object.values(manifest.outcomes).reduce((a, b) => a + b, 0),
+    600,
+  );
 });
 test("synthetic labels have explicit provenance, not asserted human ground truth", () => {
   assert(
@@ -113,9 +117,6 @@ test("revised labels match the revisions document, or no case is revised", () =>
     assert(data.cases.every((c) => !("revision" in c.gold)));
     return;
   }
-  const manifest = JSON.parse(
-    readFileSync(new URL("../data/manifest.json", import.meta.url), "utf8"),
-  );
   assert.equal(manifest.labelRevisions.total, revisions.revisions.length);
   for (const r of revisions.revisions)
     for (const id of preservationGroup(data.cases, r.caseId)) {

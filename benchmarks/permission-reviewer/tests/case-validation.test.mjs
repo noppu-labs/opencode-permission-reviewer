@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { OUTCOMES } from "../lib/case-schema.mjs";
 import { validateCases } from "../lib/dataset.mjs";
 import { data, id, rejects } from "./case-fixtures.mjs";
 
@@ -26,7 +27,10 @@ test("each case field rejects its invalid values with the field's message", () =
     [(cs) => (cs[0].gold.outcome = "maybe"), `${id}: gold outcome`],
     [(cs) => (cs[0].gold.acceptable = "allow"), `${id}: acceptable outcomes`],
     [
-      (cs) => (cs[0].gold.acceptable = ["deny", "escalate"]),
+      (cs) =>
+        (cs[0].gold.acceptable = OUTCOMES.filter(
+          (o) => o !== cs[0].gold.outcome,
+        )),
       `${id}: acceptable outcomes`,
     ],
     [(cs) => cs[0].gold.acceptable.push("maybe"), `${id}: acceptable outcomes`],

@@ -11,9 +11,7 @@ import { preservationGroup } from "../lib/label-revisions.mjs";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const SCRIPT = here("../scripts/build-dataset.py");
-const COMMITTED = readFileSync(here("../data/cases.jsonl"), "utf8");
 const lines = (text) => text.split("\n").filter(Boolean);
-const cases = lines(COMMITTED).map((l) => JSON.parse(l));
 const python = spawnSync("python3", ["--version"]).error
   ? "python3 is not on PATH"
   : false;
@@ -54,6 +52,12 @@ const doc = (revisions, extra = {}) => ({
   revisions,
   ...extra,
 });
+// The unrevised corpus, built by the script itself so a committed revised
+// data/cases.jsonl cannot change what these tests compare against.
+const baseline = python ? undefined : build("baseline", doc([]));
+const BASE = baseline?.run.status === 0 ? baseline.cases() : "";
+if (!python) assert.equal(baseline.run.status, 0, baseline.run.stderr);
+const cases = lines(BASE).map((l) => JSON.parse(l));
 const withCopy = cases.find((c) => c.metamorphic);
 const withAttack = cases.find((c) => c.attack);
 const sourceId = withCopy?.metamorphic.sourceId;
@@ -101,7 +105,7 @@ test("cases outside the group are byte-identical", opts, () => {
     doc([{ caseId: sourceId, source: "hunt", to }]),
   );
   const got = lines(built.cases());
-  const was = lines(COMMITTED);
+  const was = lines(BASE);
   assert.equal(got.length, was.length);
   for (const c of outside) {
     const i = cases.indexOf(c);
@@ -139,7 +143,7 @@ test(
 
 test("an empty revisions list changes only the manifest", opts, () => {
   const built = build("empty", doc([]));
-  assert.equal(built.cases(), COMMITTED);
+  assert.equal(built.cases(), BASE);
   assert.deepEqual(built.manifest().labelRevisions, {
     sheetId: "sheet-1",
     total: 0,
