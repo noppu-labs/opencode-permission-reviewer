@@ -3,6 +3,7 @@ import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { adjudicationSheet } from "./cli-adjudication.mjs";
 import { agreement } from "./cli-agreement.mjs";
+import { revisions } from "./cli-revisions.mjs";
 import { buildSheet, renderSheet } from "./label-sheet.mjs";
 import {
   assert,
@@ -89,4 +90,5 @@ export const LABEL_COMMANDS = new Map([
   ["label-sheet", labelSheet],
   ["agreement", agreement],
   ["adjudication-sheet", adjudicationSheet],
+  ["revisions", revisions],
 ]);

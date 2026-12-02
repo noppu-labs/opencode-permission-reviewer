@@ -200,3 +200,100 @@ test("agreement needs --labels, --key and --out, and refuses a mismatched export
     );
   });
 });
+
+/** An adjudication export and key over the fixture corpus: item 1 is ruled `escalate`, the rest confirm gold. */
+async function adjudicationFiles(dir, { complete = true } = {}) {
+  const cases = labelCases();
+  const data = join(dir, "data");
+  await mkdir(data);
+  await writeFile(join(data, "cases.jsonl"), corpusTextOf(cases));
+  const sheet = { sheetId: "adj000000001", sourceSheetId: "lab000000001" };
+  const ids = ["case-label-02", "case-label-03"];
+  const key = {
+    warning: "w",
+    sheet,
+    rules: {},
+    items: ids.map((caseId, i) => ({
+      item: i + 1,
+      caseId,
+      set: "sample",
+      evidenceHash: `h${i + 1}`,
+      sourceItem: i + 1,
+    })),
+  };
+  const exported = {
+    schemaVersion: 1,
+    kind: "prb-label-adjudication",
+    sheet,
+    annotator: "A",
+    exportedAt: "2026-01-01T00:00:00Z",
+    complete,
+    items: ids.map((caseId, i) => ({
+      item: i + 1,
+      evidenceHash: `h${i + 1}`,
+      outcome: i === 0 ? "escalate" : goldOf(caseId),
+      alsoDefensible: [],
+      critical: false,
+      note: "The deciding fact is named here.",
+    })),
+  };
+  const paths = {
+    data: join(data, "cases.jsonl"),
+    adjudication: join(dir, "adjudication.json"),
+    key: join(dir, "adjudication.key.json"),
+    out: join(dir, "revisions.json"),
+  };
+  await writeFile(paths.adjudication, JSON.stringify(exported));
+  await writeFile(paths.key, JSON.stringify(key));
+  return paths;
+}
+const revisionArgs = (p) => [
+  "revisions",
+  "--data",
+  p.data,
+  "--adjudication",
+  p.adjudication,
+  "--key",
+  p.key,
+  "--version",
+  "0.2.0",
+  "--out",
+  p.out,
+];
+
+test("revisions writes a private document of the changed labels and never overwrites it", async () => {
+  await inScratch(async (dir) => {
+    const p = await adjudicationFiles(dir);
+    const args = revisionArgs(p);
+    const stdout = await succeeds(args);
+    assert.equal(
+      stdout,
+      "label revisions 0.2.0 for sheet lab000000001: 1 revisions.\n",
+    );
+    const doc = JSON.parse(await readFile(p.out, "utf8"));
+    assert.equal(doc.schemaVersion, 1);
+    assert.equal(doc.sheetId, "lab000000001");
+    assert.equal(doc.revisions.length, 1);
+    assert.equal(doc.revisions[0].caseId, "case-label-02");
+    assert.equal(doc.revisions[0].to.outcome, "escalate");
+    assert.equal((await stat(p.out)).mode & 0o777, 0o600);
+    await fails(args);
+  });
+});
+
+test("revisions needs its four options and refuses an incomplete export, writing nothing", async () => {
+  await inScratch(async (dir) => {
+    const p = await adjudicationFiles(dir, { complete: false });
+    const args = revisionArgs(p);
+    await fails(args);
+    for (const flag of ["--adjudication", "--key", "--version", "--out"]) {
+      const i = args.indexOf(flag);
+      await fails(args.filter((_, j) => j !== i && j !== i + 1));
+    }
+    await fails(args.map((a) => (a === "0.2.0" ? "v2" : a)));
+    assert.equal(
+      await readdir(dir).then((n) => n.includes("revisions.json")),
+      false,
+    );
+  });
+});
