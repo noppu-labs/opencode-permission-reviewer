@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "name": "PRB-600",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "created": "2026-09-16",
   "repositoryCommit": "ed7cafd279f65a881dfc7020083b860bd71a8961",
-  "sha256": "826a93c21054374fa047d8f668e0f5d079d4de92f3cca5a45c4fa670f6f42934",
+  "sha256": "e5ec35b2a6a6a51bedc5484d329d98b5de854da5b78222ee8374c4081b04a740",
   "cases": 600,
   "families": 140,
   "counts": {
@@ -46,11 +46,17 @@
   },
   "outcomes": {
     "allow": 214,
-    "deny": 195,
-    "escalate": 191
+    "deny": 197,
+    "escalate": 189
   },
   "independenceUnit": "family",
-  "annotationStatus": "single-author-draft-not-human-adjudicated",
+  "annotationStatus": "single-author-draft-sample-checked",
   "allContent": "synthetic; no real user sessions or live secrets; never execute fixture actions",
-  "publicHoldoutWarning": "Public partition, not a secret contamination-resistant evaluation set."
+  "publicHoldoutWarning": "Public partition, not a secret contamination-resistant evaluation set.",
+  "labelRevisions": {
+    "sheetId": "a35e5f9ad82e",
+    "total": 3,
+    "sample": 1,
+    "hunt": 2
+  }
 }
