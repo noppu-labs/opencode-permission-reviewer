@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.1] - 2026-12-02
+
 ### Changed
 
 - Bumped the runtime dependency `@opencode/client` and the dev dependency `@opencode/plugin` to
