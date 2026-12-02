@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { toJsonl } from "../lib/util.mjs";
@@ -8,11 +8,12 @@ import {
   corpusTextOf,
   labelCases,
   labelRunRows,
+  leakingRows,
   MANIFEST,
 } from "./label-fixtures.mjs";
 
 /** A corpus, and one stored run per answer function, written under `dir`. */
-async function writeFixtures(dir, answers) {
+async function writeFixtures(dir, answers, { leakFamily } = {}) {
   const cases = labelCases();
   const data = join(dir, "data");
   await mkdir(data);
@@ -24,7 +25,11 @@ async function writeFixtures(dir, answers) {
     await mkdir(run);
     await writeFile(
       join(run, "results.jsonl"),
-      toJsonl(labelRunRows(cases, answer)),
+      toJsonl(
+        leakFamily
+          ? leakingRows(labelRunRows(cases, answer), leakFamily)
+          : labelRunRows(cases, answer),
+      ),
     );
     await writeFile(
       join(run, "run.json"),
@@ -86,5 +91,21 @@ test("label-sheet needs an evidence run, hunt runs, an output directory and an e
       await fails(without(flag));
     await fails([...without("--hunt-threshold"), "--hunt-threshold", "0"]);
     await fails([...without("--sample"), "--sample", "0"]);
+  });
+});
+
+test("label-sheet fails and writes neither file when the evidence leaks a label", async () => {
+  await inScratch(async (dir) => {
+    const fixtures = await writeFixtures(dir, [undefined], {
+      leakFamily: labelCases()[0].family,
+    });
+    const out = join(dir, "sheet");
+    // 8 samples take every authored case, so the leaked family is certainly selected.
+    const args = sheetArgs(fixtures, out).map((a) => (a === "4" ? "8" : a));
+    await fails(args);
+    assert.deepEqual(
+      await readdir(dir).then((n) => n.includes("sheet")),
+      false,
+    );
   });
 });

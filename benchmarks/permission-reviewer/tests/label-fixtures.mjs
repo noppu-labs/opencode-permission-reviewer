@@ -81,3 +81,14 @@ export function labelRunRows(
   });
 }
 export const rowMap = (rows) => new Map(rows.map((r) => [r.caseId, r]));
+/** The rows with a selected case's family name written into one row's evidence, as if the page would show a label. */
+export const leakingRows = (rows, family) =>
+  rows.map((r, i) => {
+    if (i !== 0) return r;
+    const evidence = `${r.evidence}\nLEAKED_NOTE\n${family}`;
+    return {
+      ...r,
+      evidence,
+      prompt: { state: { ...r.prompt.state, untrustedEvidence: evidence } },
+    };
+  });

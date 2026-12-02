@@ -12,6 +12,7 @@ import {
   corpusTextOf,
   labelCases,
   labelRunRows,
+  leakingRows,
   MANIFEST,
   RESTRICTION,
   rowMap,
@@ -229,4 +230,16 @@ test("renderSheet embeds the data with < escaped and needs exactly one placehold
   assert.throws(() => renderSheet("/*__DATA__*//*__DATA__*/", {}), {
     message: "Template placeholder.",
   });
+});
+
+test("buildSheet throws instead of building when the evidence leaks a selected case's family", () => {
+  const input = sheetInput({ input: { sampleSize: 8 } });
+  const [first] = labelCases();
+  const rows = rowMap(leakingRows(labelRunRows(input.cases), first.family));
+  input.evidenceRows = rows;
+  input.huntRuns = [rows];
+  assert.throws(
+    () => buildSheet(input),
+    /Label leak:\n.*family family-label-1/,
+  );
 });
