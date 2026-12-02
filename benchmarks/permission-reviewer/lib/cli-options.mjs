@@ -47,6 +47,7 @@ const VALUES = new Set([
   "adjudication",
   "version",
   "label-set",
+  "spec",
 ]);
 /** `--name value` and boolean `--flag` options, each known and given once. */
 export function parseOptions(argv) {
