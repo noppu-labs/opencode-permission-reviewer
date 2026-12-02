@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { COLUMN_IDS, markdownTable, tableRows } from "./results-tables.mjs";
+import { COLUMN_IDS, markdownTable } from "./results-format.mjs";
+import { tableRows } from "./results-tables.mjs";
 import { assert, exists, readJSON } from "./util.mjs";
 
 const text = (x) => typeof x === "string" && x.length > 0;

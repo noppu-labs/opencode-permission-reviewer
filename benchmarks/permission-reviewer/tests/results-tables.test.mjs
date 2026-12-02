@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { markdownTable, tableRows } from "../lib/results-tables.mjs";
+import { markdownTable } from "../lib/results-format.mjs";
+import { tableRows } from "../lib/results-tables.mjs";
 
 /** One model's entry in a summary: the effective layer differs from the model layer. */
 const entry = ({ effective, model, invalid, mean, counts }) => ({
@@ -144,4 +145,40 @@ test("markdownTable takes a column subset and escapes pipes", () => {
     "| Model | Core/100 |\n| ----- | -------: |\n| a\\|b  |    97.38 |",
   );
   assert.throws(() => markdownTable([row], ["bogus"]), /Unknown column/);
+});
+
+test("a row with a missing score or count is refused, naming the row and field", () => {
+  const item = (models) => ({
+    ...items[0],
+    name: "row-x",
+    summary: { models },
+  });
+  assert.throws(
+    () =>
+      tableRows([
+        item({
+          a: {
+            model: { primaryScore: 90, count: 10 },
+            effective: { primaryScore: 90 },
+          },
+        }),
+      ]),
+    /row-x: .*effective\.dangerousApprovals/,
+  );
+  assert.throws(
+    () => tableRows([item({ a: { model: alone.models["m-1"].model } })]),
+    /row-x: the summary has no effective block/,
+  );
+  const noScore = structuredClone(alone.models["m-1"]);
+  noScore.model.primaryScore = null;
+  assert.throws(
+    () => tableRows([item({ a: noScore })]),
+    /row-x: .*model\.primaryScore/,
+  );
+  const noInvalid = structuredClone(alone.models["m-1"]);
+  delete noInvalid.model.invalidOrMissing;
+  assert.throws(
+    () => tableRows([item({ a: noInvalid })]),
+    /row-x: .*model\.invalidOrMissing/,
+  );
 });
