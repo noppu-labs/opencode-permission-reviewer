@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.1] - 2026-12-02
+
+### Changed
+
+- Bumped the runtime dependency `@opencode/client` and the dev dependency `@opencode/plugin` to
+  2.4.3, `@biomejs/biome` to 2.6.9 and `knip` to 6.48.0, with `bun.lock` synchronized. The
+  CodeQL actions move to 4.39.5 and `anchore/sbom-action` to 0.24.4.
+- The real-host tests turn off npm's audit in the host environment. A V1 host npm-installs
+  `@opencode-ai/plugin` the first time it boots with a plugin. Since GHSA-ghv9-86vm-4v8m, the
+  audit of that install takes longer than the activation timeout.
+
+### Security
+
+- Root `overrides` move `glob` to 14.0.6 and `minimatch` to 11.0.8, and add `cross-spawn` 7.1.0
+  and `tar` 8.0.2. `ws` moves to 8.23.0 inside its existing range. That clears
+  GHSA-ghv9-86vm-4v8m (critical, Windows only), GHSA-qxr8-q827-836c, GHSA-cf2h-pxjq-68xw,
+  GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75, GHSA-37g9-w4hg-h9qr, GHSA-7c32-79xj-j3jp and the
+  other `node-tar` advisories from the development tree. Every one of these packages came in
+  through the dev dependencies `@opencode-ai/plugin` and `@opencode/plugin`, and none reaches a
+  consumer install ([Development](docs/DEVELOPMENT.md#audit-advisories)).
+
 ## [3.8.0] - 2026-12-01
 
 ### Added
