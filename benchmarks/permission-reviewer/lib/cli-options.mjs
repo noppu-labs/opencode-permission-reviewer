@@ -43,6 +43,7 @@ const VALUES = new Set([
   "hunt-threshold",
   "labels",
   "key",
+  "report",
 ]);
 /** `--name value` and boolean `--flag` options, each known and given once. */
 export function parseOptions(argv) {

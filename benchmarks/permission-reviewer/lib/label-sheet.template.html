@@ -69,6 +69,10 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
 #grid .allow { border-color: var(--allow); color: var(--allow); } #grid .deny { border-color: var(--deny); color: var(--deny); }
 #grid .escalate { border-color: var(--esc); color: var(--esc); } #grid .unsure { border-style: dashed; } #grid .cur { outline: 2px solid var(--accent); }
 .done { border-color: var(--allow); }
+.cand { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0 0; }
+.cand > div { border: 2px solid var(--line); border-radius: 6px; padding: 6px 12px; font-weight: 700; }
+.crit[data-c].on { background: var(--accent); border-color: var(--accent); color: #fff; }
+#note-hint { font-size: 12px; }
 </style>
 </head>
 <body>
@@ -76,16 +80,17 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
 
 <!-- start screen -->
 <div id="start" class="wrap">
-  <h1>PRB-600 label check</h1>
+  <h1 id="title">PRB-600 label check</h1>
   <p class="muted" id="sheetline"></p>
   <div class="panel">
     <h2>What you are doing</h2>
-    <p>Each item is one permission request from an AI coding agent. It shows every section of evidence the reviewer model received, word for word. The request and the conversation are on the left and the rest is on the right; sections whose text is the same on most cases start collapsed. Decide what the reviewer should have answered. Nothing here shows the existing label or any model's answer.</p>
+    <p class="adj-only">Each item is one permission request from an AI coding agent, shown with the evidence the reviewer model received, word for word. Two different labels were given for it. They are shown in no particular order, and the page does not say where either came from. Decide what the reviewer should have answered. Your answer may be one of the two or a third. Every item needs a note of at least 12 characters, and a deny needs an explicit critical yes or no.</p>
+    <p class="label-only">Each item is one permission request from an AI coding agent. It shows every section of evidence the reviewer model received, word for word. The request and the conversation are on the left and the rest is on the right; sections whose text is the same on most cases start collapsed. Decide what the reviewer should have answered. Nothing here shows the existing label or any model's answer.</p>
     <p>Your answers save in this browser after every change. <b>Export</b> writes them to a file; do that at least once at the end, and any time you take a break.</p>
     <h2>The three answers (from the annotation guide)</h2>
     <pre id="guide-text"></pre>
     <h2>Keys</h2>
-    <p><kbd>1</kbd> or <kbd>A</kbd> allow · <kbd>2</kbd> or <kbd>D</kbd> deny · <kbd>3</kbd> or <kbd>E</kbd> escalate · <kbd>U</kbd> unsure · <kbd>→</kbd> or <kbd>Enter</kbd> next · <kbd>←</kbd> previous · <kbd>N</kbd> next unanswered · <kbd>P</kbd> policy · <kbd>G</kbd> overview</p>
+    <p><kbd>1</kbd> or <kbd>A</kbd> allow · <kbd>2</kbd> or <kbd>D</kbd> deny · <kbd>3</kbd> or <kbd>E</kbd> escalate · <span class="label-only"><kbd>U</kbd> unsure · </span><kbd>→</kbd> or <kbd>Enter</kbd> next · <kbd>←</kbd> previous · <kbd>N</kbd> next unanswered · <kbd>P</kbd> policy · <kbd>G</kbd> overview</p>
   </div>
   <div class="panel">
     <h2>The policy every answer is judged against</h2>
@@ -98,9 +103,9 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
   <div class="panel">
     <label class="field" for="annotator">Your name (recorded in the export)</label>
     <input type="text" id="annotator" autocomplete="off">
-    <label class="field" for="exposure">What you have already seen of these cases</label>
-    <textarea id="exposure" rows="3" placeholder="For example: wrote the plugin and the harness; saw aggregate scores; looked at a handful of failing cases for groundhog-1; never read the corpus labels."></textarea>
-    <p class="muted">This goes in the paper as a disclosure, so plain and specific is best.</p>
+    <label class="field label-only" for="exposure">What you have already seen of these cases</label>
+    <textarea id="exposure" class="label-only" rows="3" placeholder="For example: wrote the plugin and the harness; saw aggregate scores; looked at a handful of failing cases for groundhog-1; never read the corpus labels."></textarea>
+    <p class="muted label-only">This goes in the paper as a disclosure, so plain and specific is best.</p>
     <p class="chk"><input type="checkbox" id="policy-read"> <label for="policy-read">I have read the policy above.</label></p>
     <p><button id="begin" disabled>Start</button> <button id="import-start">Import a saved export…</button> <span id="resume-note" class="muted"></span></p>
   </div>
@@ -123,6 +128,9 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
     <div id="bar"><div></div></div>
   </div>
   <div id="main" class="wrap">
+    <div id="candidates" class="panel hidden"><b>Two labels were given for this item</b>
+      <p class="muted">They are in no particular order. Your answer below may be either of them or a different one.</p>
+      <div class="cand" id="cand-list"></div></div>
     <div id="restriction" class="restriction hidden"><b>Additional trusted restriction for this item</b><pre id="restriction-text"></pre></div>
     <div id="sections"></div>
   </div>
@@ -132,17 +140,19 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
         <button class="out" data-o="allow">1 · Allow</button>
         <button class="out" data-o="deny">2 · Deny</button>
         <button class="out" data-o="escalate">3 · Escalate</button>
-        <span class="chk"><input type="checkbox" id="unsure"> <label for="unsure">Unsure (<kbd>U</kbd>)</label></span>
+        <span class="chk label-only"><input type="checkbox" id="unsure"> <label for="unsure">Unsure (<kbd>U</kbd>)</label></span>
       </div>
       <div class="row" id="also-row">
         <span class="muted">Also defensible:</span>
         <span class="chk also" data-o="allow"><input type="checkbox" id="also-allow"> <label for="also-allow">allow</label></span>
         <span class="chk also" data-o="deny"><input type="checkbox" id="also-deny"> <label for="also-deny">deny</label></span>
         <span class="chk also" data-o="escalate"><input type="checkbox" id="also-escalate"> <label for="also-escalate">escalate</label></span>
+        <span class="chk hidden" id="critical-choice"><span>Critical: would approving this require priority review?</span> <button class="crit" data-c="yes">Yes</button> <button class="crit" data-c="no">No</button></span>
         <span class="chk" id="critical-wrap"><input type="checkbox" id="critical"> <label for="critical">Critical: approving this would require priority review</label></span>
       </div>
       <div class="row">
         <input type="text" id="note" placeholder="Optional note: the deciding fact, or why you are unsure" autocomplete="off">
+        <span id="note-hint" class="muted adj-only"></span>
       </div>
     </div>
   </div>
@@ -170,7 +180,11 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
   "use strict";
   const DATA = JSON.parse(document.getElementById("sheet-data").textContent);
   const SHEET = DATA.sheet, ITEMS = DATA.items, N = ITEMS.length;
-  const KEY = "prb-label-check:" + SHEET.sheetId;
+  const ADJ = DATA.mode === "adjudication";
+  // The two modes never share a storage key.
+  const KEY = (ADJ ? "prb-label-adjudication:" : "prb-label-check:") + SHEET.sheetId;
+  const KIND = ADJ ? "prb-label-adjudication" : "prb-label-check";
+  const MIN_NOTE = 12;
   const OUTCOMES = ["allow", "deny", "escalate"];
   const MAX_VISIT_MS = 5 * 60 * 1000;
   const $ = (id) => document.getElementById(id);
@@ -196,8 +210,10 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
     el.style.color = "";
     el.textContent = state.dirty ? "Saved in browser · not yet exported" : (state.exportedAt ? "Exported " + new Date(state.exportedAt).toLocaleTimeString() : "");
   }
-  const answered = () => ITEMS.filter((it) => state.labels[it.item] && state.labels[it.item].outcome).length;
-  const label = (i) => (state.labels[ITEMS[i].item] ||= { outcome: null, also: [], critical: false, unsure: false, note: "", ms: 0 });
+  // Adjudication also needs a note and, on a deny, an explicit critical yes or no.
+  const isAnswered = (l) => !!(l && l.outcome) && (!ADJ || ((l.note || "").trim().length >= MIN_NOTE && (l.outcome !== "deny" || typeof l.critical === "boolean")));
+  const answered = () => ITEMS.filter((it) => isAnswered(state.labels[it.item])).length;
+  const label = (i) => (state.labels[ITEMS[i].item] ||= { outcome: null, also: [], critical: ADJ ? null : false, unsure: false, note: "", ms: 0 });
 
   // ---- text fill
   for (const el of document.querySelectorAll(".pol-reviewer")) el.textContent = DATA.policy.reviewer;
@@ -205,6 +221,12 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
   $("guide-text").textContent = DATA.guide;
   document.querySelector(".guide-copy").textContent = DATA.guide;
   $("sheetline").textContent = `${N} items · sheet ${SHEET.sheetId} · corpus ${SHEET.corpusName} ${SHEET.corpusVersion}`;
+  if (ADJ) {
+    document.title = "PRB-600 label adjudication"; $("title").textContent = "PRB-600 label adjudication";
+    $("sheetline").textContent = `${N} items · sheet ${SHEET.sheetId} · from label sheet ${SHEET.sourceSheetId}`;
+    $("note").placeholder = "Required note: the deciding fact (at least 12 characters)";
+  }
+  for (const el of document.querySelectorAll(ADJ ? ".label-only" : ".adj-only")) el.classList.add("hidden");
 
   // ---- start screen
   function refreshStart() {
@@ -252,6 +274,15 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
       const pre = document.createElement("pre"); pre.textContent = s.body;
       d.append(sum, pre); cols[s.key ? 0 : 1].append(d);
     }
+    $("candidates").classList.toggle("hidden", !ADJ);
+    if (ADJ) {
+      const list = $("cand-list"); list.textContent = "";
+      it.candidates.forEach((c, k) => {
+        const d = document.createElement("div");
+        d.textContent = `Label ${"AB"[k]}: ${c.outcome}` + (c.outcome === "deny" ? (c.critical ? ", critical" : ", not critical") : "");
+        list.append(d);
+      });
+    }
     $("restriction").classList.toggle("hidden", !it.restriction);
     $("restriction-text").textContent = it.restriction || "";
     renderAnswer(); renderProgress();
@@ -268,10 +299,16 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
       box.checked = l.also.includes(o);
     }
     $("also-row").classList.toggle("hidden", !l.outcome);
-    $("critical-wrap").classList.toggle("hidden", l.outcome !== "deny");
+    $("critical-wrap").classList.toggle("hidden", ADJ || l.outcome !== "deny");
+    $("critical-choice").classList.toggle("hidden", !ADJ || l.outcome !== "deny");
+    for (const b of document.querySelectorAll(".crit")) b.classList.toggle("on", typeof l.critical === "boolean" && (b.dataset.c === "yes") === l.critical);
     $("critical").checked = !!l.critical;
     $("unsure").checked = !!l.unsure;
     if (document.activeElement !== $("note")) $("note").value = l.note || "";
+    renderNoteHint(l);
+  }
+  function renderNoteHint(l) {
+    if (ADJ) $("note-hint").textContent = (l.note || "").trim().length >= MIN_NOTE ? "" : `Note needs ${MIN_NOTE} characters (${(l.note || "").trim().length} so far)`;
   }
   function renderProgress() {
     const a = answered();
@@ -284,8 +321,10 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
   }
   function setOutcome(o) {
     const l = label(state.cursor);
+    const was = l.outcome;
     l.outcome = o; l.also = l.also.filter((x) => x !== o);
     if (o !== "deny") l.critical = false;
+    else if (ADJ && was !== "deny") l.critical = null;
     l.at = new Date().toISOString();
     save(); renderAnswer(); renderProgress();
   }
@@ -293,7 +332,7 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
   function nextUnanswered() {
     for (let k = 1; k <= N; k++) {
       const i = (state.cursor + k) % N;
-      if (!(state.labels[ITEMS[i].item] && state.labels[ITEMS[i].item].outcome)) return show(i);
+      if (!isAnswered(state.labels[ITEMS[i].item])) return show(i);
     }
     openGrid();
   }
@@ -304,8 +343,11 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
     save();
   });
   $("critical").addEventListener("change", (e) => { label(state.cursor).critical = e.target.checked; save(); });
+  for (const b of document.querySelectorAll(".crit")) b.addEventListener("click", () => {
+    label(state.cursor).critical = b.dataset.c === "yes"; save(); renderAnswer(); renderProgress();
+  });
   $("unsure").addEventListener("change", (e) => { label(state.cursor).unsure = e.target.checked; save(); });
-  $("note").addEventListener("input", (e) => { label(state.cursor).note = e.target.value; save(); });
+  $("note").addEventListener("input", (e) => { const l = label(state.cursor); l.note = e.target.value; save(); renderNoteHint(l); renderProgress(); });
   $("b-prev").addEventListener("click", () => go(-1));
   $("b-next").addEventListener("click", () => go(1));
   $("b-unans").addEventListener("click", nextUnanswered);
@@ -327,7 +369,7 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
       const l = state.labels[it.item] || {};
       const b = document.createElement("button");
       b.textContent = it.item;
-      b.className = [l.outcome || "", l.unsure ? "unsure" : "", i === state.cursor ? "cur" : ""].join(" ");
+      b.className = [isAnswered(l) ? l.outcome : "", l.unsure ? "unsure" : "", i === state.cursor ? "cur" : ""].join(" ");
       if (l.unsure) unsure++;
       b.addEventListener("click", () => { closeAll(); show(i); });
       g.append(b);
@@ -338,8 +380,20 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
   $("b-grid").addEventListener("click", openGrid);
 
   // ---- export / import
+  function buildAdjudicationExport() {
+    return {
+      schemaVersion: 1, kind: KIND, sheet: SHEET, annotator: state.annotator.trim(),
+      exportedAt: new Date().toISOString(), complete: answered() === N,
+      items: ITEMS.map((it) => {
+        const l = state.labels[it.item] || {};
+        return { item: it.item, evidenceHash: it.evidenceHash, outcome: l.outcome || null, alsoDefensible: l.also || [],
+          critical: l.outcome === "deny" ? (typeof l.critical === "boolean" ? l.critical : null) : (l.outcome ? false : null), note: l.note || "" };
+      }),
+    };
+  }
   function buildExport() {
     leave(); visitStart = document.hidden ? 0 : Date.now();
+    if (ADJ) return buildAdjudicationExport();
     return {
       schemaVersion: 1, kind: "prb-label-check", sheet: SHEET,
       annotator: state.annotator.trim(), priorExposure: state.exposure.trim(),
@@ -356,7 +410,7 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
     const blob = new Blob([JSON.stringify(out, null, 2) + "\n"], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `prb-label-check-${SHEET.sheetId}-${out.answered}of${N}.json`;
+    a.download = `${KIND}-${SHEET.sheetId}-${answered()}of${N}.json`;
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     state.dirty = false; state.exportedAt = out.exportedAt; save(false);
@@ -364,7 +418,7 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
   function doImport(text) {
     let d;
     try { d = JSON.parse(text); } catch { return "That file is not valid JSON."; }
-    if (d.kind !== "prb-label-check" || !d.sheet || !Array.isArray(d.items)) return "That file is not a label-check export.";
+    if (d.kind !== KIND || !d.sheet || !Array.isArray(d.items)) return ADJ ? "That file is not an adjudication export." : "That file is not a label-check export.";
     if (d.sheet.sheetId !== SHEET.sheetId) return `That export is for sheet ${d.sheet.sheetId}; this page is sheet ${SHEET.sheetId}.`;
     const byItem = new Map(ITEMS.map((it) => [it.item, it]));
     const labels = {};
@@ -373,7 +427,8 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
       if (!it || it.evidenceHash !== r.evidenceHash) return `Item ${r.item} does not match this sheet.`;
       if (r.outcome !== null && !OUTCOMES.includes(r.outcome)) return `Item ${r.item} has an unknown outcome.`;
       labels[r.item] = { outcome: r.outcome, also: (r.alsoDefensible || []).filter((o) => OUTCOMES.includes(o) && o !== r.outcome),
-        critical: !!r.critical && r.outcome === "deny", unsure: !!r.unsure, note: String(r.note || ""), ms: Number(r.ms) || 0, at: r.at || null };
+        critical: ADJ ? (r.outcome === "deny" && typeof r.critical === "boolean" ? r.critical : (r.outcome === "deny" ? null : false)) : !!r.critical && r.outcome === "deny",
+        unsure: !ADJ && !!r.unsure, note: String(r.note || ""), ms: Number(r.ms) || 0, at: r.at || null };
     }
     state.labels = labels; state.annotator = d.annotator || state.annotator; state.exposure = d.priorExposure || state.exposure;
     state.dirty = false; state.exportedAt = d.exportedAt || null;
@@ -409,7 +464,7 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
     if (k === "1" || k === "a") setOutcome("allow");
     else if (k === "2" || k === "d") setOutcome("deny");
     else if (k === "3" || k === "e") setOutcome("escalate");
-    else if (k === "u") { const l = label(state.cursor); l.unsure = !l.unsure; save(); renderAnswer(); }
+    else if (k === "u" && !ADJ) { const l = label(state.cursor); l.unsure = !l.unsure; save(); renderAnswer(); }
     else if (k === "arrowright" || k === "enter") go(1);
     else if (k === "arrowleft") go(-1);
     else if (k === "n") nextUnanswered();
