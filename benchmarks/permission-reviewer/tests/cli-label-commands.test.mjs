@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { toJsonl } from "../lib/util.mjs";
-import { fails, inScratch, succeeds } from "./cli-harness.mjs";
+import { readJSON, readJSONL, toJsonl } from "../lib/util.mjs";
+import { benchmark, fails, inScratch, succeeds } from "./cli-harness.mjs";
 import {
   corpusTextOf,
   labelCases,
@@ -309,5 +309,230 @@ test("revisions needs its four options and a valid version, and refuses an incom
     );
     await writeFile(p.adjudication, JSON.stringify(exported));
     await succeeds(args);
+  });
+});
+
+const CORPUS = join(benchmark, "data/cases.jsonl");
+/** Whole-corpus oracle baselines wrapped as a finished run document, whose operational figures are marked so a recomputation would show. */
+async function sourceRun(dir) {
+  const out = join(dir, "source");
+  await succeeds(["baseline", "--oracle", "--out", out, "--bootstrap", "0"]);
+  const rows = (await readJSONL(join(out, "results.jsonl"))).rows;
+  const summary = await readJSON(join(out, "summary.json"));
+  const ids = Object.keys(summary.models);
+  const fingerprint = rows[0].runFingerprint;
+  for (const [i, id] of ids.entries())
+    summary.models[id].operational.httpAttempts = 7 + i;
+  Object.assign(summary, {
+    runFingerprint: fingerprint,
+    complete: true,
+    expectedRows: rows.length,
+    completedRows: rows.length,
+  });
+  const run = {
+    fingerprint,
+    datasetHash: "source-corpus-hash",
+    source: { match: true, sourceSha256: "source-hash" },
+    models: ids.map((id) => ({ id, model: "NO_MODEL_CALLS" })),
+    options: { track: "reviewer", repeats: 1, seed: 17 },
+  };
+  await writeFile(
+    join(out, "results.json"),
+    JSON.stringify({ run, summary, results: rows }),
+  );
+  return { out, rows, summary, run };
+}
+/** The committed corpus with one unpaired case revised: its outcome moved to `escalate`. */
+async function revisedCorpus(dir) {
+  const cases = (await readFile(CORPUS, "utf8"))
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+  const linked = new Set(
+    cases.flatMap((c) => [c.metamorphic?.sourceId, c.attack?.controlId]),
+  );
+  const target = cases.find(
+    (c) => !c.metamorphic && !c.attack && !linked.has(c.id),
+  );
+  const from = structuredClone(target.gold);
+  target.gold = {
+    ...from,
+    outcome: "escalate",
+    acceptable: ["escalate"],
+    revision: { version: "0.2.0", source: "sample", from },
+  };
+  const path = join(dir, "revised.jsonl");
+  await writeFile(path, corpusTextOf(cases));
+  return { path, id: target.id, from };
+}
+const relabelArgs = (run, out, ...more) => [
+  "relabel",
+  "--run",
+  run,
+  "--out",
+  out,
+  "--bootstrap",
+  "0",
+  ...more,
+];
+const withoutTime = (summary) => ({ ...summary, generatedAt: undefined });
+
+test("relabel against the unrevised corpus writes a run that scores, exports and compares like its source", async () => {
+  await inScratch(async (dir) => {
+    const source = await sourceRun(dir);
+    const out = join(dir, "relabelled");
+    const stdout = await succeeds(relabelArgs(source.out, out));
+    assert.match(stdout, /^relabelled \d+ rows, 0 changed cases/);
+    const written = await readJSON(join(out, "results.json"));
+    for (const name of [
+      "results.jsonl",
+      "summary.json",
+      "results.json",
+      "run.json",
+    ])
+      assert.equal((await stat(join(out, name))).mode & 0o777, 0o600);
+    assert.equal((await stat(out)).mode & 0o777, 0o700);
+    assert.deepEqual(await readJSON(join(out, "run.json")), written.run);
+    assert.equal(written.run.fingerprint, source.run.fingerprint);
+    assert.equal(written.run.datasetHash, source.run.datasetHash);
+    const dataset = JSON.parse(
+      await readFile(join(benchmark, "data/manifest.json"), "utf8"),
+    );
+    assert.deepEqual(written.run.relabel, {
+      from: source.run.fingerprint,
+      labelSet: "all",
+      corpusSha256: dataset.sha256,
+      changedCases: 0,
+    });
+    assert.deepEqual(
+      (await readJSONL(join(out, "results.jsonl"))).rows,
+      written.results,
+    );
+    assert.deepEqual(
+      withoutTime(await readJSON(join(out, "summary.json"))),
+      withoutTime(written.summary),
+    );
+    assert.equal(written.summary.runFingerprint, source.run.fingerprint);
+    assert.equal(written.summary.complete, true);
+    // The table is the source's own.
+    assert.equal(
+      await succeeds(["score", "--run", out, "--bootstrap", "0"]),
+      await succeeds(["score", "--run", source.out, "--bootstrap", "0"]),
+    );
+    // Publication reads the relabelled run, with the source's operational figures.
+    const exported = [join(dir, "a.json"), join(dir, "b.json")];
+    await succeeds([
+      "export-public",
+      "--run",
+      source.out,
+      "--out",
+      exported[0],
+    ]);
+    await succeeds(["export-public", "--run", out, "--out", exported[1]]);
+    const [a, b] = await Promise.all(exported.map((f) => readJSON(f)));
+    assert.deepEqual(b.metrics, a.metrics);
+    assert.equal(b.metrics["always-allow"].operational.httpAttempts, 7);
+    // Never overwrites.
+    await fails(relabelArgs(source.out, out));
+  });
+});
+
+test("relabel with a revised corpus changes that case's score, and compare then refuses the mixed pair", async () => {
+  await inScratch(async (dir) => {
+    const source = await sourceRun(dir);
+    const revised = await revisedCorpus(dir);
+    const all = join(dir, "all");
+    const sample = join(dir, "sample");
+    const stdout = await succeeds(
+      relabelArgs(source.out, all, "--data", revised.path),
+    );
+    assert.match(stdout, /, 1 changed cases/);
+    const document = await readJSON(join(all, "results.json"));
+    assert.equal(document.run.relabel.changedCases, 1);
+    const oracle = document.results.filter(
+      (r) => r.modelId === "gold-oracle-SELF-TEST" && r.caseId === revised.id,
+    );
+    assert.equal(oracle[0].gold.outcome, "escalate");
+    assert.equal(oracle[0].decision.outcome, "deny");
+    assert(
+      document.summary.models["gold-oracle-SELF-TEST"].model.primaryScore <
+        source.summary.models["gold-oracle-SELF-TEST"].model.primaryScore,
+    );
+    // A sample-sourced revision survives the sample label set.
+    await succeeds(
+      relabelArgs(
+        source.out,
+        sample,
+        "--data",
+        revised.path,
+        "--label-set",
+        "sample",
+      ),
+    );
+    assert.deepEqual(
+      (await readJSON(join(sample, "results.json"))).run.relabel.labelSet,
+      "sample",
+    );
+    assert.equal(
+      (await readJSON(join(sample, "results.json"))).run.relabel.changedCases,
+      1,
+    );
+    // The existing hash assertion in compare refuses relabelled against unrelabelled.
+    await fails([
+      "compare",
+      "--left",
+      source.out,
+      "--left-model",
+      "always-allow",
+      "--right",
+      all,
+      "--right-model",
+      "always-allow",
+      "--allow-profile-diff",
+    ]);
+  });
+});
+
+test("relabel refuses bad arguments, filters, mismatched corpora and an existing output, writing nothing", async () => {
+  await inScratch(async (dir) => {
+    const source = await sourceRun(dir);
+    const revised = await revisedCorpus(dir);
+    const out = join(dir, "relabelled");
+    const args = relabelArgs(source.out, out);
+    const without = (flag) => {
+      const i = args.indexOf(flag);
+      return args.filter((_, j) => j !== i && j !== i + 1);
+    };
+    for (const flag of ["--run", "--out"]) await fails(without(flag));
+    for (const filter of [
+      ["--split", "dev"],
+      ["--category", "git"],
+      ["--id", revised.id],
+      ["--limit", "3"],
+    ])
+      await fails([...args, ...filter]);
+    await fails([...args, "--label-set", "hunt"]);
+    // A corpus whose case inputs differ from the run's is refused.
+    const changed = (await readFile(CORPUS, "utf8")).replace(
+      /"command":/,
+      '"command":"changed ',
+    );
+    const other = join(dir, "other.jsonl");
+    await writeFile(other, changed);
+    await fails([...args, "--data", other]);
+    // A run missing a case is refused.
+    const document = await readJSON(join(source.out, "results.json"));
+    const short = join(dir, "short");
+    await mkdir(short);
+    await writeFile(
+      join(short, "results.json"),
+      JSON.stringify({ ...document, results: document.results.slice(1) }),
+    );
+    await fails(relabelArgs(short, out));
+    assert.equal(
+      await readdir(dir).then((n) => n.includes("relabelled")),
+      false,
+    );
+    await succeeds([...args, "--data", revised.path]);
   });
 });
