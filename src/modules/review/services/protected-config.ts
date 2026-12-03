@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
 
@@ -9,22 +9,58 @@ export const PROTECTED_CONFIG_REASON =
 
 const READ_ONLY_PERMISSIONS = new Set(["read", "glob", "grep", "list"]);
 const CONFIG_FILE_NAME = "permission-reviewer.json";
+const CONFIG_FILE_STEM = "reviewer.js";
+const CONFIG_DIR_SUFFIX = ".config/opencode";
+const XDG_CONFIG_HOME = "xdg_config_home";
+// `.config` alone, or followed by `/` and anything but a name: `.config/`,
+// `.config/*`, `.config/{a,b}`, `.config/$X`. `.config/git` and `.configure`
+// do not match.
+const BARE_CONFIG_DIR = /\.config(?![\w.-])(?!\/\w)/;
 
-/** Whether a non-read request names the reviewer's global config, directly or
- *  through a command or argument that merely mentions the file. A `bash`
- *  command that only reads it is routed to the user as well; that cost is
- *  accepted because the command text cannot be trusted to tell the two apart. */
+/** Whether a non-read request names the reviewer's global config or its
+ *  directory, directly or through a command or argument that merely mentions
+ *  it. A `bash` command that only reads the file is routed to the user as
+ *  well; that cost is accepted because the command text cannot be trusted to
+ *  tell the two apart. Text matching cannot be complete: whatever it misses is
+ *  still reviewed by the reviewer model. */
 export function touchesProtectedConfig(
   request: PermissionRequest,
   protectedPath: string,
 ): boolean {
   if (READ_ONLY_PERMISSIONS.has(request.permission)) return false;
   const protectedPaths = protectedPathForms(protectedPath);
+  const directories = protectedDirectories(protectedPaths);
+  const resolvesThroughLinks = request.permission !== "bash";
   return candidateStrings(request).some(
     (text) =>
-      text.toLowerCase().includes(CONFIG_FILE_NAME) ||
-      protectedPaths.has(expandHome(text)),
+      namesProtectedConfig(unquoted(text), directories) ||
+      protectedPaths.has(expandHome(text)) ||
+      (resolvesThroughLinks && linksToProtected(text, protectedPaths)),
   );
+}
+
+function unquoted(text: string): string {
+  return text.replace(/['"\\]/g, "").toLowerCase();
+}
+
+function namesProtectedConfig(text: string, directories: string[]): boolean {
+  return (
+    text.includes(CONFIG_FILE_NAME) ||
+    text.includes(CONFIG_FILE_STEM) ||
+    text.includes(CONFIG_DIR_SUFFIX) ||
+    text.includes(XDG_CONFIG_HOME) ||
+    BARE_CONFIG_DIR.test(text) ||
+    directories.some((directory) => text.includes(directory))
+  );
+}
+
+function linksToProtected(text: string, protectedPaths: Set<string>): boolean {
+  if (!text.startsWith("/") && !text.startsWith("~")) return false;
+  try {
+    return protectedPaths.has(realpathSync(expandHome(text)));
+  } catch {
+    return false;
+  }
 }
 
 function protectedPathForms(protectedPath: string): Set<string> {
@@ -35,6 +71,15 @@ function protectedPathForms(protectedPath: string): Set<string> {
     // A file that does not exist yet has no real path; the resolved form stands.
   }
   return forms;
+}
+
+function protectedDirectories(protectedPaths: Set<string>): string[] {
+  const directories = new Set<string>();
+  for (const path of protectedPaths) {
+    const directory = dirname(path).toLowerCase();
+    if (directory.length > 1) directories.add(directory);
+  }
+  return [...directories];
 }
 
 function expandHome(text: string): string {
