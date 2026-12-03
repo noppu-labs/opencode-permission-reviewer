@@ -5,9 +5,14 @@ import type {
   ReviewerConfig,
 } from "../../../kernel/reviewer-config.ts";
 import { emergencyBrakeReason } from "../../analysis/brake/emergency-brake.ts";
+import { globalConfigPath } from "../../config/services/loader.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
 import { applyEscalationDisposition } from "../../decision/escalation.ts";
 import { evaluatePolicy } from "../../policy/policy-engine.ts";
+import {
+  PROTECTED_CONFIG_REASON,
+  touchesProtectedConfig,
+} from "./protected-config.ts";
 import { gateReviewedResult } from "./review-result-gates.ts";
 
 export interface ReviewEnginePorts {
@@ -71,8 +76,8 @@ function escalate(
   );
 }
 
-/** The supersede, reviewer-session and emergency-brake checks that run before
- *  any evidence is collected. */
+/** The supersede, reviewer-session, emergency-brake and protected-config
+ *  checks that run before any evidence is collected. */
 function beforeCollect(
   request: PermissionRequest,
   config: ReviewerConfig,
@@ -87,6 +92,9 @@ function beforeCollect(
   }
   const brake = emergencyBrakeReason(request, config.emergencyBrake);
   if (brake) return deny(brake, true);
+  if (touchesProtectedConfig(request, globalConfigPath())) {
+    return escalate(PROTECTED_CONFIG_REASON, config);
+  }
   return undefined;
 }
 
