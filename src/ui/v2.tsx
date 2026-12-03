@@ -50,6 +50,8 @@ export async function setupTuiV2(ctx: Context): Promise<() => void> {
   void feed.connect();
   try {
     ctx.keymap.layer(() => ({
+      // The slash list and the palette push their own input modes.
+      mode: "global",
       commands: [
         {
           id: "permission-reviewer.permissions",

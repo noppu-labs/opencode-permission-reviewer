@@ -272,6 +272,7 @@ test("TUI restores authoritative snapshots after disconnect and isolates routes,
 }, 10000);
 
 interface Layer {
+  mode?: string;
   commands: Array<{
     id: string;
     title?: string;
@@ -354,7 +355,9 @@ test("TUI registers a /permission-reviewer command in the palette", async () => 
     expect(fixture.layers).toHaveLength(1);
     const command = fixture.command();
     expect(command.id).toBe("permission-reviewer.permissions");
-    // OpenCode V2 has its own "Permissions" palette entry; the name must not clash with it.
+    // The slash list and the palette run in the autocomplete and modal modes,
+    // where a base-mode layer is unreachable.
+    expect(fixture.layers[0]?.().mode).toBe("global");
     expect(command.slash?.name).toBe("permission-reviewer");
     expect(command.title).toBe("Permission reviewer");
     expect(command.palette).toBe(true);
