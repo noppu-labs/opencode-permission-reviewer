@@ -77,7 +77,7 @@ export const PINNED_BLOBS = {
   "src/modules/decision/escalation.ts":
     "c21a24121188eabd76a6980ef4475123fa32c2a6",
   "src/modules/review/services/review-engine.ts":
-    "adb1325c3522ce3434a41e02d6212431906cbee4",
+    "7169127c87e4059377826911e513f90e625ceb2a",
   "src/modules/review/services/review-result-gates.ts":
     "183cce730bdc30be3ab0e7478dbea44acbbb01f3",
   "src/modules/analysis/brake/emergency-brake.ts":

@@ -56,6 +56,7 @@ function statusHandlers(state: ServerState): RpcHandlers<typeof ReviewerRpc> {
       variant: systemOneReviewer ? "system-one" : config.variant,
       configDegraded: config.configDegraded ?? [],
       configWarnings: config.configWarnings ?? [],
+      emergencyBrake: state.brakeSettings.current(),
       effectiveConfigHash: state.effectiveConfigHash,
       connection: state.connectionState,
       eventConnection: state.eventStreamHealthy ? "connected" : "unavailable",

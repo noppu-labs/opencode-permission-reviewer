@@ -196,6 +196,7 @@ test.each([
       "variant",
       "configDegraded",
       "configWarnings",
+      "emergencyBrake",
       "effectiveConfigHash",
       "connection",
       "eventConnection",

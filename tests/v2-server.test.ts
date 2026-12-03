@@ -1,8 +1,16 @@
 import { expect, test } from "bun:test";
 import { setupWithServices } from "../src/adapters/opencode/v2/server.ts";
+import {
+  DEFAULT_EMERGENCY_BRAKE,
+  type EmergencyBrakeSettings,
+} from "../src/kernel/emergency-brake-settings.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import { decision, systemOneScores } from "./helpers.ts";
-import { fixture, type ServerFixture } from "./v2-server-fixture.ts";
+import {
+  fixture,
+  type Input,
+  type ServerFixture,
+} from "./v2-server-fixture.ts";
 
 test("server maps decisions without elevating existing allow or deny and reports application independently", async () => {
   for (const kind of ["allow", "deny", "escalate"] as const) {
@@ -310,6 +318,34 @@ test("v2 failure-safe overrides keep Jev's scores from the replaced result", asy
     });
   } finally {
     release();
+    await harness.cleanup();
+  }
+});
+
+test("the server follows the brake settings its source reports on every status and review", async () => {
+  let settings: EmergencyBrakeSettings = DEFAULT_EMERGENCY_BRAKE;
+  const harness = await fixture({ brakeSettings: { current: () => settings } });
+  const wipe = (): Input => ({
+    ...harness.input(),
+    resources: ["rm *"],
+    metadata: { command: "rm -rf /" },
+  });
+  try {
+    expect((await harness.rpc.status()).emergencyBrake).toEqual(
+      DEFAULT_EMERGENCY_BRAKE,
+    );
+    const braked = wipe();
+    await harness.evaluate(braked);
+    expect(braked.effect).toBe("deny");
+    expect(harness.reviews()).toBe(0);
+    settings = {
+      ...DEFAULT_EMERGENCY_BRAKE,
+      rules: { ...DEFAULT_EMERGENCY_BRAKE.rules, systemDestruction: false },
+    };
+    expect((await harness.rpc.status()).emergencyBrake).toEqual(settings);
+    await harness.evaluate(wipe());
+    expect(harness.reviews()).toBe(1);
+  } finally {
     await harness.cleanup();
   }
 });

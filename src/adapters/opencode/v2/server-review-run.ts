@@ -96,7 +96,10 @@ export async function runReview(
     result = await attempt.wait(
       evaluateReview(
         permission.request,
-        server.config,
+        {
+          ...server.config,
+          emergencyBrake: server.brakeSettings.current(),
+        },
         reviewPorts(server, run, permission, client),
       ),
     );

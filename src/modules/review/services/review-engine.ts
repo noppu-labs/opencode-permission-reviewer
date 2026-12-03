@@ -24,7 +24,7 @@ export async function evaluateReview(
   config: ReviewerConfig,
   ports: ReviewEnginePorts,
 ): Promise<ReviewExecutionResult> {
-  const early = beforeCollect(request, ports);
+  const early = beforeCollect(request, config, ports);
   if (early !== undefined) return early;
   const envelope = await ports.collect(request);
   const routed = beforeReview(envelope, config, ports);
@@ -75,6 +75,7 @@ function escalate(
  *  any evidence is collected. */
 function beforeCollect(
   request: PermissionRequest,
+  config: ReviewerConfig,
   ports: ReviewEnginePorts,
 ): ReviewExecutionResult | undefined {
   if (!ports.active()) return superseded();
@@ -84,7 +85,7 @@ function beforeCollect(
       true,
     );
   }
-  const brake = emergencyBrakeReason(request);
+  const brake = emergencyBrakeReason(request, config.emergencyBrake);
   if (brake) return deny(brake, true);
   return undefined;
 }

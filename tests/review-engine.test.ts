@@ -286,6 +286,33 @@ describe("evaluateReview", () => {
     });
   });
 
+  test("the brake follows the config it is given", async () => {
+    const wipe = request({
+      metadata: { command: "rm -rf /" },
+      patterns: ["rm -rf /"],
+    });
+    const braked = await evaluateReview(wipe, DEFAULT_CONFIG, loggedPorts([]));
+    expect(braked).toMatchObject({
+      kind: "deny",
+      decisionSource: "emergency-brake",
+    });
+    const relaxed = await evaluateReview(
+      wipe,
+      {
+        ...DEFAULT_CONFIG,
+        emergencyBrake: {
+          ...DEFAULT_CONFIG.emergencyBrake,
+          rules: {
+            ...DEFAULT_CONFIG.emergencyBrake.rules,
+            systemDestruction: false,
+          },
+        },
+      },
+      loggedPorts([]),
+    );
+    expect(relaxed.decisionSource).not.toBe("emergency-brake");
+  });
+
   test("an allow is never given the script guidance", async () => {
     const pending = request({
       metadata: { command: "ssh host.invalid 'bash -s'" },
