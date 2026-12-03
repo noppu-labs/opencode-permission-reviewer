@@ -24,7 +24,10 @@ function context(
       return state.location;
     },
     data: { session: { get: (): Host["session"] => state.session } },
-    keymap: { mode: { push: pushMode } },
+    keymap: {
+      layer: (factory: () => unknown): number => state.layers.push(factory),
+      mode: { push: pushMode },
+    },
     ui: {
       router: { current: (): Host["route"] => state.route },
       toast: {

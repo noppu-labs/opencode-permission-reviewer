@@ -40,6 +40,8 @@ export interface Host {
   channels: Channel[];
   toasts: Array<{ variant?: string; title?: string; message?: string }>;
   mode: { depth: number; throws: boolean };
+  /** The keymap layer factories the plugin registered. */
+  layers: Array<() => unknown>;
 }
 
 export function host(overrides: Partial<Host> = {}): Host {
@@ -53,6 +55,7 @@ export function host(overrides: Partial<Host> = {}): Host {
     channels: [],
     toasts: [],
     mode: { depth: 0, throws: false },
+    layers: [],
     ...overrides,
   };
 }
