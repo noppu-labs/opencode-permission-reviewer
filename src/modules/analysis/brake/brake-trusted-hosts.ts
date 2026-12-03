@@ -50,8 +50,10 @@ export function hostMatches(
 
 /** Whether every command the walk resolved for one segment ran the next one
  *  plainly: an option-less sudo, command, exec or nohup, or a shell with a
- *  lone `-c` string, and nothing on the far side of an ssh. */
+ *  lone `-c` string, and nothing on the far side of an ssh. No heads is
+ *  not plain. */
 export function plainlyRun(heads: readonly PeeledHead[]): boolean {
+  if (heads.length === 0) return false;
   return heads.every((peeled, index) => {
     if (peeled.remote) return false;
     if (peeled.head === "curl" || peeled.head === "wget") return true;
@@ -130,8 +132,9 @@ function wgetStaysPut(parsed: ParsedTransfer): boolean {
 }
 
 /** A curl that follows redirects drops only the Authorization and Cookie
- *  headers, the cookie option and the user option on the way to another
- *  host: every word that names a secret must sit in one of those. */
+ *  headers and the user option on the way to another host: every word that
+ *  names a secret must sit in one of those. The cookie option is not one of
+ *  them: libcurl keeps `CURLOPT_COOKIE` on a redirect to another host. */
 function curlRedirectsSafely(
   command: readonly ShellToken[],
   parsed: ParsedTransfer,
@@ -145,8 +148,7 @@ function curlRedirectsSafely(
     return parsed.options.some(
       ({ option, value, word }) =>
         word === index &&
-        (option.long.includes("cookie") ||
-          option.long.includes("user") ||
+        (option.long.includes("user") ||
           (option.long.includes("header") && FORWARDED_HEADER.test(value))),
     );
   });

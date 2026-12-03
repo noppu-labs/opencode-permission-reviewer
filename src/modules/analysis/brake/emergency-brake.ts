@@ -85,12 +85,22 @@ export function emergencyBrakeReason(
   // detector runs, and is never described as detected destruction.
   if (command.length > MAX_ANALYSIS_INPUT_CHARS) return ANALYSIS_LIMIT_REASON;
   const checks = brakeChecks(settings, command);
-  const trusted =
-    checks.trustedHosts.length === 0 || transportTampered(command, checks)
-      ? { ...checks, trustedHosts: [] }
-      : checks;
+  const trusted = trustedHostsInForce(command, checks)
+    ? checks
+    : { ...checks, trustedHosts: [] };
   return withScanBudget(command.length, () =>
     commandReason(command, 0, newBodyBudget(), trusted),
+  );
+}
+
+/** Whether the trusted hosts can skip anything: the credential-export rule is
+ *  in force, there are hosts, and nothing in the request could redirect a
+ *  trusted transfer. */
+function trustedHostsInForce(command: string, checks: BrakeChecks): boolean {
+  return (
+    checks.trustedHosts.length > 0 &&
+    checks.rules.has("credentialExport") &&
+    !transportTampered(command, checks)
   );
 }
 
