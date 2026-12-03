@@ -85,8 +85,25 @@ export function emergencyBrakeReason(
   // detector runs, and is never described as detected destruction.
   if (command.length > MAX_ANALYSIS_INPUT_CHARS) return ANALYSIS_LIMIT_REASON;
   const checks = brakeChecks(settings, command);
+  const trusted =
+    checks.trustedHosts.length === 0 || transportTampered(command, checks)
+      ? { ...checks, trustedHosts: [] }
+      : checks;
   return withScanBudget(command.length, () =>
-    commandReason(command, 0, newBodyBudget(), checks),
+    commandReason(command, 0, newBodyBudget(), trusted),
+  );
+}
+
+/** Whether any reading or body command of `command` could redirect a
+ *  trusted transfer; a pass that hits a limit counts as one that could. */
+function transportTampered(command: string, checks: BrakeChecks): boolean {
+  return (
+    withScanBudget(command.length, () =>
+      commandReason(command, 0, newBodyBudget(), {
+        ...checks,
+        transportScan: true,
+      }),
+    ) !== undefined
   );
 }
 

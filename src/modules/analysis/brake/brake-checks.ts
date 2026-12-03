@@ -12,6 +12,9 @@ export interface BrakeChecks {
   rules: ReadonlySet<BrakeRule>;
   trustedHosts: readonly string[];
   requestText: string;
+  /** Set for the pass that only asks whether the request could redirect a
+   *  trusted transfer: no detector runs in it. */
+  transportScan?: true;
 }
 
 export function brakeChecks(

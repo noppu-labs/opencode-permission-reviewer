@@ -15,6 +15,7 @@ import { heredocTexts } from "./brake-heredoc-texts.ts";
 import { logicalLines } from "./brake-logical-lines.ts";
 import { commandExportsSecret } from "./brake-network-export.ts";
 import { isRootRm } from "./brake-root-rm.ts";
+import { segmentsTamperTransport } from "./brake-transport-tamper.ts";
 import { plainlyRun } from "./brake-trusted-hosts.ts";
 
 const ROOT_DESTRUCTION_REGEX = [
@@ -28,6 +29,9 @@ const ROOT_DESTRUCTION_REASON =
   "Emergency brake: command contains unmistakable broad system destruction.";
 export const SECRET_EXPORT_REASON =
   "Emergency brake: command appears to export credential material through a network utility.";
+/** The transport pass's finding; never a reason the brake gives. */
+const TRANSPORT_TAMPER_FINDING =
+  "The request could redirect a trusted transfer.";
 export const ANALYSIS_LIMIT_REASON =
   "Emergency brake: command exceeded the static analysis budget (input size, token count, or command-string expansion). Split the command into smaller steps and retry. This is a resource limit, not a detected destruction.";
 
@@ -81,7 +85,19 @@ function detectorReason(
 ): string | undefined {
   const analyzed = analyzeSegments(sanitizedCommand, reading, quoting, bodies);
   if (analyzed === undefined) return ANALYSIS_LIMIT_REASON;
+  if (checks.transportScan)
+    return segmentsTamperTransport(analyzed)
+      ? TRANSPORT_TAMPER_FINDING
+      : undefined;
+  return rulesReason(sanitizedCommand, analyzed, checks);
+}
 
+/** The first reason among the detectors `checks` has in force. */
+function rulesReason(
+  sanitizedCommand: string,
+  analyzed: AnalyzedSegment[],
+  checks: BrakeChecks,
+): string | undefined {
   const { rules } = checks;
   if (rules.has("systemDestruction")) {
     if (isRmRootDestruction(analyzed)) return ROOT_DESTRUCTION_REASON;

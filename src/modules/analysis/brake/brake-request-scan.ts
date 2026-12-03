@@ -32,11 +32,13 @@ const TRANSPORT_SCAN: readonly RegExp[] = [
 
 /** Whether the request text could send a transfer somewhere its words do
  *  not say: proxy, certificate and config variables, a changed home or
- *  path, a variable named by an expansion or glob, any brace expansion,
- *  eval or source, or a curl or wget that is defined or aliased. Quotes and
- *  backslashes are dropped first, so a name split by them still reads
- *  whole; a quoted brace counts too, since a command string re-reads it. */
+ *  path, a variable named by an expansion or glob, any brace expansion or
+ *  ANSI-C quoting, eval or source, or a curl or wget that is defined or
+ *  aliased. Quotes and backslashes are dropped first, so a name split by
+ *  them still reads whole; a quoted brace counts too, since a command
+ *  string re-reads it. */
 export function requestRedirectsTransport(text: string): boolean {
+  if (text.includes("$'")) return true;
   const bare = text.replace(/['"\\]/g, "");
   return (
     mayBraceExpand(bare) || TRANSPORT_SCAN.some((pattern) => pattern.test(bare))
