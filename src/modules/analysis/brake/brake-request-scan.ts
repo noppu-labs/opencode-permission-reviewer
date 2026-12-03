@@ -20,7 +20,7 @@ const TRANSPORT_SCAN: readonly RegExp[] = [
   ),
   new RegExp(`${START}(?:for|select)\\s+${HOME_NAMES}${END}`, "i"),
   new RegExp(
-    `${START}(?:export|declare|typeset|local|readonly|env)${END}${SEPARATORS}[$\`]`,
+    `${START}(?:export|declare|typeset|local|readonly|env|read|printf|getopts|mapfile|readarray)${END}${SEPARATORS}[$\`*?[]`,
     "i",
   ),
   new RegExp(`${START}(?:eval|source|hash|enable|trap)${END}`, "i"),
@@ -32,10 +32,27 @@ const TRANSPORT_SCAN: readonly RegExp[] = [
 
 /** Whether the request text could send a transfer somewhere its words do
  *  not say: proxy, certificate and config variables, a changed home or
- *  path, an exported expansion, eval or source, or a curl or wget that is
- *  defined or aliased. Quotes and backslashes are dropped first, so a name
- *  split by them still reads whole. */
+ *  path, a variable named by an expansion or glob, any brace expansion,
+ *  eval or source, or a curl or wget that is defined or aliased. Quotes and
+ *  backslashes are dropped first, so a name split by them still reads
+ *  whole; a quoted brace counts too, since a command string re-reads it. */
 export function requestRedirectsTransport(text: string): boolean {
   const bare = text.replace(/['"\\]/g, "");
-  return TRANSPORT_SCAN.some((pattern) => pattern.test(bare));
+  return (
+    mayBraceExpand(bare) || TRANSPORT_SCAN.some((pattern) => pattern.test(bare))
+  );
+}
+
+/** A `{`, then a `,` or `..`, then a `}`, however far apart: every brace
+ *  expansion, nested or holding quoted spaces, has that shape. */
+function mayBraceExpand(text: string): boolean {
+  const open = text.indexOf("{");
+  if (open === -1) return false;
+  const comma = text.indexOf(",", open);
+  const range = text.indexOf("..", open);
+  const separator = Math.min(
+    comma === -1 ? Infinity : comma,
+    range === -1 ? Infinity : range,
+  );
+  return separator !== Infinity && text.lastIndexOf("}") > separator;
 }

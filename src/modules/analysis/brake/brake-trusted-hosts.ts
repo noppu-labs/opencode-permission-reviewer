@@ -19,19 +19,10 @@ const TOOL_DIRECTORIES = [
   "/opt/homebrew/bin/",
 ];
 
-/** Characters that, unquoted, expand a word or split it into more words. */
-const UNQUOTED_EXPANSIONS = new Set([
-  "$",
-  "`",
-  "*",
-  "?",
-  "[",
-  "{",
-  "<",
-  ">",
-  "(",
-  ")",
-]);
+/** Characters besides `$` and backtick that, unquoted, expand a word or
+ *  split it into more words. */
+const UNQUOTED_EXPANSIONS = new Set(["*", "?", "[", "{", "<", ">", "(", ")"]);
+const VARIABLE_NAME = /[A-Za-z_][A-Za-z0-9_]*/y;
 const OPERAND_FORBIDDEN = /[$`{}[\]\\]/;
 const PRINTABLE_ASCII = /^[\x21-\x7e]+$/;
 const URL_PARTS = /^https?:\/\/([^/?#]*)/i;
@@ -83,14 +74,33 @@ function transferTool(word: string): TransferTool | undefined {
       return tool;
 }
 
-function hasUnquotedExpansion(token: ShellToken): boolean {
-  for (let index = 0; index < token.value.length; index += 1)
-    if (
-      UNQUOTED_EXPANSIONS.has(token.value[index] ?? "") &&
-      !tokenCharIsQuoted(token, index)
-    )
+/** Whether a word can expand to anything but plain variable values: a
+ *  backtick, an unquoted `$` or expansion character, or a quoted `$` that
+ *  is not `$NAME` or `${NAME}` (arithmetic, substitutions and `${…}`
+ *  operators all run code the brake never sees). */
+function hasUnsafeExpansion(token: ShellToken): boolean {
+  const { value } = token;
+  for (let index = 0; index < value.length; index += 1) {
+    const char = value[index] ?? "";
+    if (char === "`") return true;
+    const quoted = tokenCharIsQuoted(token, index);
+    if (char === "$" && (!quoted || !plainVariableAt(value, index + 1)))
       return true;
+    if (!quoted && UNQUOTED_EXPANSIONS.has(char)) return true;
+  }
   return false;
+}
+
+/** Whether `value` at `start` reads `NAME` not followed by `[`, or
+ *  `{NAME}`. */
+function plainVariableAt(value: string, start: number): boolean {
+  VARIABLE_NAME.lastIndex = start;
+  const braced = value[start] === "{";
+  if (braced) VARIABLE_NAME.lastIndex = start + 1;
+  const name = VARIABLE_NAME.exec(value);
+  if (name === null) return false;
+  const after = value[VARIABLE_NAME.lastIndex];
+  return braced ? after === "}" : after !== "[";
 }
 
 /** An `http` or `https` URL whose authority is a plain host and optional
@@ -150,7 +160,7 @@ export function trustedTransfer(
   patterns: readonly string[],
 ): boolean {
   const tool = transferTool(command[0]?.value ?? "");
-  if (tool === undefined || command.some(hasUnquotedExpansion)) return false;
+  if (tool === undefined || command.some(hasUnsafeExpansion)) return false;
   const parsed = parseTransfer(command, TRANSFER_OPTIONS[tool]);
   if (parsed === undefined || parsed.operands.length === 0) return false;
   if (!parsed.operands.every((operand) => isTrustedUrl(operand, patterns)))
