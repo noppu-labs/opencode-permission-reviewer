@@ -121,10 +121,12 @@ is treated as before: the brake fires.
   of its own), or a single `sh -c '…'` (`bash`, `zsh` or `dash` too), is fine. Any other wrapper
   (`env`, `doas`, `nice`, `xargs`, …) and anything on the far side of `ssh` is not.
 - **Redirects cannot carry the secret away.** curl with `-L` passes only when every word that names
-  a credential is the value of an `Authorization` or `Cookie` header, `-b`/`--cookie`, or
-  `-u`/`--user`, the values curl drops on a cross-host redirect. wget must be given
-  `--max-redirect=0` (every `--max-redirect` it is given must be `0`), because it re-sends custom
-  headers to the redirect target.
+  a credential is the value of an `Authorization` or `Cookie` header, or of `-u`/`--user`, the
+  values curl drops on a cross-host redirect. `-b`/`--cookie` is not on that list: libcurl keeps it
+  on a redirect to another host, so `curl -L -b …` fires. Without `-L`, `-b` is fine. wget must be
+  given `--max-redirect` set to `0`, as `--max-redirect=0` or `--max-redirect 0` (every
+  `--max-redirect` it is given must be `0`), because it re-sends custom headers to the redirect
+  target.
 - **The request scan finds nothing.** The scan reads the whole request text, not just the transfer
   command, and the trusted-host path is lost for the whole request when it finds any of:
   - a proxy, certificate or config variable: `http_proxy`, `https_proxy`, `all_proxy`,
@@ -230,10 +232,14 @@ A request that touches the global config file `~/.config/opencode/permission-rev
 its directory, goes to you, never to automatic approval. Without this rule, an agent could add a
 trusted host or switch a rule off, and live reload would apply it to the very next command.
 
-The rule runs right after the emergency brake and before any evidence or reviewer call. It applies
-to every permission except `read`, `glob`, `grep` and `list`, and it matches text in the request's
-patterns, `always` entries and metadata (for `bash`, the command). It matches, ignoring case,
-quotes and backslashes:
+The rule runs after the emergency brake, the preflight denial and any enforce-mode deny or manual
+route, and before the reviewer call, so a deterministic denial still denies. It applies to every
+permission except `read`, `glob`, `grep` and `list`. It reads the request's patterns, its `always`
+entries, the `bash` command and the path fields of its metadata: `filepath`, `filePath`, `path`,
+`filename` and `movePath`, and `filePath`, `file`, `movePath` and `path` in each `files` entry. A
+diff, file content, description or before/after text is not read, so an edit that only mentions
+the config in a comment or an import does not match. It matches, ignoring case, quotes and
+backslashes:
 
 - `permission-reviewer.json` (which also covers `.jsonc`) or `reviewer.js`;
 - `.config/opencode` or `xdg_config_home`;

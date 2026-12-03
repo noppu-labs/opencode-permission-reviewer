@@ -124,8 +124,9 @@ its next permission request.
 The TUI and the server can run on different machines (`opencode attach`), and then the TUI's home
 directory is not the server's. The menu shows the settings the server reports through its read-only
 `status` RPC when it answers, and the global file otherwise. After a write it asks the server for a
-few seconds whether it has the new values. If it never does, a warning toast says "The reviewer
-server is still using the old settings. It may be running on another machine." The menu never
+few seconds whether it has the new values. If the server answers with different settings, a warning
+toast says "The reviewer server is still using the old settings. It may be running on another
+machine." A server that never answers gives no toast. The menu never
 changes the server's settings over RPC.
 
 ## Long commands

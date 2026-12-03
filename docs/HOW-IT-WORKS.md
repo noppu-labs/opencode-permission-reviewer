@@ -127,9 +127,11 @@ shell are trusted by design.
 
 #### Protected global config
 
-Right after the brake and before any evidence is collected, a request that touches the reviewer's
-global config file or its directory (any permission but `read`, `glob`, `grep` and `list`) is
-escalated, so it reaches you or, under `escalationMode: "deny"`, is denied. It is a text match with
+After the brake, the preflight denial and any enforce-mode deny or manual route, and before the
+reviewer call, a request that touches the reviewer's global config file or its directory (any
+permission but `read`, `glob`, `grep` and `list`) is escalated, so it reaches you or, under
+`escalationMode: "deny"`, is denied. Only its patterns, the command and its path fields are read,
+not diffs or file content. It is a text match with
 known false positives, such as `webpack.config` and `src/reviewer.js`, and it leaves obfuscated
 spellings to the reviewer model. See [Safety](SAFETY.md#protected-global-config).
 

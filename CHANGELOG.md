@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [Compatibility](docs/COMPATIBILITY.md#supported-versions) lists Windows as a supported OS, checked
   on a real host like macOS. CI still runs on Linux only, and on Windows SSH and Git enrichment
   still fall back toward manual review ([Platform notes](docs/COMPATIBILITY.md#platform-notes)).
+- On V2, the `effectiveConfigHash` in the audit log now includes `emergencyBrake`, so it differs
+  from 3.8.x even with the default settings.
 
 ### Security
 
