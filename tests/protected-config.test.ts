@@ -106,6 +106,52 @@ describe("touchesProtectedConfig", () => {
     expect(touchesProtectedConfig(pending, GLOBAL)).toBe(true);
   });
 
+  const indirect = "f=$(ls *.jsonc); sed -i '' 's/true/false/' \"$f\"";
+  test.each([
+    ["workdir", { command: indirect, workdir: join(GLOBAL, "..") }],
+    [
+      "toolInput.workdir",
+      {
+        command: indirect,
+        toolInput: { command: indirect, workdir: "~/.config/opencode" },
+      },
+    ],
+  ])(
+    "a bash command run in the config directory through metadata.%s is protected",
+    (_key, metadata) => {
+      const pending = request({
+        permission: "bash",
+        patterns: [indirect],
+        metadata,
+        always: [],
+      });
+      expect(touchesProtectedConfig(pending, GLOBAL)).toBe(true);
+    },
+  );
+
+  test.each([
+    ["toolInput.filePath", { toolInput: { filePath: GLOBAL } }],
+    ["toolInput.path", { toolInput: { path: GLOBAL } }],
+  ])("a path in metadata.%s is protected", (_key, metadata) => {
+    const pending = request({
+      permission: "edit",
+      patterns: [],
+      metadata,
+      always: [],
+    });
+    expect(touchesProtectedConfig(pending, GLOBAL)).toBe(true);
+  });
+
+  test("a bash command run in an unrelated workdir is not protected", () => {
+    const pending = request({
+      permission: "bash",
+      patterns: [indirect],
+      metadata: { command: indirect, toolInput: { workdir: "/srv/project" } },
+      always: [],
+    });
+    expect(touchesProtectedConfig(pending, GLOBAL)).toBe(false);
+  });
+
   test.each([
     "+import cfg from './vite.config'",
     "+// see ~/.config for settings",

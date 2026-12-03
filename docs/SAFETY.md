@@ -236,7 +236,8 @@ The rule runs after the emergency brake, the preflight denial and any enforce-mo
 route, and before the reviewer call, so a deterministic denial still denies. It applies to every
 permission except `read`, `glob`, `grep` and `list`. It reads the request's patterns, its `always`
 entries, the `bash` command and the path fields of its metadata: `filepath`, `filePath`, `path`,
-`filename` and `movePath`, and `filePath`, `file`, `movePath` and `path` in each `files` entry. A
+`filename`, `movePath` and `workdir`, the same keys of the V2 tool input, and `filePath`, `file`,
+`movePath` and `path` in each `files` entry. A
 diff, file content, description or before/after text is not read, so an edit that only mentions
 the config in a comment or an import does not match. It matches, ignoring case, quotes and
 backslashes:

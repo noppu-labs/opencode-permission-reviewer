@@ -12,7 +12,14 @@ const CONFIG_FILE_NAME = "permission-reviewer.json";
 const CONFIG_FILE_STEM = "reviewer.js";
 const CONFIG_DIR_SUFFIX = ".config/opencode";
 const XDG_CONFIG_HOME = "xdg_config_home";
-const PATH_KEYS = ["filepath", "filePath", "path", "filename", "movePath"];
+const PATH_KEYS = [
+  "filepath",
+  "filePath",
+  "path",
+  "filename",
+  "movePath",
+  "workdir",
+];
 const FILE_PATH_KEYS = ["filePath", "file", "movePath", "path"];
 // `.config` alone, or followed by `/` and anything but a name: `.config/`,
 // `.config/*`, `.config/{a,b}`, `.config/$X`. `.config/git` and `.configure`
@@ -91,14 +98,18 @@ function expandHome(text: string): string {
 }
 
 /** The request's patterns, the command and the path fields of its metadata:
- *  the host's `filepath`, `path` and `movePath` keys and those of each entry
- *  of `files`. A diff, content, description or before/after text can say
+ *  the host's `filepath`, `path`, `movePath` and `workdir` keys, the same keys
+ *  of V2's `toolInput`, and those of each entry of `files`. A diff, content, description or before/after text can say
  *  anything about the config without touching it, so none of them is read. */
 function candidateStrings(request: PermissionRequest): string[] {
   const found = [...request.patterns, ...request.always];
   const { metadata } = request;
   pushStrings(found, metadata.command);
-  for (const key of PATH_KEYS) pushStrings(found, metadata[key]);
+  const toolInput = asObjectLike(metadata.toolInput);
+  for (const key of PATH_KEYS) {
+    pushStrings(found, metadata[key]);
+    pushStrings(found, toolInput?.[key]);
+  }
   const files = metadata.files;
   for (const entry of Array.isArray(files) ? files : []) {
     const file = asObjectLike(entry);
