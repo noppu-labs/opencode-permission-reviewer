@@ -131,7 +131,7 @@ describe("permissions menu rows", () => {
     });
     await t.run();
     expect(t.selectCalls).toHaveLength(1);
-    expect(t.selectCalls[0]?.title).toBe("Permissions");
+    expect(t.selectCalls[0]?.title).toBe("Permission reviewer");
     expect(rows(t.selectCalls[0]?.options ?? [])).toEqual([
       ["Emergency brake  on", "enabled"],
       ["System destruction  on", "systemDestruction"],
@@ -317,11 +317,11 @@ describe("permissions menu switches", () => {
     await t.run();
     expect(t.writes).toHaveLength(2);
     expect(t.selectCalls.map((call) => call.title)).toEqual([
-      "Permissions",
+      "Permission reviewer",
       "Device destruction",
-      "Permissions",
+      "Permission reviewer",
       "System destruction",
-      "Permissions",
+      "Permission reviewer",
     ]);
   });
 

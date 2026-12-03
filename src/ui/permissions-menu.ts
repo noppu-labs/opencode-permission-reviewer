@@ -123,7 +123,7 @@ async function editSwitch(
   );
 }
 
-/** The `/permissions` menu: the emergency brake's switches and trusted hosts.
+/** The `/permission-reviewer` menu: the emergency brake's switches and trusted hosts.
  *  Reopens after each choice and returns when the main menu is dismissed. */
 export async function openPermissionsMenu(
   deps: PermissionsMenuDeps,
@@ -133,7 +133,7 @@ export async function openPermissionsMenu(
     const settings = await currentSettings(deps);
     if (settings === undefined) return;
     const row = await deps.dialog.select<Row>({
-      title: "Permissions",
+      title: "Permission reviewer",
       options: rowOptions(settings),
     });
     if (row === undefined) return;

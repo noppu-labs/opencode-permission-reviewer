@@ -53,11 +53,11 @@ export async function setupTuiV2(ctx: Context): Promise<() => void> {
       commands: [
         {
           id: "permission-reviewer.permissions",
-          title: "Permissions",
+          title: "Permission reviewer",
           description: "Emergency brake rules and trusted hosts",
           group: "Permission reviewer",
           palette: true,
-          slash: { name: "permissions" },
+          slash: { name: "permission-reviewer" },
           run: async () => {
             const file = await import("./permissions-menu.ts");
             await file.openPermissionsMenu(
@@ -72,7 +72,7 @@ export async function setupTuiV2(ctx: Context): Promise<() => void> {
       ],
     }));
   } catch {
-    /* The reviewer works without the /permissions command. */
+    /* The reviewer works without the /permission-reviewer command. */
   }
   const slot = ctx.ui.slot({
     append: "app",

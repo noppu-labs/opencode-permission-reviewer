@@ -193,7 +193,7 @@ cannot be parsed gives the defaults too (everything on).
   at startup like every other setting.
 - **Where to see it.** `config print-effective` and `doctor` show the resolved value, and on V2
   the `status` RPC reports the live one.
-- **Editing.** Edit the file by hand, or use [`/permissions`](TUI.md#permissions-menu-v2) on V2.
+- **Editing.** Edit the file by hand, or use [`/permission-reviewer`](TUI.md#permissions-menu-v2) on V2.
   An agent request that touches the global config always goes to you; see
   [Safety](SAFETY.md#protected-global-config).
 

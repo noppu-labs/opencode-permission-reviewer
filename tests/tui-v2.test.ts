@@ -274,6 +274,7 @@ test("TUI restores authoritative snapshots after disconnect and isolates routes,
 interface Layer {
   commands: Array<{
     id: string;
+    title?: string;
     palette?: boolean;
     slash?: { name: string };
     run: () => Promise<void>;
@@ -346,14 +347,16 @@ afterEach(() => {
   for (const dir of brakeFile.splice(0)) rmSync(dir, { recursive: true });
 });
 
-test("TUI registers a /permissions command in the palette", async () => {
+test("TUI registers a /permission-reviewer command in the palette", async () => {
   const fixture = permissionsHost({});
   const dispose = await setupTuiV2(fixture.ctx);
   try {
     expect(fixture.layers).toHaveLength(1);
     const command = fixture.command();
     expect(command.id).toBe("permission-reviewer.permissions");
-    expect(command.slash?.name).toBe("permissions");
+    // OpenCode V2 has its own "Permissions" palette entry; the name must not clash with it.
+    expect(command.slash?.name).toBe("permission-reviewer");
+    expect(command.title).toBe("Permission reviewer");
     expect(command.palette).toBe(true);
   } finally {
     dispose();
@@ -367,7 +370,7 @@ test("TUI still starts when the host rejects the keymap layer", async () => {
   dispose();
 });
 
-test("/permissions shows the settings the server reports", async () => {
+test("/permission-reviewer shows the settings the server reports", async () => {
   const fixture = permissionsHost({
     status: {
       emergencyBrake: {
@@ -381,7 +384,7 @@ test("/permissions shows the settings the server reports", async () => {
   try {
     await fixture.command().run();
     expect(fixture.selects).toHaveLength(1);
-    expect(fixture.selects[0]?.title).toBe("Permissions");
+    expect(fixture.selects[0]?.title).toBe("Permission reviewer");
     expect(fixture.selects[0]?.options.map((option) => option.title)).toEqual([
       "Emergency brake  off",
       "System destruction  on · brake off",
@@ -394,7 +397,7 @@ test("/permissions shows the settings the server reports", async () => {
   }
 });
 
-test("/permissions reads the global file when the server reports no settings", async () => {
+test("/permission-reviewer reads the global file when the server reports no settings", async () => {
   const dir = mkdtempSync(join(tmpdir(), "permissions-menu-"));
   brakeFile.push(dir);
   const path = join(dir, "permission-reviewer.jsonc");

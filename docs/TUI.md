@@ -88,7 +88,7 @@ shows no toast and no sidebar line.
 
 ## Permissions menu (V2)
 
-On OpenCode V2, the `/permissions` slash command (also "Permissions" in the command palette, group
+On OpenCode V2, the `/permission-reviewer` slash command (also "Permission reviewer" in the command palette, group
 "Permission reviewer") opens a menu for the [emergency brake](HOW-IT-WORKS.md#2-emergency-brake).
 V1 has no menu: set [`emergencyBrake`](CONFIGURATION.md#emergency-brake) in the global config file,
 and restart OpenCode for it to take effect.

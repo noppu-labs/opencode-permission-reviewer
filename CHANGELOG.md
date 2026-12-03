@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   trips the credential-export rule, under strict conditions (known options, literal URLs, no
   proxy or config tampering in the request). The command still goes through policy and the
   reviewer ([Safety](docs/SAFETY.md#emergency-brake-settings)).
-- `/permissions` on OpenCode V2: a TUI menu that edits the brake switches and trusted hosts. It
+- `/permission-reviewer` on OpenCode V2: a TUI menu that edits the brake switches and trusted hosts. It
   writes the global config in place, keeps comments, and asks before turning anything off
   ([TUI guide](docs/TUI.md#permissions-menu-v2)).
 - On V2, the server re-reads `emergencyBrake` when the global config changes, so an edit applies to
