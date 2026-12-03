@@ -28,6 +28,7 @@ const TRUSTED_ONLY: Array<[keyof ReviewerConfig, unknown]> = [
   ["retainReviewSessions", true],
   ["debug", true],
   ["actorProfiles", { build: "operator" }],
+  ["emergencyBrake", { enabled: false }],
 ];
 
 const FLOORS: Array<
@@ -57,6 +58,25 @@ describe("the project layer cannot set a trusted-only key", () => {
       ).toEqual(trusted);
     },
   );
+});
+
+describe("emergencyBrake is trusted-only", () => {
+  const brake = (layers: Parameters<typeof loadConfig>[0]): boolean =>
+    loadConfig(layers).emergencyBrake.enabled;
+  const off = { emergencyBrake: { enabled: false } };
+
+  test("the project layer cannot switch it off", () => {
+    expect(brake({ project: off })).toBe(true);
+  });
+
+  test("the global layer and trusted inline options can", () => {
+    expect(brake({ global: off })).toBe(false);
+    expect(brake({ inline: off })).toBe(false);
+  });
+
+  test("unknown-origin inline options cannot", () => {
+    expect(brake({ inline: off, trust: "unknown" })).toBe(true);
+  });
 });
 
 describe("confidence floors can only be raised by the project", () => {

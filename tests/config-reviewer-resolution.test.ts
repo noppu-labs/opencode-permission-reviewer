@@ -52,6 +52,7 @@ describe("resolveConfig structured fields", () => {
       "repositoryTrust",
       "policyRules",
       "askDecisions",
+      "emergencyBrake",
       "configDegraded",
       "configWarnings",
     ]);

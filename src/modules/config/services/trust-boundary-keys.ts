@@ -38,6 +38,7 @@ export const TRUST_BOUNDARY_KEYS: ReadonlySet<string> = new Set([
   "maxParentSessions",
   "askDecisions",
   "debug",
+  "emergencyBrake",
 ]);
 
 /** Keys the project layer can never set, in either direction.
@@ -63,6 +64,9 @@ export const TRUST_BOUNDARY_KEYS: ReadonlySet<string> = new Set([
  *    variant, the decision output format, and review-session retention are the
  *    same class of decision: a weaker variant, a looser output format, or
  *    silenced retention must not be selectable from a repository.
+ *  - emergencyBrake: the brake's on/off switch, rule families and trusted
+ *    hosts. A repository must not disable the guard that protects the machine
+ *    from that repository's own commands, nor trust a host of its choosing.
  *  - actorProfiles: name→profile mappings are a trust delegation (which agent
  *    gets which capability profile). Only trusted global/inline config may
  *    grant them; otherwise a repository could promote its own agent to a
@@ -90,6 +94,7 @@ export const TRUSTED_ONLY_KEYS = [
   "retainReviewSessions",
   "debug",
   "actorProfiles",
+  "emergencyBrake",
 ] as const;
 
 /** Numeric floors: project config can raise but not lower them. Confidence

@@ -1,4 +1,6 @@
+import { DEFAULT_EMERGENCY_BRAKE } from "../../../kernel/emergency-brake-settings.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import { resolveEmergencyBrake } from "../models/config-emergency-brake.ts";
 import {
   isStringArray,
   nonEmptyStringOr,
@@ -58,6 +60,7 @@ export const DEFAULT_CONFIG: ReviewerConfig = {
   repositoryTrust: "unknown",
   policyRules: [],
   askDecisions: true,
+  emergencyBrake: DEFAULT_EMERGENCY_BRAKE,
 };
 
 /** Total deadline for a review, shared by the server and TUI watchdog. */
@@ -80,6 +83,7 @@ export function resolveConfig(
   options: Record<string, unknown> | undefined,
 ): ReviewerConfig {
   const source = options ?? {};
+  const brake = resolveEmergencyBrake(source.emergencyBrake);
   // Key order is part of the output: the server hashes the serialized config.
   const resolved: ReviewerConfig = {
     model: isProviderModelId(source.model)
@@ -112,9 +116,10 @@ export function resolveConfig(
     repositoryTrust: resolveRepositoryTrust(source.repositoryTrust),
     policyRules: resolvePolicyRules(source.policyRules),
     askDecisions: flag(source, "askDecisions"),
+    emergencyBrake: brake.settings,
     ...(isStringArray(source.configDegraded) && source.configDegraded.length > 0
       ? { configDegraded: source.configDegraded }
       : {}),
   };
-  return withSystemOneRoutingWarnings(resolved, source);
+  return withSystemOneRoutingWarnings(resolved, source, brake.warnings);
 }

@@ -44,7 +44,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/synthetic-parts.ts":
     "d57f10540a5b243a4da49f3dc72deb71d307d322",
   "src/modules/config/services/config.ts":
-    "65657daae76fd4404429e247fee09c44169bfab2",
+    "c8bd86cefeabd843b6d2b819024d10b531321860",
   "src/modules/config/models/config-fields.ts":
     "fc5d43ec9c4c4607d5553af79b11006c956592da",
   "src/modules/config/models/config-knobs.ts":
@@ -56,7 +56,7 @@ export const PINNED_BLOBS = {
   "src/modules/policy/config-rule-condition.ts":
     "715b0c26ea736ec7c3a2c49196ec36e9d22ec51f",
   "src/modules/config/services/system-one-routing.ts":
-    "7f7e53b95b7efa249606ab59fcbd898e5345db03",
+    "e8c8f6a9182e6ca33a875aff1233215035bd3910",
   "src/modules/config/services/reviewer-model.ts":
     "ffd63e49a0e4f71d395ed7beb9bd9c5af8a1bd66",
   "src/modules/config/models/system-one-providers.ts":
