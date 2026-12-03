@@ -15,6 +15,7 @@ import { heredocTexts } from "./brake-heredoc-texts.ts";
 import { logicalLines } from "./brake-logical-lines.ts";
 import { commandExportsSecret } from "./brake-network-export.ts";
 import { isRootRm } from "./brake-root-rm.ts";
+import { plainlyRun } from "./brake-trusted-hosts.ts";
 
 const ROOT_DESTRUCTION_REGEX = [
   // Fork bomb. (Block-device formatting/overwrite and rm/find destruction are
@@ -25,7 +26,7 @@ const ROOT_DESTRUCTION_REGEX = [
 
 const ROOT_DESTRUCTION_REASON =
   "Emergency brake: command contains unmistakable broad system destruction.";
-const SECRET_EXPORT_REASON =
+export const SECRET_EXPORT_REASON =
   "Emergency brake: command appears to export credential material through a network utility.";
 export const ANALYSIS_LIMIT_REASON =
   "Emergency brake: command exceeded the static analysis budget (input size, token count, or command-string expansion). Split the command into smaller steps and retry. This is a resource limit, not a detected destruction.";
@@ -49,15 +50,23 @@ function isDeviceDestruction(analyzed: AnalyzedSegment[]): boolean {
   );
 }
 
+/** A segment whose wrappers do more than run the next word trusts no host. */
 function isObviousSecretExport(
   analyzed: AnalyzedSegment[],
-  _checks: BrakeChecks,
+  checks: BrakeChecks,
 ): boolean {
-  return analyzed.some(({ effective, redirections }) =>
-    effective.some((command, commandIndex) =>
-      commandExportsSecret(command, redirections[commandIndex] ?? []),
-    ),
-  );
+  return analyzed.some(({ effective, redirections, heads }) => {
+    const segmentChecks = plainlyRun(heads)
+      ? checks
+      : { ...checks, trustedHosts: [] };
+    return effective.some((command, commandIndex) =>
+      commandExportsSecret(
+        command,
+        redirections[commandIndex] ?? [],
+        segmentChecks,
+      ),
+    );
+  });
 }
 
 /** The first destructive or secret-export reason among the detectors `checks`
