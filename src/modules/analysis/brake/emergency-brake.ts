@@ -1,3 +1,7 @@
+import {
+  DEFAULT_EMERGENCY_BRAKE,
+  type EmergencyBrakeSettings,
+} from "../../../kernel/emergency-brake-settings.ts";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { keepBodyCommands } from "../capability/heredoc/heredoc-body-collector.ts";
 import type { BodyCommands } from "../capability/heredoc/heredoc-body-commands.ts";
@@ -10,6 +14,7 @@ import {
   bodyCommandsReason,
   newBodyBudget,
 } from "./brake-body-commands.ts";
+import { type BrakeChecks, brakeChecks } from "./brake-checks.ts";
 import { heredocTexts } from "./brake-heredoc-texts.ts";
 import {
   ANALYSIS_LIMIT_REASON,
@@ -65,8 +70,12 @@ import {
  * `$'…'` words the way zsh and bash 3.2 do.
  */
 
+/** The brake's reason to reject `request` under `settings`, if any. A rule
+ *  that is off stops its detectors only; the analysis limit below holds
+ *  whatever the settings say. */
 export function emergencyBrakeReason(
   request: PermissionRequest,
+  settings: EmergencyBrakeSettings = DEFAULT_EMERGENCY_BRAKE,
 ): string | undefined {
   if (request.permission !== "bash") return;
   const command = reviewedCommand(request);
@@ -75,20 +84,22 @@ export function emergencyBrakeReason(
   // analysis cannot finish is rejected for THAT reason, before any lexing or
   // detector runs, and is never described as detected destruction.
   if (command.length > MAX_ANALYSIS_INPUT_CHARS) return ANALYSIS_LIMIT_REASON;
+  const checks = brakeChecks(settings, command);
   return withScanBudget(command.length, () =>
-    commandReason(command, 0, newBodyBudget()),
+    commandReason(command, 0, newBodyBudget(), checks),
   );
 }
 
 /** The reason the brake gives for `command`, a command at `depth`: the
  *  readings checks first, then the commands its heredoc bodies run, each
- *  judged here at depth + 1 under the request's one `budget`. A body command
- *  keeps the heredoc placeholders of the text it came from, so it reads them
- *  in the `scripts` that text recorded. */
+ *  judged here at depth + 1 under the request's one `budget` and `checks`. A
+ *  body command keeps the heredoc placeholders of the text it came from, so it
+ *  reads them in the `scripts` that text recorded. */
 function commandReason(
   command: string,
   depth: number,
   budget: BodyBudget,
+  checks: BrakeChecks,
   scripts?: Map<string, string[]>,
 ): string | undefined {
   const bodies: BodyCommands = {
@@ -100,10 +111,10 @@ function commandReason(
   keepBodyCommands(bodies, extraction.bodyCommands, extraction.bodyUnresolved);
   keepBodyScripts(bodies, extraction.scripts);
   keepBodyScripts(bodies, allOperatorsScripts);
-  const reason = readingsReason(command, bodies);
+  const reason = readingsReason(command, bodies, checks);
   if (reason !== undefined) return reason;
   const judge = (body: string, level: number): string | undefined =>
-    commandReason(body, level, budget, bodies.scripts);
+    commandReason(body, level, budget, checks, bodies.scripts);
   return (
     bodyCommandsReason(
       bodies.commands,
@@ -130,16 +141,17 @@ function commandReason(
 function readingsReason(
   command: string,
   bodies: BodyCommands,
+  checks: BrakeChecks,
 ): string | undefined {
   return (
-    brakeReadingsReason(command, "finder", bodies) ??
-    brakeReadingsReason(command, "rescan", bodies) ??
-    brakeReadingsReason(command, "undecoded", bodies) ??
-    brakeReadingsReason(command, "previous", bodies) ??
+    brakeReadingsReason(command, "finder", bodies, checks) ??
+    brakeReadingsReason(command, "rescan", bodies, checks) ??
+    brakeReadingsReason(command, "undecoded", bodies, checks) ??
+    brakeReadingsReason(command, "previous", bodies, checks) ??
     // Every shell-dependent escape needs a backslash in the source text.
     (command.includes("\\")
-      ? (brakeReadingsReason(command, "zsh", bodies) ??
-        brakeReadingsReason(command, "bash32", bodies))
+      ? (brakeReadingsReason(command, "zsh", bodies, checks) ??
+        brakeReadingsReason(command, "bash32", bodies, checks))
       : undefined)
   );
 }

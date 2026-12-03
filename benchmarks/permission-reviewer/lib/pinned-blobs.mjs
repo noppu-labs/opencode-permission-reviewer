@@ -81,13 +81,13 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/review-result-gates.ts":
     "183cce730bdc30be3ab0e7478dbea44acbbb01f3",
   "src/modules/analysis/brake/emergency-brake.ts":
-    "91727448daf1534e208a983228c2537d30eaa011",
+    "b93ef8cf5978da97470dbbdf8f620b2cfb19f9ca",
   "src/modules/analysis/brake/brake-body-commands.ts":
     "13e05c5003872bb6d0d4bfa977592b7e88427983",
   "src/modules/analysis/brake/brake-heredoc-texts.ts":
     "9c43192669543149b893017e1b19d8f9f1169b26",
   "src/modules/analysis/brake/brake-readings.ts":
-    "b0baa312189482f21d2b055afd8079ecee23c136",
+    "51ed0dbf0b92f06f7f4f3523aef326bc76fb6da1",
   "src/modules/analysis/brake/brake-logical-lines.ts":
     "bede2fb62d66aca29e4d712c73e72ddb3fb424ae",
   "src/modules/analysis/reviewed-command.ts":
