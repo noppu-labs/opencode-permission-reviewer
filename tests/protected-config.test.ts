@@ -63,21 +63,91 @@ describe("touchesProtectedConfig", () => {
     expect(touchesProtectedConfig(pending, GLOBAL)).toBe(true);
   });
 
-  test("strings one level deep in metadata objects and arrays are checked", () => {
-    const nested = request({
+  test.each([
+    ["filepath", { filepath: GLOBAL }],
+    ["filePath", { filePath: GLOBAL }],
+    ["path", { path: GLOBAL }],
+    ["filename", { filename: GLOBAL }],
+    ["movePath", { movePath: GLOBAL }],
+    [
+      "files[].filePath",
+      { files: [{ filePath: "a.ts" }, { filePath: GLOBAL }] },
+    ],
+    ["files[].file", { files: [{ file: GLOBAL }] }],
+    ["files[].movePath", { files: [{ filePath: "a.ts", movePath: GLOBAL }] }],
+    ["files[].path", { files: [{ path: GLOBAL }] }],
+  ])("a path in metadata.%s is protected", (_key, metadata) => {
+    const pending = request({
       permission: "edit",
       patterns: [],
-      metadata: { target: { path: GLOBAL } },
+      metadata,
       always: [],
     });
-    expect(touchesProtectedConfig(nested, GLOBAL)).toBe(true);
-    const listed = request({
+    expect(touchesProtectedConfig(pending, GLOBAL)).toBe(true);
+  });
+
+  test("a broad spelling in a path key is protected", () => {
+    const pending = request({
       permission: "edit",
       patterns: [],
-      metadata: { paths: ["a.ts", GLOBAL] },
+      metadata: { files: [{ filePath: "~/.config/opencode/*.jsonc" }] },
       always: [],
     });
-    expect(touchesProtectedConfig(listed, GLOBAL)).toBe(true);
+    expect(touchesProtectedConfig(pending, GLOBAL)).toBe(true);
+  });
+
+  test("the command in metadata is checked", () => {
+    const pending = request({
+      permission: "bash",
+      patterns: [],
+      metadata: { command: "mv ~/.config/opencode /tmp/x" },
+      always: [],
+    });
+    expect(touchesProtectedConfig(pending, GLOBAL)).toBe(true);
+  });
+
+  test.each([
+    "+import cfg from './vite.config'",
+    "+// see ~/.config for settings",
+    "+const p = process.env.XDG_CONFIG_HOME",
+    "+export * from './reviewer.js'",
+    `+const f = "${GLOBAL}"`,
+  ])("an edit whose diff only mentions %s is not protected", (line) => {
+    const pending = request({
+      permission: "edit",
+      patterns: ["src/app.ts"],
+      metadata: {
+        filepath: "src/app.ts",
+        diff: `--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1 +1,2 @@\n ok\n${line}\n`,
+        files: [
+          { filePath: "src/app.ts", before: "", after: line, diff: line },
+        ],
+      },
+      always: [],
+    });
+    expect(touchesProtectedConfig(pending, GLOBAL)).toBe(false);
+  });
+
+  test("the content and description of a request are not scanned", () => {
+    const edit = request({
+      permission: "write",
+      patterns: ["notes.md"],
+      metadata: {
+        filepath: "notes.md",
+        content: `edit ${GLOBAL} later`,
+        description: "see ~/.config/opencode",
+      },
+      always: [],
+    });
+    expect(touchesProtectedConfig(edit, GLOBAL)).toBe(false);
+    const command = "echo hi";
+    const bash = request({
+      permission: "bash",
+      patterns: [command],
+      metadata: { command, description: "check ~/.config/opencode settings" },
+      always: [],
+    });
+    expect(touchesProtectedConfig(bash, GLOBAL)).toBe(false);
   });
 
   test("the always patterns are checked", () => {

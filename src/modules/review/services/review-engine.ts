@@ -76,8 +76,8 @@ function escalate(
   );
 }
 
-/** The supersede, reviewer-session, emergency-brake and protected-config
- *  checks that run before any evidence is collected. */
+/** The supersede, reviewer-session and emergency-brake checks that run before
+ *  any evidence is collected. */
 function beforeCollect(
   request: PermissionRequest,
   config: ReviewerConfig,
@@ -92,14 +92,13 @@ function beforeCollect(
   }
   const brake = emergencyBrakeReason(request, config.emergencyBrake);
   if (brake) return deny(brake, true);
-  if (touchesProtectedConfig(request, globalConfigPath())) {
-    return escalate(PROTECTED_CONFIG_REASON, config);
-  }
   return undefined;
 }
 
-/** The preflight denial, the policy trace (observed before any route returns)
- *  and the static-analysis gate, in that order, before the model runs. */
+/** The preflight denial, the policy trace (observed before any route returns),
+ *  the protected-config escalation and the static-analysis gate, in that
+ *  order, before the model runs. The escalation comes after the denials so a
+ *  deterministic deny still denies. */
 function beforeReview(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
@@ -118,6 +117,9 @@ function beforeReview(
   const routed = enforcedRoute(trace, config);
   if (routed !== undefined) return routed;
   if (!ports.active()) return superseded();
+  if (touchesProtectedConfig(envelope.request, globalConfigPath())) {
+    return escalate(PROTECTED_CONFIG_REASON, config);
+  }
   // Static-analysis limits gate BEFORE the model runs: a command whose
   // structure could not be fully analyzed must not spend a review (and a
   // simulated model allow must not bypass the protection). The reviewer is

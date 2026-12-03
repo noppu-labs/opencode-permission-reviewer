@@ -337,7 +337,7 @@ describe("evaluateReview", () => {
       ["manual", "escalate"],
       ["deny", "deny"],
     ] as const)(
-      "an edit of it goes to the user without collect or review (escalationMode %s)",
+      "an edit of it goes to the user without a review (escalationMode %s)",
       async (escalationMode, kind) => {
         const log: string[] = [];
         const result = await evaluateReview(
@@ -351,7 +351,14 @@ describe("evaluateReview", () => {
           escalationDisposition: escalationMode,
           decisionSource: "deterministic-policy",
         });
-        expect(log).toEqual(["active 1", "auxiliarySession ses_main"]);
+        expect(log).toEqual([
+          "active 1",
+          "auxiliarySession ses_main",
+          "collect",
+          "active 2",
+          "observe review",
+          "active 3",
+        ]);
       },
     );
 
@@ -367,7 +374,40 @@ describe("evaluateReview", () => {
         reason: PROTECTED_CONFIG_REASON,
         decisionSource: "deterministic-policy",
       });
-      expect(log).not.toContain("collect");
+      expect(log).not.toContain("review review");
+    });
+
+    test("an enforce-mode deny rule still denies it", async () => {
+      const log: string[] = [];
+      const result = await evaluateReview(
+        edit,
+        enforcing("deny"),
+        loggedPorts(log),
+      );
+      expect(result).toMatchObject({
+        kind: "deny",
+        decisionSource: "deterministic-policy",
+      });
+      expect(result.reason).not.toBe(PROTECTED_CONFIG_REASON);
+      expect(log).toContain("observe deny");
+      expect(log.some((entry) => entry.startsWith("review "))).toBe(false);
+    });
+
+    test("a preflight denial still wins over it", async () => {
+      const log: string[] = [];
+      const result = await evaluateReview(
+        edit,
+        DEFAULT_CONFIG,
+        loggedPorts(log, {
+          envelope: { preflightDenial: "unreadable evidence" },
+        }),
+      );
+      expect(result).toMatchObject({
+        kind: "deny",
+        reason: "unreadable evidence",
+        decisionSource: "deterministic-policy",
+      });
+      expect(log.some((entry) => entry.startsWith("review "))).toBe(false);
     });
 
     test("the emergency brake still denies first", async () => {
