@@ -52,6 +52,8 @@ const paths = [
   "modules/config/services/system-one-routing.ts",
   "modules/config/services/loader.ts",
   "modules/config/services/layer-read.ts",
+  "modules/config/services/brake-settings-file.ts",
+  "modules/config/services/brake-settings-edit.ts",
   "modules/config/services/trust-boundary.ts",
   "modules/config/services/trust-boundary-keys.ts",
   "modules/config/services/risk-policy-clamp.ts",
