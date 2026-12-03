@@ -62,9 +62,196 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   escalates and `escalationMode` applies, including an uncertain System One denial that was due for review.
 - A narrow deterministic emergency brake rejects unmistakable root destruction and direct
   credential-file export before any model call. See
-  [Emergency brake](HOW-IT-WORKS.md#2-emergency-brake) for the forms it recognizes and its limits.
+  [Emergency brake](HOW-IT-WORKS.md#2-emergency-brake) for the forms it recognizes and its limits,
+  and [Emergency brake settings](#emergency-brake-settings) for what you can switch off.
+- An agent request that touches the reviewer's global config always goes to you, never to automatic
+  approval. See [Protected global config](#protected-global-config).
 - A manual reply that arrives while a review is in flight supersedes it. The reviewer stops without
   replying or resurrecting a UI state.
+
+### Emergency brake settings
+
+The trusted [`emergencyBrake`](CONFIGURATION.md#emergency-brake) key lets you turn off the whole
+brake, one rule group, or the credential-export rule for hosts you name. The defaults keep
+everything on. Only the trusted global config can set it. A repository cannot loosen the brake, a
+malformed or unreadable file falls back to everything on, and no UI message can change it over the
+status RPC: the menu writes the global file and the server reads it.
+
+Each switch stops the brake from catching these commands before review:
+
+| Switch                    | Stops catching                                                                                                                                                                                                                                  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rules.systemDestruction` | `rm -rf /` and its wrapped forms, `find / -delete` and similar, root globs such as `rm -rf /*`, and the fork bomb                                                                                                                               |
+| `rules.deviceDestruction` | Formatting and overwriting disks (`mkfs`, `dd of=/dev/…`, partition and wipe tools) and redirections onto block devices                                                                                                                         |
+| `rules.credentialExport`  | `curl`, `wget`, `nc`, `ncat`, `netcat` and `socat` with a credential in their arguments: SSH keys, `authorized_keys`, `~/.aws/credentials`, the `gh` hosts file, or words such as `api_key`, `access_token`, `private_key` and `session_cookie` |
+| `enabled: false`          | All three groups at once                                                                                                                                                                                                                        |
+
+A command the brake no longer catches is not approved. It goes to policy and the reviewer model like
+any other `ask`.
+
+The analysis-size limit is not a rule group and no switch turns it off, not even the master switch.
+A command the brake cannot analyze within its budget is still rejected with the resource-limit
+reason. The later static-analysis gate does not stand in for it: that gate covers only the default
+reading and none of the heredoc bodies.
+
+### Trusted hosts
+
+A trusted host only stops the credential-export rule from firing. It is not a pass: the command
+still goes through policy, the reviewer model, and every other gate. Only credential export has
+trusted hosts.
+
+The rule is skipped for a command only when all of these hold. A command that fails any condition
+is treated as before: the brake fires.
+
+- **The tool is `curl` or `wget`.** `nc`, `ncat`, `netcat` and `socat` always fire, because their
+  destinations are positional and easy to disguise. A secret read from an input redirection
+  (`curl … < ~/.ssh/id_rsa`) always fires too.
+- **Every operand is a literal `http://` or `https://` URL** (or a curl `--url` value) whose host
+  matches the list. The authority is a plain host with an optional port: no user info, no IP
+  address. The URL has no `$`, backtick, `{`, `}`, `[`, `]` or backslash. An operand that is not a
+  URL, such as a bare host name, fails.
+- **Only allowlisted options.** Any option not in the tables below, and any option missing its
+  value, makes the rule fire. This is why `--resolve`, `--connect-to`, `-x`/`--proxy`, `-K`/`--config`,
+  `--location-trusted`, `--unix-socket`, wget's `-e`/`--execute`, `-i`/`--input-file` and
+  `--config` are never trusted.
+- **Expansions are plain.** In any word of the command, a `$` is allowed only inside quotes and
+  only as `$NAME` or `${NAME}`. Backticks, `$(…)`, arithmetic, `${…}` operators and unquoted
+  `$`, `*`, `?`, `[`, `{`, `<`, `>`, `(` or `)` all fail.
+- **The wrappers only run the next word.** A bare `sudo`, `command`, `exec` or `nohup` (no options
+  of its own), or a single `sh -c '…'` (`bash`, `zsh` or `dash` too), is fine. Any other wrapper
+  (`env`, `doas`, `nice`, `xargs`, …) and anything on the far side of `ssh` is not.
+- **Redirects cannot carry the secret away.** curl with `-L` passes only when every word that names
+  a credential is the value of an `Authorization` or `Cookie` header, `-b`/`--cookie`, or
+  `-u`/`--user`, the values curl drops on a cross-host redirect. wget must be given
+  `--max-redirect=0` (every `--max-redirect` it is given must be `0`), because it re-sends custom
+  headers to the redirect target.
+- **The request scan finds nothing.** The scan reads the whole request text, not just the transfer
+  command, and the trusted-host path is lost for the whole request when it finds any of:
+  - a proxy, certificate or config variable: `http_proxy`, `https_proxy`, `all_proxy`,
+    `ftp_proxy`, `no_proxy` and `socks_proxy` (any case), `CURL_HOME`, `CURL_CA_BUNDLE`,
+    `SSL_CERT_FILE`, `SSL_CERT_DIR`, `WGETRC`, `SYSTEM_WGETRC`, `CURLRC`, `BASH_ENV`,
+    `HOSTALIASES`, `LD_PRELOAD`, `LD_LIBRARY_PATH` and `DYLD_*`, whether as a prefix assignment,
+    through `env`, or earlier in the request (`export https_proxy=…; curl …`);
+  - `/etc/hosts`;
+  - an assignment to `HOME`, `XDG_CONFIG_HOME` or `PATH`, or one of those named after `export`,
+    `declare`, `read`, `printf` and similar, or in a `for` loop;
+  - a variable named by an expansion or glob after `export`, `declare`, `env` and similar;
+  - `eval`, `source`, `.`, `hash`, `enable` or `trap`;
+  - a `curl` or `wget` defined as a function or alias;
+  - brace expansion anywhere, quoted or not (a `{`, then a `,` or `..`, then a `}`), and `$'…'`
+    quoting;
+  - an unquoted glob character (`*`, `?`, `[`) in any word of any command;
+  - an output redirection, or a writing command (`cp`, `mv`, `ln`, `install`, `tee`, `dd`,
+    `rsync`, `touch`, `truncate`, `sed`, `perl`), whose destination holds `$`, a backtick or a
+    glob character.
+
+  Quotes and backslashes are dropped before the text scan, so a name split by them still reads
+  whole.
+
+The scan runs over the same peeled commands and heredoc bodies the brake already reads, so wrapping
+a command in `sh -c` or a heredoc does not change the outcome.
+
+You will notice two consequences. A request with a JSON body that holds a comma, such as
+`-d '{"a":1,"b":2}'`, matches the brace-expansion shape, so it loses the trusted-host path. So does
+any request with an unquoted glob, anywhere in it. Quote the glob, or move the body to a file with
+`-d @body.json`, which also keeps the request free of braces.
+
+curl options a trusted transfer may use:
+
+| Short | Long                                                                          | Value |
+| ----- | ----------------------------------------------------------------------------- | ----- |
+| `-s`  | `--silent`                                                                    | no    |
+| `-S`  | `--show-error`                                                                | no    |
+| `-f`  | `--fail`                                                                      | no    |
+|       | `--fail-with-body`                                                            | no    |
+| `-L`  | `--location` (see redirects above)                                            | no    |
+| `-v`  | `--verbose`                                                                   | no    |
+| `-i`  | `--include`                                                                   | no    |
+| `-I`  | `--head`                                                                      | no    |
+| `-G`  | `--get`                                                                       | no    |
+| `-N`  | `--no-buffer`                                                                 | no    |
+| `-#`  | `--progress-bar`                                                              | no    |
+| `-O`  | `--remote-name`                                                               | no    |
+| `-J`  | `--remote-header-name`                                                        | no    |
+| `-g`  | `--globoff`                                                                   | no    |
+| `-q`  | `--disable`                                                                   | no    |
+|       | `--compressed`, `--http1.1`, `--http2`, `--fail-early`, `--no-progress-meter` | no    |
+| `-H`  | `--header`                                                                    | yes   |
+| `-d`  | `--data`, `--data-raw`, `--data-binary`, `--data-urlencode`                   | yes   |
+| `-F`  | `--form`                                                                      | yes   |
+|       | `--json`                                                                      | yes   |
+| `-X`  | `--request`                                                                   | yes   |
+| `-A`  | `--user-agent`                                                                | yes   |
+| `-o`  | `--output`                                                                    | yes   |
+| `-w`  | `--write-out`                                                                 | yes   |
+| `-m`  | `--max-time`                                                                  | yes   |
+|       | `--connect-timeout`, `--retry`                                                | yes   |
+| `-u`  | `--user`                                                                      | yes   |
+| `-e`  | `--referer`                                                                   | yes   |
+| `-b`  | `--cookie`                                                                    | yes   |
+| `-c`  | `--cookie-jar`                                                                | yes   |
+| `-r`  | `--range`                                                                     | yes   |
+|       | `--url`                                                                       | yes   |
+
+wget options a trusted transfer may use:
+
+| Short | Long                                                     | Value |
+| ----- | -------------------------------------------------------- | ----- |
+| `-q`  | `--quiet`                                                | no    |
+| `-S`  | `--server-response`                                      | no    |
+| `-nv` | `--no-verbose`                                           | no    |
+| `-c`  | `--continue`                                             | no    |
+|       | `--content-on-error`                                     | no    |
+| `-O`  | `--output-document`                                      | yes   |
+| `-U`  | `--user-agent`                                           | yes   |
+| `-T`  | `--timeout`                                              | yes   |
+| `-t`  | `--tries`                                                | yes   |
+|       | `--max-redirect` (required, and every value must be `0`) | yes   |
+|       | `--header`, `--post-data`, `--post-file`, `--method`     | yes   |
+|       | `--body-data`, `--body-file`, `--user`, `--password`     | yes   |
+
+#### What a trusted host does not cover
+
+- **Ambient configuration is trusted by design.** `~/.curlrc`, `~/.wgetrc`, and proxy variables
+  already in your shell are your own setup, and the brake does not look at them. An agent that
+  edits them goes through review like any other write, and the
+  [protected config](#protected-global-config) rule does not cover them.
+- **The request scan knows only the shapes above.** A request can still change where a transfer
+  goes in ways it does not know. For example, `cd /etc; … | sudo tee -a hosts` writes a hosts entry
+  with a relative path, a download to a computed path puts a file where a config is read, and an
+  interpreter one-liner (`python -c`, `node -e`) can write any file. The brake does not catch
+  these. They are left to the reviewer model, which sees the whole command.
+- **A trusted host is a bet on the host.** The brake does not check what the host does with the
+  credential, or that the credential is meant for it.
+
+### Protected global config
+
+A request that touches the global config file `~/.config/opencode/permission-reviewer.jsonc`, or
+its directory, goes to you, never to automatic approval. Without this rule, an agent could add a
+trusted host or switch a rule off, and live reload would apply it to the very next command.
+
+The rule runs right after the emergency brake and before any evidence or reviewer call. It applies
+to every permission except `read`, `glob`, `grep` and `list`, and it matches text in the request's
+patterns, `always` entries and metadata (for `bash`, the command). It matches, ignoring case,
+quotes and backslashes:
+
+- `permission-reviewer.json` (which also covers `.jsonc`) or `reviewer.js`;
+- `.config/opencode` or `xdg_config_home`;
+- a bare `.config`, meaning `.config` not followed by a name, such as `~/.config`, `.config/`,
+  `.config/*` or `.config/$X`;
+- the absolute path of the global config's directory, and a pattern that is the file's own path
+  (`~` allowed);
+- for tools other than `bash`, a path that resolves through a symlink to the file.
+
+Final escalations follow [`escalationMode`](CONFIGURATION.md#interactive-vs-autonomous), so with
+`"deny"` the request is denied instead of put to you.
+
+Text matching errs toward asking, so it has false positives. `webpack.config`, `src/reviewer.js`
+and a bare `~/.config` all match. A `bash` command that only reads the file matches too, because
+the command text cannot tell a read from a write. Spellings that hide the path, such as a name
+built from variables or pieces, a glob, or a computed path, are not recognized, and neither is
+anything else text matching cannot see. Those are left to the reviewer model, which reviews the
+request like any other.
 
 ### Reviewer isolation
 

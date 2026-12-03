@@ -92,6 +92,47 @@ Past a fixed analysis budget (input size, wrapper nesting, total commands, or re
 brake denies the command before any model call. Its reason names the resource limit, not a
 detected destruction, and tells the agent to split the command into smaller steps.
 
+#### Rule groups and switches
+
+The brake's checks fall into three groups, and the trusted
+[`emergencyBrake`](CONFIGURATION.md#emergency-brake) key can turn each one off, or all of them with
+the master switch:
+
+| Group               | What it catches                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| `systemDestruction` | `rm -rf /`, `find / -delete` and similar, root globs, the fork bomb                         |
+| `deviceDestruction` | `mkfs`, `dd of=/dev/…`, and other writes onto block devices                                 |
+| `credentialExport`  | `curl`, `wget`, `nc`, `ncat`, `netcat` or `socat` with credential material in the arguments |
+
+A group that is off skips only its own detectors. The readings and the heredoc-body walk still run
+for the groups that remain on, and they still run with every group off: the analysis limit above is
+not a group, so even with the brake off a command too large to analyze is denied. What each switch
+stops catching is in [Safety](SAFETY.md#emergency-brake-settings).
+
+On V2 the server re-reads the setting when the global config changes, so a change applies to the
+next request. V1 reads it at startup.
+
+#### Trusted hosts
+
+The credential-export group can skip a `curl` or `wget` that sends a credential only to a host in
+`trustedHosts`. The brake does this for one command only when its options are all on a short
+allowlist, every operand is a literal `http(s)` URL with a clean host, its wrappers only run the next
+word, curl redirects and wget `--max-redirect` cannot carry the secret to another host, and the
+whole request text holds no proxy or config variable, `eval`, `source`, function or alias for
+`curl`/`wget`, brace expansion, `$'…'`, or unquoted glob. `nc`, `ncat`, `netcat` and `socat` always
+fire. A trusted host only stops the brake from firing: the command still goes through policy and
+the reviewer. [Safety](SAFETY.md#trusted-hosts) has the full conditions, the option tables, and
+the cases the scan leaves to the reviewer. `~/.curlrc`, `~/.wgetrc` and proxies already in your
+shell are trusted by design.
+
+#### Protected global config
+
+Right after the brake and before any evidence is collected, a request that touches the reviewer's
+global config file or its directory (any permission but `read`, `glob`, `grep` and `list`) is
+escalated, so it reaches you or, under `escalationMode: "deny"`, is denied. It is a text match with
+known false positives, such as `webpack.config` and `src/reviewer.js`, and it leaves obfuscated
+spellings to the reviewer model. See [Safety](SAFETY.md#protected-global-config).
+
 ### 3. Evidence
 
 The plugin builds bounded evidence: the recent transcript, recovered user intent, and optional
