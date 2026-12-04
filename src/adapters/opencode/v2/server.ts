@@ -1,5 +1,9 @@
 import { satisfies } from "semver";
-import { loadResolvedConfig } from "../../../modules/config/services/loader.ts";
+import { createBrakeSettingsSource } from "../../../modules/config/services/brake-settings-source.ts";
+import {
+  globalConfigPath,
+  loadResolvedConfig,
+} from "../../../modules/config/services/loader.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
 import { SUPPORTED_V2_RANGE } from "../host-guard.ts";
 import { createV2ReviewerBackend } from "./backend-factory.ts";
@@ -19,6 +23,7 @@ export async function setup(ctx: Context): Promise<() => Promise<void>> {
     loadConfig: loadResolvedConfig,
     connect: resolveV2Host,
     createBackend: createV2ReviewerBackend,
+    brakeSettings: () => createBrakeSettingsSource(globalConfigPath()),
   });
 }
 

@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { PermissionRequest } from "../src/kernel/permission-request.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type {
@@ -7,7 +9,9 @@ import type {
 } from "../src/kernel/reviewer-config.ts";
 import { parseCommand } from "../src/modules/analysis/capability/command-parser.ts";
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
+import { setGlobalConfigPathForTests } from "../src/modules/config/services/loader.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import { PROTECTED_CONFIG_REASON } from "../src/modules/review/services/protected-config.ts";
 import {
   evaluateReview,
   type ReviewEnginePorts,
@@ -283,6 +287,156 @@ describe("evaluateReview", () => {
       reason:
         "needs a look To inspect this script, stage its exact bytes locally and generate a hash-checked SSH command with opencode-permission-reviewer script command --file PATH --host HOST.",
       escalationDisposition: "manual",
+    });
+  });
+
+  test("the brake follows the config it is given", async () => {
+    const wipe = request({
+      metadata: { command: "rm -rf /" },
+      patterns: ["rm -rf /"],
+    });
+    const braked = await evaluateReview(wipe, DEFAULT_CONFIG, loggedPorts([]));
+    expect(braked).toMatchObject({
+      kind: "deny",
+      decisionSource: "emergency-brake",
+    });
+    const relaxed = await evaluateReview(
+      wipe,
+      {
+        ...DEFAULT_CONFIG,
+        emergencyBrake: {
+          ...DEFAULT_CONFIG.emergencyBrake,
+          rules: {
+            ...DEFAULT_CONFIG.emergencyBrake.rules,
+            systemDestruction: false,
+          },
+        },
+      },
+      loggedPorts([]),
+    );
+    expect(relaxed.decisionSource).not.toBe("emergency-brake");
+  });
+
+  describe("agent requests touching the global config", () => {
+    const configPath = join(
+      tmpdir(),
+      "review-engine-test",
+      "permission-reviewer.jsonc",
+    );
+    const edit = request({
+      permission: "edit",
+      patterns: ["src/x.ts"],
+      metadata: { filepath: configPath },
+      always: [],
+    });
+
+    beforeEach(() => setGlobalConfigPathForTests(configPath));
+    afterEach(() => setGlobalConfigPathForTests(undefined));
+
+    test.each([
+      ["manual", "escalate"],
+      ["deny", "deny"],
+    ] as const)(
+      "an edit of it goes to the user without a review (escalationMode %s)",
+      async (escalationMode, kind) => {
+        const log: string[] = [];
+        const result = await evaluateReview(
+          edit,
+          { ...DEFAULT_CONFIG, escalationMode },
+          loggedPorts(log),
+        );
+        expect(result).toMatchObject({
+          kind,
+          reason: PROTECTED_CONFIG_REASON,
+          escalationDisposition: escalationMode,
+          decisionSource: "deterministic-policy",
+        });
+        expect(log).toEqual([
+          "active 1",
+          "auxiliarySession ses_main",
+          "collect",
+          "active 2",
+          "observe review",
+          "active 3",
+        ]);
+      },
+    );
+
+    test("enforce mode routes it the same way", async () => {
+      const log: string[] = [];
+      const result = await evaluateReview(
+        edit,
+        { ...DEFAULT_CONFIG, enforcementMode: "enforce" },
+        loggedPorts(log),
+      );
+      expect(result).toMatchObject({
+        kind: "escalate",
+        reason: PROTECTED_CONFIG_REASON,
+        decisionSource: "deterministic-policy",
+      });
+      expect(log).not.toContain("review review");
+    });
+
+    test("an enforce-mode deny rule still denies it", async () => {
+      const log: string[] = [];
+      const result = await evaluateReview(
+        edit,
+        enforcing("deny"),
+        loggedPorts(log),
+      );
+      expect(result).toMatchObject({
+        kind: "deny",
+        decisionSource: "deterministic-policy",
+      });
+      expect(result.reason).not.toBe(PROTECTED_CONFIG_REASON);
+      expect(log).toContain("observe deny");
+      expect(log.some((entry) => entry.startsWith("review "))).toBe(false);
+    });
+
+    test("a preflight denial still wins over it", async () => {
+      const log: string[] = [];
+      const result = await evaluateReview(
+        edit,
+        DEFAULT_CONFIG,
+        loggedPorts(log, {
+          envelope: { preflightDenial: "unreadable evidence" },
+        }),
+      );
+      expect(result).toMatchObject({
+        kind: "deny",
+        reason: "unreadable evidence",
+        decisionSource: "deterministic-policy",
+      });
+      expect(log.some((entry) => entry.startsWith("review "))).toBe(false);
+    });
+
+    test("the emergency brake still denies first", async () => {
+      const command = `rm -rf / # ${configPath}`;
+      const result = await evaluateReview(
+        request({ metadata: { command }, patterns: [command] }),
+        DEFAULT_CONFIG,
+        loggedPorts([]),
+      );
+      expect(result).toMatchObject({
+        kind: "deny",
+        decisionSource: "emergency-brake",
+      });
+    });
+
+    test("a read of it is reviewed as usual", async () => {
+      const log: string[] = [];
+      const result = await evaluateReview(
+        request({
+          permission: "read",
+          patterns: [configPath],
+          metadata: { filepath: configPath },
+          always: [],
+        }),
+        DEFAULT_CONFIG,
+        loggedPorts(log),
+      );
+      expect(result).toEqual(ALLOW);
+      expect(log).toContain("collect");
     });
   });
 

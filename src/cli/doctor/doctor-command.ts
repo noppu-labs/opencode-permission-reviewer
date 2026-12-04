@@ -82,6 +82,7 @@ async function buildReport(
       repositoryTrust: config.repositoryTrust,
       policyRuleCount: config.policyRules.length,
       effectivePolicyHash: effectiveHash,
+      emergencyBrake: config.emergencyBrake,
       configWarnings: config.configWarnings ?? [],
       configDegraded: config.configDegraded ?? [],
     },

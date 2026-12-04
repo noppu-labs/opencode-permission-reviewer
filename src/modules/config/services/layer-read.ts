@@ -55,6 +55,21 @@ export function readConfigLayer(path: string): ConfigLayer {
   }
 }
 
+export type ConfigText =
+  | { status: "missing" }
+  | { status: "ok"; text: string }
+  | { status: "error"; message: string };
+
+/** The raw text of a config file through the same no-follow, regular-file,
+ *  capped read as `readConfigLayer`, for callers that edit the file rather
+ *  than parse it. Never throws. */
+export function readConfigText(path: string): ConfigText {
+  const read = readLayerText(path);
+  if ("text" in read) return { status: "ok", text: read.text };
+  if (read.status === "missing") return { status: "missing" };
+  return { status: "error", message: read.warning ?? "unreadable" };
+}
+
 function readError(warning: string): ConfigLayer {
   return { raw: {}, status: "read-error", warning };
 }
