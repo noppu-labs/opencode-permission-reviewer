@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
+  closeSync,
   existsSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -30,6 +33,18 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
+
+function fileSnapshot(path: string): {
+  info: { mode: number; ino: number };
+  text: string;
+} {
+  const fd = openSync(path, "r");
+  try {
+    return { info: fstatSync(fd), text: readFileSync(fd, "utf8") };
+  } finally {
+    closeSync(fd);
+  }
+}
 
 const COMMENTED = `{
   // keep me
@@ -100,9 +115,10 @@ test("a missing file is created owner-only holding only the key", async () => {
     value: false,
   });
   expect(result.ok).toBe(true);
-  expect(statSync(nested).mode & 0o777).toBe(0o600);
+  const created = fileSnapshot(nested);
+  expect(created.info.mode & 0o777).toBe(0o600);
   expect(statSync(join(directory, "a")).mode & 0o777).toBe(0o700);
-  expect(parseJsoncStrict(readFileSync(nested, "utf8"))).toEqual({
+  expect(parseJsoncStrict(created.text)).toEqual({
     emergencyBrake: { rules: { credentialExport: false } },
   });
   expect(readdirSync(join(directory, "a", "b"))).toEqual([
@@ -234,11 +250,12 @@ test.each([
   [{ kind: "removeHost", host: "a.example" }, "{ /* none */ }"],
 ] as const)("a no-op edit %p leaves the file untouched", async (edit, text) => {
   writeFileSync(path, text);
-  const before = statSync(path).ino;
+  const before = fileSnapshot(path);
   const result = await writeBrakeSettings(path, edit);
   expect(result.ok).toBe(true);
-  expect(readFileSync(path, "utf8")).toBe(text);
-  expect(statSync(path).ino).toBe(before);
+  const after = fileSnapshot(path);
+  expect(after.text).toBe(text);
+  expect(after.info.ino).toBe(before.info.ino);
 });
 
 test("a no-op edit on a missing file creates nothing", async () => {
