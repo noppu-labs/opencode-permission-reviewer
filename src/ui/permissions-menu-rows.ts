@@ -48,23 +48,26 @@ function hostsSummary(hosts: readonly string[]): string {
   return first === undefined ? "none" : `${hosts.length} · ${first}`;
 }
 
-/** The main menu: the master switch, one row per rule, then the trusted hosts. */
+/** The main menu: the master switch, one row per rule, then the trusted hosts, each under its section. */
 export function rowOptions(
   settings: EmergencyBrakeSettings,
-): Array<{ title: string; value: Row }> {
+): Array<{ title: string; value: Row; category: string }> {
   const suffix = settings.enabled ? "" : " · brake off";
   return [
     {
-      title: `Emergency brake  ${onOff(settings.enabled)}`,
+      title: `Enabled  ${onOff(settings.enabled)}`,
       value: ENABLED,
+      category: "Emergency brake",
     },
     ...BRAKE_RULES.map((rule) => ({
       title: `${RULE_LABELS[rule]}  ${onOff(settings.rules[rule])}${suffix}`,
       value: rule,
+      category: "Brake rules",
     })),
     {
       title: `Trusted hosts  ${hostsSummary(settings.trustedHosts)}`,
       value: HOSTS,
+      category: "Credential export exceptions",
     },
   ];
 }

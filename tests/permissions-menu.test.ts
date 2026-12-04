@@ -39,6 +39,7 @@ function settings(
 interface Option {
   title: string;
   value: unknown;
+  category?: string;
 }
 
 interface Harness {
@@ -124,20 +125,23 @@ function harness(script: Script = {}): Harness {
 const rows = (options: Option[]): unknown[][] =>
   options.map((option) => [option.title, option.value]);
 
+const sectionedRows = (options: Option[]): unknown[][] =>
+  options.map((option) => [option.category, option.title, option.value]);
+
 describe("permissions menu rows", () => {
-  test("lists the brake, each rule, and the trusted hosts", async () => {
+  test("lists the brake, each rule, and the trusted hosts under their sections", async () => {
     const t = harness({
       server: [settings({ rules: { deviceDestruction: false } })],
     });
     await t.run();
     expect(t.selectCalls).toHaveLength(1);
     expect(t.selectCalls[0]?.title).toBe("Permission reviewer");
-    expect(rows(t.selectCalls[0]?.options ?? [])).toEqual([
-      ["Emergency brake  on", "enabled"],
-      ["System destruction  on", "systemDestruction"],
-      ["Device destruction  off", "deviceDestruction"],
-      ["Credential export  on", "credentialExport"],
-      ["Trusted hosts  none", "hosts"],
+    expect(sectionedRows(t.selectCalls[0]?.options ?? [])).toEqual([
+      ["Emergency brake", "Enabled  on", "enabled"],
+      ["Brake rules", "System destruction  on", "systemDestruction"],
+      ["Brake rules", "Device destruction  off", "deviceDestruction"],
+      ["Brake rules", "Credential export  on", "credentialExport"],
+      ["Credential export exceptions", "Trusted hosts  none", "hosts"],
     ]);
   });
 
@@ -148,14 +152,20 @@ describe("permissions menu rows", () => {
       ],
     });
     await t.run();
-    expect(
-      (t.selectCalls[0]?.options ?? []).map((option) => option.title),
-    ).toEqual([
-      "Emergency brake  off",
-      "System destruction  off · brake off",
-      "Device destruction  on · brake off",
-      "Credential export  on · brake off",
-      "Trusted hosts  none",
+    expect(sectionedRows(t.selectCalls[0]?.options ?? [])).toEqual([
+      ["Emergency brake", "Enabled  off", "enabled"],
+      [
+        "Brake rules",
+        "System destruction  off · brake off",
+        "systemDestruction",
+      ],
+      [
+        "Brake rules",
+        "Device destruction  on · brake off",
+        "deviceDestruction",
+      ],
+      ["Brake rules", "Credential export  on · brake off", "credentialExport"],
+      ["Credential export exceptions", "Trusted hosts  none", "hosts"],
     ]);
   });
 
@@ -164,9 +174,11 @@ describe("permissions menu rows", () => {
       server: [settings({ trustedHosts: ["a.example.com", "b.example.com"] })],
     });
     await t.run();
-    expect(t.selectCalls[0]?.options.at(-1)?.title).toBe(
+    expect(sectionedRows(t.selectCalls[0]?.options ?? []).at(-1)).toEqual([
+      "Credential export exceptions",
       "Trusted hosts  2 · a.example.com",
-    );
+      "hosts",
+    ]);
   });
 
   test("shows the server's settings over the file's", async () => {
@@ -175,7 +187,7 @@ describe("permissions menu rows", () => {
       file: { status: "ok", settings: settings() },
     });
     await t.run();
-    expect(t.selectCalls[0]?.options[0]?.title).toBe("Emergency brake  off");
+    expect(t.selectCalls[0]?.options[0]?.title).toBe("Enabled  off");
     expect(t.reads).toBe(0);
   });
 
@@ -185,7 +197,7 @@ describe("permissions menu rows", () => {
       file: { status: "ok", settings: settings({ enabled: false }) },
     });
     await t.run();
-    expect(t.selectCalls[0]?.options[0]?.title).toBe("Emergency brake  off");
+    expect(t.selectCalls[0]?.options[0]?.title).toBe("Enabled  off");
   });
 
   test("a file read error shows an error toast and opens nothing", async () => {

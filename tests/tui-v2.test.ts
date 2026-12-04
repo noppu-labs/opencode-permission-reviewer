@@ -389,7 +389,7 @@ test("/permission-reviewer shows the settings the server reports", async () => {
     expect(fixture.selects).toHaveLength(1);
     expect(fixture.selects[0]?.title).toBe("Permission reviewer");
     expect(fixture.selects[0]?.options.map((option) => option.title)).toEqual([
-      "Emergency brake  off",
+      "Enabled  off",
       "System destruction  on · brake off",
       "Device destruction  on · brake off",
       "Credential export  off · brake off",
@@ -410,7 +410,7 @@ test("/permission-reviewer reads the global file when the server reports no sett
   const dispose = await setupTuiV2(fixture.ctx);
   try {
     await fixture.command().run();
-    expect(fixture.selects[0]?.options[0]?.title).toBe("Emergency brake  off");
+    expect(fixture.selects[0]?.options[0]?.title).toBe("Enabled  off");
   } finally {
     dispose();
   }

@@ -94,12 +94,15 @@ V1 has no menu: set [`emergencyBrake`](CONFIGURATION.md#emergency-brake) in the 
 and restart OpenCode for it to take effect.
 
 ```text
-Permissions
-  Emergency brake  on
-  System destruction  on
-  Device destruction  on
-  Credential export  on
-  Trusted hosts  1 · omniroute.linksy.au
+Permission reviewer
+  Emergency brake
+    Enabled  on
+  Brake rules
+    System destruction  on
+    Device destruction  on
+    Credential export  on
+  Credential export exceptions
+    Trusted hosts  1 · omniroute.linksy.au
 ```
 
 - Choosing a switch opens an on/off select with the current value selected. Choosing the current
