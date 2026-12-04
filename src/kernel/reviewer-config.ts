@@ -1,3 +1,4 @@
+import type { EmergencyBrakeSettings } from "./emergency-brake-settings.ts";
 import type { UserAuthorization } from "./review-decision.ts";
 
 /** How final escalations are disposed after reviewer/policy/fail-safe produce them. */
@@ -151,6 +152,8 @@ export interface ReviewerConfig {
   /** Capture user answers to agent ask dialogs (question tool) and surface
    *  them to the reviewer as scoped authorization evidence. */
   askDecisions: boolean;
+  /** Trusted-only emergency brake settings; the project layer cannot set them. */
+  emergencyBrake: EmergencyBrakeSettings;
   /** Non-empty when a TRUSTED config source (global file, inline options)
    *  existed but could not be fully honored (malformed file, unreadable file,
    *  or rules dropped by validation). Degraded configs block automatic

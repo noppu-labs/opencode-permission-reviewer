@@ -7,11 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-03
+
+### Added
+
+- A trusted `emergencyBrake` key in the global config: a master switch, a switch for each rule group
+  (`systemDestruction`, `deviceDestruction`, `credentialExport`), and a `trustedHosts` list for the
+  credential-export rule. The defaults keep today's behavior: everything on, no trusted hosts. The
+  project layer and untrusted inline options cannot set it
+  ([Configuration](docs/CONFIGURATION.md#emergency-brake)).
+- Trusted hosts. A `curl` or `wget` that sends credential material only to a listed host no longer
+  trips the credential-export rule, under strict conditions (known options, literal URLs, no
+  proxy or config tampering in the request). The command still goes through policy and the
+  reviewer ([Safety](docs/SAFETY.md#emergency-brake-settings)).
+- `/permission-reviewer` on OpenCode V2: a TUI menu that edits the brake switches and trusted hosts. It
+  writes the global config in place, keeps comments, and asks before turning anything off
+  ([TUI guide](docs/TUI.md#permissions-menu-v2)).
+- On V2, the server re-reads `emergencyBrake` when the global config changes, so an edit applies to
+  the next permission request without a restart. V1 reads it at startup.
+- The V2 `status` RPC reports the brake settings the server is using, and `doctor` prints them.
+  The menu warns when the server has not picked up a change, for example because it runs on
+  another machine.
+
 ### Changed
 
 - [Compatibility](docs/COMPATIBILITY.md#supported-versions) lists Windows as a supported OS, checked
   on a real host like macOS. CI still runs on Linux only, and on Windows SSH and Git enrichment
   still fall back toward manual review ([Platform notes](docs/COMPATIBILITY.md#platform-notes)).
+- On V2, the `effectiveConfigHash` in the audit log now includes `emergencyBrake`, so it differs
+  from 3.8.x even with the default settings.
+
+### Security
+
+- A request that touches the reviewer's global config file or its directory always goes to you, and
+  never to automatic approval, unless the request only reads. With live reload, an agent that edits
+  `permission-reviewer.jsonc` could otherwise loosen the brake for its next command. The check
+  matches text, so it also catches some harmless requests
+  ([Safety](docs/SAFETY.md#protected-global-config)).
+- The analysis-size limit of the emergency brake cannot be turned off, not even by the master
+  switch.
 
 ## [3.8.1] - 2026-12-02
 

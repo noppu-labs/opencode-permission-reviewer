@@ -48,6 +48,34 @@ export async function setupTuiV2(ctx: Context): Promise<() => void> {
     }
   };
   void feed.connect();
+  try {
+    ctx.keymap.layer(() => ({
+      // The slash list and the palette push their own input modes.
+      mode: "global",
+      commands: [
+        {
+          id: "permission-reviewer.permissions",
+          title: "Permission reviewer",
+          description: "Emergency brake rules and trusted hosts",
+          group: "Permission reviewer",
+          palette: true,
+          slash: { name: "permission-reviewer" },
+          run: async () => {
+            const file = await import("./permissions-menu.ts");
+            await file.openPermissionsMenu(
+              file.hostPermissionsDeps({
+                dialog: ctx.ui.dialog,
+                toast: ctx.ui.toast,
+                serverSettings: () => feed.brakeSettings(),
+              }),
+            );
+          },
+        },
+      ],
+    }));
+  } catch {
+    /* The reviewer works without the /permission-reviewer command. */
+  }
   const slot = ctx.ui.slot({
     append: "app",
     render: () => {

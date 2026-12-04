@@ -7,6 +7,7 @@ import type { Plugin } from "@opencode/plugin";
 import type { normalizeV2Permission } from "../src/adapters/opencode/v2/permission-codec.ts";
 import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
 import { setupWithServices } from "../src/adapters/opencode/v2/server.ts";
+import { DEFAULT_EMERGENCY_BRAKE } from "../src/kernel/emergency-brake-settings.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
 import { formatFailureReason } from "../src/modules/decision/failure-reason.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
@@ -243,6 +244,7 @@ test("v2 permission review hook failure denies with phase and cause", async () =
         escalationMode: "deny",
         reviewBudgetMs: 5000,
       }),
+    brakeSettings: () => ({ current: () => DEFAULT_EMERGENCY_BRAKE }),
     connect: async () => client,
     createBackend: () => ({
       owns: () => false,

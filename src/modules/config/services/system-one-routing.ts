@@ -104,16 +104,19 @@ function invalidValueWarnings(
   return warnings;
 }
 
-/** configWarnings goes last, after configDegraded: resolveConfig's key order is part of its output. */
+/** configWarnings goes last, after configDegraded: resolveConfig's key order is part of its output.
+ *  `extraWarnings` come after the routing ones. */
 export function withSystemOneRoutingWarnings(
   config: ReviewerConfig,
   source: Record<string, unknown>,
+  extraWarnings: readonly string[] = [],
 ): ReviewerConfig {
   const warnings = [
     ...invalidValueWarnings(config, source),
     ...systemOneRoutingWarnings(config),
     ...systemOneModelWarnings(config),
     ...budgetFloorWarnings(config),
+    ...extraWarnings,
   ];
   return warnings.length === 0
     ? config

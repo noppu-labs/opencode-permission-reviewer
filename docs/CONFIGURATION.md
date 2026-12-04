@@ -146,6 +146,71 @@ falls back to the default.
 | `repositoryTrust`              | `unknown`                                                          | `trusted` / `untrusted` / `unknown` | Repository trust level used by the policy engine                                                                                |
 | `policyRules`                  | `[]`                                                               | array                               | Declarative rules (most-restrictive wins); project rules combine with trusted ones                                              |
 | `askDecisions`                 | `true`                                                             | boolean                             | Show the reviewer what the user answered in agent ask dialogs (scoped authorization evidence)                                   |
+| `emergencyBrake`               | everything on, no trusted hosts                                    | trusted object                      | Brake switches and trusted hosts; see [Emergency brake](#emergency-brake)                                                       |
+
+## Emergency brake
+
+The [emergency brake](HOW-IT-WORKS.md#2-emergency-brake) rejects a few command shapes before any
+policy or model sees them. The trusted `emergencyBrake` key decides how much of it you want. Put it
+in the global file `~/.config/opencode/permission-reviewer.jsonc`:
+
+```jsonc
+{
+  "emergencyBrake": {
+    "enabled": true, // master switch
+    "rules": {
+      "systemDestruction": true, // rm -rf /, find / -delete, fork bomb
+      "deviceDestruction": true, // mkfs, dd of=/dev/disk…, writes to block devices
+      "credentialExport": true, // curl/wget/nc/… with credential material in the arguments
+    },
+    "trustedHosts": ["omniroute.linksy.au", "*.example.com"],
+  },
+}
+```
+
+| Field                     | Default | Description                                                                                         |
+| ------------------------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `enabled`                 | `true`  | Master switch. `false` turns all three rule groups off                                              |
+| `rules.systemDestruction` | `true`  | Root destruction: `rm -rf /`, `find / -delete`, the fork bomb                                       |
+| `rules.deviceDestruction` | `true`  | Disk formatting and overwrite: `mkfs`, `dd of=/dev/…`, writes to block devices                      |
+| `rules.credentialExport`  | `true`  | A network utility with credential material in its arguments                                         |
+| `trustedHosts`            | `[]`    | Hosts the credential-export rule lets a `curl` or `wget` reach; see [Trusted hosts](#trusted-hosts) |
+
+Every field is optional. A missing or wrong-typed field takes its default, and unknown rule names
+are ignored, so a malformed `emergencyBrake` never loosens the brake. A global config file that
+cannot be parsed gives the defaults too (everything on).
+
+- **Trusted only.** `emergencyBrake` is a trusted-only key. The project layer and untrusted inline
+  options cannot set it, in either direction (see
+  [Config layers and the trust boundary](#config-layers-and-the-trust-boundary)).
+- **The analysis-size limit stays on.** The brake's resource limit (input size, token count,
+  command-string expansion) is not a rule group, and no switch turns it off, not even
+  `enabled: false`. With the brake off, a command too large to analyze is still rejected with the
+  limit reason. "Off" means the three rule groups are off.
+- **Live reload (V2).** The V2 server checks the global file on every permission request and
+  re-reads `emergencyBrake` when the file changes, so an edit applies to the next request with no
+  restart. Everything else in the config still loads once at startup. V1 reads `emergencyBrake`
+  at startup like every other setting.
+- **Where to see it.** `config print-effective` and `doctor` show the resolved value, and on V2
+  the `status` RPC reports the live one.
+- **Editing.** Edit the file by hand, or use [`/permission-reviewer`](TUI.md#permissions-menu-v2) on V2.
+  An agent request that touches the global config always goes to you; see
+  [Safety](SAFETY.md#protected-global-config).
+
+### Trusted hosts
+
+A trusted host only matters to the credential-export rule. It stops the brake from firing on a
+`curl` or `wget` that sends a key to a host you listed, for example an authenticated call to your
+own API. The command still goes through policy and the reviewer like any other.
+[Safety](SAFETY.md#trusted-hosts) lists every condition a command must meet.
+
+Host patterns:
+
+- A lowercase DNS name with at least two labels matches that host exactly: `api.example.com`.
+- `*.example.com` matches any subdomain of `example.com` but not `example.com` itself.
+- No ports, schemes, paths, IP addresses, or bare `*`.
+- Entries are trimmed and lowercased, and a trailing dot is dropped. Duplicates collapse. An entry
+  that is not a valid pattern is dropped with a [config warning](#config-warnings).
 
 ## Config layers and the trust boundary
 
@@ -170,6 +235,7 @@ The project layer cannot:
 - Grant `actorProfiles`.
 - Set `repositoryTrust: "trusted"`.
 - Set `enforcementMode` in either direction.
+- Set `emergencyBrake` in either direction. A repository must never loosen the brake.
 - Turn on `systemOneEscalation: "reasoning-first"` or `systemOneDenialReview: true`. It may set
   `"standard"` or `false`, which adds no hand-off to `escalationReviewer`.
 - Relax a trusted `escalationMode: "deny"`, a failure-mode deny knob, `confidenceThreshold`,
@@ -208,6 +274,8 @@ lists them under `warning:`, and `config print-effective` shows them as `configW
 
 You get a warning when:
 
+- An `emergencyBrake.trustedHosts` entry in the global config is not a valid
+  [host pattern](#trusted-hosts). The entry is ignored.
 - `systemOneEscalation` or `systemOneDenialReview` has an invalid value in the global config or
   trusted inline options. It falls back to `"standard"` or `false`, which adds no hand-off to
   `escalationReviewer`, so unlike an invalid `escalationMode` it does not degrade the run. A
