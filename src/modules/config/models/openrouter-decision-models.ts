@@ -23,6 +23,7 @@ export const OPENROUTER_DECISION_MODELS = {
     "liquid/d1-ultra": { benchmarked: true },
     "liquid/d1.2": { benchmarked: true },
     "liquid/d1.2-ultra": { benchmarked: true },
+    "liquid/d1.3-ultra": { benchmarked: false },
     "microsoft/microsoft-decision-1": { benchmarked: false },
     "microsoft/microsoft-decision-1.1": { benchmarked: true },
     "morph/reflex": { benchmarked: false },
@@ -45,7 +46,9 @@ export const OPENROUTER_DECISION_MODELS = {
     "~liquid/d1-latest": { benchmarked: false },
     "~liquid/d1-ultra-latest": { benchmarked: false },
     "~perplexity/pplx-decider-flash-latest": { benchmarked: false },
+    "~perplexity/pplx-decider-flash-latest:free": { benchmarked: false },
     "~perplexity/pplx-decider-latest": { benchmarked: false },
+    "~perplexity/pplx-decider-latest:free": { benchmarked: false },
     "~typesafe/jev-latest": { benchmarked: false },
   },
   incompatible: {
