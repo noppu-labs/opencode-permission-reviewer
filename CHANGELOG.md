@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The benchmark's label check: the plugin's author labelled a random sample of 150 cases blind and
+  agreed with the reference label on 149 (Cohen's kappa 0.99). Corpus 0.2.0 records the check and
+  three revised labels; the published tables use the one revision that came from the sample. New
+  `label-sheet`, `agreement`, `adjudication-sheet`, `revisions`, `relabel` and `tables` commands
+  produced it, and `tables` regenerates the results tables from stored runs
+  ([Methodology](benchmarks/permission-reviewer/docs/METHODOLOGY.md#label-check)).
+
 ## [3.9.1] - 2026-12-08
 
 ### Added
