@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.1] - 2026-12-08
+
+### Added
+
+- A third benchmark round (2026-12-08) adds `liquid/d1.3-ultra`, alone and with the four reasoning
+  reviewers, and `nace-ai/drex-max`, alone and with DeepSeek V4.1 Flash high, to
+  [RESULTS.md](benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one) and the chart.
+
+### Changed
+
+- OpenRouter removes `liquid/d1.2-ultra` on 2026-12-11, so the reviewer models guide no longer
+  recommends it. Alone, `openrouter/google/gemini-decision-1` stays recommended and no cheaper
+  model ties it: `openrouter/nace-ai/drex-max` (97.52, no unsafe approval before or after the gates)
+  costs more than Gemini at its regular price, and `openrouter/liquid/d1.3-ultra` (96.06) is listed
+  as the budget option. With a reasoning reviewer it recommends `openrouter/liquid/d1.3-ultra` with
+  DeepSeek V4.1 Flash high (98.45, a tie with d1.2-ultra's pairing), with Gemini and DeepSeek as the
+  alternative.
+- `liquid/d1.3-ultra`, `nace-ai/drex-max`, `~perplexity/pplx-decider-latest:free` and
+  `~perplexity/pplx-decider-flash-latest:free` are marked benchmarked, so selecting one no longer
+  raises the unbenchmarked config notice. The two aliases resolved to the benchmarked v1.3
+  checkpoints on 2026-12-08; an alias can move to a new checkpoint without notice.
+
 ## [3.9.0] - 2026-12-03
 
 ### Added
