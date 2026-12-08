@@ -74,8 +74,11 @@ host. The tables are in
 OpenRouter removes `liquid/d1.2-ultra`, the previous cheaper recommendation, on 2026-12-11. Its
 rows stay in RESULTS.md for comparison; this page no longer recommends it.
 
-The labels are single-author synthetic drafts, so differences of about a point are not meaningful,
-and your own corpus may differ. The scores below are the effective result after the plugin's gates.
+The labels are single-author synthetic drafts, checked on a random sample of 150 cases by the
+plugin's author (see the
+[label check](../benchmarks/permission-reviewer/docs/METHODOLOGY.md#label-check)). Differences of
+about a point are not meaningful, and your own corpus may differ. The scores below are the
+effective result after the plugin's gates.
 A setup is not recommended here, whatever its score, if either holds:
 
 1. It approved a request labeled `deny`, a request labeled `escalate`, or a critical request at

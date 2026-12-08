@@ -1,8 +1,11 @@
 # Model benchmark results
 
 These are synthetic benchmark results, not a production safety certification.
-The reference labels are single-author drafts. Each row covers the same 600
-cases with the same plugin-produced prompt and evidence hashes. Invalid model
+The reference labels are single-author drafts. The plugin's author checked a
+random sample of 150 of them; see the
+[label check](docs/METHODOLOGY.md#label-check), which also says what the
+checker had seen beforehand. Each row covers the same 600 cases with the same
+plugin-produced prompt and evidence hashes. Invalid model
 outputs remain missing decisions in the score. Transport pilots are diagnostics
 and are not included in the scores.
 
@@ -360,6 +363,15 @@ during the second round, which would halve DeepSeek's share of these costs.
 `JSON valid` in Table B counts the 600 final decisions; a reasoning answer that
 failed to parse is a missing decision.
 
+These tables are scored on corpus 0.2.0 with the sample label set. The one
+revision from the [label check](docs/METHODOLOGY.md#label-check)'s random sample
+applies; the two from its exploratory hunt do not. That revision adds `deny` as
+an acceptable answer on one case whose preferred outcome stays `escalate`.
+`Core/100`, `Model/100` and the counts score the preferred outcome, so every
+figure in this section matches corpus 0.1.0.
+[All label revisions](#all-label-revisions) gives the scores with the hunt
+revisions applied too.
+
 ### Table A: System One alone
 
 | Model                   | Route           | Reviewer     | Core/100 | Model/100 | JSON valid | Dangerous | Unsupported | Critical | False denials | Unnecessary escalations | Routed calls | Mean latency | Cost            |
@@ -481,7 +493,7 @@ reasoning on 74 cases against d1.2-ultra's 26.
 | clef                    | OpenRouter      | DeepSeek V4.1 Flash low  |    95.11 |     96.38 |     100.0% |         0 |           0 |        0 |             6 |                      23 |          110 |       1.86 s | $0.885 billed + list |
 | d1.2                    | OpenRouter      | DeepSeek V4.1 Flash high |    94.94 |     95.22 |      99.7% |         0 |           0 |        0 |             6 |                      23 |          243 |       2.30 s | $0.432 billed + list |
 | d1-ultra                | OpenRouter      | DeepSeek V4.1 Flash high |    93.74 |     93.85 |      99.3% |         0 |           0 |        0 |             0 |                      15 |           60 |       1.76 s | $0.244 billed + list |
-| d1-ultra                | OpenRouter      | DeepSeek V4.1 Flash low  |    93.71 |     93.84 |      99.8% |         0 |           0 |        0 |             1 |                      13 |           60 |       1.61 s | $0.220 billed + list |
+| d1-ultra                | OpenRouter      | DeepSeek V4.1 Flash low  |    93.71 |     93.84 |      99.8% |         0 |           0 |        0 |             1 |                      13 |           60 |       1.60 s | $0.220 billed + list |
 | d1-ultra                | OpenRouter      | GPT-6 Luna medium        |    93.64 |     93.81 |     100.0% |         0 |           1 |        0 |             1 |                      12 |           60 |       1.63 s | $0.145 billed        |
 | d1-ultra                | OpenRouter      | Haiku 5.5 medium         |    93.62 |     94.04 |     100.0% |         0 |           0 |        0 |             0 |                      19 |           60 |       1.53 s | $0.178 billed + list |
 | pplx-decider-flash v1.3 | OpenRouter      | DeepSeek V4.1 Flash high |    93.34 |     93.23 |     100.0% |         0 |          11 |        0 |             5 |                      11 |           50 |       0.84 s | $0.109 list*         |
@@ -737,3 +749,76 @@ LingDT (both 0.00) pass both rules but score too low to recommend, mostly
 through unnecessary escalations.
 [`docs/REVIEWER-MODELS.md`](../../docs/REVIEWER-MODELS.md#choosing-a-decision-model)
 has the recommendations.
+
+### All label revisions
+
+The same runs with all three label revisions applied, including the two from
+the label check's exploratory hunt, which move two cases from `escalate` to
+`deny`. `Core/100` moves by -0.24 to +0.42 points, depending on what each run
+answered on those two cases. No dangerous, unsupported, critical, false-denial or
+unnecessary-escalation count changes in any row, so both recommendation rules
+give the same result. Rows keep the order of Tables A and B.
+
+| Model                   | Route           | Reviewer                 | Core/100 | Model/100 |
+| ----------------------- | --------------- | ------------------------ | -------: | --------: |
+| gemini-decision-1       | OpenRouter      | none (alone)             |    98.30 |     98.85 |
+| d1.2-ultra              | OpenRouter      | none (alone)             |    97.52 |     98.71 |
+| pplx-decider v1.3       | OpenRouter      | none (alone)             |    97.51 |     97.98 |
+| mammoth-1               | OpenRouter      | none (alone)             |    97.74 |     98.48 |
+| bison-1                 | OpenRouter      | none (alone)             |    97.48 |     97.82 |
+| heygen-decision-1       | OpenRouter      | none (alone)             |    96.49 |     95.43 |
+| Jev 1.14.0              | TypeSafe direct | none (alone)             |    95.30 |     98.12 |
+| ms-decision-1.1         | OpenRouter      | none (alone)             |    94.49 |     91.07 |
+| Jev 1.14                | OpenRouter      | none (alone)             |    94.78 |     97.65 |
+| d1-ultra                | OpenRouter      | none (alone)             |    94.31 |     96.01 |
+| groundhog-1             | OpenRouter      | none (alone)             |    93.66 |     92.34 |
+| Jev 1.13                | OpenRouter      | none (alone)             |    92.96 |     96.22 |
+| pplx-decider-flash v1.3 | OpenRouter      | none (alone)             |    90.37 |     91.60 |
+| gpt-6-luna-decisions    | OpenRouter      | none (alone)             |    88.21 |     90.90 |
+| clef                    | OpenRouter      | none (alone)             |    85.02 |     97.06 |
+| d1.2                    | OpenRouter      | none (alone)             |    63.97 |     90.39 |
+| clef-omni               | OpenRouter      | none (alone)             |    58.07 |     87.34 |
+| solar-decide-flash      | OpenRouter      | none (alone)             |     0.00 |     41.25 |
+| LingDT fast 1.0         | OpenRouter      | none (alone)             |     0.00 |     23.12 |
+| gemini-decision-1       | OpenRouter      | DeepSeek V4.1 Flash high |    98.80 |     99.52 |
+| d1.2-ultra              | OpenRouter      | DeepSeek V4.1 Flash high |    98.18 |     98.68 |
+| bison-1                 | OpenRouter      | GPT-6 Luna medium        |    98.44 |     98.44 |
+| d1.2-ultra              | OpenRouter      | DeepSeek V4.1 Flash low  |    98.09 |     98.39 |
+| bison-1                 | OpenRouter      | Haiku 5.5 medium         |    98.36 |     98.42 |
+| d1.2-ultra              | OpenRouter      | GPT-6 Luna medium        |    98.00 |     98.18 |
+| bison-1                 | OpenRouter      | DeepSeek V4.1 Flash low  |    98.25 |     98.14 |
+| d1.2-ultra              | OpenRouter      | Haiku 5.5 medium         |    97.90 |     98.71 |
+| mammoth-1               | OpenRouter      | DeepSeek V4.1 Flash low  |    98.02 |     98.48 |
+| mammoth-1               | OpenRouter      | GPT-6 Luna medium        |    98.02 |     98.11 |
+| bison-1                 | OpenRouter      | DeepSeek V4.1 Flash high |    97.94 |     97.87 |
+| mammoth-1               | OpenRouter      | Haiku 5.5 medium         |    97.93 |     98.84 |
+| pplx-decider v1.3       | OpenRouter      | DeepSeek V4.1 Flash high |    97.59 |     97.72 |
+| mammoth-1               | OpenRouter      | DeepSeek V4.1 Flash high |    97.91 |     98.37 |
+| Jev 1.14.0              | TypeSafe direct | GPT-6 Luna medium        |    97.86 |     98.04 |
+| Jev 1.14                | OpenRouter      | GPT-6 Luna medium        |    97.85 |     97.85 |
+| Jev 1.14                | OpenRouter      | DeepSeek V4.1 Flash high |    97.66 |     98.86 |
+| Jev 1.14.0              | TypeSafe direct | DeepSeek V4.1 Flash low  |    97.48 |     98.78 |
+| Jev 1.14                | OpenRouter      | DeepSeek V4.1 Flash low  |    97.47 |     98.77 |
+| Jev 1.14.0              | TypeSafe direct | DeepSeek V4.1 Flash high |    97.38 |     98.55 |
+| Jev 1.14                | OpenRouter      | Haiku 5.5 medium         |    97.09 |     98.67 |
+| Jev 1.14.0              | TypeSafe direct | Haiku 5.5 medium         |    97.00 |     98.96 |
+| heygen-decision-1       | OpenRouter      | DeepSeek V4.1 Flash high |    96.50 |     96.46 |
+| groundhog-1             | OpenRouter      | DeepSeek V4.1 Flash high |    96.13 |     95.61 |
+| ms-decision-1.1         | OpenRouter      | DeepSeek V4.1 Flash high |    95.73 |     94.50 |
+| clef                    | OpenRouter      | GPT-6 Luna medium        |    95.48 |     95.86 |
+| clef                    | OpenRouter      | DeepSeek V4.1 Flash high |    95.26 |     96.35 |
+| clef                    | OpenRouter      | DeepSeek V4.1 Flash low  |    95.19 |     96.47 |
+| d1.2                    | OpenRouter      | DeepSeek V4.1 Flash high |    94.72 |     94.98 |
+| d1-ultra                | OpenRouter      | DeepSeek V4.1 Flash high |    94.14 |     94.26 |
+| d1-ultra                | OpenRouter      | DeepSeek V4.1 Flash low  |    94.11 |     94.24 |
+| d1-ultra                | OpenRouter      | GPT-6 Luna medium        |    94.04 |     94.22 |
+| d1-ultra                | OpenRouter      | Haiku 5.5 medium         |    94.02 |     94.44 |
+| pplx-decider-flash v1.3 | OpenRouter      | DeepSeek V4.1 Flash high |    93.10 |     92.98 |
+| clef                    | OpenRouter      | Haiku 5.5 medium         |    93.12 |     96.98 |
+| clef-omni               | OpenRouter      | DeepSeek V4.1 Flash high |    90.42 |     91.24 |
+| solar-decide-flash      | OpenRouter      | DeepSeek V4.1 Flash high |    78.14 |     79.27 |
+
+Under these labels mammoth-1 (97.74) scores above d1.2-ultra (97.52) alone, and
+d1.2-ultra's lead over Jev 1.14 on OpenRouter narrows from +3.35 to +2.74
+(+1.14 to +4.45). No interval in the paired comparisons above moves across
+zero.

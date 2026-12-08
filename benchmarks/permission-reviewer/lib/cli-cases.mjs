@@ -55,7 +55,7 @@ async function validate(a, { data, cases, root }) {
         ...data.validation,
         selected: cases.length,
         sha256: data.hash,
-        source: "synthetic, labels pending independent adjudication",
+        source: "synthetic, single-author labels checked on a random sample",
         fixtureExecution: false,
       },
       null,
