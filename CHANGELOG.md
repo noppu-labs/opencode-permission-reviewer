@@ -28,6 +28,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `~perplexity/pplx-decider-flash-latest:free` are marked benchmarked, so selecting one no longer
   raises the unbenchmarked config notice. The two aliases resolved to the benchmarked v1.3
   checkpoints on 2026-12-08; an alias can move to a new checkpoint without notice.
+- `liquid/d1.3-ultra` and two `:free` Perplexity aliases joined the OpenRouter decision-model list
+  in the weekly update.
+- Bumped the runtime dependency `@opencode/client` and the dev dependency `@opencode/plugin` to
+  2.4.5, `knip` to 6.49.0 and `filelock` to 4.3.0. `astral-sh/setup-uv` moves to 10.4.2 and
+  `actions/setup-node` to a newer v7 commit.
+
+### Security
+
+- Root `overrides` move `cross-spawn` to 7.1.2 and `minimatch` to 11.0.10, clearing
+  GHSA-w3gc-668g-rf8f (high) and GHSA-3924-r96c-gp9w (low) from the development tree. Both come
+  in through the dev dependencies and neither reaches a consumer install
+  ([Development](docs/DEVELOPMENT.md#audit-advisories)).
 
 ## [3.9.0] - 2026-12-03
 
