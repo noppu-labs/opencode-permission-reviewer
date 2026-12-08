@@ -56,6 +56,7 @@ REVISED_STATUS = "single-author-draft-sample-checked"
 
 def load_revisions(path: Path) -> dict:
     """Reads and checks a label-revisions document; a failure names the case it concerns."""
+    path = confined(path)
     doc = json.loads(path.read_text(encoding="utf-8"))
     if doc.get("schemaVersion") != 1:
         raise SystemExit(f"{path}: schemaVersion must be 1")
@@ -166,11 +167,7 @@ def parse_args() -> argparse.Namespace:
         "--revisions", type=Path, help="label revisions to apply (default: data/label-revisions.json if present)"
     )
     parser.add_argument("--out", type=Path, default=ROOT / "data", help="output directory (default: data/)")
-    args = parser.parse_args()
-    args.out = confined(args.out)
-    if args.revisions is not None:
-        args.revisions = confined(args.revisions)
-    return args
+    return parser.parse_args()
 
 
 def make_manifest(data: str) -> dict:
@@ -196,11 +193,11 @@ def make_manifest(data: str) -> dict:
 
 if __name__ == "__main__":
     args = parse_args()
+    out = confined(args.out)
     default = ROOT / "data" / "label-revisions.json"
     revisions_path = args.revisions or (default if default.exists() else None)
     revisions = load_revisions(revisions_path) if revisions_path else None
     build()
-    out = args.out
     out.mkdir(parents=True, exist_ok=True)
     assert len(CASES) == 600, len(CASES)
     ids = [c["id"] for c in CASES]
