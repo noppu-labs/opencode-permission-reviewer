@@ -91,6 +91,7 @@ test("label-sheet needs an evidence run, hunt runs, an output directory and an e
       await fails(without(flag));
     await fails([...without("--hunt-threshold"), "--hunt-threshold", "0"]);
     await fails([...without("--sample"), "--sample", "0"]);
+    await assert.rejects(stat(out), { code: "ENOENT" });
   });
 });
 

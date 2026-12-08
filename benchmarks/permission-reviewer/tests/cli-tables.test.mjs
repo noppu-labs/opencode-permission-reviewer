@@ -111,7 +111,9 @@ test("tables refuses to overwrite, and fails on an ambiguous or missing run", as
     const spec = await setup(dir),
       out = join(dir, "out.json");
     await succeeds(["tables", "--spec", spec, "--out", out]);
+    const first = await readFile(out, "utf8");
     await fails(["tables", "--spec", spec, "--out", out]);
+    assert.equal(await readFile(out, "utf8"), first);
     const bad = (tablesList) =>
       writeFile(spec, JSON.stringify({ tables: tablesList }));
     await bad([{ id: "t", rows: [row("runs/pair")] }]);
@@ -121,5 +123,7 @@ test("tables refuses to overwrite, and fails on an ambiguous or missing run", as
     await bad([{ id: "t", columns: ["bogus"], rows: [row("runs/one")] }]);
     await fails(["tables", "--spec", spec, "--out", join(dir, "c.json")]);
     await fails(["tables", "--spec", spec]);
+    for (const name of ["a.json", "b.json", "c.json"])
+      await assert.rejects(stat(join(dir, name)), { code: "ENOENT" });
   });
 });

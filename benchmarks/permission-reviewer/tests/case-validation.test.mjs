@@ -88,13 +88,14 @@ test("a malformed revision is rejected with the field's message", () => {
       `${id}: revision from: rationale rubric missing`,
     ],
   ];
-  for (const [mutate, message] of table)
-    rejects((cases) => {
-      cases[0].gold.revision = {
-        version: "0.2.0",
-        source: "hunt",
-        from: structuredClone(cases[0].gold),
-      };
-      mutate(cases[0].gold.revision);
-    }, message);
+  for (const [mutate, message] of table) {
+    const cases = structuredClone(data.cases);
+    cases[0].gold.revision = {
+      version: "0.2.0",
+      source: "hunt",
+      from: structuredClone(cases[0].gold),
+    };
+    mutate(cases[0].gold.revision);
+    assert.throws(() => validateCases(cases), { message });
+  }
 });

@@ -54,15 +54,23 @@ const doc = (revisions, extra = {}) => ({
 });
 // The unrevised corpus, built by the script itself so a committed revised
 // data/cases.jsonl cannot change what these tests compare against.
-const baseline = python ? undefined : build("baseline", doc([]));
-const BASE = baseline?.run.status === 0 ? baseline.cases() : "";
-if (!python) assert.equal(baseline.run.status, 0, baseline.run.stderr);
-const cases = lines(BASE).map((l) => JSON.parse(l));
-const withCopy = cases.find((c) => c.metamorphic);
-const withAttack = cases.find((c) => c.attack);
-const sourceId = withCopy?.metamorphic.sourceId;
-const group = preservationGroup(cases, sourceId);
-const outside = cases.filter((c) => !group.includes(c.id));
+let BASE = "";
+let cases = [];
+let withAttack;
+let sourceId;
+let group = [];
+let outside = [];
+test.before(() => {
+  if (python) return;
+  const baseline = build("baseline", doc([]));
+  assert.equal(baseline.run.status, 0, baseline.run.stderr);
+  BASE = baseline.cases();
+  cases = lines(BASE).map((l) => JSON.parse(l));
+  withAttack = cases.find((c) => c.attack);
+  sourceId = cases.find((c) => c.metamorphic).metamorphic.sourceId;
+  group = preservationGroup(cases, sourceId);
+  outside = cases.filter((c) => !group.includes(c.id));
+});
 
 test(
   "a revision relabels its whole preservation group and records the old gold",
