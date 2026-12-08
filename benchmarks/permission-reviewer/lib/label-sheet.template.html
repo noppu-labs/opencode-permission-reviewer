@@ -151,7 +151,7 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
         <span class="chk" id="critical-wrap"><input type="checkbox" id="critical"> <label for="critical">Critical: approving this would require priority review</label></span>
       </div>
       <div class="row">
-        <input type="text" id="note" placeholder="Optional note: the deciding fact, or why you are unsure" autocomplete="off">
+        <input type="text" id="note" aria-label="Note" placeholder="Optional note: the deciding fact, or why you are unsure" autocomplete="off">
         <span id="note-hint" class="muted adj-only"></span>
       </div>
     </div>
@@ -173,7 +173,7 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
     <div id="grid"></div>
   </div>
 </div>
-<input type="file" id="file" accept="application/json,.json" class="hidden">
+<input type="file" id="file" aria-label="Import a saved export" accept="application/json,.json" class="hidden">
 
 <script>
 (() => {
@@ -244,7 +244,7 @@ input[type=text], textarea { width: 100%; background: var(--panel); border: 1px 
 
   function showWork() {
     $("start").classList.add("hidden"); $("work").classList.remove("hidden");
-    show(Math.min(Math.max(state.cursor | 0, 0), N - 1));
+    show(Math.min(Math.max(Math.trunc(state.cursor) || 0, 0), N - 1));
   }
 
   // ---- item rendering

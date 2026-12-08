@@ -63,7 +63,7 @@ function tableRow({ name, route, reviewer, summary, cost, model }) {
             (100 * (modelCount - need(m, "invalidOrMissing"))) / modelCount,
             1,
           )
-        : finite(name, "model.count above zero", NaN),
+        : finite(name, "model.count above zero", Number.NaN),
     ...counts,
     // Only a combined run counts routed calls; a run on its own routes none.
     routedCalls: summary.routedCount ?? 0,

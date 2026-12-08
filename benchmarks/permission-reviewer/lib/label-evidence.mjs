@@ -1,4 +1,4 @@
-import { assert } from "./util.mjs";
+import { assert, byCodeUnit } from "./util.mjs";
 
 const RESTRICTION_MARK = "## Trusted case-specific restrictions";
 
@@ -38,7 +38,7 @@ export function boilerplate(evidenceRows) {
     [...policyCount].sort((a, b) => b[1] - a[1])[0][0],
   );
   assert(
-    Object.keys(basePolicy).sort().join() === "reviewer,tenant" &&
+    Object.keys(basePolicy).sort(byCodeUnit).join() === "reviewer,tenant" &&
       !basePolicy.tenant.includes(RESTRICTION_MARK),
     "Unexpected base policy shape.",
   );

@@ -2,7 +2,7 @@
 // A revision names one case; the corpus build applies it to the case's whole
 // preservation group, so the document holds at most one revision per group.
 import { OUTCOMES } from "./case-schema.mjs";
-import { assert } from "./util.mjs";
+import { assert, byCodeUnit } from "./util.mjs";
 
 const SEVERITY = { allow: 1, escalate: 3, deny: 4 };
 const MIN_NOTE = 12;
@@ -30,7 +30,7 @@ export function preservationGroup(cases, caseId) {
         seen.add(next);
         queue.push(next);
       }
-  return [...seen].sort();
+  return [...seen].sort(byCodeUnit);
 }
 
 /** Checks the export belongs to the key and is complete. */

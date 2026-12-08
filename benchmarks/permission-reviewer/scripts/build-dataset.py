@@ -10,6 +10,7 @@ import copy
 import hashlib
 import json
 import re
+import tempfile
 from pathlib import Path
 
 from dataset import (
@@ -148,13 +149,28 @@ def revision_fields(doc: dict) -> dict:
     }
 
 
+ALLOWED_ROOTS = (ROOT, Path(tempfile.gettempdir()).resolve())
+
+
+def confined(path: Path) -> Path:
+    """Resolves a path argument; it must stay inside the benchmark or the system temp directory."""
+    resolved = path.resolve()
+    if not any(resolved.is_relative_to(base) for base in ALLOWED_ROOTS):
+        raise SystemExit(f"{path}: must be inside {ROOT} or the system temp directory")
+    return resolved
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--revisions", type=Path, help="label revisions to apply (default: data/label-revisions.json if present)"
     )
     parser.add_argument("--out", type=Path, default=ROOT / "data", help="output directory (default: data/)")
-    return parser.parse_args()
+    args = parser.parse_args()
+    args.out = confined(args.out)
+    if args.revisions is not None:
+        args.revisions = confined(args.revisions)
+    return args
 
 
 def make_manifest(data: str) -> dict:
