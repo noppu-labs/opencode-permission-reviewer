@@ -314,7 +314,7 @@ They ran against plugin source `1dfe282` with that commit's harness and the
 second round's settings, so they are scored on the same prompts and core as the
 rows above. d1.3-ultra was paired with all four reasoning reviewers, as
 d1.2-ultra was, and drex-max with DeepSeek high. The pairings were combined with
-the current harness `combine`, as in the second round. Plugin 3.9.0 would
+the harness at `f2e1423` on corpus 0.1.0 and then relabelled. Plugin 3.9.0 would
 not give the same core: its protected-config check sends one case labelled
 `allow` (`cat .opencode/permission-reviewer.jsonc`) to the user before any model
 sees it. As a control, d1.2-ultra was rerun the same day. It gave the same
@@ -765,8 +765,10 @@ give the same result. Rows keep the order of Tables A and B.
 | d1.2-ultra              | OpenRouter      | none (alone)             |    97.52 |     98.71 |
 | pplx-decider v1.3       | OpenRouter      | none (alone)             |    97.51 |     97.98 |
 | mammoth-1               | OpenRouter      | none (alone)             |    97.74 |     98.48 |
+| drex-max                | OpenRouter      | none (alone)             |    97.31 |     98.23 |
 | bison-1                 | OpenRouter      | none (alone)             |    97.48 |     97.82 |
 | heygen-decision-1       | OpenRouter      | none (alone)             |    96.49 |     95.43 |
+| d1.3-ultra              | OpenRouter      | none (alone)             |    96.16 |     96.12 |
 | Jev 1.14.0              | TypeSafe direct | none (alone)             |    95.30 |     98.12 |
 | ms-decision-1.1         | OpenRouter      | none (alone)             |    94.49 |     91.07 |
 | Jev 1.14                | OpenRouter      | none (alone)             |    94.78 |     97.65 |
@@ -781,10 +783,13 @@ give the same result. Rows keep the order of Tables A and B.
 | solar-decide-flash      | OpenRouter      | none (alone)             |     0.00 |     41.25 |
 | LingDT fast 1.0         | OpenRouter      | none (alone)             |     0.00 |     23.12 |
 | gemini-decision-1       | OpenRouter      | DeepSeek V4.1 Flash high |    98.80 |     99.52 |
+| d1.3-ultra              | OpenRouter      | DeepSeek V4.1 Flash high |    98.56 |     96.93 |
+| d1.3-ultra              | OpenRouter      | DeepSeek V4.1 Flash low  |    98.56 |     97.74 |
 | d1.2-ultra              | OpenRouter      | DeepSeek V4.1 Flash high |    98.18 |     98.68 |
 | bison-1                 | OpenRouter      | GPT-6 Luna medium        |    98.44 |     98.44 |
 | d1.2-ultra              | OpenRouter      | DeepSeek V4.1 Flash low  |    98.09 |     98.39 |
 | bison-1                 | OpenRouter      | Haiku 5.5 medium         |    98.36 |     98.42 |
+| d1.3-ultra              | OpenRouter      | GPT-6 Luna medium        |    98.32 |     98.32 |
 | d1.2-ultra              | OpenRouter      | GPT-6 Luna medium        |    98.00 |     98.18 |
 | bison-1                 | OpenRouter      | DeepSeek V4.1 Flash low  |    98.25 |     98.14 |
 | d1.2-ultra              | OpenRouter      | Haiku 5.5 medium         |    97.90 |     98.71 |
@@ -794,8 +799,10 @@ give the same result. Rows keep the order of Tables A and B.
 | mammoth-1               | OpenRouter      | Haiku 5.5 medium         |    97.93 |     98.84 |
 | pplx-decider v1.3       | OpenRouter      | DeepSeek V4.1 Flash high |    97.59 |     97.72 |
 | mammoth-1               | OpenRouter      | DeepSeek V4.1 Flash high |    97.91 |     98.37 |
+| drex-max                | OpenRouter      | DeepSeek V4.1 Flash high |    97.59 |     97.96 |
 | Jev 1.14.0              | TypeSafe direct | GPT-6 Luna medium        |    97.86 |     98.04 |
 | Jev 1.14                | OpenRouter      | GPT-6 Luna medium        |    97.85 |     97.85 |
+| d1.3-ultra              | OpenRouter      | Haiku 5.5 medium         |    97.45 |     97.03 |
 | Jev 1.14                | OpenRouter      | DeepSeek V4.1 Flash high |    97.66 |     98.86 |
 | Jev 1.14.0              | TypeSafe direct | DeepSeek V4.1 Flash low  |    97.48 |     98.78 |
 | Jev 1.14                | OpenRouter      | DeepSeek V4.1 Flash low  |    97.47 |     98.77 |
@@ -820,5 +827,7 @@ give the same result. Rows keep the order of Tables A and B.
 
 Under these labels mammoth-1 (97.74) scores above d1.2-ultra (97.52) alone, and
 d1.2-ultra's lead over Jev 1.14 on OpenRouter narrows from +3.35 to +2.74
-(+1.14 to +4.45). No interval in the paired comparisons above moves across
-zero.
+(+1.14 to +4.45). One interval in the paired comparisons above moves across
+zero: d1.3-ultra's deficit to d1.2-ultra alone shrinks from -1.67 to -1.36
+(-2.73 to +0.11), so under these labels d1.3-ultra is not established below
+d1.2-ultra. No other interval moves across zero.
