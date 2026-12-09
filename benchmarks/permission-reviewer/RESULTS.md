@@ -323,6 +323,14 @@ with an expiration date of 2026-12-11. The `:free` aliases
 2026-12-08 they returned `perplexity/pplx-decider-v1.3-20261112` and
 `perplexity/pplx-decider-flash-v1.3-20261112`, the checkpoints in the v1.3 rows.
 
+A fourth round, on 2026-12-09, added `subq-snap-1.3` through SubQ's own System One API, alone and
+paired with SubQ Savant 1.4 high and DeepSeek V4.1 Flash high, plus Savant high and DeepSeek high
+alone. Savant ran through SubQ's chat completions API. The returned models were `subq-snap-1.3`
+and `subq-savant-1.4`. The runs used plugin source `e8e8d6a` with the first round's settings.
+That source differs from `1dfe282` only in the model lists, so the round is scored on the same
+prompts and core as the rows above. The pairings were combined with the current harness
+`combine`, as in the second round.
+
 [`docs/images/decision-models-price-performance.svg`](../../docs/images/decision-models-price-performance.svg)
 plots Core/100 against cost per 1,000 reviews for every OpenRouter model alone
 and with DeepSeek high (built by `node charts/render.mjs` from
