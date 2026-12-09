@@ -20,12 +20,11 @@ export interface SystemOneProvider {
 
 const JEV_MODEL = /^jev(?:-|$)/;
 const COMMANDCODE_JEV = "typesafe/jev";
-const LIQUID_DECISION_MODELS: ReadonlySet<string> = new Set(["d1", "d1-ultra"]);
 
-export const BASETEN_DECISION_MODELS: ReadonlySet<string> = new Set([
-  "decision-models/baseten-elephant-9b-latest",
-  "decision-models/baseten-mammoth-27b-latest",
-]);
+// Liquid and Baseten release new decision models faster than this plugin
+// ships, so accept the family and let the provider reject unknown ids.
+const LIQUID_DECISION_MODEL = /^d\d(?:[.-][a-z0-9.-]+)?$/;
+const BASETEN_DECISION_MODEL = /^decision-models\/baseten-[a-z0-9.-]+$/;
 
 // SubQ versions its Snap/Savant decisions as `subq-snap-1.3` with a
 // `subq-snap-latest` alias, and echoes the requested id back.
@@ -134,14 +133,14 @@ export const SYSTEM_ONE_PROVIDERS: Readonly<Record<string, SystemOneProvider>> =
           'LIQUID_API_KEY is not a Liquid AI key (expected the "liquid_" prefix)',
       },
       accepts: (modelID: string): boolean =>
-        LIQUID_DECISION_MODELS.has(modelID),
+        LIQUID_DECISION_MODEL.test(modelID),
       acceptsResponse: sameModel,
     },
     baseten: {
       keyEnv: "BASETEN_API_KEY",
       baseURL: "https://inference.baseten.co",
       accepts: (modelID: string): boolean =>
-        BASETEN_DECISION_MODELS.has(modelID),
+        BASETEN_DECISION_MODEL.test(modelID),
       acceptsResponse: sameModel,
     },
     subq: {
