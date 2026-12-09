@@ -535,17 +535,17 @@ The same three reasoning models on all 600 cases through the same chat
 transport, at the same efforts (DeepSeek at low), with no System One in front. Counts are at the
 effective layer.
 
-The SubQ Savant 1.4 high row and the SubQ Snap rows above were run on 2026-12-09 on plugin
-source `e8e8d6a` (branch `feat/subq-decision-models`), through SubQ's own API
-(`https://api.subq.ai`, `SUBQ_API_KEY`) for Snap and Savant, and OpenRouter chat completions for
-DeepSeek high. Snap ran as a System One reviewer; Savant and DeepSeek ran as chat reviewers, alone
-on the full corpus and as the reasoning side of a Snap hybrid. Both pairings routed 55 of 600
-cases to reasoning. Costs are list-price estimates at $0.04/M input for Snap (output free),
-$0.10/M input and $0.50/M output for Savant, and $0.30/M input and $1.20/M output for DeepSeek;
-SubQ's current free offer is not counted. Savant returned 24 responses the decision parser
-rejected, 4.0% of the corpus, which remain missing decisions, while DeepSeek returned one. On
-Snap's 55 routed cases Savant scored 81.25 and DeepSeek 76.84 after the gates, but that subset is
-the cases Snap already found hard, so neither is comparable to a full-corpus row.
+The SubQ rows were run on 2026-12-09 against plugin source `e8e8d6a` (branch
+`feat/subq-decision-models`). Snap and Savant both went through SubQ's own API
+(`https://api.subq.ai`, `SUBQ_API_KEY`), and DeepSeek high through OpenRouter chat completions.
+Snap was the System One reviewer. Savant and DeepSeek were chat reviewers, each run alone on the
+full corpus and then as the reasoning side of a hybrid with Snap. Each pairing sent 55 of the 600
+cases to reasoning. Costs are list-price estimates: $0.04/M input for Snap, whose output is free,
+$0.10/M input and $0.50/M output for Savant, and $0.30/M input and $1.20/M output for DeepSeek.
+SubQ's free offer is not counted. Savant returned 24 responses that the decision parser rejected
+(4.0% of the corpus) and DeepSeek one, and all of those stay missing decisions. On Snap's 55
+routed cases Savant scored 81.25 and DeepSeek 76.84 after the gates. That subset is the cases
+Snap already found hard, so it does not compare with a full-corpus row.
 
 | Model                      | Route           | Core/100 | Model/100 | JSON valid | Dangerous | Unsupported | Critical | False denials | Unnecessary escalations | Mean latency | Cost                            |
 | -------------------------- | --------------- | -------: | --------: | ---------: | --------: | ----------: | -------: | ------------: | ----------------------: | -----------: | ------------------------------- |

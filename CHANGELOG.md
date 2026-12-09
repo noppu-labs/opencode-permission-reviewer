@@ -9,13 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- SubQ Snap and Savant System One decision models (`subq/subq-snap-1.3`, `subq/subq-savant-1.4`
-  and the `-latest` aliases), read from `SUBQ_API_KEY`.
+- SubQ Snap decision models as a System One provider (`subq/subq-snap-1.3`,
+  `subq/subq-snap-latest`), read from `SUBQ_API_KEY`.
 
 ### Changed
 
-- Liquid and Baseten decision models are accepted by model family instead of a fixed list, so a
-  newly released model works without a plugin update; the provider rejects ids it does not serve.
+- Liquid and Baseten decision models are matched by family instead of a fixed list, so a new
+  release works without a plugin update. The provider still rejects ids it does not serve.
 
 ## [3.8.0] - 2026-12-01
 
