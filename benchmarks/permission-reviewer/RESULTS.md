@@ -332,7 +332,7 @@ prompts and core as the rows above. The pairings were combined with the current 
 `combine`, as in the second round.
 
 [`docs/images/decision-models-price-performance.svg`](../../docs/images/decision-models-price-performance.svg)
-plots Core/100 against cost per 1,000 reviews for every OpenRouter model alone
+plots Core/100 against cost per 1,000 reviews for every decision model alone
 and with DeepSeek high (built by `node charts/render.mjs` from
 `charts/decision-models.json`).
 
@@ -739,9 +739,10 @@ either layer and no false denial, and answers faster (0.92 s), but at its
 regular price it costs 25% more than gemini-decision-1 ($0.411 against
 $0.329), and gemini-decision-1's lead over it is established, if only just
 (+0.99, +0.02 to +2.12). d1.3-ultra alone (96.06) costs the same as d1.2-ultra
-and is the cheapest model that passes both rules, but its score is established
-below gemini-decision-1's and d1.2-ultra's, mostly through 25 unnecessary
-escalations. With a reasoning reviewer,
+and passes both rules, but its score is established below gemini-decision-1's
+and d1.2-ultra's, mostly through 25 unnecessary escalations. SubQ Snap 1.3
+alone ($0.118) passes both rules and costs slightly less, but scores 93.16,
+with 44 unnecessary escalations. With a reasoning reviewer,
 gemini-decision-1 with DeepSeek high scored highest (99.00, $0.358, 1.28 s).
 d1.3-ultra with DeepSeek high (98.45) costs 27% less ($0.260) at about the same
 latency (1.32 s), and the 0.55-point gap between them is not established;
