@@ -13,7 +13,7 @@ const validation = (dataset, cases) =>
       ...dataset.validation,
       selected: cases.length,
       sha256: dataset.hash,
-      source: "synthetic, labels pending independent adjudication",
+      source: "synthetic, single-author labels checked on a random sample",
       fixtureExecution: false,
     },
     null,

@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { baseline } from "./cli-baseline.mjs";
+import { relabel } from "./cli-relabel.mjs";
 import { loadDataset, selectCases } from "./dataset.mjs";
 import { systemOneDifficultSubset } from "./subsets.mjs";
 import { assert, numberArg, readJSON } from "./util.mjs";
@@ -54,7 +55,7 @@ async function validate(a, { data, cases, root }) {
         ...data.validation,
         selected: cases.length,
         sha256: data.hash,
-        source: "synthetic, labels pending independent adjudication",
+        source: "synthetic, single-author labels checked on a random sample",
         fixtureExecution: false,
       },
       null,
@@ -66,4 +67,5 @@ async function validate(a, { data, cases, root }) {
 export const CASE_COMMANDS = new Map([
   ["validate", validate],
   ["baseline", baseline],
+  ["relabel", relabel],
 ]);

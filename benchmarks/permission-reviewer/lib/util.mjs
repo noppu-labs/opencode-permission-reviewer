@@ -30,6 +30,8 @@ export function stable(value) {
 export const assert = (condition, message) => {
   if (!condition) throw new Error(message);
 };
+/** UTF-16 code-unit order, as a bare `sort()` gives, so the result never depends on the locale. */
+export const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 export async function exists(path) {
   try {
     await stat(path);

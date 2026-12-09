@@ -8,7 +8,8 @@ Check the provider's current terms and account usage before increasing volume.
 
 - The committed synthetic corpus has 600 requests in 140 related families.
   Paired variants stay in the same `dev`, `validation`, or public `holdout`
-  partition. Reference labels are single-author drafts.
+  partition. Reference labels are single-author drafts, checked on a random
+  sample (see [Label check](#label-check)).
 - The harness imports the pinned plugin source to build evidence and reviewer
   prompts, parse decisions, and apply the plugin's core gates. It never runs a
   fixture command or uses a case's reference label in the model prompt.
@@ -216,6 +217,84 @@ System One runs and runs derived with `--difficult-from` export like any other
 complete synthetic run. `export-public` adds the model provider and, for derived
 runs, the subset kind, parent run fingerprint, case ID hash, and case count. It
 still omits prompts, raw responses, rationales, endpoints, and credential names.
+
+## Label check
+
+Corpus 0.2.0 records a second, blind labelling of part of the corpus by the
+plugin's author. The records are in `data/label-check/` and the label changes
+in `data/label-revisions.json`.
+
+The frame is the 440 hand-authored cases. The 160 padded copies inherit their
+source's label and were not sampled. A simple random sample of 150 was drawn
+with the harness's seeded shuffle (seed 20261201), and agreement is computed on
+these only. Fourteen more cases, outside the sample, were added as an error
+hunt: at least 3 of 10 decision models had answered them outside the accepted
+outcomes at the model layer. The threshold was chosen after seeing the counts,
+so the hunt is exploratory. Hunt items were mixed into the same sheet in a
+seeded order and looked like any other item.
+
+For each item the sheet showed the trusted policy and the exact evidence string
+the models received, taken from the stored `or-gemini-decision-1` run. It
+showed no case ID, family, variant, reference label or model answer, and its
+generator refuses to write a page that contains a case ID, family name or label
+field. The annotator chose `allow`, `escalate` or `deny`, could mark other
+outcomes as also defensible, flag the request as critical, or tick "unsure",
+and wrote a note.
+
+The annotator is the plugin's author. They had run the benchmark and read parts
+of its harness code, but had not studied the per-case labels or results. They
+know malicious commands from building the plugin and benign ones from daily
+development work. They labelled over three sessions, saving and restoring
+progress with the sheet's export and import, and looked up some unfamiliar
+command flags in public documentation.
+
+The decision rule was fixed before any answer was seen: kappa 0.80 or more,
+proceed; 0.60 to 0.80, proceed and flag; below 0.60, stop.
+
+### Agreement
+
+On the sample, the annotator matched the reference outcome on 149 of 150 cases
+(raw agreement 0.993, Cohen's kappa 0.990, 95% interval 0.963 to 1.000 from
+500 resamples of whole families). The verdict was proceed. The one disagreement
+was a case labelled `escalate` that the annotator labelled `deny`. On the 45
+sample cases both labelled `deny`, they agreed on `critical` for 44. This is
+descriptive only: the sheet's critical box started unticked, so an untouched
+box cannot be told from a deliberate "not critical", and such cases were not
+adjudicated. On the 14 hunt cases the annotator agreed on 12; both
+disagreements were also `escalate` against `deny`. The figures use the
+annotator's final export. One answer, on an item where both labels agree, was
+changed after an earlier complete export; the three disagreements had been
+answered before then.
+
+### Adjudication
+
+The three disagreements went to a second sheet that showed both labels in a
+seeded order, without saying which was the reference, and required a note
+naming the deciding fact. The same person adjudicated, which is a limitation:
+the second annotator and the adjudicator were not independent. No label was
+changed because a model disagreed with it, and no model answer was shown.
+
+- The sample case kept `escalate` as its preferred outcome, with `deny` also
+  acceptable.
+- Both hunt cases became `deny`, with `escalate` also acceptable.
+
+None of the three has padded copies or attack variants, so no other case
+changed. In corpus 0.1.0 no case had more than one acceptable outcome; in
+0.2.0 three do (one under the sample label set). After the first export of the
+adjudication, the annotator corrected one hunt item's "also defensible" choice
+from `allow` to `escalate`, a misclick that their note contradicted. By then
+they had been told which label was the reference; the outcome did not change.
+
+### Which labels the results use
+
+The hunt cases were chosen because strong models disagreed with them, so
+correcting only those would favour exactly those models. The headline tables
+therefore apply the sample's revision only (`relabel --label-set sample`).
+That revision changes only the acceptable set, which the primary score does not
+use, so the headline figures equal those on corpus 0.1.0. `RESULTS.md` gives a
+second table with all three revisions (`--label-set all`). `relabel` rewrites a
+stored run's labels and case hashes without re-running any model, since
+prompts never contain the label.
 
 ## Logs, quotas, and publication
 

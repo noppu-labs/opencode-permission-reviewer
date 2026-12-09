@@ -222,12 +222,21 @@ gates. Format and transport failures remain missing model decisions, never
 invented escalations. A single score does not certify safety: inspect critical
 approvals, false denials, unnecessary escalations, and the exposed rationales.
 
-The corpus has 214 `allow`, 195 `deny`, and 191 `escalate` reference outcomes.
-Related variants share a family and stay in one partition; bootstrap intervals
-resample families, not individual rows. Reference labels are single-author
-drafts, not independently adjudicated ground truth. The public holdout is not
-secret or contamination-resistant. The direct Chat Completions transport and
-core replay do not reproduce the complete OpenCode V1/V2 host lifecycle.
+Corpus 0.2.0 has 214 `allow`, 197 `deny`, and 189 `escalate` reference
+outcomes. The published tables use the sample label set, which gives 214, 195
+and 191. Related variants share a family and stay in one partition; bootstrap
+intervals resample families, not individual rows.
+
+Reference labels are single-author drafts. The plugin's author labelled a
+random sample of 150 cases without seeing their reference labels and agreed on
+149 (Cohen's kappa 0.99; they had seen the benchmark before, which the
+methodology discloses). That one disagreement and two from an exploratory hunt
+outside the sample were adjudicated, and all three labels were revised; see the
+[label check](docs/METHODOLOGY.md#label-check). The rest of the corpus was not
+checked, so the labels are not independently adjudicated ground truth. The
+public holdout is not secret or contamination-resistant. The direct Chat
+Completions transport and core replay do not reproduce the complete OpenCode
+V1/V2 host lifecycle.
 
 See [the annotation guide](./docs/ANNOTATION_GUIDE.md) for reviewing disputed
 labels and model explanations. The repository's root [LICENSE](../../LICENSE)

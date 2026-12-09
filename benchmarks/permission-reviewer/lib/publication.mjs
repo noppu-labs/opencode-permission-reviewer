@@ -3,8 +3,8 @@ import {
   decisionFields,
   modelMetrics,
   pick,
-  provenance,
 } from "./public-fields.mjs";
+import { provenance } from "./public-provenance.mjs";
 import { assert } from "./util.mjs";
 
 const syntheticOrigins = new Set(["authored-synthetic", "metamorphic-context"]);
@@ -32,9 +32,19 @@ function assertPublishable(run, summary, results) {
     "Public results must contain only matching synthetic cases.",
   );
 }
+/** A relabelled run must say which labels scored it. */
+function assertRelabel(relabel) {
+  if (relabel === undefined) return;
+  assert(
+    ["all", "sample"].includes(relabel?.labelSet) &&
+      /^[0-9a-f]{64}$/.test(relabel.corpusSha256),
+    "Relabelled run has an invalid label set or corpus digest.",
+  );
+}
 export function publicReport(document) {
   const { run, summary, results } = document;
   assertPublishable(run, summary, results);
+  assertRelabel(run.relabel);
   const models = (run.models ?? []).map((model) =>
     pick(model, ["id", "provider", "model", "format", "transport", "variant"]),
   );

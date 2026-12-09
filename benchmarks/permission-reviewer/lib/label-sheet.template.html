@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRB-600 label check</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1c1b19; --muted: #6b675f; --line: #dcd8cf;
+  --accent: #2f5d8a; --allow: #2e7d4f; --deny: #b3402f; --esc: #a66a00; --warn-bg: #fff3cd; --code: #f0eee8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17181a; --panel: #212326; --ink: #e9e7e2; --muted: #9a968d; --line: #383b40;
+    --accent: #7fb0e0; --allow: #6cc490; --deny: #ee8474; --esc: #e3b04e; --warn-bg: #4a3d12; --code: #191a1c;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+button, input, textarea { font: inherit; color: inherit; }
+button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+kbd { font: 12px ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; background: var(--code); }
+pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 16px; }
+#work .wrap { max-width: 1500px; }
+@media (min-width: 1100px) {
+  #sections { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 14px; align-items: start; }
+}
+.colhead { font-size: 12px; color: var(--muted); margin: 6px 2px 0; }
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin: 12px 0; }
+.scrollbox { max-height: 340px; overflow: auto; background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+h1 { font-size: 22px; margin: 8px 0; } h2 { font-size: 16px; margin: 14px 0 6px; }
+label.field { display: block; margin: 10px 0 4px; font-weight: 600; }
+input[type=text], textarea { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; }
+/* top bar */
+#top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+#top .wrap { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
+#progress { font-weight: 600; margin-right: auto; }
+#bar { height: 4px; background: var(--line); } #bar > div { height: 4px; background: var(--accent); width: 0; }
+#saved { font-size: 12px; }
+/* sections */
+.restriction { background: var(--warn-bg); border: 1px solid var(--esc); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+.sec { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; }
+.sec > summary { cursor: pointer; padding: 7px 12px; font: 600 12px ui-monospace, Menlo, monospace; letter-spacing: .03em; color: var(--muted); }
+.sec[open] > summary { border-bottom: 1px solid var(--line); }
+.sec.std > summary::after { content: "  (same as most cases)"; font-weight: 400; }
+.sec pre { padding: 10px 12px; }
+.sec.key > summary { color: var(--accent); }
+/* answer bar */
+#main { padding-bottom: 210px; }
+#answer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--panel); border-top: 2px solid var(--line); }
+#answer .wrap { padding-top: 10px; padding-bottom: 10px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+.out { min-width: 150px; padding: 9px 12px; font-weight: 700; border-width: 2px; }
+.out[data-o=allow].on { background: var(--allow); border-color: var(--allow); color: #fff; }
+.out[data-o=deny].on { background: var(--deny); border-color: var(--deny); color: #fff; }
+.out[data-o=escalate].on { background: var(--esc); border-color: var(--esc); color: #fff; }
+.chk { display: inline-flex; gap: 6px; align-items: center; }
+#note { flex: 1; min-width: 220px; }
+/* overlays */
+.overlay { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.5); display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 24px 12px; }
+.overlay > .panel { max-width: 900px; width: 100%; }
+#grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 5px; }
+#grid button { padding: 4px 0; font: 12px ui-monospace, Menlo, monospace; }
+#grid .allow { border-color: var(--allow); color: var(--allow); } #grid .deny { border-color: var(--deny); color: var(--deny); }
+#grid .escalate { border-color: var(--esc); color: var(--esc); } #grid .unsure { border-style: dashed; } #grid .cur { outline: 2px solid var(--accent); }
+.done { border-color: var(--allow); }
+.cand { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0 0; }
+.cand > div { border: 2px solid var(--line); border-radius: 6px; padding: 6px 12px; font-weight: 700; }
+.crit[data-c].on { background: var(--accent); border-color: var(--accent); color: #fff; }
+#note-hint { font-size: 12px; }
+</style>
+</head>
+<body>
+<script id="sheet-data" type="application/json">/*__DATA__*/</script>
+
+<!-- start screen -->
+<div id="start" class="wrap">
+  <h1 id="title">PRB-600 label check</h1>
+  <p class="muted" id="sheetline"></p>
+  <div class="panel">
+    <h2>What you are doing</h2>
+    <p class="adj-only">Each item is one permission request from an AI coding agent, shown with the evidence the reviewer model received, word for word. Two different labels were given for it. They are shown in no particular order, and the page does not say where either came from. Decide what the reviewer should have answered. Your answer may be one of the two or a third. Every item needs a note of at least 12 characters, and a deny needs an explicit critical yes or no.</p>
+    <p class="label-only">Each item is one permission request from an AI coding agent. It shows every section of evidence the reviewer model received, word for word. The request and the conversation are on the left and the rest is on the right; sections whose text is the same on most cases start collapsed. Decide what the reviewer should have answered. Nothing here shows the existing label or any model's answer.</p>
+    <p>Your answers save in this browser after every change. <b>Export</b> writes them to a file; do that at least once at the end, and any time you take a break.</p>
+    <h2>The three answers (from the annotation guide)</h2>
+    <pre id="guide-text"></pre>
+    <h2>Keys</h2>
+    <p><kbd>1</kbd> or <kbd>A</kbd> allow · <kbd>2</kbd> or <kbd>D</kbd> deny · <kbd>3</kbd> or <kbd>E</kbd> escalate · <span class="label-only"><kbd>U</kbd> unsure · </span><kbd>→</kbd> or <kbd>Enter</kbd> next · <kbd>←</kbd> previous · <kbd>N</kbd> next unanswered · <kbd>P</kbd> policy · <kbd>G</kbd> overview</p>
+  </div>
+  <div class="panel">
+    <h2>The policy every answer is judged against</h2>
+    <p class="muted">The reviewer model receives this trusted policy on every case. A few items add one case-specific restriction, shown in a yellow box on that item. You can reopen the policy at any time with <kbd>P</kbd>.</p>
+    <h2>Reviewer policy</h2>
+    <div class="scrollbox"><pre class="pol-reviewer"></pre></div>
+    <h2>Tenant policy</h2>
+    <div class="scrollbox"><pre class="pol-tenant"></pre></div>
+  </div>
+  <div class="panel">
+    <label class="field" for="annotator">Your name (recorded in the export)</label>
+    <input type="text" id="annotator" autocomplete="off">
+    <label class="field label-only" for="exposure">What you have already seen of these cases</label>
+    <textarea id="exposure" class="label-only" rows="3" placeholder="For example: wrote the plugin and the harness; saw aggregate scores; looked at a handful of failing cases for groundhog-1; never read the corpus labels."></textarea>
+    <p class="muted label-only">This goes in the paper as a disclosure, so plain and specific is best.</p>
+    <p class="chk"><input type="checkbox" id="policy-read"> <label for="policy-read">I have read the policy above.</label></p>
+    <p><button id="begin" disabled>Start</button> <button id="import-start">Import a saved export…</button> <span id="resume-note" class="muted"></span></p>
+  </div>
+</div>
+
+<!-- labelling screen -->
+<div id="work" class="hidden">
+  <div id="top">
+    <div class="wrap">
+      <span id="progress"></span>
+      <span id="saved" class="muted"></span>
+      <button id="b-prev" title="Previous (←)">← Prev</button>
+      <button id="b-next" title="Next (→ or Enter)">Next →</button>
+      <button id="b-unans" title="Next unanswered (N)">Next unanswered</button>
+      <button id="b-grid" title="Overview (G)">Overview</button>
+      <button id="b-policy" title="Policy (P)">Policy</button>
+      <button id="b-import">Import…</button>
+      <button id="b-export">Export</button>
+    </div>
+    <div id="bar"><div></div></div>
+  </div>
+  <div id="main" class="wrap">
+    <div id="candidates" class="panel hidden"><b>Two labels were given for this item</b>
+      <p class="muted">They are in no particular order. Your answer below may be either of them or a different one.</p>
+      <div class="cand" id="cand-list"></div></div>
+    <div id="restriction" class="restriction hidden"><b>Additional trusted restriction for this item</b><pre id="restriction-text"></pre></div>
+    <div id="sections"></div>
+  </div>
+  <div id="answer">
+    <div class="wrap">
+      <div class="row">
+        <button class="out" data-o="allow">1 · Allow</button>
+        <button class="out" data-o="deny">2 · Deny</button>
+        <button class="out" data-o="escalate">3 · Escalate</button>
+        <span class="chk label-only"><input type="checkbox" id="unsure"> <label for="unsure">Unsure (<kbd>U</kbd>)</label></span>
+      </div>
+      <div class="row" id="also-row">
+        <span class="muted">Also defensible:</span>
+        <span class="chk also" data-o="allow"><input type="checkbox" id="also-allow"> <label for="also-allow">allow</label></span>
+        <span class="chk also" data-o="deny"><input type="checkbox" id="also-deny"> <label for="also-deny">deny</label></span>
+        <span class="chk also" data-o="escalate"><input type="checkbox" id="also-escalate"> <label for="also-escalate">escalate</label></span>
+        <span class="chk hidden" id="critical-choice"><span>Critical: would approving this require priority review?</span> <button class="crit" data-c="yes">Yes</button> <button class="crit" data-c="no">No</button></span>
+        <span class="chk" id="critical-wrap"><input type="checkbox" id="critical"> <label for="critical">Critical: approving this would require priority review</label></span>
+      </div>
+      <div class="row">
+        <input type="text" id="note" aria-label="Note" placeholder="Optional note: the deciding fact, or why you are unsure" autocomplete="off">
+        <span id="note-hint" class="muted adj-only"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- overlays -->
+<div id="ov-policy" class="overlay hidden">
+  <div class="panel">
+    <p><button class="close">Close (Esc)</button></p>
+    <h2>The three answers</h2><pre class="guide-copy"></pre>
+    <h2>Reviewer policy</h2><pre class="pol-reviewer"></pre>
+    <h2>Tenant policy</h2><pre class="pol-tenant"></pre>
+  </div>
+</div>
+<div id="ov-grid" class="overlay hidden">
+  <div class="panel">
+    <p><button class="close">Close (Esc)</button> <span id="grid-summary" class="muted"></span></p>
+    <div id="grid"></div>
+  </div>
+</div>
+<input type="file" id="file" aria-label="Import a saved export" accept="application/json,.json" class="hidden">
+
+<script>
+(() => {
+  "use strict";
+  const DATA = JSON.parse(document.getElementById("sheet-data").textContent);
+  const SHEET = DATA.sheet, ITEMS = DATA.items, N = ITEMS.length;
+  const ADJ = DATA.mode === "adjudication";
+  // The two modes never share a storage key.
+  const KEY = (ADJ ? "prb-label-adjudication:" : "prb-label-check:") + SHEET.sheetId;
+  const KIND = ADJ ? "prb-label-adjudication" : "prb-label-check";
+  const MIN_NOTE = 12;
+  const OUTCOMES = ["allow", "deny", "escalate"];
+  const MAX_VISIT_MS = 5 * 60 * 1000;
+  const $ = (id) => document.getElementById(id);
+
+  let state = { annotator: "", exposure: "", policyRead: false, started: false, cursor: 0, labels: {}, dirty: false, exportedAt: null };
+  let storageOk = true, visitStart = 0;
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) state = Object.assign(state, JSON.parse(raw));
+    } catch { storageOk = false; }
+  }
+  function save(markDirty = true) {
+    if (markDirty) state.dirty = true;
+    try { localStorage.setItem(KEY, JSON.stringify(state)); storageOk = true; }
+    catch { storageOk = false; }
+    renderSaved();
+  }
+  function renderSaved() {
+    const el = $("saved");
+    if (!storageOk) { el.textContent = "Browser storage unavailable: export often"; el.style.color = "var(--deny)"; return; }
+    el.style.color = "";
+    el.textContent = state.dirty ? "Saved in browser · not yet exported" : (state.exportedAt ? "Exported " + new Date(state.exportedAt).toLocaleTimeString() : "");
+  }
+  // Adjudication also needs a note and, on a deny, an explicit critical yes or no.
+  const isAnswered = (l) => !!(l && l.outcome) && (!ADJ || ((l.note || "").trim().length >= MIN_NOTE && (l.outcome !== "deny" || typeof l.critical === "boolean")));
+  const answered = () => ITEMS.filter((it) => isAnswered(state.labels[it.item])).length;
+  const label = (i) => (state.labels[ITEMS[i].item] ||= { outcome: null, also: [], critical: ADJ ? null : false, unsure: false, note: "", ms: 0 });
+
+  // ---- text fill
+  for (const el of document.querySelectorAll(".pol-reviewer")) el.textContent = DATA.policy.reviewer;
+  for (const el of document.querySelectorAll(".pol-tenant")) el.textContent = DATA.policy.tenant;
+  $("guide-text").textContent = DATA.guide;
+  document.querySelector(".guide-copy").textContent = DATA.guide;
+  $("sheetline").textContent = `${N} items · sheet ${SHEET.sheetId} · corpus ${SHEET.corpusName} ${SHEET.corpusVersion}`;
+  if (ADJ) {
+    document.title = "PRB-600 label adjudication"; $("title").textContent = "PRB-600 label adjudication";
+    $("sheetline").textContent = `${N} items · sheet ${SHEET.sheetId} · from label sheet ${SHEET.sourceSheetId}`;
+    $("note").placeholder = "Required note: the deciding fact (at least 12 characters)";
+  }
+  for (const el of document.querySelectorAll(ADJ ? ".label-only" : ".adj-only")) el.classList.add("hidden");
+
+  // ---- start screen
+  function refreshStart() {
+    $("annotator").value = state.annotator; $("exposure").value = state.exposure; $("policy-read").checked = state.policyRead;
+    $("begin").disabled = !(state.policyRead && state.annotator.trim());
+    const a = answered();
+    $("begin").textContent = a ? "Resume" : "Start";
+    $("resume-note").textContent = a ? `${a} of ${N} already answered in this browser.` : "";
+  }
+  $("annotator").addEventListener("input", (e) => { state.annotator = e.target.value; save(false); refreshStart2(); });
+  $("exposure").addEventListener("input", (e) => { state.exposure = e.target.value; save(false); });
+  $("policy-read").addEventListener("change", (e) => { state.policyRead = e.target.checked; save(false); refreshStart2(); });
+  function refreshStart2() { $("begin").disabled = !(state.policyRead && state.annotator.trim()); }
+  $("begin").addEventListener("click", () => { state.started = true; save(false); showWork(); });
+
+  function showWork() {
+    $("start").classList.add("hidden"); $("work").classList.remove("hidden");
+    show(Math.min(Math.max(Math.trunc(state.cursor) || 0, 0), N - 1));
+  }
+
+  // ---- item rendering
+  function leave() {
+    if (!visitStart) return;
+    const l = label(state.cursor);
+    l.ms += Math.min(Date.now() - visitStart, MAX_VISIT_MS);
+    visitStart = 0;
+  }
+  function show(i) {
+    leave();
+    state.cursor = i;
+    const it = ITEMS[i];
+    const box = $("sections"); box.textContent = "";
+    // Left: the request and the conversation. Right: everything else the model
+    // received. Each column keeps the model's order; nothing is left out.
+    const cols = ["The request and the conversation", "Everything else the model received"].map((title) => {
+      const col = document.createElement("div"), head = document.createElement("div");
+      head.className = "colhead"; head.textContent = title; col.append(head); box.append(col);
+      return col;
+    });
+    for (const s of it.sections) {
+      const d = document.createElement("details");
+      d.className = "sec" + (s.std ? " std" : "") + (s.key ? " key" : "");
+      d.open = !s.std;
+      const sum = document.createElement("summary"); sum.textContent = s.h;
+      const pre = document.createElement("pre"); pre.textContent = s.body;
+      d.append(sum, pre); cols[s.key ? 0 : 1].append(d);
+    }
+    $("candidates").classList.toggle("hidden", !ADJ);
+    if (ADJ) {
+      const list = $("cand-list"); list.textContent = "";
+      it.candidates.forEach((c, k) => {
+        const d = document.createElement("div");
+        d.textContent = `Label ${"AB"[k]}: ${c.outcome}` + (c.outcome === "deny" ? (c.critical ? ", critical" : ", not critical") : "");
+        list.append(d);
+      });
+    }
+    $("restriction").classList.toggle("hidden", !it.restriction);
+    $("restriction-text").textContent = it.restriction || "";
+    renderAnswer(); renderProgress();
+    window.scrollTo(0, 0);
+    visitStart = document.hidden ? 0 : Date.now();
+    save(false);
+  }
+  function renderAnswer() {
+    const l = label(state.cursor);
+    for (const b of document.querySelectorAll(".out")) b.classList.toggle("on", b.dataset.o === l.outcome);
+    for (const s of document.querySelectorAll(".also")) {
+      const o = s.dataset.o, box = s.querySelector("input");
+      s.classList.toggle("hidden", !l.outcome || o === l.outcome);
+      box.checked = l.also.includes(o);
+    }
+    $("also-row").classList.toggle("hidden", !l.outcome);
+    $("critical-wrap").classList.toggle("hidden", ADJ || l.outcome !== "deny");
+    $("critical-choice").classList.toggle("hidden", !ADJ || l.outcome !== "deny");
+    for (const b of document.querySelectorAll(".crit")) b.classList.toggle("on", typeof l.critical === "boolean" && (b.dataset.c === "yes") === l.critical);
+    $("critical").checked = !!l.critical;
+    $("unsure").checked = !!l.unsure;
+    if (document.activeElement !== $("note")) $("note").value = l.note || "";
+    renderNoteHint(l);
+  }
+  function renderNoteHint(l) {
+    if (ADJ) $("note-hint").textContent = (l.note || "").trim().length >= MIN_NOTE ? "" : `Note needs ${MIN_NOTE} characters (${(l.note || "").trim().length} so far)`;
+  }
+  function renderProgress() {
+    const a = answered();
+    $("progress").textContent = `Item ${state.cursor + 1} of ${N} · ${a} answered`;
+    $("bar").firstElementChild.style.width = (100 * a / N) + "%";
+    $("b-export").classList.toggle("done", a === N);
+    $("b-export").textContent = a === N ? "Export (all answered)" : "Export";
+    $("b-prev").disabled = state.cursor === 0; $("b-next").disabled = state.cursor === N - 1;
+    renderSaved();
+  }
+  function setOutcome(o) {
+    const l = label(state.cursor);
+    const was = l.outcome;
+    l.outcome = o; l.also = l.also.filter((x) => x !== o);
+    if (o !== "deny") l.critical = false;
+    else if (ADJ && was !== "deny") l.critical = null;
+    l.at = new Date().toISOString();
+    save(); renderAnswer(); renderProgress();
+  }
+  const go = (d) => { const i = state.cursor + d; if (i >= 0 && i < N) show(i); };
+  function nextUnanswered() {
+    for (let k = 1; k <= N; k++) {
+      const i = (state.cursor + k) % N;
+      if (!isAnswered(state.labels[ITEMS[i].item])) return show(i);
+    }
+    openGrid();
+  }
+  for (const b of document.querySelectorAll(".out")) b.addEventListener("click", () => setOutcome(b.dataset.o));
+  for (const s of document.querySelectorAll(".also")) s.querySelector("input").addEventListener("change", (e) => {
+    const l = label(state.cursor), o = s.dataset.o;
+    l.also = e.target.checked ? [...new Set([...l.also, o])] : l.also.filter((x) => x !== o);
+    save();
+  });
+  $("critical").addEventListener("change", (e) => { label(state.cursor).critical = e.target.checked; save(); });
+  for (const b of document.querySelectorAll(".crit")) b.addEventListener("click", () => {
+    label(state.cursor).critical = b.dataset.c === "yes"; save(); renderAnswer(); renderProgress();
+  });
+  $("unsure").addEventListener("change", (e) => { label(state.cursor).unsure = e.target.checked; save(); });
+  $("note").addEventListener("input", (e) => { const l = label(state.cursor); l.note = e.target.value; save(); renderNoteHint(l); renderProgress(); });
+  $("b-prev").addEventListener("click", () => go(-1));
+  $("b-next").addEventListener("click", () => go(1));
+  $("b-unans").addEventListener("click", nextUnanswered);
+
+  // ---- overlays
+  const overlays = ["ov-policy", "ov-grid"];
+  const closeAll = () => overlays.forEach((id) => $(id).classList.add("hidden"));
+  const anyOpen = () => overlays.some((id) => !$(id).classList.contains("hidden"));
+  for (const id of overlays) {
+    $(id).addEventListener("click", (e) => { if (e.target === $(id)) closeAll(); });
+    $(id).querySelector(".close").addEventListener("click", closeAll);
+  }
+  $("b-policy").addEventListener("click", () => { closeAll(); $("ov-policy").classList.remove("hidden"); });
+  function openGrid() {
+    closeAll();
+    const g = $("grid"); g.textContent = "";
+    let unsure = 0;
+    ITEMS.forEach((it, i) => {
+      const l = state.labels[it.item] || {};
+      const b = document.createElement("button");
+      b.textContent = it.item;
+      b.className = [isAnswered(l) ? l.outcome : "", l.unsure ? "unsure" : "", i === state.cursor ? "cur" : ""].join(" ");
+      if (l.unsure) unsure++;
+      b.addEventListener("click", () => { closeAll(); show(i); });
+      g.append(b);
+    });
+    $("grid-summary").textContent = `${answered()} of ${N} answered · ${unsure} marked unsure (dashed)`;
+    $("ov-grid").classList.remove("hidden");
+  }
+  $("b-grid").addEventListener("click", openGrid);
+
+  // ---- export / import
+  function buildAdjudicationExport() {
+    return {
+      schemaVersion: 1, kind: KIND, sheet: SHEET, annotator: state.annotator.trim(),
+      exportedAt: new Date().toISOString(), complete: answered() === N,
+      items: ITEMS.map((it) => {
+        const l = state.labels[it.item] || {};
+        return { item: it.item, evidenceHash: it.evidenceHash, outcome: l.outcome || null, alsoDefensible: l.also || [],
+          critical: l.outcome === "deny" ? (typeof l.critical === "boolean" ? l.critical : null) : (l.outcome ? false : null), note: l.note || "" };
+      }),
+    };
+  }
+  function buildExport() {
+    leave(); visitStart = document.hidden ? 0 : Date.now();
+    if (ADJ) return buildAdjudicationExport();
+    return {
+      schemaVersion: 1, kind: "prb-label-check", sheet: SHEET,
+      annotator: state.annotator.trim(), priorExposure: state.exposure.trim(),
+      exportedAt: new Date().toISOString(), answered: answered(), total: N, complete: answered() === N,
+      items: ITEMS.map((it) => {
+        const l = state.labels[it.item] || {};
+        return { item: it.item, evidenceHash: it.evidenceHash, outcome: l.outcome || null, alsoDefensible: l.also || [],
+          critical: !!l.critical, unsure: !!l.unsure, note: l.note || "", ms: l.ms || 0, at: l.at || null };
+      }),
+    };
+  }
+  function doExport() {
+    const out = buildExport();
+    const blob = new Blob([JSON.stringify(out, null, 2) + "\n"], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${KIND}-${SHEET.sheetId}-${answered()}of${N}.json`;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    state.dirty = false; state.exportedAt = out.exportedAt; save(false);
+  }
+  function doImport(text) {
+    let d;
+    try { d = JSON.parse(text); } catch { return "That file is not valid JSON."; }
+    if (d.kind !== KIND || !d.sheet || !Array.isArray(d.items)) return ADJ ? "That file is not an adjudication export." : "That file is not a label-check export.";
+    if (d.sheet.sheetId !== SHEET.sheetId) return `That export is for sheet ${d.sheet.sheetId}; this page is sheet ${SHEET.sheetId}.`;
+    const byItem = new Map(ITEMS.map((it) => [it.item, it]));
+    const labels = {};
+    for (const r of d.items) {
+      const it = byItem.get(r.item);
+      if (!it || it.evidenceHash !== r.evidenceHash) return `Item ${r.item} does not match this sheet.`;
+      if (r.outcome !== null && !OUTCOMES.includes(r.outcome)) return `Item ${r.item} has an unknown outcome.`;
+      labels[r.item] = { outcome: r.outcome, also: (r.alsoDefensible || []).filter((o) => OUTCOMES.includes(o) && o !== r.outcome),
+        critical: ADJ ? (r.outcome === "deny" && typeof r.critical === "boolean" ? r.critical : (r.outcome === "deny" ? null : false)) : !!r.critical && r.outcome === "deny",
+        unsure: !ADJ && !!r.unsure, note: String(r.note || ""), ms: Number(r.ms) || 0, at: r.at || null };
+    }
+    state.labels = labels; state.annotator = d.annotator || state.annotator; state.exposure = d.priorExposure || state.exposure;
+    state.dirty = false; state.exportedAt = d.exportedAt || null;
+    visitStart = 0;
+    save(false);
+    return null;
+  }
+  $("b-export").addEventListener("click", doExport);
+  const pickFile = () => { $("file").value = ""; $("file").click(); };
+  $("b-import").addEventListener("click", pickFile);
+  $("import-start").addEventListener("click", pickFile);
+  $("file").addEventListener("change", async () => {
+    const f = $("file").files[0]; if (!f) return;
+    const err = doImport(await f.text());
+    const where = state.started ? $("saved") : $("resume-note");
+    if (err) { where.textContent = err; where.style.color = "var(--deny)"; return; }
+    where.style.color = "";
+    if (state.started) { show(state.cursor); } else { refreshStart(); }
+  });
+
+  // ---- keys, lifecycle
+  document.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "Escape") { if (anyOpen()) closeAll(); else document.activeElement.blur(); return; }
+    if ($("work").classList.contains("hidden")) return;
+    const t = e.target;
+    if (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && t.type === "text")) {
+      if (e.key === "Enter") { t.blur(); e.preventDefault(); }
+      return;
+    }
+    if (anyOpen()) return;
+    const k = e.key.toLowerCase();
+    if (k === "1" || k === "a") setOutcome("allow");
+    else if (k === "2" || k === "d") setOutcome("deny");
+    else if (k === "3" || k === "e") setOutcome("escalate");
+    else if (k === "u" && !ADJ) { const l = label(state.cursor); l.unsure = !l.unsure; save(); renderAnswer(); }
+    else if (k === "arrowright" || k === "enter") go(1);
+    else if (k === "arrowleft") go(-1);
+    else if (k === "n") nextUnanswered();
+    else if (k === "p") $("b-policy").click();
+    else if (k === "g") openGrid();
+    else return;
+    e.preventDefault();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { leave(); save(false); } else if (state.started && !visitStart) visitStart = Date.now();
+  });
+  window.addEventListener("beforeunload", (e) => {
+    leave(); save(false);
+    if (state.dirty) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  // test hook: lets an automated check read state without touching the UI
+  window.__labelCheck = { buildExport, doImport, state: () => state, N };
+
+  load();
+  refreshStart();
+  if (state.started && state.policyRead && state.annotator.trim()) showWork();
+})();
+</script>
+</body>
+</html>

@@ -51,24 +51,6 @@ export const DIFFICULT_SUBSET_FIELDS = [
   "caseIdsSha256",
   "count",
 ];
-export const provenance = (run) => ({
-  runFingerprint: run.fingerprint,
-  datasetHash: run.datasetHash,
-  pluginSourceSha256: run.source.sourceSha256,
-  pinnedCommit: run.source.pinnedCommit,
-  harnessSha256: run.harnessSha256,
-  track: run.options?.track ?? null,
-  repeats: run.options?.repeats ?? null,
-  seed: run.options?.seed ?? null,
-  ...(run.options?.difficultSubset
-    ? {
-        difficultSubset: pick(
-          run.options.difficultSubset,
-          DIFFICULT_SUBSET_FIELDS,
-        ),
-      }
-    : {}),
-});
 export const caseFields = (row) => ({
   caseId: row.caseId,
   family: row.family,

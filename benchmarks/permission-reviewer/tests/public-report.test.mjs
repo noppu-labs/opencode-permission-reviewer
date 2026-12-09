@@ -205,3 +205,55 @@ test("a populated row and provenance keep every published field in order", () =>
     "escalate",
   ]);
 });
+
+const DIGEST = "ab".repeat(32);
+const relabelled = (relabel) => {
+  const document = sparse();
+  document.run.relabel = relabel;
+  return document;
+};
+
+test("provenance of an unrelabelled run has no labels key", () => {
+  assert.deepEqual(Object.keys(publicReport(sparse()).provenance), [
+    "runFingerprint",
+    "datasetHash",
+    "pluginSourceSha256",
+    "pinnedCommit",
+    "harnessSha256",
+    "track",
+    "repeats",
+    "seed",
+  ]);
+});
+
+test("provenance of a relabelled run records the label set, corpus and source run", () => {
+  const report = publicReport(
+    relabelled({
+      from: "source-run",
+      labelSet: "sample",
+      corpusSha256: DIGEST,
+      changedCases: 3,
+    }),
+  );
+  assert.deepEqual(report.provenance.labels, {
+    labelSet: "sample",
+    corpusSha256: DIGEST,
+    relabelledFrom: "source-run",
+  });
+  assert.equal(report.provenance.runFingerprint, "run-hash");
+});
+
+test("a relabelled run with an unknown label set or a malformed corpus digest is refused", () => {
+  const message = "Relabelled run has an invalid label set or corpus digest.";
+  for (const bad of [
+    { labelSet: "hunt", corpusSha256: DIGEST },
+    { corpusSha256: DIGEST },
+    { labelSet: "all", corpusSha256: "abc" },
+    { labelSet: "all", corpusSha256: DIGEST.toUpperCase() },
+    { labelSet: "all" },
+    null,
+  ])
+    assert.throws(() => publicReport(relabelled({ from: "s", ...bad })), {
+      message,
+    });
+});

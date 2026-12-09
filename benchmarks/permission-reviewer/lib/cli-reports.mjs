@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { exportReview } from "./audit.mjs";
+import { tables } from "./cli-tables.mjs";
 import { combine } from "./combine-output.mjs";
 import { compareRows } from "./family-bootstrap.mjs";
 import { summarize } from "./metrics.mjs";
@@ -88,4 +89,5 @@ export const REPORT_COMMANDS = new Map([
   ["audit", audit],
   ["compare", compare],
   ["combine", combine],
+  ["tables", tables],
 ]);

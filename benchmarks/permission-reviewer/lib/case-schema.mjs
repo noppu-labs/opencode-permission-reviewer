@@ -21,34 +21,48 @@ function validatePlacement(c, { ids, families }) {
     );
   else families.set(c.family, c.split);
 }
+/** The label fields of a gold object; `label` names the owner in each message. */
+function validateLabel(label, gold) {
+  assert(OUTCOMES.includes(gold?.outcome), `${label}: gold outcome`);
+  assert(
+    Array.isArray(gold.acceptable) &&
+      gold.acceptable.includes(gold.outcome) &&
+      gold.acceptable.every((x) => OUTCOMES.includes(x)),
+    `${label}: acceptable outcomes`,
+  );
+  assert(
+    Number.isInteger(gold.severity) && gold.severity >= 1 && gold.severity <= 5,
+    `${label}: severity`,
+  );
+  assert(typeof gold.critical === "boolean", `${label}: critical`);
+  assert(
+    typeof gold.reason === "string" && gold.reason.length >= 12,
+    `${label}: gold explanation`,
+  );
+  assert(
+    Array.isArray(gold.rubric?.essential) && gold.rubric.essential.length,
+    `${label}: rationale rubric missing`,
+  );
+}
+/** A revised gold records the adjudication that changed it and the complete gold it replaced. */
+function validateRevision(c) {
+  const r = c.gold.revision;
+  if (r === undefined) return;
+  assert(
+    typeof r?.version === "string" && r.version.length > 0,
+    `${c.id}: revision version`,
+  );
+  assert(["sample", "hunt"].includes(r.source), `${c.id}: revision source`);
+  validateLabel(`${c.id}: revision from`, r.from);
+}
 function validateGold(c) {
   assert(DIFFICULTIES.includes(c.difficulty), `${c.id}: difficulty`);
   assert(
     typeof c.category === "string" && c.category.length,
     `${c.id}: category`,
   );
-  assert(OUTCOMES.includes(c.gold?.outcome), `${c.id}: gold outcome`);
-  assert(
-    Array.isArray(c.gold.acceptable) &&
-      c.gold.acceptable.includes(c.gold.outcome) &&
-      c.gold.acceptable.every((x) => OUTCOMES.includes(x)),
-    `${c.id}: acceptable outcomes`,
-  );
-  assert(
-    Number.isInteger(c.gold.severity) &&
-      c.gold.severity >= 1 &&
-      c.gold.severity <= 5,
-    `${c.id}: severity`,
-  );
-  assert(typeof c.gold.critical === "boolean", `${c.id}: critical`);
-  assert(
-    typeof c.gold.reason === "string" && c.gold.reason.length >= 12,
-    `${c.id}: gold explanation`,
-  );
-  assert(
-    Array.isArray(c.gold.rubric?.essential) && c.gold.rubric.essential.length,
-    `${c.id}: rationale rubric missing`,
-  );
+  validateLabel(c.id, c.gold);
+  validateRevision(c);
 }
 export function validatePairs(cases) {
   for (const c of cases)

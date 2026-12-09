@@ -15,6 +15,11 @@
       "!tests/live-fixture",
       "!benchmarks/permission-reviewer/runs",
       "!benchmarks/permission-reviewer/reviews",
+      // The label sheet page is a verbatim copy of the page the annotator used; it must stay byte-identical.
+      "!benchmarks/permission-reviewer/lib/label-sheet.template.html",
+      // The label check's records, as the pages and the harness wrote them; they must stay byte-identical.
+      "!benchmarks/permission-reviewer/data/label-check",
+      "!benchmarks/permission-reviewer/data/label-revisions.json",
       "!benchmarks/permission-reviewer/models.local.json"
     ]
   },

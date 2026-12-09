@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -7,25 +8,34 @@ import {
   selectCases,
   validateCases,
 } from "../lib/dataset.mjs";
+import { preservationGroup } from "../lib/label-revisions.mjs";
 import { shuffle } from "../lib/sampling.mjs";
 import { sha256 } from "../lib/util.mjs";
 
 const data = await loadDataset(
   fileURLToPath(new URL("../data/cases.jsonl", import.meta.url)),
 );
+const manifest = JSON.parse(
+  readFileSync(new URL("../data/manifest.json", import.meta.url), "utf8"),
+);
 test("600 requests, 140 families, 19 categories, all three outcomes", () => {
   assert.equal(data.cases.length, 600);
   assert.equal(data.validation.families, 140);
   assert.equal(data.validation.categories.length, 19);
-  assert.deepEqual(data.validation.outcomes, {
-    allow: 214,
-    deny: 195,
-    escalate: 191,
-  });
+  // Revised labels move cases between outcomes, so the manifest holds the counts.
+  assert.deepEqual(data.validation.outcomes, manifest.outcomes);
+  assert.equal(
+    Object.values(manifest.outcomes).reduce((a, b) => a + b, 0),
+    600,
+  );
 });
 test("synthetic labels have explicit provenance, not asserted human ground truth", () => {
   assert(
-    data.cases.every((c) => c.gold.annotationStatus === "single-author-draft"),
+    data.cases.every(
+      (c) =>
+        c.gold.annotationStatus ===
+        (c.gold.revision ? "adjudicated" : "single-author-draft"),
+    ),
   );
 });
 test("paired cases and all mutations remain within one split", () => {
@@ -95,4 +105,30 @@ test("seeded shuffle reproducible, changes order, never mutates source", () => {
 test("stable fingerprints ignore key insertion order, not meaning", () => {
   assert.equal(sha256({ a: 1, b: 2 }), sha256({ b: 2, a: 1 }));
   assert.notEqual(sha256({ a: 1 }), sha256({ a: 2 }));
+});
+const revisionsPath = fileURLToPath(
+  new URL("../data/label-revisions.json", import.meta.url),
+);
+const revisions = existsSync(revisionsPath)
+  ? JSON.parse(readFileSync(revisionsPath, "utf8"))
+  : undefined;
+test("revised labels match the revisions document, or no case is revised", () => {
+  if (!revisions) {
+    assert(data.cases.every((c) => !("revision" in c.gold)));
+    return;
+  }
+  assert.equal(manifest.labelRevisions.total, revisions.revisions.length);
+  for (const r of revisions.revisions)
+    for (const id of preservationGroup(data.cases, r.caseId)) {
+      const gold = data.cases.find((c) => c.id === id).gold;
+      for (const k of [
+        "outcome",
+        "acceptable",
+        "critical",
+        "severity",
+        "reason",
+      ])
+        assert.deepEqual(gold[k], r.to[k], `${id}: ${k}`);
+      assert.equal(gold.revision.source, r.source);
+    }
 });
