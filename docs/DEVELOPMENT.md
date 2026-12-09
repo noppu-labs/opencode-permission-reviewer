@@ -225,15 +225,24 @@ The `audit` script ignores one advisory by ID, so the hook still fails on anythi
   ([Supply chain](SUPPLY-CHAIN.md#the-effect-runtime)). Remove the ignore once
   `@opencode-ai/plugin` ships a fixed `effect`.
 
-Two root `overrides` exist only to keep the audit passing:
+These root `overrides` exist only to keep the audit passing. Each one sits at the first release
+that fixes its advisories, and issue #128 tracks removing them once upstream allows the fixed
+versions:
 
-- `glob` 14.0.3 and `minimatch` 11.0.4: GHSA-3g3m-2fjr-6pw4 and GHSA-g3hv-75wg-m249 are fixed only
-  in those majors, and `@opencode/util`, which the dev dependency `@opencode/plugin` brings in,
-  still pins older ones. Issue #128 tracks removing the overrides once upstream allows the fixed
-  versions.
+- `glob` 14.0.6 and `minimatch` 11.0.10: GHSA-3g3m-2fjr-6pw4 and GHSA-g3hv-75wg-m249 are fixed
+  only in those majors, and `@opencode/util`, which the dev dependency `@opencode/plugin` brings
+  in, still pins older ones. The patch levels clear GHSA-qxr8-q827-836c (`glob`) and
+  GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75 and GHSA-3924-r96c-gp9w
+  (`minimatch`).
+- `cross-spawn` 7.1.2: GHSA-ghv9-86vm-4v8m (critical, Windows only) and GHSA-w3gc-668g-rf8f
+  (high). `@opencode-ai/sdk` and `@opencode/util` both pin 7.0.6 exactly.
+- `tar` 8.0.2: the `node-tar` advisories, among them GHSA-25mm-r35j-6hgm and GHSA-7c32-79xj-j3jp,
+  have no 7.x fix. This override crosses the `^7` ranges that `pacote` and `node-gyp` ask for.
+  Both come in through the npm install code in `@opencode/util`, which nothing in this repository
+  runs: `src/` imports only types from `@opencode/plugin`.
 
 Overrides apply to this repository's tree only. A consumer install doesn't pull in
-`@opencode/plugin`, so neither package reaches it
+`@opencode-ai/plugin` or `@opencode/plugin`, so none of these packages reaches it
 ([Supply chain](SUPPLY-CHAIN.md#known-residual-exposure)).
 
 `bun audit` needs network access. As a hook it runs only when `bun.lock` or `package.json`

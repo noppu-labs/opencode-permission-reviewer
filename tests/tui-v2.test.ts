@@ -1,4 +1,8 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setGlobalConfigPathForTests } from "../src/modules/config/services/loader.ts";
 import { createUiStatus } from "../src/modules/status/models/ui-protocol.ts";
 import { defined, request } from "./helpers.ts";
 import { resolveReviewTheme, setupTuiV2, testRender } from "./tui-loader.ts";
@@ -107,6 +111,7 @@ test("TUI restores authoritative snapshots after disconnect and isolates routes,
     location: { directory },
     data: { session: { get: () => ({ location: { directory } }) } },
     keymap: {
+      layer: () => {},
       mode: {
         push: () => {
           modeDepth++;
@@ -265,3 +270,148 @@ test("TUI restores authoritative snapshots after disconnect and isolates routes,
   }
   expect(modeDepth).toBe(0);
 }, 10000);
+
+interface Layer {
+  mode?: string;
+  commands: Array<{
+    id: string;
+    title?: string;
+    palette?: boolean;
+    slash?: { name: string };
+    run: () => Promise<void>;
+  }>;
+}
+
+interface Option {
+  title: string;
+  value: unknown;
+}
+
+interface PermissionsHost {
+  ctx: Parameters<typeof setupTuiV2>[0];
+  selects: Array<{ title: string; options: Option[] }>;
+  command(): Layer["commands"][number];
+  layers: Array<() => Layer>;
+}
+
+function permissionsHost(options: {
+  status?: unknown;
+  layerThrows?: boolean;
+}): PermissionsHost {
+  const factories: Array<() => Layer> = [];
+  const selects: Array<{ title: string; options: Option[] }> = [];
+  const ctx = {
+    location: { directory: "/workspace/fixture" },
+    data: { session: { get: (): undefined => undefined } },
+    keymap: {
+      layer: (factory: () => Layer): void => {
+        if (options.layerThrows) throw new Error("unsupported");
+        factories.push(factory);
+      },
+      mode: { push: (): (() => void) => (): void => {} },
+    },
+    ui: {
+      router: { current: (): { type: string } => ({ type: "home" }) },
+      toast: { show: (): void => {} },
+      slot: (): (() => void) => (): void => {},
+      dialog: {
+        select: async (call: {
+          title: string;
+          options: Option[];
+        }): Promise<undefined> => {
+          selects.push(call);
+          return undefined;
+        },
+      },
+    },
+    client: {
+      rpc: (): object => ({
+        snapshot: (): Promise<never> => new Promise(() => {}),
+        status: async (): Promise<unknown> => options.status,
+        events: {
+          subscribe: (
+            _name: string,
+            { signal }: { signal: AbortSignal },
+          ): AsyncGenerator<unknown, void, unknown> => subscription([], signal),
+        },
+      }),
+    },
+  } as unknown as Parameters<typeof setupTuiV2>[0];
+  const command = (): Layer["commands"][number] =>
+    defined(factories[0], "layer")().commands[0] as Layer["commands"][number];
+  return { ctx, selects, command, layers: factories };
+}
+
+const brakeFile: string[] = [];
+afterEach(() => {
+  setGlobalConfigPathForTests(undefined);
+  for (const dir of brakeFile.splice(0)) rmSync(dir, { recursive: true });
+});
+
+test("TUI registers a /permission-reviewer command in the palette", async () => {
+  const fixture = permissionsHost({});
+  const dispose = await setupTuiV2(fixture.ctx);
+  try {
+    expect(fixture.layers).toHaveLength(1);
+    const command = fixture.command();
+    expect(command.id).toBe("permission-reviewer.permissions");
+    // The slash list and the palette run in the autocomplete and modal modes,
+    // where a base-mode layer is unreachable.
+    expect(fixture.layers[0]?.().mode).toBe("global");
+    expect(command.slash?.name).toBe("permission-reviewer");
+    expect(command.title).toBe("Permission reviewer");
+    expect(command.palette).toBe(true);
+  } finally {
+    dispose();
+  }
+});
+
+test("TUI still starts when the host rejects the keymap layer", async () => {
+  const fixture = permissionsHost({ layerThrows: true });
+  const dispose = await setupTuiV2(fixture.ctx);
+  expect(fixture.layers).toHaveLength(0);
+  dispose();
+});
+
+test("/permission-reviewer shows the settings the server reports", async () => {
+  const fixture = permissionsHost({
+    status: {
+      emergencyBrake: {
+        enabled: false,
+        rules: { credentialExport: false },
+        trustedHosts: ["a.example.com"],
+      },
+    },
+  });
+  const dispose = await setupTuiV2(fixture.ctx);
+  try {
+    await fixture.command().run();
+    expect(fixture.selects).toHaveLength(1);
+    expect(fixture.selects[0]?.title).toBe("Permission reviewer");
+    expect(fixture.selects[0]?.options.map((option) => option.title)).toEqual([
+      "Enabled  off",
+      "System destruction  on · brake off",
+      "Device destruction  on · brake off",
+      "Credential export  off · brake off",
+      "Trusted hosts  1 · a.example.com",
+    ]);
+  } finally {
+    dispose();
+  }
+});
+
+test("/permission-reviewer reads the global file when the server reports no settings", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "permissions-menu-"));
+  brakeFile.push(dir);
+  const path = join(dir, "permission-reviewer.jsonc");
+  writeFileSync(path, '{ "emergencyBrake": { "enabled": false } }');
+  setGlobalConfigPathForTests(path);
+  const fixture = permissionsHost({ status: {} });
+  const dispose = await setupTuiV2(fixture.ctx);
+  try {
+    await fixture.command().run();
+    expect(fixture.selects[0]?.options[0]?.title).toBe("Enabled  off");
+  } finally {
+    dispose();
+  }
+});

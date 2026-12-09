@@ -1,4 +1,6 @@
 import type { Plugin } from "@opencode/plugin/tui";
+import type { EmergencyBrakeSettings } from "../kernel/emergency-brake-settings.ts";
+import { resolveEmergencyBrake } from "../modules/config/models/config-emergency-brake.ts";
 import { ReviewerRpc } from "../modules/status/models/rpc.ts";
 import type { ReviewUiState } from "../modules/status/services/ui-state.ts";
 import { asObjectLike } from "../utils/is-record.ts";
@@ -9,6 +11,8 @@ import { isSnapshot, ReviewStore } from "./review-store.ts";
 
 type Context = Parameters<Plugin.Definition["setup"]>[0];
 
+const BRAKE_STATUS_TIMEOUT_MS = 2000;
+
 /** The reviewer's status for one directory, kept in sync over the read-only
  *  reviewer RPC: a snapshot, then revisioned update events. */
 interface ReviewFeed {
@@ -16,6 +20,9 @@ interface ReviewFeed {
   readonly state: ReviewUiState;
   /** The server's config warnings for the current directory. */
   readonly notices: ConfigNotices;
+  /** The emergency brake settings the server reports now; undefined without a
+   *  directory, on any error, or from a server that predates the field. */
+  brakeSettings(): Promise<EmergencyBrakeSettings | undefined>;
   connect(): Promise<void>;
   /** Switches to another directory with an empty state, and reconnects. */
   retarget(directory: string | undefined): void;
@@ -133,6 +140,25 @@ export function createReviewFeed(
     },
     get notices(): ConfigNotices {
       return notices;
+    },
+    brakeSettings: async (): Promise<EmergencyBrakeSettings | undefined> => {
+      if (!directory) return undefined;
+      try {
+        const status = asObjectLike(
+          await rpc.status(
+            {},
+            {
+              location: { directory },
+              signal: AbortSignal.timeout(BRAKE_STATUS_TIMEOUT_MS),
+            },
+          ),
+        );
+        return status && "emergencyBrake" in status
+          ? resolveEmergencyBrake(status.emergencyBrake).settings
+          : undefined;
+      } catch {
+        return undefined;
+      }
     },
     connect,
     retarget: (next: string | undefined): void => {

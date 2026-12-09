@@ -7,9 +7,11 @@ import { join } from "node:path";
 import type { OpenCodeClient, OpenCodeEvent } from "@opencode/client";
 import type { normalizeV2Permission } from "../src/adapters/opencode/v2/permission-codec.ts";
 import { setupWithServices } from "../src/adapters/opencode/v2/server.ts";
+import { DEFAULT_EMERGENCY_BRAKE } from "../src/kernel/emergency-brake-settings.ts";
 import type { HandoffInfo, OnHandoff } from "../src/kernel/review-handoff.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
+import type { BrakeSettingsSource } from "../src/modules/config/services/brake-settings-source.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
 import type { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { config, decision, defined } from "./helpers.ts";
@@ -57,6 +59,8 @@ export interface FixtureOptions {
   /** Announced through the hook before the fake backend returns. */
   handoff?: HandoffInfo;
   backendDispose?: () => Promise<void>;
+  /** Replaces the fixed default-settings source, so no test reads ~/.config. */
+  brakeSettings?: BrakeSettingsSource;
 }
 
 function signal(): { promise: Promise<void>; resolve: () => void } {
@@ -142,6 +146,8 @@ export async function fixture(
         reviewBudgetMs: options.budget ?? 5000,
         ...options.config,
       }),
+    brakeSettings: () =>
+      options.brakeSettings ?? { current: () => DEFAULT_EMERGENCY_BRAKE },
     connect: async () => {
       if (options.connectionError)
         throw new Error("Connection identity mismatch");

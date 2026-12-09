@@ -86,6 +86,52 @@ shows no toast and no sidebar line.
 
 ![Config warnings. A warning toast titled "Permission reviewer config": systemOneEscalation "reasoning-first" is inactive because no escalationReviewer is configured, and System One escalations still go to you. An error toast titled "Permission reviewer config degraded": automatic approval is disabled because the global config file is malformed and was ignored. Three sidebar lines: one warning, several warnings, and a degraded config. A healthy config, which shows nothing.](images/config-warnings.svg)
 
+## Permissions menu (V2)
+
+On OpenCode V2, the `/permission-reviewer` slash command (also "Permission reviewer" in the command palette, group
+"Permission reviewer") opens a menu for the [emergency brake](HOW-IT-WORKS.md#2-emergency-brake).
+V1 has no menu: set [`emergencyBrake`](CONFIGURATION.md#emergency-brake) in the global config file,
+and restart OpenCode for it to take effect.
+
+```text
+Permission reviewer
+  Emergency brake
+    Enabled  on
+  Brake rules
+    System destruction  on
+    Device destruction  on
+    Credential export  on
+  Credential export exceptions
+    Trusted hosts  1 · omniroute.linksy.au
+```
+
+- Choosing a switch opens an on/off select with the current value selected. Choosing the current
+  value writes nothing.
+- Turning the brake or a rule **off** asks you to confirm, with a sentence on what it stops
+  catching. Turning one on never asks.
+- While the brake is off, the rule rows end with `· brake off`, for example
+  `Credential export  on · brake off`, because they have no effect.
+- "Trusted hosts" lists the hosts and "Add host…". Adding prompts for a host name or `*.` pattern and
+  warns on an invalid one. Choosing a host asks to confirm removing it.
+- After each change the menu reopens with the new values, until you dismiss it. Each write ends
+  with a toast, such as "Credential export check off".
+
+The menu edits `~/.config/opencode/permission-reviewer.jsonc` in place. It changes only
+`emergencyBrake`, keeps the rest of the file as it was, and replaces the file atomically. Comments
+stay, except that removing a trusted host rewrites the whole `trustedHosts` array and drops
+comments inside it. A missing file is created holding just the `emergencyBrake` key. The menu refuses
+to write, with an error toast, when the file does not parse, when `emergencyBrake`, `rules` or
+`trustedHosts` has the wrong type, or when the file is a symlink. The server picks the change up on
+its next permission request.
+
+The TUI and the server can run on different machines (`opencode attach`), and then the TUI's home
+directory is not the server's. The menu shows the settings the server reports through its read-only
+`status` RPC when it answers, and the global file otherwise. After a write it asks the server for a
+few seconds whether it has the new values. If the server answers with different settings, a warning
+toast says "The reviewer server is still using the old settings. It may be running on another
+machine." A server that never answers gives no toast. The menu never
+changes the server's settings over RPC.
+
 ## Long commands
 
 Through version 3.0.0, the server flattened a command onto one line and cut off its end before the

@@ -1,4 +1,5 @@
 // The `doctor` report's shape and its human rendering on stderr.
+import { BRAKE_RULES } from "../../kernel/emergency-brake-settings.ts";
 import type { ReviewerConfig } from "../../kernel/reviewer-config.ts";
 import type { SourceInfo } from "../../modules/config/controllers/config-sources.ts";
 
@@ -18,6 +19,7 @@ export interface DoctorReport {
     repositoryTrust: ReviewerConfig["repositoryTrust"];
     policyRuleCount: number;
     effectivePolicyHash: string;
+    emergencyBrake: ReviewerConfig["emergencyBrake"];
     configWarnings: string[];
     configDegraded: string[];
   };
@@ -49,6 +51,11 @@ export function printDoctorHuman(report: DoctorReport): void {
   console.error(`  trust:      ${config.repositoryTrust}`);
   console.error(
     `  rules:      ${config.policyRuleCount} (effectivePolicyHash: ${config.effectivePolicyHash})`,
+  );
+  const brake = config.emergencyBrake;
+  const rulesOff = BRAKE_RULES.filter((rule) => !brake.rules[rule]);
+  console.error(
+    `  emergency brake: ${brake.enabled ? "on" : "off"}; rules off: ${rulesOff.join(", ") || "none"}; trusted hosts: ${brake.trustedHosts.length}`,
   );
   printEntries("warning", config.configWarnings);
   printEntries("degraded", config.configDegraded);

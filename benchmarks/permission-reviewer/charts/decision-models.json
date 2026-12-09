@@ -9,13 +9,6 @@
       "costPer1000": 0.55
     },
     {
-      "name": "d1.2-ultra",
-      "kind": "alone",
-      "status": "recommended",
-      "score": 97.73,
-      "costPer1000": 0.21
-    },
-    {
       "name": "pplx-decider v1.3",
       "kind": "alone",
       "status": "passes",
@@ -31,6 +24,13 @@
       "costPer1000": 0.53
     },
     {
+      "name": "drex-max",
+      "kind": "alone",
+      "status": "passes",
+      "score": 97.52,
+      "costPer1000": 0.68
+    },
+    {
       "name": "bison-1",
       "kind": "alone",
       "status": "excluded",
@@ -43,6 +43,13 @@
       "status": "excluded",
       "score": 96.08,
       "costPer1000": 6.77
+    },
+    {
+      "name": "d1.3-ultra",
+      "kind": "alone",
+      "status": "passes",
+      "score": 96.06,
+      "costPer1000": 0.21
     },
     {
       "name": "ms-decision-1.1",
@@ -137,11 +144,11 @@
       "costPer1000": 0.6
     },
     {
-      "name": "d1.2-ultra + DeepSeek",
+      "name": "d1.3-ultra + DeepSeek",
       "kind": "paired",
       "status": "recommended",
-      "score": 98.39,
-      "costPer1000": 0.29
+      "score": 98.45,
+      "costPer1000": 0.43
     },
     {
       "name": "bison-1 + DeepSeek",
@@ -164,6 +171,13 @@
       "status": "passes",
       "score": 97.81,
       "costPer1000": 0.56
+    },
+    {
+      "name": "drex-max + DeepSeek",
+      "kind": "paired",
+      "status": "passes",
+      "score": 97.8,
+      "costPer1000": 0.72
     },
     {
       "name": "Jev 1.14 + DeepSeek",

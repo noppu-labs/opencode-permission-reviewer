@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Plugin } from "@opencode/plugin";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import { createAuditWriter } from "../../../modules/audit/services/audit.ts";
+import type { BrakeSettingsSource } from "../../../modules/config/services/brake-settings-source.ts";
 import type { loadResolvedConfig } from "../../../modules/config/services/loader.ts";
 import { isSystemOneReviewerModel } from "../../../modules/config/services/reviewer-model.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
@@ -24,6 +25,7 @@ export interface ServerServices {
   loadConfig: typeof loadResolvedConfig;
   connect: typeof resolveV2Host;
   createBackend(context: Context, config: Config): V2ReviewBackend;
+  brakeSettings(): BrakeSettingsSource;
 }
 
 export interface PendingReview {
@@ -48,6 +50,7 @@ export interface ServerState {
   readonly directory: string;
   readonly config: Config;
   readonly systemOneReviewer: boolean;
+  readonly brakeSettings: BrakeSettingsSource;
   readonly generation: string;
   readonly identity: string;
   readonly backend: V2ReviewBackend;
@@ -89,6 +92,7 @@ export function createServerState(
     directory,
     config,
     systemOneReviewer,
+    brakeSettings: services.brakeSettings(),
     generation,
     identity,
     backend,

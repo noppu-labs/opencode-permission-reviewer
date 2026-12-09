@@ -5,9 +5,14 @@ import type {
   ReviewerConfig,
 } from "../../../kernel/reviewer-config.ts";
 import { emergencyBrakeReason } from "../../analysis/brake/emergency-brake.ts";
+import { globalConfigPath } from "../../config/services/loader.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
 import { applyEscalationDisposition } from "../../decision/escalation.ts";
 import { evaluatePolicy } from "../../policy/policy-engine.ts";
+import {
+  PROTECTED_CONFIG_REASON,
+  touchesProtectedConfig,
+} from "./protected-config.ts";
 import { gateReviewedResult } from "./review-result-gates.ts";
 
 export interface ReviewEnginePorts {
@@ -24,7 +29,7 @@ export async function evaluateReview(
   config: ReviewerConfig,
   ports: ReviewEnginePorts,
 ): Promise<ReviewExecutionResult> {
-  const early = beforeCollect(request, ports);
+  const early = beforeCollect(request, config, ports);
   if (early !== undefined) return early;
   const envelope = await ports.collect(request);
   const routed = beforeReview(envelope, config, ports);
@@ -75,6 +80,7 @@ function escalate(
  *  any evidence is collected. */
 function beforeCollect(
   request: PermissionRequest,
+  config: ReviewerConfig,
   ports: ReviewEnginePorts,
 ): ReviewExecutionResult | undefined {
   if (!ports.active()) return superseded();
@@ -84,13 +90,15 @@ function beforeCollect(
       true,
     );
   }
-  const brake = emergencyBrakeReason(request);
+  const brake = emergencyBrakeReason(request, config.emergencyBrake);
   if (brake) return deny(brake, true);
   return undefined;
 }
 
-/** The preflight denial, the policy trace (observed before any route returns)
- *  and the static-analysis gate, in that order, before the model runs. */
+/** The preflight denial, the policy trace (observed before any route returns),
+ *  the protected-config escalation and the static-analysis gate, in that
+ *  order, before the model runs. The escalation comes after the denials so a
+ *  deterministic deny still denies. */
 function beforeReview(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
@@ -109,6 +117,9 @@ function beforeReview(
   const routed = enforcedRoute(trace, config);
   if (routed !== undefined) return routed;
   if (!ports.active()) return superseded();
+  if (touchesProtectedConfig(envelope.request, globalConfigPath())) {
+    return escalate(PROTECTED_CONFIG_REASON, config);
+  }
   // Static-analysis limits gate BEFORE the model runs: a command whose
   // structure could not be fully analyzed must not spend a review (and a
   // simulated model allow must not bypass the protection). The reviewer is

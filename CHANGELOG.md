@@ -17,6 +17,101 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Liquid and Baseten decision models are matched by family instead of a fixed list, so a new
   release works without a plugin update. The provider still rejects ids it does not serve.
 
+## [3.9.1] - 2026-12-08
+
+### Added
+
+- A third benchmark round (2026-12-08) adds `liquid/d1.3-ultra`, alone and with the four reasoning
+  reviewers, and `nace-ai/drex-max`, alone and with DeepSeek V4.1 Flash high, to
+  [RESULTS.md](benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one) and the chart.
+
+### Changed
+
+- OpenRouter removes `liquid/d1.2-ultra` on 2026-12-11, so the reviewer models guide no longer
+  recommends it. Alone, `openrouter/google/gemini-decision-1` stays recommended and no cheaper
+  model ties it: `openrouter/nace-ai/drex-max` (97.52, no unsafe approval before or after the gates)
+  costs more than Gemini at its regular price, and `openrouter/liquid/d1.3-ultra` (96.06) is listed
+  as the budget option. With a reasoning reviewer it recommends `openrouter/liquid/d1.3-ultra` with
+  DeepSeek V4.1 Flash high (98.45, a tie with d1.2-ultra's pairing), with Gemini and DeepSeek as the
+  alternative.
+- `liquid/d1.3-ultra`, `nace-ai/drex-max`, `~perplexity/pplx-decider-latest:free` and
+  `~perplexity/pplx-decider-flash-latest:free` are marked benchmarked, so selecting one no longer
+  raises the unbenchmarked config notice. The two aliases resolved to the benchmarked v1.3
+  checkpoints on 2026-12-08; an alias can move to a new checkpoint without notice.
+- `liquid/d1.3-ultra` and two `:free` Perplexity aliases joined the OpenRouter decision-model list
+  in the weekly update.
+- Bumped the runtime dependency `@opencode/client` and the dev dependency `@opencode/plugin` to
+  2.4.5, `knip` to 6.49.0 and `filelock` to 4.3.0. `astral-sh/setup-uv` moves to 10.4.2 and
+  `actions/setup-node` to a newer v7 commit.
+
+### Security
+
+- Root `overrides` move `cross-spawn` to 7.1.2 and `minimatch` to 11.0.10, clearing
+  GHSA-w3gc-668g-rf8f (high) and GHSA-3924-r96c-gp9w (low) from the development tree. Both come
+  in through the dev dependencies and neither reaches a consumer install
+  ([Development](docs/DEVELOPMENT.md#audit-advisories)).
+
+## [3.9.0] - 2026-12-03
+
+### Added
+
+- A trusted `emergencyBrake` key in the global config: a master switch, a switch for each rule group
+  (`systemDestruction`, `deviceDestruction`, `credentialExport`), and a `trustedHosts` list for the
+  credential-export rule. The defaults keep today's behavior: everything on, no trusted hosts. The
+  project layer and untrusted inline options cannot set it
+  ([Configuration](docs/CONFIGURATION.md#emergency-brake)).
+- Trusted hosts. A `curl` or `wget` that sends credential material only to a listed host no longer
+  trips the credential-export rule, under strict conditions (known options, literal URLs, no
+  proxy or config tampering in the request). The command still goes through policy and the
+  reviewer ([Safety](docs/SAFETY.md#emergency-brake-settings)).
+- `/permission-reviewer` on OpenCode V2: a TUI menu that edits the brake switches and trusted hosts. It
+  writes the global config in place, keeps comments, and asks before turning anything off
+  ([TUI guide](docs/TUI.md#permissions-menu-v2)).
+- On V2, the server re-reads `emergencyBrake` when the global config changes, so an edit applies to
+  the next permission request without a restart. V1 reads it at startup.
+- The V2 `status` RPC reports the brake settings the server is using, and `doctor` prints them.
+  The menu warns when the server has not picked up a change, for example because it runs on
+  another machine.
+
+### Changed
+
+- [Compatibility](docs/COMPATIBILITY.md#supported-versions) lists Windows as a supported OS, checked
+  on a real host like macOS. CI still runs on Linux only, and on Windows SSH and Git enrichment
+  still fall back toward manual review ([Platform notes](docs/COMPATIBILITY.md#platform-notes)).
+- On V2, the `effectiveConfigHash` in the audit log now includes `emergencyBrake`, so it differs
+  from 3.8.x even with the default settings.
+
+### Security
+
+- A request that touches the reviewer's global config file or its directory always goes to you, and
+  never to automatic approval, unless the request only reads. With live reload, an agent that edits
+  `permission-reviewer.jsonc` could otherwise loosen the brake for its next command. The check
+  matches text, so it also catches some harmless requests
+  ([Safety](docs/SAFETY.md#protected-global-config)).
+- The analysis-size limit of the emergency brake cannot be turned off, not even by the master
+  switch.
+
+## [3.8.1] - 2026-12-02
+
+### Changed
+
+- Bumped the runtime dependency `@opencode/client` and the dev dependency `@opencode/plugin` to
+  2.4.3, `@biomejs/biome` to 2.6.9 and `knip` to 6.48.0, with `bun.lock` synchronized. The
+  CodeQL actions move to 4.39.5 and `anchore/sbom-action` to 0.24.4.
+- The real-host tests turn off npm's audit in the host environment. A V1 host npm-installs
+  `@opencode-ai/plugin` the first time it boots with a plugin. Since GHSA-ghv9-86vm-4v8m, the
+  audit of that install takes longer than the activation timeout.
+
+### Security
+
+- Root `overrides` move `glob` to 14.0.6 and `minimatch` to 11.0.8, and add `cross-spawn` 7.1.0
+  and `tar` 8.0.2. `ws` moves to 8.23.0 inside its existing range. That clears
+  GHSA-ghv9-86vm-4v8m (critical, Windows only), GHSA-qxr8-q827-836c, GHSA-cf2h-pxjq-68xw,
+  GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75, GHSA-37g9-w4hg-h9qr, GHSA-7c32-79xj-j3jp and the
+  other `node-tar` advisories from the development tree. Every one of these packages came in
+  through the dev dependencies `@opencode-ai/plugin` and `@opencode/plugin`, and none reaches a
+  consumer install ([Development](docs/DEVELOPMENT.md#audit-advisories)).
+
 ## [3.8.0] - 2026-12-01
 
 ### Added

@@ -344,6 +344,7 @@ config
   mode:       observe (declarative rules audited only; reviewer auto-allow/deny remains active)
   trust:      unknown
   rules:      0 (effectivePolicyHash: <HASH>)
+  emergency brake: on; rules off: none; trusted hosts: 0
 audit
   path:       <TMP>/home/.local/share/opencode/permission-reviewer-audit.jsonl
   writable:   yes
@@ -389,16 +390,51 @@ audit
       "repositoryTrust",
       "policyRuleCount",
       "effectivePolicyHash",
+      "emergencyBrake",
       "configWarnings",
       "configDegraded",
     ]);
     expect(report.config.configWarnings).toEqual([]);
     expect(report.config.configDegraded).toEqual([]);
+    expect(report.config.emergencyBrake).toEqual({
+      enabled: true,
+      rules: {
+        systemDestruction: true,
+        deviceDestruction: true,
+        credentialExport: true,
+      },
+      trustedHosts: [],
+    });
     expect(report.audit).toEqual({
       path: "/dev/null/sub/audit.jsonl",
       writable: false,
       error: "ENOTDIR: not a directory, mkdir '/dev/null/sub'",
     });
+  }, 15_000);
+
+  test("the human report states the emergency brake settings", async () => {
+    fresh();
+    const global = join(home, ".config", "opencode");
+    mkdirSync(global, { recursive: true });
+    writeFileSync(
+      join(global, "permission-reviewer.jsonc"),
+      JSON.stringify({
+        emergencyBrake: {
+          rules: { deviceDestruction: false, credentialExport: false },
+          trustedHosts: ["a.example.com", "*.b.example.com"],
+        },
+      }),
+    );
+    expect((await cli(["doctor"])).stderr).toContain(
+      "\n  emergency brake: on; rules off: deviceDestruction, credentialExport; trusted hosts: 2\n",
+    );
+    writeFileSync(
+      join(global, "permission-reviewer.jsonc"),
+      JSON.stringify({ emergencyBrake: { enabled: false } }),
+    );
+    expect((await cli(["doctor"])).stderr).toContain(
+      "\n  emergency brake: off; rules off: none; trusted hosts: 0\n",
+    );
   }, 15_000);
 
   test("config warnings and degradation are listed in both formats", async () => {

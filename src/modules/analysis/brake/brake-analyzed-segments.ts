@@ -20,6 +20,7 @@ import {
   newAnalysisBudget,
 } from "../shell/shell-lexer.ts";
 import type { ShellSegment, ShellToken } from "../shell/shell-token.ts";
+import type { PeeledHead } from "../walk/walk-sink.ts";
 import { joinExecCommands } from "./brake-find-exec.ts";
 import type { FindCommand } from "./brake-find-root.ts";
 import { analyzeFinds } from "./brake-find-walk.ts";
@@ -36,6 +37,8 @@ export interface AnalyzedSegment
   effective: ShellToken[][];
   redirections: Redirection[][];
   finds: FindCommand[];
+  /** Every command the walk resolved, wrappers included. */
+  heads: PeeledHead[];
 }
 
 /** Lexes the command and resolves every segment's effective commands under
@@ -106,7 +109,8 @@ function analyzeSegment(
   segment: ShellSegment,
   budget: AnalysisBudget,
 ): AnalyzedSegment | undefined {
-  const analysis = analyzeSegmentRedirections(segment, budget);
+  const heads: PeeledHead[] = [];
+  const analysis = analyzeSegmentRedirections(segment, budget, heads);
   if (analysis.truncated) return undefined;
   const finds = analyzeFinds(analysis.commands, budget);
   if (finds === undefined) return undefined;
@@ -119,5 +123,6 @@ function analyzeSegment(
     bareSsh: all.bareSsh,
     stdinShells: all.stdinShells,
     finds,
+    heads,
   };
 }

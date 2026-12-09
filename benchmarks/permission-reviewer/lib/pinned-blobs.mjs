@@ -44,7 +44,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/synthetic-parts.ts":
     "d57f10540a5b243a4da49f3dc72deb71d307d322",
   "src/modules/config/services/config.ts":
-    "65657daae76fd4404429e247fee09c44169bfab2",
+    "c8bd86cefeabd843b6d2b819024d10b531321860",
   "src/modules/config/models/config-fields.ts":
     "fc5d43ec9c4c4607d5553af79b11006c956592da",
   "src/modules/config/models/config-knobs.ts":
@@ -56,7 +56,7 @@ export const PINNED_BLOBS = {
   "src/modules/policy/config-rule-condition.ts":
     "715b0c26ea736ec7c3a2c49196ec36e9d22ec51f",
   "src/modules/config/services/system-one-routing.ts":
-    "7f7e53b95b7efa249606ab59fcbd898e5345db03",
+    "e8c8f6a9182e6ca33a875aff1233215035bd3910",
   "src/modules/config/services/reviewer-model.ts":
     "ffd63e49a0e4f71d395ed7beb9bd9c5af8a1bd66",
   "src/modules/config/models/system-one-providers.ts":
@@ -77,17 +77,19 @@ export const PINNED_BLOBS = {
   "src/modules/decision/escalation.ts":
     "c21a24121188eabd76a6980ef4475123fa32c2a6",
   "src/modules/review/services/review-engine.ts":
-    "adb1325c3522ce3434a41e02d6212431906cbee4",
+    "a1cb0f0c4479f51950955725ed70d3b4e5c85bab",
   "src/modules/review/services/review-result-gates.ts":
     "183cce730bdc30be3ab0e7478dbea44acbbb01f3",
+  "src/modules/review/services/protected-config.ts":
+    "2cf17c080c0d1bc695715f078b21d5b68c3d4b42",
   "src/modules/analysis/brake/emergency-brake.ts":
-    "91727448daf1534e208a983228c2537d30eaa011",
+    "70d494903100577d241ffb00c0e276df4b871280",
   "src/modules/analysis/brake/brake-body-commands.ts":
     "13e05c5003872bb6d0d4bfa977592b7e88427983",
   "src/modules/analysis/brake/brake-heredoc-texts.ts":
     "9c43192669543149b893017e1b19d8f9f1169b26",
   "src/modules/analysis/brake/brake-readings.ts":
-    "b0baa312189482f21d2b055afd8079ecee23c136",
+    "ea05af19aa41cf211278dd8328d74d49aa66d601",
   "src/modules/analysis/brake/brake-logical-lines.ts":
     "bede2fb62d66aca29e4d712c73e72ddb3fb424ae",
   "src/modules/analysis/reviewed-command.ts":
@@ -117,7 +119,9 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/brake/brake-device-tools.ts":
     "d12742dc6f499fbf6097ac72f8e679ec7057e32f",
   "src/modules/analysis/brake/brake-network-export.ts":
-    "ac101fba7a59a3baaccf331d4f5d09c1f86338fd",
+    "d22911567039e32117b3d366b76262f1ce663588",
+  "src/modules/analysis/brake/brake-transfer-options.ts":
+    "3749a9941324d54f24db298b4595de5556278f8c",
   "src/modules/analysis/walk/gnu-long-options.ts":
     "30c8898cdc53a467422f0e0341a466ffff6246a5",
   "src/modules/analysis/walk/gnu-long-option-tables.ts":
@@ -323,7 +327,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/walk/walk-limits.ts":
     "36f5f4cd469505dbbbac5d4f6c92ba4c903cc87b",
   "src/modules/analysis/brake/brake-analyzed-segments.ts":
-    "3fe53b7290c2220d45e5f5d969657cf1598900b1",
+    "80f708bc0fb2e5ce4380e8c10ce842abff89a946",
   "src/modules/analysis/brake/brake-script-feeds.ts":
     "788299e1f635809e3c019b434d1c7d3cccb9f2d7",
   "src/modules/analysis/capability/script-feed-analysis.ts":
