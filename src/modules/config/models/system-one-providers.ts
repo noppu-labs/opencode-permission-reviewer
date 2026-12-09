@@ -21,16 +21,12 @@ export interface SystemOneProvider {
 const JEV_MODEL = /^jev(?:-|$)/;
 const COMMANDCODE_JEV = "typesafe/jev";
 
-// Liquid and Baseten release new decision models faster than this plugin
-// ships, so accept the family and let the provider reject unknown ids.
+// Match each provider's decision-model family instead of keeping a list of
+// ids up to date; the provider rejects an id it does not serve.
 const LIQUID_DECISION_MODEL = /^d\d(?:[.-][a-z0-9.-]+)?$/;
 const BASETEN_DECISION_MODEL = /^decision-models\/baseten-[a-z0-9.-]+$/;
-
-// SubQ versions its Snap/Savant decisions as `subq-snap-1.3` with a
-// `subq-snap-latest` alias, and echoes the requested id back.
-const SUBQ_DECISION_MODEL = /^subq-(?:snap|savant)-[a-z0-9.-]+$/;
-const isSubqDecisionModel = (modelID: string): boolean =>
-  SUBQ_DECISION_MODEL.test(modelID);
+// Only Snap is a decision model; Savant is SubQ's chat model.
+const SUBQ_DECISION_MODEL = /^subq-snap-[a-z0-9.-]+$/;
 
 const isJev = (modelID: string): boolean => JEV_MODEL.test(modelID);
 const returnsJev = (_modelID: string, returned: string): boolean =>
@@ -146,7 +142,7 @@ export const SYSTEM_ONE_PROVIDERS: Readonly<Record<string, SystemOneProvider>> =
     subq: {
       keyEnv: "SUBQ_API_KEY",
       baseURL: "https://api.subq.ai",
-      accepts: isSubqDecisionModel,
+      accepts: (modelID: string): boolean => SUBQ_DECISION_MODEL.test(modelID),
       acceptsResponse: sameModel,
     },
     openrouter: {

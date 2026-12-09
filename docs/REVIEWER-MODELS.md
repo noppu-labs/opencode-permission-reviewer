@@ -33,7 +33,7 @@ more or take longer without always improving the result.
 
 System One reviewers are decision models that answer a fixed set of typed questions instead of
 running a chat session. The plugin supports Jev, Liquid AI's d1 models, Baseten's decision models,
-SubQ's Snap and Savant models, plus the decision models on OpenRouter.
+SubQ's Snap models, plus the decision models on OpenRouter.
 
 Set `model` in the trusted global `~/.config/opencode/permission-reviewer.jsonc`, and put the
 matching key in the OpenCode server process environment before you start OpenCode. The System One
@@ -61,11 +61,6 @@ For Liquid AI, create a key in the Liquid Console; its keys start with `liquid_`
 such as the `liquid` inference router in OpenCode's model catalog, also read `LIQUID_API_KEY`. The
 plugin refuses to send a key that is not shaped like a Liquid AI key, and the review follows the
 failure settings instead. The error message never contains the key.
-
-Liquid AI, Baseten and SubQ each accept a whole model family rather than a fixed list, so a newer
-model works without a plugin update. For SubQ, any `subq-snap-<version>` or `subq-savant-<version>`
-ID is routed this way, including `subq-snap-latest`. The plugin sends the configured ID to the
-provider, and an ID the provider does not serve fails there.
 
 ### Choosing a decision model
 

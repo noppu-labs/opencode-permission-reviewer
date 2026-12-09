@@ -226,15 +226,15 @@ describe("System One providers", () => {
       expect(isSystemOneReviewerModel(model)).toBe(false);
   });
 
-  test("accepts SubQ Snap and Savant by family and latest alias, rejects unknown ids", () => {
+  test("accepts SubQ Snap by family and latest alias, rejects Savant and unknown ids", () => {
     for (const model of [
       "subq/subq-snap-1.3",
       "subq/subq-snap-latest",
       "subq/subq-snap-9.9",
-      "subq/subq-savant-1.4",
     ])
       expect(isSystemOneReviewerModel(model)).toBe(true);
-    expect(isSystemOneReviewerModel("subq/other-model")).toBe(false);
+    for (const model of ["subq/subq-savant-1.4", "subq/other-model"])
+      expect(isSystemOneReviewerModel(model)).toBe(false);
   });
 
   test("never sends a Liquid key with the wrong shape", async () => {
