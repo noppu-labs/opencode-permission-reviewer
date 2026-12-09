@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.9.2] - 2026-12-09
+## [3.9.2] - 2026-12-10
 
 ### Added
 
@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Liquid AI and Baseten decision models are matched by model family instead of a fixed list, so a
   new model works without a plugin update. The provider still rejects an ID it does not serve.
+- Bumped the runtime dependency `@opencode/client` and the dev dependency `@opencode/plugin` to
+  2.4.6, and `knip` to 6.50.0.
 
 ## [3.9.1] - 2026-12-08
 
