@@ -61,7 +61,7 @@ test("resolves against the plugin's real provider table", () => {
   assert.throws(
     () =>
       resolveSystemOneModel(
-        { ...clef, provider: "liquid-ai", model: "d9" },
+        { ...clef, provider: "liquid-ai", model: "lfm-2.5" },
         SYSTEM_ONE_PROVIDERS,
       ),
     /not a System One model the plugin accepts/,

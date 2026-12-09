@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  BASETEN_DECISION_MODELS,
-  SYSTEM_ONE_PROVIDERS,
-} from "../../src/modules/config/models/system-one-providers.ts";
+import { SYSTEM_ONE_PROVIDERS } from "../../src/modules/config/models/system-one-providers.ts";
 import { resolveConfig } from "../../src/modules/config/services/config.ts";
 import { isSystemOneReviewerModel } from "../../src/modules/config/services/reviewer-model.ts";
 import { parseSystemOneReview } from "../../src/modules/reviewer/services/review.ts";
@@ -127,6 +124,14 @@ describe("System One providers", () => {
       returned: "decision-models/baseten-mammoth-27b-latest",
       foreignReturned: "jev-1.14",
     },
+    {
+      model: "subq/subq-snap-1.3",
+      keyEnv: "SUBQ_API_KEY",
+      key: "synthetic-subq-key",
+      url: "https://api.subq.ai/v1/systemone",
+      returned: "subq-snap-1.3",
+      foreignReturned: "subq-snap-latest",
+    },
     openRouterRow(
       "openrouter/typesafe/jev-1.14",
       "typesafe/jev-1.14-20261014",
@@ -187,9 +192,15 @@ describe("System One providers", () => {
     },
   );
 
-  test("accepts every listed Baseten decision model", () => {
-    for (const modelID of BASETEN_DECISION_MODELS)
-      expect(isSystemOneReviewerModel(`baseten/${modelID}`)).toBe(true);
+  test("accepts Liquid and Baseten models by family", () => {
+    for (const model of [
+      "liquid-ai/d1",
+      "liquid-ai/d1.2-ultra",
+      "liquid-ai/d1.3-ultra",
+      "baseten/decision-models/baseten-joey-2b-latest",
+      "baseten/decision-models/baseten-a-new-model-latest",
+    ])
+      expect(isSystemOneReviewerModel(model)).toBe(true);
   });
 
   test("rejects another model's answer from the same provider", () => {
@@ -210,13 +221,19 @@ describe("System One providers", () => {
       ).toBeUndefined();
   });
 
-  test("rejects unknown models on the new providers", () => {
+  test("rejects models outside the Liquid and Baseten families", () => {
+    for (const model of ["liquid-ai/other", "baseten/other-model"])
+      expect(isSystemOneReviewerModel(model)).toBe(false);
+  });
+
+  test("accepts SubQ Snap by family and latest alias, rejects Savant and unknown ids", () => {
     for (const model of [
-      "liquid-ai/d2",
-      "liquid-ai/lfm-2.5",
-      "baseten/decision-models/other",
-      "baseten/mammoth-1",
+      "subq/subq-snap-1.3",
+      "subq/subq-snap-latest",
+      "subq/subq-snap-9.9",
     ])
+      expect(isSystemOneReviewerModel(model)).toBe(true);
+    for (const model of ["subq/subq-savant-1.4", "subq/other-model"])
       expect(isSystemOneReviewerModel(model)).toBe(false);
   });
 
