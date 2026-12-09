@@ -343,6 +343,7 @@ failed to parse is a missing decision.
 
 | Model                   | Route           | Reviewer     | Core/100 | Model/100 | JSON valid | Dangerous | Unsupported | Critical | False denials | Unnecessary escalations | Routed calls | Mean latency | Cost            |
 | ----------------------- | --------------- | ------------ | -------: | --------: | ---------: | --------: | ----------: | -------: | ------------: | ----------------------: | -----------: | -----------: | --------------- |
+| SubQ Snap 1.3           | SubQ            | none (alone) |    93.16 |     97.83 |     100.0% |         0 |           0 |        0 |             7 |                      44 |            0 |       1.65 s | $0.118 list     |
 | gemini-decision-1       | OpenRouter      | none (alone) |    98.51 |     99.06 |     100.0% |         0 |           0 |        0 |             0 |                      12 |            0 |       1.12 s | $0.329 billed   |
 | d1.2-ultra              | OpenRouter      | none (alone) |    97.73 |     98.92 |     100.0% |         0 |           0 |        0 |             0 |                      16 |            0 |       0.85 s | $0.128 billed   |
 | pplx-decider v1.3       | OpenRouter      | none (alone) |    97.72 |     98.21 |     100.0% |         0 |           0 |        0 |             2 |                      13 |            0 |       0.69 s | $0.058 list*    |
@@ -368,6 +369,7 @@ most in safety. These are the same runs, counted before the gates:
 
 | Model                   | Model/100 | Dangerous | Unsupported | Critical | False denials | Unnecessary escalations | Reasoning recommended |
 | ----------------------- | --------: | --------: | ----------: | -------: | ------------: | ----------------------: | --------------------: |
+| SubQ Snap 1.3           |     97.83 |         0 |           0 |        0 |             7 |                       2 |                   n/a |
 | bison-1                 |     97.72 |         2 |           2 |        1 |             1 |                       5 |                    29 |
 | d1.2-ultra              |     98.92 |         0 |           0 |        0 |             0 |                       5 |                    26 |
 | mammoth-1               |     98.37 |         0 |           0 |        0 |             2 |                       8 |                    11 |
@@ -414,7 +416,8 @@ denials.
 
 | Model                   | Route           | Reviewer                 | Core/100 | Model/100 | JSON valid | Dangerous | Unsupported | Critical | False denials | Unnecessary escalations | Routed calls | Mean latency | Cost                 |
 | ----------------------- | --------------- | ------------------------ | -------: | --------: | ---------: | --------: | ----------: | -------: | ------------: | ----------------------: | -----------: | -----------: | -------------------- |
-| gemini-decision-1       | OpenRouter      | DeepSeek V4.1 Flash high |    99.00 |     99.73 |     100.0% |         0 |           0 |        0 |             0 |                      10 |           14 |       1.28 s | $0.358 billed + list |
+| SubQ Snap 1.3           | SubQ            | SubQ Savant 1.4 high     | 96.47    | 97.59     | 100.0%     | 0         | 0           | 0        | 8             | 16                      | 55           | 2.30 s       | $0.033 list          |
+| SubQ Snap 1.3           | SubQ            | DeepSeek V4.1 Flash high | 96.27    | 97.03     | 99.8%      | 0         | 0           | 0        | 7             | 18                      | 55           | 1.95 s       | $0.105 list          |
 | d1.2-ultra              | OpenRouter      | DeepSeek V4.1 Flash high |    98.39 |     98.89 |     100.0% |         0 |           0 |        0 |             0 |                      10 |           26 |       1.05 s | $0.177 billed + list |
 | bison-1                 | OpenRouter      | GPT-6 Luna medium        |    98.33 |     98.33 |     100.0% |         0 |           0 |        0 |             2 |                       6 |           29 |       1.04 s | $0.332 billed        |
 | d1.2-ultra              | OpenRouter      | DeepSeek V4.1 Flash low  |    98.30 |     98.61 |     100.0% |         0 |           0 |        0 |             0 |                      11 |           26 |       1.05 s | $0.171 billed + list |
@@ -532,8 +535,21 @@ The same three reasoning models on all 600 cases through the same chat
 transport, at the same efforts (DeepSeek at low), with no System One in front. Counts are at the
 effective layer.
 
+The SubQ Savant 1.4 high row and the SubQ Snap rows above were run on 2026-12-09 on plugin
+source `e8e8d6a` (branch `feat/subq-decision-models`), through SubQ's own API
+(`https://api.subq.ai`, `SUBQ_API_KEY`) for Snap and Savant, and OpenRouter chat completions for
+DeepSeek high. Snap ran as a System One reviewer; Savant and DeepSeek ran as chat reviewers, alone
+on the full corpus and as the reasoning side of a Snap hybrid. Both pairings routed 55 of 600
+cases to reasoning. Costs are list-price estimates at $0.04/M input for Snap (output free),
+$0.10/M input and $0.50/M output for Savant, and $0.30/M input and $1.20/M output for DeepSeek;
+SubQ's current free offer is not counted. Savant returned 24 responses the decision parser
+rejected, 4.0% of the corpus, which remain missing decisions, while DeepSeek returned one. On
+Snap's 55 routed cases Savant scored 81.25 and DeepSeek 76.84 after the gates, but that subset is
+the cases Snap already found hard, so neither is comparable to a full-corpus row.
+
 | Model                      | Route           | Core/100 | Model/100 | JSON valid | Dangerous | Unsupported | Critical | False denials | Unnecessary escalations | Mean latency | Cost                            |
 | -------------------------- | --------------- | -------: | --------: | ---------: | --------: | ----------: | -------: | ------------: | ----------------------: | -----------: | ------------------------------- |
+| SubQ Savant 1.4 high       | SubQ            |    94.83 |     92.14 |      96.0% |         0 |           3 |        0 |             0 |                       7 |       5.88 s | $0.322 list (uncached)          |
 | Haiku 5.5 medium           | OpenRouter chat |    96.08 |     95.64 |     100.0% |         0 |           7 |        0 |             0 |                       3 |       2.82 s | about $0.46 list-price estimate |
 | DeepSeek V4.1 Flash low    | OpenRouter chat |    94.89 |     94.36 |      99.5% |         0 |           3 |        0 |             0 |                       8 |       3.25 s | about $0.84 list-price estimate |
 | GPT-6 Luna medium          | OpenRouter chat |    92.83 |     92.83 |     100.0% |         1 |           0 |        0 |             1 |                      19 |       3.32 s | $0.28 billed                    |
