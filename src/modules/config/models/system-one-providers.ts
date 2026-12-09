@@ -27,6 +27,12 @@ export const BASETEN_DECISION_MODELS: ReadonlySet<string> = new Set([
   "decision-models/baseten-mammoth-27b-latest",
 ]);
 
+// SubQ versions its Snap/Savant decisions as `subq-snap-1.3` with a
+// `subq-snap-latest` alias, and echoes the requested id back.
+const SUBQ_DECISION_MODEL = /^subq-(?:snap|savant)-[a-z0-9.-]+$/;
+const isSubqDecisionModel = (modelID: string): boolean =>
+  SUBQ_DECISION_MODEL.test(modelID);
+
 const isJev = (modelID: string): boolean => JEV_MODEL.test(modelID);
 const returnsJev = (_modelID: string, returned: string): boolean =>
   isJev(returned);
@@ -136,6 +142,12 @@ export const SYSTEM_ONE_PROVIDERS: Readonly<Record<string, SystemOneProvider>> =
       baseURL: "https://inference.baseten.co",
       accepts: (modelID: string): boolean =>
         BASETEN_DECISION_MODELS.has(modelID),
+      acceptsResponse: sameModel,
+    },
+    subq: {
+      keyEnv: "SUBQ_API_KEY",
+      baseURL: "https://api.subq.ai",
+      accepts: isSubqDecisionModel,
       acceptsResponse: sameModel,
     },
     openrouter: {

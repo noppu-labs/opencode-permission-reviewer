@@ -127,6 +127,14 @@ describe("System One providers", () => {
       returned: "decision-models/baseten-mammoth-27b-latest",
       foreignReturned: "jev-1.14",
     },
+    {
+      model: "subq/subq-snap-1.3",
+      keyEnv: "SUBQ_API_KEY",
+      key: "synthetic-subq-key",
+      url: "https://api.subq.ai/v1/systemone",
+      returned: "subq-snap-1.3",
+      foreignReturned: "subq-snap-latest",
+    },
     openRouterRow(
       "openrouter/typesafe/jev-1.14",
       "typesafe/jev-1.14-20261014",
@@ -217,6 +225,17 @@ describe("System One providers", () => {
       "baseten/decision-models/other",
       "baseten/mammoth-1",
     ])
+      expect(isSystemOneReviewerModel(model)).toBe(false);
+  });
+
+  test("accepts SubQ Snap by family and latest alias, rejects unknown ids", () => {
+    for (const model of [
+      "subq/subq-snap-1.3",
+      "subq/subq-snap-latest",
+      "subq/subq-savant-1.4",
+    ])
+      expect(isSystemOneReviewerModel(model)).toBe(true);
+    for (const model of ["subq/other-model"])
       expect(isSystemOneReviewerModel(model)).toBe(false);
   });
 
