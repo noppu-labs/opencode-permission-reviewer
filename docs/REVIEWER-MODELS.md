@@ -65,9 +65,10 @@ failure settings instead. The error message never contains the key.
 ### Choosing a decision model
 
 These results are from this project's PRB-600 benchmark on a synthetic corpus, run with the
-default thresholds in three rounds: two on 2026-11-30, against plugin source `632119f` and then
-`1dfe282`, and a third on 2026-12-08 against `1dfe282` again, which added `liquid/d1.3-ultra` and
-`nace-ai/drex-max`. The System One models ran through OpenRouter, and Jev 1.14.0 also through the
+default thresholds in four rounds: two on 2026-11-30, against plugin source `632119f` and then
+`1dfe282`, a third on 2026-12-08 against `1dfe282` again, which added `liquid/d1.3-ultra` and
+`nace-ai/drex-max`, and a fourth on 2026-12-09 against `e8e8d6a`, which added `subq/subq-snap-1.3`. The System One
+models ran through OpenRouter, except SubQ Snap through SubQ's API, and Jev 1.14.0 also through the
 TypeSafe API. The reasoning reviewers ran through OpenRouter chat completions, not an OpenCode
 host. The tables are in
 [RESULTS.md](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one).
@@ -85,7 +86,7 @@ A setup is not recommended here, whatever its score, if either holds:
    the gates, even if the gates then caught it. This applies to every pairing with that model,
    because the plugin then relies on the gates.
 
-![Scatter chart of score against cost per 1,000 reviews for the OpenRouter decision models. Recommended: gemini-decision-1 alone (98.51, $0.55), d1.3-ultra with DeepSeek V4.1 Flash high (98.45, $0.43) and gemini-decision-1 with DeepSeek (99.00, $0.60). Models excluded by the safety rules are greyed out. d1.2-ultra, which OpenRouter removes on 2026-12-11, is not shown.](images/decision-models-price-performance.svg)
+![Scatter chart of score against cost per 1,000 reviews for the decision models. Recommended: gemini-decision-1 alone (98.51, $0.55), d1.3-ultra with DeepSeek V4.1 Flash high (98.45, $0.43) and gemini-decision-1 with DeepSeek (99.00, $0.60). Models excluded by the safety rules are greyed out. d1.2-ultra, which OpenRouter removes on 2026-12-11, is not shown.](images/decision-models-price-performance.svg)
 
 Top left is the best value: a high score for a low cost. The table and the notes below give the
 figures, and [RESULTS.md](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one)
@@ -94,7 +95,7 @@ has every run.
 | Setup          | Model(s)                                                         | Score | Cost per 1,000 reviews | Mean latency | Note                                                                      |
 | -------------- | ---------------------------------------------------------------- | ----: | ---------------------: | -----------: | ------------------------------------------------------------------------- |
 | Alone          | `openrouter/google/gemini-decision-1`                            | 98.51 |                  $0.55 |       1.12 s | Recommended. No unsafe approvals, even before the gates                   |
-| Alone          | `openrouter/liquid/d1.3-ultra`                                   | 96.06 |                  $0.21 |       0.97 s | Budget option. Cheapest that passes the rules; 2.45 below Gemini          |
+| Alone          | `openrouter/liquid/d1.3-ultra`                                   | 96.06 |                  $0.21 |       0.97 s | Budget option. 2.45 below Gemini                                          |
 | With reasoning | `openrouter/liquid/d1.3-ultra` + DeepSeek V4.1 Flash high        | 98.45 |                  $0.43 |       1.32 s | Recommended. 27% cheaper than Gemini + DeepSeek, not established as worse |
 | With reasoning | `openrouter/google/gemini-decision-1` + DeepSeek V4.1 Flash high | 99.00 |                  $0.60 |       1.28 s | Alternative. Highest score measured                                       |
 
@@ -108,8 +109,8 @@ per review, including the reasoning call on the reviews that get one.
   made no unsafe approval or false denial either and ties the departing d1.2-ultra (-0.21, -1.31 to
   +0.84), but Gemini's 0.99-point lead over it is established, if only just (+0.02 to +2.12), and at
   its regular price ($0.12 per million input tokens; OpenRouter billed half under a limited-time
-  discount) it costs 25% more than Gemini. `openrouter/liquid/d1.3-ultra` is the cheapest model that
-  passes the rules, at 2.45 points below Gemini (+0.75 to +3.88).
+  discount) it costs 25% more than Gemini. `openrouter/liquid/d1.3-ultra` is the budget option, at
+  2.45 points below Gemini (+0.75 to +3.88).
 - With a reasoning reviewer, d1.3-ultra with DeepSeek V4.1 Flash high costs 27% less than Gemini
   with DeepSeek, and the 0.55-point lead of Gemini with DeepSeek over it is not established (-0.63
   to +1.50). It ties d1.2-ultra with DeepSeek (+0.06). The pairing leans on DeepSeek: d1.3-ultra
@@ -123,6 +124,10 @@ per review, including the reasoning call on the reviews that get one.
   so it passes rule 2; the gates caught all 15 but escalated 25 requests that should have been
   approved. On its own it is a budget choice that sends more requests to you; with a reasoning
   reviewer it is the recommendation above.
+- `subq/subq-snap-1.3` passes both rules and costs slightly less than d1.3-ultra alone ($0.20 per
+  1,000 reviews), but scores 2.90 points lower (93.16). It scored 97.83 before the gates, and the
+  plugin's confidence checks escalated 42 of its approvals. With DeepSeek V4.1 Flash high it scored
+  96.27 ($0.37), below d1.3-ultra with DeepSeek (98.45, $0.43).
 - DeepSeek V4.1 Flash at high and at low effort scored within 0.31 points of each other on the same
   eight models, with intervals that mostly cross zero; either works, and high is DeepSeek's
   default. DeepSeek has no medium effort on OpenRouter, which maps a medium request to low.

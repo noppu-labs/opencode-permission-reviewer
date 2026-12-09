@@ -7,20 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.9.2] - 2026-12-09
+## [3.9.2] - 2026-12-10
 
 ### Added
 
 - SubQ as a System One provider: `subq/subq-snap-1.3` and `subq/subq-snap-latest`, with the key
   read from `SUBQ_API_KEY` ([Reviewer models](docs/REVIEWER-MODELS.md#system-one-reviewers)).
-- `subq/subq-snap-1.3` alone and with SubQ Savant 1.4 high or DeepSeek V4.1 Flash high, plus Savant
-  and DeepSeek V4.1 Flash high alone, in
-  [RESULTS.md](benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one).
+- A fourth benchmark round (2026-12-09) adds `subq/subq-snap-1.3`, alone and with SubQ Savant 1.4
+  high or DeepSeek V4.1 Flash high, plus Savant and DeepSeek V4.1 Flash high alone, to
+  [RESULTS.md](benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one). Snap alone
+  and with DeepSeek are in the chart, which now covers every decision model, not only those on
+  OpenRouter.
 
 ### Changed
 
 - Liquid AI and Baseten decision models are matched by model family instead of a fixed list, so a
   new model works without a plugin update. The provider still rejects an ID it does not serve.
+- Bumped the runtime dependency `@opencode/client` and the dev dependency `@opencode/plugin` to
+  2.4.6, and `knip` to 6.50.0.
 
 ## [3.9.1] - 2026-12-08
 

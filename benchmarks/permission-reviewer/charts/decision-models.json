@@ -1,5 +1,5 @@
 {
-  "title": "OpenRouter decision models: score vs cost (PRB-600)",
+  "title": "Decision models: score vs cost (PRB-600)",
   "setups": [
     {
       "name": "gemini-decision-1",
@@ -71,6 +71,13 @@
       "status": "passes",
       "score": 93.91,
       "costPer1000": 0.21
+    },
+    {
+      "name": "SubQ Snap 1.3",
+      "kind": "alone",
+      "status": "passes",
+      "score": 93.16,
+      "costPer1000": 0.2
     },
     {
       "name": "groundhog-1",
@@ -185,6 +192,13 @@
       "status": "passes",
       "score": 97.24,
       "costPer1000": 0.36
+    },
+    {
+      "name": "SubQ Snap 1.3 + DeepSeek",
+      "kind": "paired",
+      "status": "passes",
+      "score": 96.27,
+      "costPer1000": 0.37
     },
     {
       "name": "heygen-decision-1 + DeepSeek",
