@@ -8,8 +8,8 @@ layering, see [Configuration](CONFIGURATION.md).
 
 By default the reviewer is a normal OpenCode model invocation with every operational tool denied
 at the session-permission level, so it can be any model from any provider you have configured.
-System One models (Jev, Liquid AI d1, Baseten and OpenRouter decision models) automatically use the typed
-System One API instead.
+System One models (Jev, Liquid AI d1, Baseten, SubQ and OpenRouter decision models) automatically
+use the typed System One API instead.
 
 The model options are:
 
@@ -32,8 +32,8 @@ more or take longer without always improving the result.
 ## System One reviewers
 
 System One reviewers are decision models that answer a fixed set of typed questions instead of
-running a chat session. The plugin supports Jev, Liquid AI's d1 models and Baseten's decision
-models, plus the decision models on OpenRouter.
+running a chat session. The plugin supports Jev, Liquid AI's d1 models, Baseten's decision models,
+SubQ's Snap models, plus the decision models on OpenRouter.
 
 Set `model` in the trusted global `~/.config/opencode/permission-reviewer.jsonc`, and put the
 matching key in the OpenCode server process environment before you start OpenCode. The System One
@@ -49,6 +49,7 @@ The supported routes are:
 | `commandcode/typesafe/jev`                                                                                     | `CMD_API_KEY`                 | [Command Code Provider API](https://commandcode.ai/docs/provider#decision-models-typesafejev) |
 | `liquid-ai/d1` (or `liquid-ai/d1-ultra`)                                                                       | `LIQUID_API_KEY`              | [Liquid AI](https://docs.liquid.ai/lfm/models/d1)                                             |
 | `baseten/decision-models/baseten-mammoth-27b-latest` (or `baseten/decision-models/baseten-elephant-9b-latest`) | `BASETEN_API_KEY`             | [Baseten](https://docs.baseten.co/inference/model-apis/decision-models)                       |
+| `subq/subq-snap-1.3` (or `subq/subq-snap-latest`)                                                              | `SUBQ_API_KEY`                | [SubQ](https://docs.subq.ai/)                                                                 |
 | `openrouter/typesafe/jev-1.14` (see [OpenRouter](#openrouter))                                                 | `OPENROUTER_API_KEY`          | [OpenRouter](https://openrouter.ai/docs)                                                      |
 
 Command Code requires an API-enabled plan such as GOAT, Pro, Max, Team, or Provider. The Go plan

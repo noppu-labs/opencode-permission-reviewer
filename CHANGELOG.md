@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.2] - 2026-12-09
+
+### Added
+
+- SubQ as a System One provider: `subq/subq-snap-1.3` and `subq/subq-snap-latest`, with the key
+  read from `SUBQ_API_KEY` ([Reviewer models](docs/REVIEWER-MODELS.md#system-one-reviewers)).
+- `subq/subq-snap-1.3` alone and with SubQ Savant 1.4 high or DeepSeek V4.1 Flash high, plus Savant
+  and DeepSeek V4.1 Flash high alone, in
+  [RESULTS.md](benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one).
+
+### Changed
+
+- Liquid AI and Baseten decision models are matched by model family instead of a fixed list, so a
+  new model works without a plugin update. The provider still rejects an ID it does not serve.
+
 ## [3.9.1] - 2026-12-08
 
 ### Added

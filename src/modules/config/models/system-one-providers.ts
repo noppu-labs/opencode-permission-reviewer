@@ -20,12 +20,13 @@ export interface SystemOneProvider {
 
 const JEV_MODEL = /^jev(?:-|$)/;
 const COMMANDCODE_JEV = "typesafe/jev";
-const LIQUID_DECISION_MODELS: ReadonlySet<string> = new Set(["d1", "d1-ultra"]);
 
-export const BASETEN_DECISION_MODELS: ReadonlySet<string> = new Set([
-  "decision-models/baseten-elephant-9b-latest",
-  "decision-models/baseten-mammoth-27b-latest",
-]);
+// Match each provider's decision-model family instead of keeping a list of
+// ids up to date; the provider rejects an id it does not serve.
+const LIQUID_DECISION_MODEL = /^d\d(?:[.-][a-z0-9.-]+)?$/;
+const BASETEN_DECISION_MODEL = /^decision-models\/baseten-[a-z0-9.-]+$/;
+// Only Snap is a decision model; Savant is SubQ's chat model.
+const SUBQ_DECISION_MODEL = /^subq-snap-[a-z0-9.-]+$/;
 
 const isJev = (modelID: string): boolean => JEV_MODEL.test(modelID);
 const returnsJev = (_modelID: string, returned: string): boolean =>
@@ -128,14 +129,20 @@ export const SYSTEM_ONE_PROVIDERS: Readonly<Record<string, SystemOneProvider>> =
           'LIQUID_API_KEY is not a Liquid AI key (expected the "liquid_" prefix)',
       },
       accepts: (modelID: string): boolean =>
-        LIQUID_DECISION_MODELS.has(modelID),
+        LIQUID_DECISION_MODEL.test(modelID),
       acceptsResponse: sameModel,
     },
     baseten: {
       keyEnv: "BASETEN_API_KEY",
       baseURL: "https://inference.baseten.co",
       accepts: (modelID: string): boolean =>
-        BASETEN_DECISION_MODELS.has(modelID),
+        BASETEN_DECISION_MODEL.test(modelID),
+      acceptsResponse: sameModel,
+    },
+    subq: {
+      keyEnv: "SUBQ_API_KEY",
+      baseURL: "https://api.subq.ai",
+      accepts: (modelID: string): boolean => SUBQ_DECISION_MODEL.test(modelID),
       acceptsResponse: sameModel,
     },
     openrouter: {
