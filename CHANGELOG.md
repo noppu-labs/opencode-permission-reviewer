@@ -62,6 +62,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A System One request failure no longer carries the API key in its error text.
 - The emergency brake and the capability facts now check the command after `if`, `while`,
   `until`, `coproc`, `function name {` and `time`, including nested conditions.
+- Evidence that follows a `cd` now sees the directory through `pushd`, conditions, loops, braces
+  and pipelines, and `cd ~` resolves to the home directory. Commands whose directory cannot be
+  known from the command text are shown with an unknown directory instead of a guessed one.
 
 ## [3.9.3] - 2026-12-19
 

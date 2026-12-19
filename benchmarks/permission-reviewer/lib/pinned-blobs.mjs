@@ -167,7 +167,9 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/walk/effective-command-walk.ts":
     "211cb562cf0de331cf1f718cf49dcdd4d52e4ea5",
   "src/modules/analysis/shell/shell-wrapper-options.ts":
-    "454e5b7632e919be53df1f73cd5f4d610e62079f",
+    "22217f6cd35fed60890077e75307f7db4b23d0eb",
+  "src/modules/analysis/shell/command-header.ts":
+    "ab169aaf5db403abcdaba6712c0c5ff017032ce0",
   "src/modules/analysis/shell/shell-command-strings.ts":
     "7628a529bd65b238d7a68c1f39ca051295be6c18",
   "src/modules/analysis/walk/env-split-string.ts":
@@ -332,7 +334,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/heredoc/heredoc-string-bodies.ts":
     "d9f59e88cb2e70259a7a819c603943c66dd190ab",
   "src/modules/analysis/walk/command-segments.ts":
-    "5b172206b06d7b35dca9665d661fefaaecc72fc1",
+    "ddec94e1fe21591315089af078ad40ad0a251f36",
   "src/modules/analysis/shell/shell-substitution-arithmetic.ts":
     "c999a306376d875de0baac214c79edcd844602de",
   "src/modules/analysis/shell/shell-substitution-expansion.ts":

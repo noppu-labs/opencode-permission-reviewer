@@ -293,6 +293,10 @@ Only regular text files inside the working directory, the worktree, or `/tmp/ope
 included. A `cd` inside the reviewed command can move the resolution base for relative paths, but
 it never creates new approved roots: `cd /outside && python x.py` resolves in `/outside` and stays
 blocked.
+The directory follows `cd` and `pushd` through conditions, loops, braces and pipelines. When the
+command text cannot tell which directory a later command runs in (a function, `eval` or `source`,
+a here-document after a `cd`), its relative paths are reported as unresolved instead of being read
+from a guessed directory.
 
 Git state inspection is contained to the same roots. A `cd /other/repo && git …` or
 `git -C /other/repo …` yields an explicitly unavailable snapshot instead of reading an unrelated

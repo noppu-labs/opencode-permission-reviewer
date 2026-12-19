@@ -1,14 +1,11 @@
 // Shell command segments with the working directory tracked across cd chains and subshell groups,
 // shared by the ssh, local-script, package-script and git evidence.
 
-import { basename, resolve } from "node:path";
-import { commandSegments } from "./command-segments.ts";
 import {
-  applyGrouping,
-  applyPendingCd,
-  type DirectoryTracker,
-  recordCd,
-} from "./directory-tracker.ts";
+  type CommandDirectory,
+  trackCommandDirectories,
+} from "./command-directories.ts";
+import { directorySegments } from "./command-segments.ts";
 
 export interface ShellCommandSegmentWithDirectory {
   tokens: string[];
@@ -17,33 +14,28 @@ export interface ShellCommandSegmentWithDirectory {
   directoryReason?: string;
 }
 
+// The single-directory view of `trackCommandDirectories`: a certain directory,
+// or the reason there is none (candidates collapse to their reason).
 export function shellCommandSegmentsWithDirectory(
   command: string,
   initialDirectory: string,
 ): ShellCommandSegmentWithDirectory[] {
-  const tracker: DirectoryTracker = {
-    directory: resolve(initialDirectory),
-    directoryReason: undefined,
-    pendingCd: undefined,
-    subshellStates: [],
-  };
-  const result: ShellCommandSegmentWithDirectory[] = [];
-  for (const segment of commandSegments(command)) {
-    applyPendingCd(tracker, segment.preceding);
-    result.push({
-      ...segment,
-      ...(tracker.directory === undefined
-        ? {
-            directoryReason:
-              tracker.directoryReason ?? "working directory is unresolved",
-          }
-        : { directory: tracker.directory }),
-    });
-    // A paren marker has no tokens: a grouping event with no command of its own.
-    const [head] = segment.tokens;
-    if (head !== undefined && basename(head) === "cd")
-      recordCd(tracker, segment.tokens);
-    applyGrouping(tracker, segment.endedBy);
-  }
-  return result;
+  const segments = directorySegments(command);
+  const directories = trackCommandDirectories(segments, initialDirectory);
+  return segments.map(({ tokens, preceding, endedBy }, index) => ({
+    tokens,
+    ...(preceding === undefined ? {} : { preceding }),
+    ...(endedBy === undefined ? {} : { endedBy }),
+    ...directoryFields(directories[index]),
+  }));
+}
+
+function directoryFields(
+  where: CommandDirectory | undefined,
+): { directory: string } | { directoryReason: string } {
+  if (where === undefined)
+    return { directoryReason: "working directory is unresolved" };
+  return where.kind === "certain"
+    ? { directory: where.directory }
+    : { directoryReason: where.reason };
 }
