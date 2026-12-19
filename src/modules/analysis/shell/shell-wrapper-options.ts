@@ -8,21 +8,58 @@ import {
   SHELL_KEYWORDS,
   VALUE_OPTIONS,
 } from "./shell-lexer-tables.ts";
-import type { ShellToken } from "./shell-token.ts";
+import { type ShellToken, tokenCharIsQuoted } from "./shell-token.ts";
 
 export const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 export const NO_VALUE_OPTIONS: ReadonlySet<string> = new Set();
 
-/** Skip leading keywords, then leading VAR=value assignments (env-style,
- *  only at the head), from `start`. */
+/** Keywords that start a header with a name word after them. */
+const HEADER_KEYWORDS: ReadonlySet<string> = new Set(["function"]);
+
+/** The words that start a compound command: after `coproc NAME`, bash reads
+ *  NAME as the coprocess name only when one of these follows. */
+const COMPOUND_STARTS: ReadonlySet<string> = new Set([
+  "{",
+  "(",
+  "((",
+  "[[",
+  "if",
+  "while",
+  "until",
+  "for",
+  "case",
+  "select",
+]);
+
+/** Skip keywords, `function NAME` and `coproc NAME <compound>` headers, in
+ *  any order, then leading VAR=value assignments (env-style, only at the
+ *  head), from `start`. A `coproc` not followed by a name and a compound
+ *  command is skipped alone: the next word is then the command. */
 export function commandStart(words: ShellToken[], start = 0): number {
   let i = start;
-  while (
-    i < words.length &&
-    SHELL_KEYWORDS.has(elementAt(words, i, "tokens").value)
-  )
-    i += 1;
-  return skipAssignments(words, i);
+  while (i < words.length) {
+    const word = elementAt(words, i, "tokens").value;
+    if (HEADER_KEYWORDS.has(word)) i += 2;
+    else if (word === "coproc") i = coprocNameEnd(words, i) ?? i + 1;
+    else if (SHELL_KEYWORDS.has(word)) i += 1;
+    else break;
+  }
+  return skipAssignments(words, Math.min(i, words.length));
+}
+
+/** The index after NAME in `coproc NAME <compound>`: bash reads the word
+ *  after `coproc` as a name only when a compound command follows it. */
+function coprocNameEnd(words: ShellToken[], at: number): number | undefined {
+  const name = words[at + 1]?.value;
+  const nextToken = words[at + 2];
+  if (name === undefined || nextToken === undefined) return undefined;
+  const next = nextToken.value;
+  if (SHELL_KEYWORDS.has(name) || COMPOUND_STARTS.has(name)) return undefined;
+  // A quoted or escaped `{`, `(` or keyword is an ordinary word.
+  const reserved =
+    COMPOUND_STARTS.has(next) &&
+    [...next].every((_, k) => !tokenCharIsQuoted(nextToken, k));
+  return reserved ? at + 2 : undefined;
 }
 
 function valueOptionsOf(wrapper: string): ReadonlySet<string> {

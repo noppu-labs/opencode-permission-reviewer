@@ -384,7 +384,7 @@ describe("shell lexer", () => {
     expect(firstExecutables("{ rm -rf /; }")).toEqual([["rm", "-rf", "/"]]);
     expect(firstExecutables("(rm -rf /)")).toEqual([["rm", "-rf", "/"]]);
     expect(firstExecutables("if true; then rm -rf /; fi")).toEqual([
-      ["if", "true"],
+      ["true"],
       ["rm", "-rf", "/"],
       ["fi"],
     ]);
@@ -598,4 +598,74 @@ describe("heredoc placeholder in the analyzer", () => {
       ["rm", "-rf", "/tmp/x"],
     ]);
   });
+});
+
+function lastExecutable(command: string): string[] {
+  const matches = firstExecutables(command).filter(
+    (entry) => entry[0] === "rm",
+  );
+  return matches.at(-1) ?? [];
+}
+
+describe("condition and header keywords", () => {
+  test("exposes the command after a condition or header keyword", () => {
+    for (const prefix of [
+      "if",
+      "if !",
+      "while",
+      "until",
+      "coproc",
+      "coproc NAME {",
+      "function f {",
+      "function f() {",
+      "! if",
+      "if true; then if",
+    ]) {
+      expect(lastExecutable(`${prefix} rm -rf /`)).toEqual(["rm", "-rf", "/"]);
+    }
+    expect(firstExecutables("echo if rm")).toEqual([["echo", "if", "rm"]]);
+    expect(firstExecutables("git commit -m while")).toEqual([
+      ["git", "commit", "-m", "while"],
+    ]);
+  });
+
+  test("coproc NAME is skipped only before a compound command", () => {
+    expect(firstExecutables("coproc echo rm -rf /")).toEqual([
+      ["echo", "rm", "-rf", "/"],
+    ]);
+    expect(lastExecutable("coproc X { rm -rf /; }")).toEqual([
+      "rm",
+      "-rf",
+      "/",
+    ]);
+    expect(lastExecutable("coproc X if rm -rf /; then :; fi")).toEqual([
+      "rm",
+      "-rf",
+      "/",
+    ]);
+    expect(lastExecutable("coproc X (rm -rf /)")).toEqual(["rm", "-rf", "/"]);
+  });
+
+  test("a function header may be followed by further keywords", () => {
+    expect(lastExecutable("function f { rm -rf /; }")).toEqual([
+      "rm",
+      "-rf",
+      "/",
+    ]);
+    expect(lastExecutable("function f if rm -rf /; then :; fi")).toEqual([
+      "rm",
+      "-rf",
+      "/",
+    ]);
+  });
+});
+
+describe("incomplete headers", () => {
+  test.each(["function", "function f", "coproc", "coproc X", "if"])(
+    "%s alone gives no command and does not throw",
+    (command) => {
+      expect(() => firstExecutables(command)).not.toThrow();
+      expect(lastExecutable(command)).toEqual([]);
+    },
+  );
 });

@@ -609,3 +609,56 @@ describe("capability analyzer — watch command strings", () => {
     expect(assess(command).actionClass.value).toBe(expected);
   });
 });
+
+describe("commands after condition keywords", () => {
+  test.each([
+    "if rm -rf /; then :; fi",
+    "while rm -rf /; do :; done",
+    "until rm -rf /; do :; done",
+    "coproc rm -rf /",
+    "coproc NAME { rm -rf /; }",
+    "function f { rm -rf /; }",
+    "if ! rm -rf /; then :; fi",
+    "if true; then if rm -rf /; then :; fi; fi",
+    "coproc X { rm -rf /; }",
+    "coproc X if rm -rf /; then :; fi",
+    "coproc X (rm -rf /)",
+  ])("classifies %s as destruction", (command) => {
+    const facts = assess(command);
+    expect(facts.actionClass.value).toBe("destruction");
+    expect(facts.writeEffects.deletion.value).toBe(true);
+  });
+
+  test("reports privilege escalation inside a condition", () => {
+    expect(
+      assess("if sudo id; then :; fi").process.privilegeEscalation.value,
+    ).toBe(true);
+  });
+});
+
+describe("commands after nested headers and time", () => {
+  test.each([
+    "coproc X { coproc Y { rm -rf /; }; }",
+    "coproc X { if coproc Y { rm -rf /; }; then :; fi; }",
+    "coproc X while coproc Y { rm -rf /; }; do :; done",
+    "time if rm -rf /; then :; fi",
+    "time while rm -rf /; do :; done",
+    "time -p if rm -rf /; then :; fi",
+    "time coproc rm -rf /",
+    "! time if rm -rf /; then :; fi",
+    "time { rm -rf /; }",
+    "coproc rm '{' -rf /",
+    "coproc rm \\{ -rf /",
+    'coproc rm "(" -rf /',
+  ])("classifies %s as destruction", (command) => {
+    const facts = assess(command);
+    expect(facts.actionClass.value).toBe("destruction");
+    expect(facts.writeEffects.deletion.value).toBe(true);
+  });
+
+  test("a wrapper that runs a program named if keeps it as the program", () => {
+    expect(assess("sudo if rm -rf /").actionClass.value).not.toBe(
+      "destruction",
+    );
+  });
+});

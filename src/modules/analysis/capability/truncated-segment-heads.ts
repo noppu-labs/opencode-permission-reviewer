@@ -60,6 +60,8 @@ function wrappedCommandIndex(
     return commandStart(tokens, chrootCommandIndex(tokens, k));
   if (head === "env")
     return skipWrapperArguments(tokens, k, head, PREVIOUS_ENV_VALUE_OPTIONS);
+  if (head === "time")
+    return commandStart(tokens, skipWrapperArguments(tokens, k, head));
   if (TRANSPARENT_WRAPPERS.has(head))
     return skipWrapperArguments(tokens, k, head);
   return undefined;

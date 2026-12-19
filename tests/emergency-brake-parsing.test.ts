@@ -146,3 +146,67 @@ describe("emergency brake command source and limits", () => {
     }
   });
 });
+
+describe("emergency brake condition and header keywords", () => {
+  test.each([
+    "if rm -rf /; then :; fi",
+    "if ! rm -rf /; then :; fi",
+    "while rm -rf /; do :; done",
+    "until rm -rf /; do :; done",
+    "coproc rm -rf /",
+    "coproc NAME { rm -rf /; }",
+    "function f { rm -rf /; }",
+    "function f() { rm -rf /; }",
+    "if true; then if rm -rf /; then :; fi; fi",
+    "if true; then :; elif rm -rf /; then :; fi",
+    "if ! while rm -rf /; do :; done; then :; fi",
+    "coproc X { rm -rf /; }",
+    "coproc X if rm -rf /; then :; fi",
+    "coproc X (rm -rf /)",
+  ])("%s is blocked", (command) => {
+    expect(brake(command)).toBe(DESTRUCTION);
+  });
+
+  test.each([
+    "echo if rm -rf /tmp/x",
+    'git commit -m "while rm -rf /"',
+    "if true; then echo ok; fi",
+    "coproc echo rm -rf /",
+  ])("%s is not blocked", (command) => {
+    expect(brake(command)).toBeUndefined();
+  });
+});
+
+describe("emergency brake nested headers, time and limits", () => {
+  test.each([
+    "coproc X { coproc Y { rm -rf /; }; }",
+    "coproc X { if coproc Y { rm -rf /; }; then :; fi; }",
+    "coproc X while coproc Y { rm -rf /; }; do :; done",
+    "time if rm -rf /; then :; fi",
+    "time while rm -rf /; do :; done",
+    "time -p if rm -rf /; then :; fi",
+    "time coproc rm -rf /",
+    "! time if rm -rf /; then :; fi",
+    "time { rm -rf /; }",
+    "coproc rm '{' -rf /",
+    "coproc rm \\{ -rf /",
+    'coproc rm "(" -rf /',
+  ])("%s is blocked", (command) => {
+    expect(brake(command)).toBe(DESTRUCTION);
+  });
+
+  test("a wrapper that runs a program named if is not read as a keyword", () => {
+    expect(brake("sudo if rm -rf /")).toBeUndefined();
+  });
+
+  test.each(["timeout", "busybox", "chroot"])(
+    "repeated coproc headers with %s stay fast and are not blocked",
+    (wrapper) => {
+      const command = `${`coproc ${wrapper} { `.repeat(40)}--`;
+      const started = performance.now();
+      const reason = brake(command);
+      expect(performance.now() - started).toBeLessThan(1000);
+      expect(reason).toBeUndefined();
+    },
+  );
+});

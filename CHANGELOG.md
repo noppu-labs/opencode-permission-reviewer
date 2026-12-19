@@ -60,6 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Key text more than 256 characters after a private-key header is redacted even when it is wrapped
   narrower than a full line.
 - A System One request failure no longer carries the API key in its error text.
+- The emergency brake and the capability facts now check the command after `if`, `while`,
+  `until`, `coproc`, `function name {` and `time`, including nested conditions.
 
 ## [3.9.3] - 2026-12-19
 

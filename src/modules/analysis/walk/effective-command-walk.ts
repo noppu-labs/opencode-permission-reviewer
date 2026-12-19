@@ -76,6 +76,8 @@ function peel(
   }
   if (base === "watch")
     return peelWatch(words, i, (text) => reanalyze(text, level));
+  if (base === "time")
+    return commandStart(words, skipWrapperArguments(words, i, base));
   if (TRANSPARENT_WRAPPERS.has(base))
     return skipWrapperArguments(words, i, base);
   peelCommand(words, i, base, level);
