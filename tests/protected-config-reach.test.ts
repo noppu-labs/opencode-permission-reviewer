@@ -1,0 +1,185 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import {
+  expandStart,
+  pathWords,
+  patternReaches,
+  physicalPath,
+  reachesTarget,
+  within,
+} from "../src/modules/review/services/protected-config-reach.ts";
+
+const DIR = "/h/.config/opencode";
+
+describe("patternReaches", () => {
+  test.each([
+    "/h/.c*/opencode/perm*",
+    "/h/$d/opencode/opencode.json",
+    "/h/.conf`x`ig/opencode",
+    "/h/{.config,x}/opencode",
+    "/h/$(echo .config)/opencode/x",
+    "/h/$(echo .config/opencode)/x",
+    "/h/{.confi?/opencode,x}/a",
+    "/h/.confi?/opencode",
+    "/h/.config/opencode/plugins/x.ts",
+    "/H/.CONFIG/OpenCode/a",
+  ])("is true for %s", (p) => expect(patternReaches(p, DIR)).toBe(true));
+
+  test.each([
+    "/h/.cache/foo",
+    "/h/.config/git/x",
+    "/h/.cx*/opencode",
+    "/h/.config",
+    "/h/.cache/opencode/x",
+    "/h/.configure/opencode/x",
+    "/h/.x{a,b/opencode}/x",
+  ])("is false for %s", (p) => expect(patternReaches(p, DIR)).toBe(false));
+});
+
+describe("within", () => {
+  test("holds for the directory itself and a child", () => {
+    expect(within("/h/.config/opencode", "/h/.config/opencode")).toBe(true);
+    expect(within("/h/.config/opencode/a/b", "/h/.config/opencode")).toBe(true);
+    expect(within("/H/.CONFIG/OPENCODE/a", "/h/.config/opencode")).toBe(true);
+  });
+  test("does not hold for a sibling with the same prefix or a parent", () => {
+    expect(within("/h/.config/opencode2", "/h/.config/opencode")).toBe(false);
+    expect(within("/h/.config", "/h/.config/opencode")).toBe(false);
+  });
+});
+
+describe("pathWords", () => {
+  test("keeps path-like words and drops quotes", () => {
+    expect(pathWords("echo {} > '~/.c*/x'; cat a=$HOME/b")).toEqual([
+      "~/.c*/x",
+      "$HOME/b",
+    ]);
+  });
+  test("keeps a substitution in one word", () => {
+    expect(pathWords("echo x > /h/$(echo .config)/opencode/x")).toEqual([
+      "/h/$(echo .config)/opencode/x",
+    ]);
+  });
+  test("an unclosed substitution ends at the word", () => {
+    expect(pathWords("echo /h/$(echo a /b/c")).toEqual(["/h/$(echo", "/b/c"]);
+  });
+  test("does not split on braces or commas", () => {
+    expect(pathWords("cp x /h/{.config,x}/opencode")).toEqual([
+      "/h/{.config,x}/opencode",
+    ]);
+  });
+});
+
+describe("expandStart", () => {
+  test("expands the XDG variable", () => {
+    const saved = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = "/x";
+    try {
+      expect(expandStart("$XDG_CONFIG_HOME/opencode")).toBe("/x/opencode");
+      expect(expandStart("$" + "{XDG_CONFIG_HOME}/opencode")).toBe(
+        "/x/opencode",
+      );
+    } finally {
+      if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = saved;
+    }
+  });
+  test("expands home forms and file URLs", () => {
+    expect(expandStart("~/a")).toMatch(/^\/.+\/a$/);
+    expect(expandStart("$HOME/a")).toBe(expandStart("~/a"));
+    expect(expandStart("$" + "{HOME}/a")).toBe(expandStart("~/a"));
+    expect(expandStart("file:///tmp/a%20b")).toBe("/tmp/a b");
+    expect(expandStart("rel/x")).toBe("rel/x");
+  });
+});
+
+describe("physicalPath and reachesTarget on disk", () => {
+  let tmp: string;
+  beforeAll(() => {
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), "reach-")));
+    mkdirSync(join(tmp, ".config", "opencode"), { recursive: true });
+    mkdirSync(join(tmp, "a", "target"), { recursive: true });
+    symlinkSync(join(tmp, "a", "target"), join(tmp, "dirlink"));
+    symlinkSync(join(tmp, ".config", "opencode"), join(tmp, "cfglink"));
+    symlinkSync(join(tmp, "missing.json"), join(tmp, "dangling"));
+    mkdirSync(join(tmp, "..cache"));
+    writeFileSync(join(tmp, "..cache", "x"), "");
+    symlinkSync(join(tmp, "a", "target"), join(tmp, "chain1"));
+    for (let i = 2; i <= 9; i++) {
+      symlinkSync(join(tmp, `chain${i - 1}`), join(tmp, `chain${i}`));
+    }
+    symlinkSync(join(tmp, "loop2"), join(tmp, "loop1"));
+    symlinkSync(join(tmp, "loop1"), join(tmp, "loop2"));
+  });
+  afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+
+  test("follows a link to a directory", () => {
+    expect(physicalPath(join(tmp, "dirlink", "f.txt"))).toBe(
+      join(tmp, "a", "target", "f.txt"),
+    );
+  });
+  test("goes up from the link target on a parent step", () => {
+    expect(physicalPath(`${tmp}/dirlink/../sibling`)).toBe(
+      join(dirname(join(tmp, "a", "target")), "sibling"),
+    );
+  });
+  test("follows a dangling link to where a write would land", () => {
+    expect(physicalPath(join(tmp, "dangling"))).toBe(join(tmp, "missing.json"));
+  });
+  test("keeps the missing tail under a missing directory", () => {
+    expect(physicalPath(join(tmp, "nope", "deeper", "f"))).toBe(
+      join(tmp, "nope", "deeper", "f"),
+    );
+  });
+  test("a nine-link chain neither throws nor loops", () => {
+    expect(physicalPath(join(tmp, "chain9", "x"))).toBe(
+      join(tmp, "a", "target", "x"),
+    );
+    expect(() => physicalPath(join(tmp, "loop1", "x"))).not.toThrow();
+  });
+  test("a name starting with two dots is not a parent step", () => {
+    expect(physicalPath(`${tmp}/..cache/x`)).toBe(join(tmp, "..cache", "x"));
+  });
+
+  test("reachesTarget uses the unresolved form after a link", () => {
+    const target = join(tmp, ".config", "opencode");
+    expect(reachesTarget(`${tmp}/cfglink/../opencode/y`, [], [target])).toBe(
+      true,
+    );
+    expect(reachesTarget(`${tmp}/cfglink/../other/y`, [], [target])).toBe(
+      false,
+    );
+  });
+  test("reachesTarget follows a link and resolves relative words", () => {
+    const target = join(tmp, ".config", "opencode");
+    expect(
+      reachesTarget(join(tmp, "cfglink", "opencode.json"), [], [target]),
+    ).toBe(true);
+    expect(reachesTarget("cfglink/x", [tmp], [target])).toBe(true);
+    expect(reachesTarget("dirlink/x", [tmp], [target])).toBe(false);
+  });
+  test("reachesTarget matches a pattern word", () => {
+    expect(
+      reachesTarget(
+        `${tmp}/.c*/opencode/perm*`,
+        [],
+        [join(tmp, ".config", "opencode")],
+      ),
+    ).toBe(true);
+  });
+  test("reachesTarget skips physical resolution of very long words", () => {
+    const long = `${tmp}/${"a/".repeat(3000)}x`;
+    expect(reachesTarget(long, [], [join(tmp, ".config", "opencode")])).toBe(
+      false,
+    );
+  });
+});
