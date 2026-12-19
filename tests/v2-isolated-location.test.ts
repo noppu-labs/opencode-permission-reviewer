@@ -73,24 +73,29 @@ test("a symlinked base is refused and its target stays empty", async () => {
   expect(readdirSync(realBase)).toEqual([]);
 });
 
-test("a directory abandoned by a dead process is removed on creation", async () => {
-  let alive = true;
+const DEAD_PID_ALIVE = ((): boolean => {
   try {
     process.kill(999999, 0);
+    return true;
   } catch (error) {
-    alive = (error as NodeJS.ErrnoException).code === "EPERM";
+    return (error as NodeJS.ErrnoException).code === "EPERM";
   }
-  if (alive) return;
-  mkdirSync(base, { mode: 0o700 });
-  const stale = join(base, "opencode-reviewer-999999-x");
-  mkdirSync(stale);
-  const when = (Date.now() - 25 * 60 * 60 * 1000) / 1000;
-  utimesSync(stale, when, when);
-  await create();
-  for (let i = 0; i < 20 && existsSync(stale); i++)
-    await new Promise((done) => setTimeout(done, 50));
-  expect(existsSync(stale)).toBe(false);
-});
+})();
+
+test.skipIf(DEAD_PID_ALIVE)(
+  "a directory abandoned by a dead process is removed on creation",
+  async () => {
+    mkdirSync(base, { mode: 0o700 });
+    const stale = join(base, "opencode-reviewer-999999-x");
+    mkdirSync(stale);
+    const when = (Date.now() - 25 * 60 * 60 * 1000) / 1000;
+    utimesSync(stale, when, when);
+    await create();
+    for (let i = 0; i < 100 && existsSync(stale); i++)
+      await new Promise((done) => setTimeout(done, 50));
+    expect(existsSync(stale)).toBe(false);
+  },
+);
 
 test("the location still holds index.js, package.json and opencode.json with mode 0600", async () => {
   const { directory } = await create();

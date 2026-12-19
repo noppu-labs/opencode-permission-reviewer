@@ -50,6 +50,12 @@ test("keeps a directory whose process is alive", async () => {
   expect(existsSync(path)).toBe(true);
 });
 
+test("keeps an old directory of a live process with the default check", async () => {
+  const path = plant(`opencode-reviewer-${process.pid}-x`, 25);
+  await removeAbandonedLocations(base);
+  expect(existsSync(path)).toBe(true);
+});
+
 test("keeps entries that do not match the name", async () => {
   const path = plant("other-999999-x", 25);
   await removeAbandonedLocations(base, { isAlive: () => false });
