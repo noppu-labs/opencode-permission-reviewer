@@ -85,7 +85,7 @@ function withBodies(
   for (const body of bodies) {
     const inner = wordsAt(body, depth + 1);
     if (inner === undefined) return undefined;
-    words.push(...inner);
+    for (const word of inner) words.push(word);
   }
   return words;
 }

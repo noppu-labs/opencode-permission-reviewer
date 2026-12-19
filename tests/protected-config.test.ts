@@ -529,6 +529,18 @@ describe("very long input", () => {
     expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
   });
 
+  test("a substitution holding tens of thousands of path words is routed", () => {
+    const command = `$(${"/ ".repeat(65000)})`;
+    expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
+  });
+
+  test("a command just under 4096 characters is not routed for its length", () => {
+    const command = `echo ${"a".repeat(4085)}`;
+    expect(
+      touchesProtectedConfig(bashRequest(command), GLOBAL, ["/srv/project"]),
+    ).toBe(false);
+  });
+
   test("a word with more than 64 parent steps is routed", () => {
     const steps = (count: number): string =>
       `echo x > /tmp/${"a/../".repeat(count)}x`;
