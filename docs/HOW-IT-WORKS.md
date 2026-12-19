@@ -278,6 +278,10 @@ scan itself fails, the snapshot is withheld rather than risk running repository-
 A filter configured between the scan and the snapshot is not caught; this race is known and
 accepted.
 
+Snapshots skip submodule worktrees (`--ignore-submodules=dirty` on status and diff), because a
+submodule carries its own configuration. A submodule shows as modified only when its recorded
+commit differs.
+
 Merge snapshots identify the in-progress merge index and unresolved paths. Rebase snapshots describe
 the literal commit range and its presence in local remote-tracking refs. Those refs may be stale
 and never prove publication status.

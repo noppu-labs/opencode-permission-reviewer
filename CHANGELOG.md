@@ -77,6 +77,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   With more writes recorded, some commands report a higher-ranked action class than before, for
   example `external-write` for `sudo touch /srv/x`, and `policyRules` that match on `actionClass`
   see the new class.
+- Git evidence no longer inspects the worktrees of submodules. A submodule shows only as modified
+  or not, from its recorded commit.
 
 ## [3.9.3] - 2026-12-19
 
