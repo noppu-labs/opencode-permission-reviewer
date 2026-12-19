@@ -391,6 +391,7 @@ audit
       "policyRuleCount",
       "effectivePolicyHash",
       "emergencyBrake",
+      "systemOneProvider",
       "configWarnings",
       "configDegraded",
     ]);
