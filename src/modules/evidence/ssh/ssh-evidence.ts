@@ -1,4 +1,5 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
+import { evidenceJson } from "../../../utils/evidence-json.ts";
 import { shellCommandSegmentsWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import { type FileEvidence, sha256 } from "../files/file-evidence.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
@@ -105,7 +106,7 @@ function boundedRecords(
   records: Array<Record<string, unknown>>,
   maxChars: number,
 ): string {
-  const serialized = JSON.stringify(records, null, 2);
+  const serialized = evidenceJson(records);
   return serialized.length <= maxChars
     ? serialized
     : `${serialized.slice(0, maxChars)}\n<ssh_enrichment_truncated characters="${serialized.length - maxChars}" />`;

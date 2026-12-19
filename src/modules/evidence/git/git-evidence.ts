@@ -1,4 +1,5 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
+import { evidenceJson } from "../../../utils/evidence-json.ts";
 import { sourceCommand } from "../providers/source-command.ts";
 import { plannedActions } from "./git-command-plan.ts";
 import { verifiedInspection } from "./git-inspection-gate.ts";
@@ -15,11 +16,11 @@ function unavailable(
   maxChars: number,
 ): GitEnrichmentResult {
   return {
-    text: `GIT_STATE_ANALYSIS\n${JSON.stringify(
-      { status: "unavailable", reason, planned },
-      null,
-      2,
-    ).slice(0, maxChars)}`,
+    text: `GIT_STATE_ANALYSIS\n${evidenceJson({
+      status: "unavailable",
+      reason,
+      planned,
+    }).slice(0, maxChars)}`,
   };
 }
 
@@ -40,11 +41,7 @@ export async function enrichGitEvidence(
   const inspection = await verifiedInspection(planned, directory, worktree);
   if (!inspection.ok)
     return unavailable(inspection.reason, publicPlanned, maxChars);
-  const serialized = JSON.stringify(
-    await stateRecord(planned, inspection),
-    null,
-    2,
-  );
+  const serialized = evidenceJson(await stateRecord(planned, inspection));
   const bounded =
     serialized.length <= maxChars
       ? serialized

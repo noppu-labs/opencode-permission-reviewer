@@ -2,6 +2,7 @@
 // reading the file returned, with content signals when it was included) and
 // the bounded text they are reported in.
 
+import { evidenceJson } from "../../../utils/evidence-json.ts";
 import { analyzeScriptContent } from "../files/evidence-signals.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
 
@@ -37,7 +38,7 @@ export function localScriptText(
   maxChars: number,
 ): string {
   if (records.length === 0) return "";
-  const serialized = JSON.stringify(records, null, 2);
+  const serialized = evidenceJson(records);
   const bounded =
     serialized.length <= maxChars
       ? serialized

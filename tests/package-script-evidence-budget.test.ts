@@ -2,6 +2,11 @@ import { expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  evidenceWith,
+  QUOTED_ASSIGNMENT,
+  QUOTED_SECRET,
+} from "./evidence-redaction-fixtures.ts";
+import {
   COVERAGE,
   expectedText,
   manifestFixture,
@@ -157,4 +162,15 @@ test("evidence that still does not fit becomes the fixed truncation object", asy
       400,
     ),
   ).toBe(FALLBACK);
+});
+
+test("a quoted credential in a script command is redacted before serialization", async () => {
+  const directory = await manifestFixture(
+    JSON.stringify({ scripts: { leak: `echo ${QUOTED_ASSIGNMENT}` } }),
+  );
+  const text = await packageEvidence(directory, "npm run leak");
+  expect(text).toContain("PACKAGE_SCRIPT_ANALYSIS");
+  expect(text).not.toContain(QUOTED_SECRET);
+  expect(text).toContain("[REDACTED:credential]");
+  expect(evidenceWith(text)).not.toContain(QUOTED_SECRET);
 });

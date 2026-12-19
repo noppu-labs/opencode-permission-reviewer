@@ -16,6 +16,7 @@ import {
   enrichGitEvidence,
   type GitEnrichmentResult,
 } from "../src/modules/evidence/git/git-evidence.ts";
+import { evidenceWith, QUOTED_SECRET } from "./evidence-redaction-fixtures.ts";
 import { request } from "./helpers.ts";
 
 const execFileAsync = promisify(execFile);
@@ -406,7 +407,7 @@ console.log((await enrichGitEvidence(${JSON.stringify(input)}, process.cwd(), 80
     const result = await enrich(directory, command, 24_000);
     expect(result.text).toContain('"kind": "literal"');
     expect(result.text).toContain(
-      '"url": "https://<redacted>@example.invalid/x.git"',
+      '"url": "https://[REDACTED:userinfo]@example.invalid/x.git"',
     );
     expect(result.text).not.toContain(secret);
   }, 30_000);
@@ -424,7 +425,9 @@ console.log((await enrichGitEvidence(${JSON.stringify(input)}, process.cwd(), 80
     ]) {
       // Sequential: each case spawns several git inspections under runGit's 2,000 ms timeout, so overlapping cases under CI load could time out into a false "unavailable".
       const result = await enrich(directory, command, 24_000);
-      expect(result.text).toContain("https://<redacted>@example.invalid/x.git");
+      expect(result.text).toContain(
+        "https://[REDACTED:userinfo]@example.invalid/x.git",
+      );
       expect(result.text).not.toContain("synthetic-password-");
     }
     for (const command of [
@@ -435,7 +438,9 @@ console.log((await enrichGitEvidence(${JSON.stringify(input)}, process.cwd(), 80
       // Sequential: each case spawns several git inspections under runGit's 2,000 ms timeout, so overlapping cases under CI load could time out into a false "unavailable".
       const result = await enrich(directory, command, 24_000);
       expect(result.text).toContain('"status": "unavailable"');
-      expect(result.text).toContain("https://<redacted>@example.invalid/x.git");
+      expect(result.text).toContain(
+        "https://[REDACTED:userinfo]@example.invalid/x.git",
+      );
       expect(result.text).not.toContain("synthetic-password-");
     }
   }, 30_000);
@@ -445,7 +450,9 @@ console.log((await enrichGitEvidence(${JSON.stringify(input)}, process.cwd(), 80
     const credential = "synthetic-private-value-123456";
     const command = `git push https://${credential}@example.invalid/x.git main`;
     const result = await enrich(directory, command, 24_000);
-    expect(result.text).toContain("https://<redacted>@example.invalid/x.git");
+    expect(result.text).toContain(
+      "https://[REDACTED:userinfo]@example.invalid/x.git",
+    );
     expect(result.text).not.toContain(credential);
   }, 30_000);
 
@@ -536,5 +543,20 @@ console.log((await enrichGitEvidence(${JSON.stringify(input)}, process.cwd(), 80
     const result = await enrich(directory, command, 24_000);
     expect(result.text).not.toContain("remoteTargets");
     expect(result.text).not.toContain("defaultRemotes");
+  }, 30_000);
+
+  test("a quoted credential in a planned path is redacted before serialization", async () => {
+    const command = `git add 'api_key = "${QUOTED_SECRET}"'`;
+    const inRepository = await enrich(await repository(), command, 24_000);
+    const outside = await mkdtemp(join(tmpdir(), "approval-reviewer-nogit-"));
+    temporaryDirectories.push(outside);
+    const unavailable = await enrich(outside, command, 24_000);
+    expect(unavailable.text).toContain('"status": "unavailable"');
+    for (const result of [inRepository, unavailable]) {
+      expect(result.text).toContain("GIT_STATE_ANALYSIS");
+      expect(result.text).toContain("[REDACTED:credential]");
+      expect(result.text).not.toContain(QUOTED_SECRET);
+      expect(evidenceWith(result.text)).not.toContain(QUOTED_SECRET);
+    }
   }, 30_000);
 });

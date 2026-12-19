@@ -332,7 +332,7 @@ describe("git inspection calls", () => {
           source: "remote.pushDefault",
           name: "upstream",
           pushUrls: [
-            "https://<redacted>@gitlab.example.invalid/up.git",
+            "https://[REDACTED:userinfo]@gitlab.example.invalid/up.git",
             "https://second.example.invalid/up.git",
           ],
           note: "fetch URL resolution failed",

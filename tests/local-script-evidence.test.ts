@@ -3,6 +3,12 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { enrichLocalScriptEvidence } from "../src/modules/evidence/local-script/local-script-evidence.ts";
+import { localScriptText } from "../src/modules/evidence/local-script/local-script-record.ts";
+import {
+  evidenceWith,
+  QUOTED_ASSIGNMENT,
+  QUOTED_SECRET,
+} from "./evidence-redaction-fixtures.ts";
 import { request } from "./helpers.ts";
 
 const temporaryDirectories: string[] = [];
@@ -545,5 +551,40 @@ describe("local script evidence enrichment", () => {
     // generic interpreter path: "dev" is the target, not a watch subcommand.
     expect(result.text).toContain("dev");
     expect(result.text).not.toContain("tsx target");
+  });
+});
+
+describe("local script evidence redaction", () => {
+  test("a quoted credential in script content is redacted before serialization", () => {
+    const text = localScriptText(
+      [
+        {
+          content: `PASSWORD="${"hunter2" + "hunter2"}"\napi_key = "${QUOTED_SECRET}"`,
+        },
+      ],
+      10_000,
+    );
+    expect(text).not.toContain(QUOTED_SECRET);
+    expect(text).not.toContain("hunter2" + "hunter2");
+    expect(text).toContain("[REDACTED:credential]");
+  });
+
+  test("a quoted credential in a script file is absent from the final evidence", async () => {
+    const directory = await fixture();
+    await writeFile(
+      join(directory, "task.js"),
+      `const a = 1;\n${QUOTED_ASSIGNMENT}\n`,
+    );
+    const command = "node ./task.js";
+    const result = await enrichLocalScriptEvidence(
+      request({ patterns: [command], metadata: { command } }),
+      directory,
+      directory,
+      8_000,
+    );
+    const evidence = evidenceWith(result.text);
+    expect(evidence).toContain("LOCAL_SCRIPT_ANALYSIS");
+    expect(evidence).not.toContain(QUOTED_SECRET);
+    expect(evidence).toContain("[REDACTED:credential]");
   });
 });
