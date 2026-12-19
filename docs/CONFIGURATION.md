@@ -155,8 +155,9 @@ falls back to the default.
 ### Generic System One provider
 
 `systemOneProvider` marks one provider you run yourself, such as an LLM gateway, as a System One
-provider. It is accepted and validated in this version, and `doctor` shows it. Requests to it
-arrive in a following change and are refused until then.
+provider. Requests to it are enabled. In this version the URL comes from `baseURL` and the key from
+the environment variable `apiKeyEnv` names; reading them from the global OpenCode provider config
+arrives in a following change. `doctor` shows the setting.
 
 | Field               | Type     | Required | Validation                                                                                                                                                                        |
 | ------------------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -183,6 +184,17 @@ arrive in a following change and are refused until then.
   and untrusted inline options cannot add or change `systemOneProvider`.
 - Without `modelIDs`, every model on the provider is treated as a System One decision model. A
   config warning says so.
+- The URL comes from `baseURL`. The key comes from the environment variable `apiKeyEnv` names, read
+  in the OpenCode server's environment. When `apiKeyEnv` is set it is the only source: an empty or
+  missing variable fails with "Missing credentials" and nothing else is tried. A built-in
+  provider's key variable is never sent to a generic endpoint unless `apiKeyEnv` names it.
+- Requests never follow redirects. A redirect answer is an error ("System One endpoint answered with
+  a redirect; redirects are not followed") and exactly one request is made.
+- Plain `http:` to a host other than `localhost`, `127.0.0.1` or `[::1]` is refused unless
+  `allowInsecureHTTP` is set.
+- The key never appears in error text.
+- The response model must be the configured model or that id with a date suffix
+  (`<id>-YYYYMMDD`); any other model is rejected.
 - With `modelIDs`, only those models are System One models. Other models on the same provider stay
   usable as an `escalationReviewer`. The built-in providers keep priority over `systemOneProvider`.
 - An invalid value in a trusted layer is ignored and degrades the run: automatic approval stays off
