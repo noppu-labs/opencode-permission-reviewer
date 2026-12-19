@@ -1,7 +1,7 @@
 // The command a V2 shell action runs when its input is the exact {code, language} shell payload.
 const SHELL_LANGUAGES = new Set(["shell", "bash", "sh", "zsh"]);
 
-/** Only the exact {code, language} shape of a shell action names a command; any other shape keeps escalating. */
+/** Only the exact {code, language} shape of a shell action names a command; for any other shape `code` is not read as one. */
 export function shellCodeCommand(
   action: string,
   exactInput: Record<string, unknown> | undefined,
