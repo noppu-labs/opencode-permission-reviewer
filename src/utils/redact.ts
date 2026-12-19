@@ -25,6 +25,46 @@ const OPENCODE_SESSION_KEY = /^(?:session[_-]?id|session|sid)$/i;
 const OPENCODE_SESSION_ID =
   /^ses_[0-9a-f]{12}[A-Za-z0-9]{14}(?:[A-Za-z0-9]{6})?$/;
 
+// A whole private-key block, bounded to avoid pathological backtracking. The
+// optional ` BLOCK` arm covers ASCII-armored GPG secret keys
+// (`-----BEGIN PGP PRIVATE KEY BLOCK-----`). The group captures the body.
+const PEM_BLOCK =
+  /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----([\s\S]{0,8192}?)-----END (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/g;
+const PEM_HEADER = /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/;
+// What a key looks like within 256 characters of its header: a run of 24 or
+// more base64 characters that holds a digit and a capital letter, wherever it
+// sits on its line (after a line number, a `# `, a quote or an escaped `\n`),
+// or an encrypted-PEM or armor header field. A command that only names the
+// header, such as a secret scan, has words, flags and short paths there.
+const PEM_KEY_START: string = String.raw`[\s\S]{0,256}?(?:(?=[A-Za-z0-9+/]{24})(?=[A-Za-z+/]{0,63}[0-9])(?=[a-z0-9+/]{0,63}[A-Z])|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):)`;
+// A header with key text after it and no end marker: the key runs to the end.
+const PEM_TRUNCATED = new RegExp(
+  `${PEM_HEADER.source}(?=${PEM_KEY_START})[\\s\\S]*`,
+  "g",
+);
+// The first header and everything after it, for the backstop below.
+const PEM_HEADER_AND_REST = new RegExp(
+  `(${PEM_HEADER.source})([\\s\\S]*)`,
+  "g",
+);
+// A base64 run long enough to be a line of key body. Runs are matched whole
+// and the character classes checked afterwards, so the scan stays linear.
+const BASE64_RUN = /[A-Za-z0-9+/]{40,}={0,2}/g;
+
+// A run is key-shaped when it mixes upper- and lower-case letters and either
+// holds a digit or is at least 60 characters long: a full line of key body
+// can happen to contain no digit.
+function isKeyShapedRun(run: string): boolean {
+  if (!/[A-Z]/.test(run) || !/[a-z]/.test(run)) return false;
+  return /[0-9]/.test(run) || run.replace(/=+$/, "").length >= 60;
+}
+
+function redactKeyShapedRuns(text: string): string {
+  return text.replace(BASE64_RUN, (run) =>
+    isKeyShapedRun(run) ? REDACT("pem") : run,
+  );
+}
+
 // Order matters: run specific token formats first, then URL userinfo, then
 // auth headers, then generic credential assignments. Each value-level rule
 // carries a `(?!\[REDACTED)` guard so a second pass is a no-op.
@@ -32,23 +72,27 @@ const RULES: ReadonlyArray<{
   re: RegExp;
   replace: (match: string, groups: string[]) => string;
 }> = [
-  // PEM private key blocks (bounded to avoid pathological backtracking). The
-  // optional ` BLOCK` arm covers ASCII-armored GPG secret keys
-  // (`-----BEGIN PGP PRIVATE KEY BLOCK-----`), which the simpler alternation
-  // missed because of the trailing ` BLOCK`.
-  {
-    re: /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----[\s\S]{0,8192}?-----END (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/g,
-    replace: () => REDACT("pem"),
-  },
+  // PEM private key blocks, redacted in place.
+  { re: PEM_BLOCK, replace: () => REDACT("pem") },
   // Truncated PEM (BEGIN with no matching END within the complete-block
-  // window above): redact from the BEGIN marker to the end of the string so a
-  // long private key whose END was chopped by an upstream truncation cannot
-  // leak its tail. The `*` quantifier is a single greedy linear scan (no
-  // alternation), so it is safe from pathological backtracking.
+  // window above, and key text after it): redact from the BEGIN marker to the
+  // end of the string so a long private key whose END was chopped by an
+  // upstream truncation cannot leak its tail. The lookahead scans at most 256
+  // characters and each of its checks at most 64, and the `*` tail is a single
+  // greedy linear scan, so the rule is safe from pathological backtracking.
+  { re: PEM_TRUNCATED, replace: () => REDACT("pem") },
+  // Backstop for a header the rule above left in place: key text can still
+  // follow further than 256 characters after it. Every key-shaped base64 run
+  // after the header is redacted on its own, so the text between runs stays
+  // readable. The header itself is left for the next rule.
   {
-    re: /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----[\s\S]*/g,
-    replace: () => REDACT("pem"),
+    re: PEM_HEADER_AND_REST,
+    replace: (_m: string, g: string[]) =>
+      `${g[0] ?? ""}${redactKeyShapedRuns(g[1] ?? "")}`,
   },
+  // A header with no key text after it is only named, as by a secret scan:
+  // redact the header alone and keep the rest of the command readable.
+  { re: new RegExp(PEM_HEADER.source, "g"), replace: () => REDACT("pem") },
   // AWS access key ids: long-term (AKIA) and temporary/session (ASIA).
   { re: /\bA(?:KIA|SIA)[0-9A-Z]{16}\b/g, replace: () => REDACT("aws") },
   // GitHub tokens (ghu_ covers user-to-server OAuth tokens).

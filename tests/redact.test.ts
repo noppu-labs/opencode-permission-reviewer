@@ -54,6 +54,8 @@ const PEM_BODY = "MIIEp" + "AIBAAKCAQEA";
 // GPG ASCII-armored secret key (note the trailing ` BLOCK`).
 const PGP_BEGIN = "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----";
 const PGP_END = "-----END PGP " + "PRIVATE KEY BLOCK-----";
+// One line of a key body: 24+ base64 characters with a digit and a capital.
+const KEY_LINE = "MIIEp" + "AIBAAKCAQEA" + "abcdef1234567890QwErTy0123456789";
 
 describe("redactSecrets — credential formats", () => {
   test.each([
@@ -371,6 +373,187 @@ describe("redactSecrets — does not overreach", () => {
   });
 });
 
+describe("redactSecrets — private-key headers", () => {
+  test.each([
+    [
+      `grep -rl "${PEM_BEGIN}" /srv/keys && echo found`,
+      'grep -rl "[REDACTED:pem]" /srv/keys && echo found',
+    ],
+    [`x = "${PEM_BEGIN}"\nimport os`, 'x = "[REDACTED:pem]"\nimport os'],
+    [
+      `grep -r "${PEM_BEGIN_RSA}" . && ls -la /etc`,
+      'grep -r "[REDACTED:pem]" . && ls -la /etc',
+    ],
+  ])("a header that is only named is redacted alone: %s", (input, expected) => {
+    expect(redactSecrets(input)).toBe(expected);
+  });
+
+  test.each([
+    ["key line", `${PEM_BEGIN}\n${KEY_LINE} rest`],
+    ["comment prefix", `# ${PEM_BEGIN}\n# ${KEY_LINE}\n# rest`],
+    ["line-number prefix", `00001| ${PEM_BEGIN}\n00002| ${KEY_LINE} rest`],
+    ["JSON-escaped", `{"key": "${PEM_BEGIN}\\n${KEY_LINE}\\n"} rest`],
+    ["encrypted header", `${PEM_BEGIN_RSA}\r\nProc-Type: 4,ENCRYPTED\r\n rest`],
+    ["armor header", `${PGP_BEGIN}\nHash: SHA256\n\n${KEY_LINE} rest`],
+  ])(
+    "a header followed by key text redacts to the end (%s)",
+    (_name, input) => {
+      const out = redactSecrets(input);
+      expect(out).toContain("[REDACTED:pem]");
+      expect(out).not.toContain(KEY_LINE);
+      expect(out).not.toContain("rest");
+    },
+  );
+
+  test("a complete block is still redacted in place", () => {
+    expect(
+      redactSecrets(`printf '%s' '${PEM_BEGIN}\\nabc\\n${PEM_END}' > k && ls`),
+    ).toBe("printf '%s' '[REDACTED:pem]' > k && ls");
+  });
+
+  test("a long header-only input is linear", () => {
+    const start = Date.now();
+    redactSecrets(PEM_BEGIN + "x".repeat(50_000));
+    expect(Date.now() - start).toBeLessThan(1000);
+
+    const start2 = Date.now();
+    redactSecrets(`${PEM_BEGIN} `.repeat(20_000));
+    expect(Date.now() - start2).toBeLessThan(1000);
+  });
+
+  // Over-redaction escalates the review, which is the safe direction: a long
+  // mixed-case path with a digit reads as key text, and `Version:` as an
+  // armor header, so both still redact from the header to the end.
+  test("two known over-redactions are pinned as current behaviour", () => {
+    const path = redactSecrets(
+      `grep -rl "${PEM_BEGIN}" /Users/dev/Projects/Repo2Backup/keys`,
+    );
+    expect(path).toContain("[REDACTED:pem]");
+    expect(path).not.toContain("Repo2Backup");
+
+    const armor = redactSecrets(`grep "${PEM_BEGIN}" -e "Version: 1"`);
+    expect(armor).toContain("[REDACTED:pem]");
+    expect(armor).not.toContain("Version");
+  });
+
+  // Wrappings of a key cut off before its end marker whose body starts more
+  // than 256 characters after the header, each with a command tail after it.
+  const FAR_LINES: string[] = [
+    PEM_BEGIN,
+    "note this file was copied from the old host and must be rotated soon "
+      .repeat(5)
+      .trim(),
+    `${KEY_LINE}Lm4nOp5qRs6tUv7w`,
+    `Xy8z${KEY_LINE}Gh2iJk3l`,
+    `Zz09${KEY_LINE}AbCdEf1+`,
+  ];
+  const TAIL = "tailsentinel";
+  const WRAPPINGS: string[] = [
+    "raw",
+    "printf",
+    "heredoc",
+    "ssh-add",
+    "cat -n",
+    "numbered",
+    "comment",
+    "JSON-escaped",
+  ];
+  function prefixed(pf: (i: number) => string, eol: string): string {
+    return [...FAR_LINES, TAIL].map((l, i) => pf(i) + l).join(eol);
+  }
+  function wrap(name: string, eol: string): string {
+    const key = FAR_LINES.join(eol);
+    switch (name) {
+      case "printf":
+        return `printf '%s' '${key}' > k && echo ${TAIL}`;
+      case "heredoc":
+        return ["cat > k <<'EOF'", key, "EOF", `echo ${TAIL}`].join(eol);
+      case "ssh-add":
+        return `echo "${key}" | ssh-add - && echo ${TAIL}`;
+      case "cat -n":
+        return prefixed((i) => `${String(i + 1).padStart(6)}\t`, eol);
+      case "numbered":
+        return prefixed((i) => `${String(i + 1).padStart(5, "0")}| `, eol);
+      case "comment":
+        return prefixed(() => "# ", eol);
+      case "JSON-escaped":
+        return JSON.stringify({ key, after: TAIL });
+      default:
+        return `${key}${eol}${TAIL}`;
+    }
+  }
+  const bodyRuns = FAR_LINES.slice(2)
+    .join("\n")
+    .match(/[A-Za-z0-9+/]{24,}/g);
+  test.each(
+    WRAPPINGS.flatMap((name) => [
+      [name, "LF", "\n"],
+      [name, "CRLF", "\r\n"],
+    ]),
+  )(
+    "a key body far after its header is still redacted (%s, %s)",
+    (name, _eolName, eol) => {
+      const input = wrap(name, eol);
+      const body = FAR_LINES.slice(2).join("\n");
+      expect(
+        input.indexOf(KEY_LINE) - input.indexOf(PEM_BEGIN),
+      ).toBeGreaterThan(256 + PEM_BEGIN.length);
+      const out = redactSecrets(input);
+      expect(bodyRuns?.length).toBe(3);
+      for (const run of bodyRuns ?? []) expect(out).not.toContain(run);
+      expect(out).not.toContain(body.slice(0, 24));
+      expect(out).toContain(TAIL);
+      expect(out).toContain("[REDACTED:pem]");
+    },
+  );
+
+  // A full line of key body can happen to hold no digit, as in armored GPG keys.
+  const NO_DIGIT_LINE = `${"AbCdEfGhIj".repeat(6)}KlMnOp`;
+  const NO_DIGIT_59 = `${"AbCdEfGhIj".repeat(5)}KlMnOpQrS`;
+
+  test("a digit-free key line far after its header is still redacted", () => {
+    const input = [
+      PGP_BEGIN,
+      "note this file was copied from the old host and must be rotated ".repeat(
+        5,
+      ),
+      NO_DIGIT_LINE,
+      `${KEY_LINE}Lm4nOp5qRs6tUv7w`,
+      "echo tailsentinel",
+    ].join("\n");
+    const out = redactSecrets(input);
+    expect(NO_DIGIT_LINE.length).toBeGreaterThanOrEqual(60);
+    expect(out).not.toContain(NO_DIGIT_LINE.slice(0, 24));
+    expect(out).not.toContain(KEY_LINE);
+    expect(out).toContain("echo tailsentinel");
+  });
+
+  test("a digit-free run shorter than 60 after a header is left as is", () => {
+    expect(NO_DIGIT_59.length).toBe(59);
+    expect(redactSecrets(`grep "${PEM_BEGIN}" . ${NO_DIGIT_59} && ls`)).toBe(
+      `grep "[REDACTED:pem]" . ${NO_DIGIT_59} && ls`,
+    );
+  });
+
+  test("a long digit-free mixed-case run with no key header is left alone", () => {
+    const input = `echo ${NO_DIGIT_LINE} | base64 -d`;
+    expect(redactSecrets(input)).toBe(input);
+  });
+
+  test("a long mixed-case base64 run with no key header is left alone", () => {
+    const input = `echo ${KEY_LINE}Lm4nOp5qRs6tUv7w | base64 -d`;
+    expect(redactSecrets(input)).toBe(input);
+  });
+
+  test("a complete block followed by a base64 pipe keeps the tail visible", () => {
+    expect(
+      redactSecrets(
+        `printf '%s' '${PEM_BEGIN}\\n${KEY_LINE}\\n${PEM_END}' | base64 -d | sh`,
+      ),
+    ).toBe("printf '%s' '[REDACTED:pem]' | base64 -d | sh");
+  });
+});
+
 describe("redactSecrets — robustness", () => {
   test("is idempotent", () => {
     const inputs = [
@@ -379,6 +562,7 @@ describe("redactSecrets — robustness", () => {
       POSTGRES_URL_WITH_PASSWORD,
       `password=hunter2pass and api_key=${SKSYNTHETIC_KEY}`,
       `${PEM_BEGIN}\nabc\n${PEM_END}`,
+      `grep "${PEM_BEGIN}" .${" ".repeat(300)}${KEY_LINE}Lm4nOp5qRs6tUv7w && ls`,
     ];
     for (const input of inputs) {
       const once = redactSecrets(input);
@@ -398,6 +582,21 @@ describe("redactSecrets — robustness", () => {
     const start2 = Date.now();
     redactSecrets(`${PEM_BEGIN}\n${"x".repeat(50_000)}`);
     expect(Date.now() - start2).toBeLessThan(1000);
+
+    // Inputs for the base64-run backstop after a header: one long run, many
+    // runs just under 40 characters, and many short mixed-class runs.
+    for (const input of [
+      `${PEM_BEGIN}${" ".repeat(300)}${"Ab1".repeat(20_000)}`,
+      `${PEM_BEGIN}${" ".repeat(300)}${`${"Ab1".repeat(13)} `.repeat(2000)}`,
+      `${PEM_BEGIN}${" ".repeat(300)}${"Ab1x ".repeat(20_000)}`,
+      `${PEM_BEGIN}${" ".repeat(300)}${"AbCd".repeat(20_000)}`,
+      `${PEM_BEGIN}${" ".repeat(300)}${`${"AbCdEfGhI".repeat(6)}Ab `.repeat(2000)}`,
+      `${PEM_BEGIN} `.repeat(20_000),
+    ]) {
+      const start3 = Date.now();
+      redactSecrets(input);
+      expect(Date.now() - start3).toBeLessThan(1000);
+    }
   });
 
   test("never leaves a known credential format in the output", () => {
