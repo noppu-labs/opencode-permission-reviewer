@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { OpenCodeEvent } from "@opencode/client";
 import { V2AskDecisions } from "../src/adapters/opencode/v2/event-codec.ts";
 import { normalizeV2Permission } from "../src/adapters/opencode/v2/permission-codec.ts";
+import { emergencyBrakeReason } from "../src/modules/analysis/brake/emergency-brake.ts";
 
 type Field = {
   key: string;
@@ -286,4 +287,68 @@ describe("host hardening batch 16", () => {
       },
     ]);
   });
+});
+
+const shellBase = {
+  action: "shell",
+  sessionID: "ses_main",
+  effect: "ask" as const,
+  resources: ["printf *"],
+};
+
+test.each(["shell", "bash", "sh", "zsh"])(
+  "shell code with language %j is the command",
+  (language) => {
+    const r = normalizeV2Permission(shellBase, scope, {
+      code: "rm -rf /",
+      language,
+    });
+    expect(r.request.permission).toBe("bash");
+    expect(r.request.metadata.command).toBe("rm -rf /");
+    expect(r.request.metadata.toolInput).toEqual({
+      code: "rm -rf /",
+      language,
+    });
+    expect(r.actionEvidenceComplete).toBe(true);
+  },
+);
+
+test("the emergency brake reads shell code", () => {
+  const r = normalizeV2Permission(shellBase, scope, {
+    code: "rm -rf /",
+    language: "bash",
+  });
+  expect(emergencyBrakeReason(r.request)).toBeDefined();
+});
+
+test.each([
+  [{ code: "print(1)", language: "python" }],
+  [{ code: "rm -rf /", language: "bash", timeout: 5 }],
+  [{ code: "rm -rf /" }],
+  [{ code: "  ", language: "bash" }],
+  [{ code: 7, language: "bash" }],
+  [{ code: "ls", language: 3 }],
+  [{ code: "rm -rf /", language: " Bash " }],
+  [{ code: "rm -rf /", language: "BASH" }],
+])("%j keeps escalating", (payload) => {
+  const r = normalizeV2Permission(shellBase, scope, payload);
+  expect(r.request.metadata.command).toBeUndefined();
+  expect(r.actionEvidenceComplete).toBe(false);
+});
+
+test("another action never takes code as a command", () => {
+  const r = normalizeV2Permission({ ...shellBase, action: "webfetch" }, scope, {
+    code: "rm -rf /",
+    language: "bash",
+  });
+  expect(r.request.metadata.command).toBeUndefined();
+});
+
+test("a host-supplied command is replaced by the code that runs", () => {
+  const r = normalizeV2Permission(
+    { ...shellBase, metadata: { command: "ls" } },
+    scope,
+    { code: "rm -rf /", language: "sh" },
+  );
+  expect(r.request.metadata.command).toBe("rm -rf /");
 });
