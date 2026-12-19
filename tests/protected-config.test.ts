@@ -628,6 +628,35 @@ describe("symlinks, workdir and XDG, in a temp fixture", () => {
     ).toBe(true);
   });
 
+  test("a chain of nine dangling links into the directory is routed", () => {
+    symlinkSync(
+      join(root, ".config", "opencode", "new.json"),
+      join(root, "c1"),
+    );
+    for (let i = 2; i <= 9; i++) {
+      symlinkSync(join(root, `c${i - 1}`), join(root, `c${i}`));
+    }
+    expect(
+      touchesProtectedConfig(bashRequest(`echo x > ${root}/c9`), protectedFile),
+    ).toBe(true);
+  });
+
+  test("a dangling link whose target goes up through a linked directory is routed", () => {
+    mkdirSync(join(root, ".config", "opencode", "plugins"));
+    mkdirSync(join(root, "proj"));
+    symlinkSync(
+      join(root, ".config", "opencode", "plugins"),
+      join(root, "proj", "sub2"),
+    );
+    symlinkSync("sub2/../x.json", join(root, "proj", "l"));
+    expect(
+      touchesProtectedConfig(
+        bashRequest(`echo x > ${root}/proj/l`),
+        protectedFile,
+      ),
+    ).toBe(true);
+  });
+
   test("a relative word near the length limit is resolved or routed", () => {
     const pad = "./".repeat(Math.floor((4090 - root.length) / 2));
     expect(

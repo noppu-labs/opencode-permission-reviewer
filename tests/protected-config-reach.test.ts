@@ -178,6 +178,17 @@ describe("physicalPath and reachesTarget on disk", () => {
     mkdirSync(join(tmp, "other"));
     symlinkSync(join(tmp, "real", "sub"), join(tmp, "other", "dl"));
     symlinkSync("../newfile.json", join(tmp, "real", "sub", "dangling"));
+    symlinkSync(join(tmp, ".config", "opencode", "new.json"), join(tmp, "d1"));
+    for (let i = 2; i <= 9; i++) {
+      symlinkSync(join(tmp, `d${i - 1}`), join(tmp, `d${i}`));
+    }
+    mkdirSync(join(tmp, ".config", "opencode", "plugins"));
+    mkdirSync(join(tmp, "proj"));
+    symlinkSync(
+      join(tmp, ".config", "opencode", "plugins"),
+      join(tmp, "proj", "sub2"),
+    );
+    symlinkSync("sub2/../x.json", join(tmp, "proj", "l"));
     symlinkSync(join(tmp, "loop2"), join(tmp, "loop1"));
     symlinkSync(join(tmp, "loop1"), join(tmp, "loop2"));
   });
@@ -211,6 +222,17 @@ describe("physicalPath and reachesTarget on disk", () => {
       join(tmp, "a", "target", "x"),
     );
     expect(() => physicalPath(join(tmp, "loop1", "x"))).not.toThrow();
+  });
+  test("resolves a dangling link's own parent step physically", () => {
+    expect(physicalPath(join(tmp, "proj", "l"))).toBe(
+      join(tmp, ".config", "opencode", "x.json"),
+    );
+  });
+  test("reachesTarget routes a dangling chain longer than the link limit", () => {
+    const target = join(tmp, ".config", "opencode");
+    expect(reachesTarget(join(tmp, "d8"), [], [target])).toBe(true);
+    expect(reachesTarget(join(tmp, "d9"), [], [target])).toBe(true);
+    expect(reachesTarget(join(tmp, "loop1", "x"), [], [target])).toBe(true);
   });
   test("a name starting with two dots is not a parent step", () => {
     expect(physicalPath(`${tmp}/..cache/x`)).toBe(join(tmp, "..cache", "x"));

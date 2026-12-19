@@ -33,28 +33,47 @@ function physicalDirectory(path: string): string {
   }
 }
 
-function followExisting(path: string): string {
+interface LinkBudget {
+  links: number;
+}
+
+function readLink(path: string): string | undefined {
+  try {
+    return readlinkSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
+function realPath(path: string): string | undefined {
+  try {
+    return realpathSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Continues from a link's target, unresolved, so a `..` step in it goes up
+ *  physically too. */
+function throughLink(
+  current: string,
+  link: string,
+  tail: readonly string[],
+  budget: LinkBudget,
+): string | undefined {
+  if (++budget.links > MAX_LINKS) return undefined;
+  const from = isAbsolute(link) ? "" : `${physicalDirectory(current)}/`;
+  return physical([`${from}${link}`, ...tail].join("/"), budget);
+}
+
+function followExisting(path: string, budget: LinkBudget): string | undefined {
   let current = path;
   const tail: string[] = [];
-  let links = 0;
   for (;;) {
-    try {
-      return join(realpathSync(current), ...tail);
-    } catch {
-      // not resolvable as a whole; fall through to link or parent handling
-    }
-    let link: string | undefined;
-    try {
-      link = readlinkSync(current);
-    } catch {
-      link = undefined;
-    }
-    if (link !== undefined) {
-      links++;
-      if (links > MAX_LINKS) return join(current, ...tail);
-      current = resolve(physicalDirectory(current), link);
-      continue;
-    }
+    const real = realPath(current);
+    if (real !== undefined) return join(real, ...tail);
+    const link = readLink(current);
+    if (link !== undefined) return throughLink(current, link, tail, budget);
     const parent = dirname(current);
     if (parent === current) return join(current, ...tail);
     tail.unshift(basename(current));
@@ -62,23 +81,33 @@ function followExisting(path: string): string {
   }
 }
 
+function physical(path: string, budget: LinkBudget): string | undefined {
+  const step = PARENT_STEP.exec(path);
+  if (!step) return followExisting(resolve(path), budget);
+  const head = physical(path.slice(0, step.index) || "/", budget);
+  if (head === undefined) return undefined;
+  const parent = dirname(head);
+  const rest = path.slice(step.index + step[0].length);
+  return physical(`${parent === "/" ? "" : parent}${rest}` || "/", budget);
+}
+
+/** `physicalPath`, or undefined when following it takes more than
+ *  `MAX_LINKS` links in all. */
+function linkedPath(path: string): string | undefined {
+  try {
+    return isAbsolute(path) ? physical(path, { links: 0 }) : path;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The path with every symlink of its existing part followed, including
  *  those before a `..` step (the step then goes up from the link's target).
  *  A dangling link is followed too, since writing through it creates its
- *  target. Never throws. */
+ *  target, and a `..` step in the link's own target goes up physically as
+ *  well. Never throws. */
 export function physicalPath(path: string): string {
-  try {
-    if (!isAbsolute(path)) return path;
-    const step = PARENT_STEP.exec(path);
-    if (step) {
-      const parent = dirname(physicalPath(path.slice(0, step.index) || "/"));
-      const rest = path.slice(step.index + step[0].length);
-      return physicalPath(`${parent === "/" ? "" : parent}${rest}` || "/");
-    }
-    return followExisting(path);
-  } catch {
-    return path;
-  }
+  return linkedPath(path) ?? path;
 }
 
 /** Case-folded containment of `path` in `directory`, the directory itself
@@ -119,7 +148,8 @@ function tooLong(path: string): boolean {
 
 /** Whether a command word names, or by pattern, link or `..` step could
  *  reach, any of `targets`. Relative words are tried against each base. A
- *  path too long to resolve on disk counts as reaching. */
+ *  path too long to resolve on disk, or one that takes more than `MAX_LINKS`
+ *  links, counts as reaching. */
 export function reachesTarget(
   word: string,
   bases: readonly string[],
@@ -131,8 +161,10 @@ export function reachesTarget(
     : bases.map((base) => `${base.replace(/\/+$/, "")}/${expanded}`);
   for (const path of stated) {
     if (tooLong(path)) return true;
-    const candidates = [resolve(path), physicalPath(resolve(path))];
-    if (PARENT_STEP.test(path)) candidates.push(physicalPath(path));
+    const linked = [linkedPath(resolve(path))];
+    if (PARENT_STEP.test(path)) linked.push(linkedPath(path));
+    if (linked.includes(undefined)) return true;
+    const candidates = [resolve(path), ...(linked as string[])];
     const hit = candidates.some((candidate) =>
       targets.some(
         (target) =>
