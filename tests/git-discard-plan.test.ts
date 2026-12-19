@@ -4,6 +4,18 @@ import {
   plannedActions,
 } from "../src/modules/evidence/git/git-command-plan.ts";
 
+const EMPTY: PlannedGitActions = {
+  relevant: false,
+  commit: false,
+  plannedAdd: [],
+  discardTargets: [],
+  removeTargets: [],
+  commands: [],
+  rewriteBases: [],
+  remoteCandidates: [],
+  needsDefaultRemote: [],
+};
+
 // Each row is a `checkout` or `restore` command planned from /work/repo and the
 // discard targets its plan reports.
 const ROWS: Array<[string, string, string[]]> = [
@@ -53,14 +65,17 @@ const ROWS: Array<[string, string, string[]]> = [
   ["git checkout -Uf a.txt", "checkout", ["a.txt"]],
   ["git checkout main -- a.txt", "checkout", ["a.txt"]],
   ["git restore -- a.txt", "restore", ["a.txt"]],
+  ["git checkout -tf main", "checkout", ["main"]],
 ];
 
 describe("Git discard planning", () => {
   test.each(ROWS)("plans %p", (command, subcommand, discardTargets) => {
-    const plan: PlannedGitActions = plannedActions(command, "/work/repo");
-    expect(plan.commands).toEqual([subcommand]);
-    expect(plan.discardTargets).toEqual(discardTargets);
-    expect(plan.executionDirectory).toBe("/work/repo");
-    expect(plan.relevant).toBe(true);
+    expect(plannedActions(command, "/work/repo")).toStrictEqual({
+      ...EMPTY,
+      relevant: true,
+      commands: [subcommand],
+      discardTargets,
+      executionDirectory: "/work/repo",
+    });
   });
 });

@@ -125,11 +125,11 @@ function discardOperands(options: string[]): string[] {
 const WHOLE_REPOSITORY_TARGET = ":/";
 
 /** True for `--force` (or a prefix git accepts) and for a short-option
- *  cluster that reaches `f` before `b`, `B` or `U`, which take the rest of the
+ *  cluster that reaches `f` before `b`, `B`, `U` or `t`, which take the rest of the
  *  word as their value. */
 function isForce(word: string): boolean {
   if (word.startsWith("--")) return isLongOption(word, "--force", "--f");
-  return /^-[^bBUf-]*f/.test(word);
+  return /^-[^bBUtf-]*f/.test(word);
 }
 
 /** The paths a `checkout` or `restore` would overwrite in the working tree.
