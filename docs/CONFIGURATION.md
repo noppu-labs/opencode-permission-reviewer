@@ -302,6 +302,8 @@ marks the run as degraded:
 - Trusted `policyRules` dropped by validation.
 - An invalid `escalationReviewer`, `enforcementMode`, or `escalationMode` in the global config.
 - An invalid `systemOneProvider` in the global config or trusted inline options.
+- An `escalationReviewer` on the `systemOneProvider`'s provider is dropped, which degrades the run,
+  when the provider has no `modelIDs` or its `modelIDs` list that model.
 
 In a degraded run, reviews still run, but automatic approval stays off and everything escalates
 until the file is fixed. The plugin reports the degradation on stderr, and `doctor` lists each
@@ -321,8 +323,9 @@ You get a warning when:
 - An `emergencyBrake.trustedHosts` entry in the global config is not a valid
   [host pattern](#trusted-hosts). The entry is ignored.
 - `systemOneProvider` has no `modelIDs` (every model on the provider is then a System One model),
-  its `apiKeyEnv` names the key variable of a built-in provider, or `model` is not on the provider,
-  so it is inactive.
+  its `apiKeyEnv` names the key variable of a built-in provider, or `model` is not a System One
+  model on the provider (another provider, a model `modelIDs` leaves out, or one a built-in provider
+  already covers), so it is inactive.
 - `systemOneEscalation` or `systemOneDenialReview` has an invalid value in the global config or
   trusted inline options. It falls back to `"standard"` or `false`, which adds no hand-off to
   `escalationReviewer`, so unlike an invalid `escalationMode` it does not degrade the run. A
