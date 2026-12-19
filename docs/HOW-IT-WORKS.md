@@ -131,9 +131,10 @@ After the brake, the preflight denial and any enforce-mode deny or manual route,
 reviewer call, a request that touches the reviewer's global config file or its directory (any
 permission but `read`, `glob`, `grep` and `list`) is escalated, so it reaches you or, under
 `escalationMode: "deny"`, is denied. Only its patterns, the command and its path fields are read,
-not diffs or file content. It is a text match with
-known false positives, such as `webpack.config` and `src/reviewer.js`, and it leaves spellings it
-cannot see to the reviewer model. See [Safety](SAFETY.md#protected-global-config).
+not diffs or file content. It matches the text, expands shell patterns in path words, and resolves
+symlinks on disk. It has known false positives, such as `webpack.config` and `src/reviewer.js`,
+sends input too long or too deeply nested to check in full to you, and leaves forms it cannot see
+to the reviewer model. See [Safety](SAFETY.md#protected-global-config).
 
 ### 3. Evidence
 

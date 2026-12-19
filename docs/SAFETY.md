@@ -241,34 +241,63 @@ entries, the `bash` command and the path fields of its metadata: `filepath`, `fi
 `movePath` and `path` in each `files` entry. A
 diff, file content, description or before/after text is not read, so an edit that only mentions
 the config in a comment or an import does not match. It matches, ignoring case, quotes and
-backslashes:
+backslashes, and reading each string both as written and with every backslash-newline pair removed,
+as the shell joins a continued line:
 
 - `permission-reviewer.json` (which also covers `.jsonc`) or `reviewer.js`;
 - `.config/opencode` or `xdg_config_home`;
 - a bare `.config`, meaning `.config` not followed by a name, such as `~/.config`, `.config/`,
   `.config/*` or `.config/$X`;
 - the absolute path of the global config's directory, and a pattern that is the file's own path
-  (`~` allowed);
-- a path word whose directory segments can expand, through `*`, `?`, `[..]`, `{..}`, `$var`,
-  `$(..)` or a backtick substitution, to the config directory or something in it;
-- a path that resolves through symlinks, also before `..`, to the config directory, its entries,
-  or the real path of an entry kept elsewhere.
+  (`~` allowed).
 
-`bash` words are resolved against the stated `workdir` and the session directory. A relative path
-after a `cd` in the same command is not followed. A `bash` command that only reads the config is
-still routed to you. A string with more than 2000 path words goes to you without being read in
-full.
+It also checks paths. A path word is a word with a `/` or one that starts with `~` or `$`. Each
+path word is checked, the path words inside a `$(..)` or backtick substitution too, down to three
+levels of nesting. A leading `~`, `$HOME`, `$XDG_CONFIG_HOME` (with or without braces) or `file:`
+URL is expanded. A relative word is joined to each base directory: the session directory, the
+worktree, and the stated `workdir` from the metadata or the tool input. The whole string is checked
+as one path too when it is at most 4096 characters long, counting the longest base when it is
+relative. This holds for every permission the rule covers, not only `bash`.
+
+The targets are the global config file, its directory, `~/.config/opencode`, and
+`$XDG_CONFIG_HOME/opencode` when that variable is an absolute path, each of these directories also
+with its symlinks resolved, and the real location of `permission-reviewer.jsonc`, `opencode.json`,
+`opencode.jsonc`, `config.json`, `tui.json`, `plugin` or `plugins` in them when that entry is a
+link to somewhere outside them. A path reaches a target when:
+
+- its segments can expand to the target or something in it. A segment with `*`, `?` or `[..]` has
+  to match the target's segment as a wildcard, where `*` stands for any run of characters and `?`
+  or a bracket group for any one character. A segment with a brace group, a `$`
+  variable or a substitution only has to start with the same literal text, and the pieces of one
+  that holds a `/` match any name;
+- it is relative and its first segment is a variable, a substitution, a brace group or `~name`,
+  and the rest can expand, as above, to what is left of the target once that first segment stands
+  for one or more of its leading directories;
+- it resolves on disk to the target or something in it. Each symlink is followed, including one
+  before a `..` step, so the step goes up from the link's target. A dangling link is followed to
+  where a write through it would land, and a `..` step in a link's own target is resolved the same
+  way.
+
+These go to you without being checked in full:
+
+- a string longer than 131072 characters;
+- a string with more than 2000 path words;
+- a path longer than 4096 characters, counting the base directory a relative word is joined to;
+- a path with more than 64 `..` steps;
+- substitutions nested more than three levels deep;
+- a path that does not fully exist and whose resolution follows more than 8 symlinks.
 
 Final escalations follow [`escalationMode`](CONFIGURATION.md#interactive-vs-autonomous), so with
 `"deny"` the request is denied instead of put to you.
 
-Text matching errs toward asking, so it has false positives. `webpack.config`, `src/reviewer.js`
-and a bare `~/.config` all match. A `bash` command that only reads the file matches too, because
-the command text cannot tell a read from a write. Globs, variables, braces and command
-substitutions in a path segment are recognized. Not recognized are a relative path after a `cd`
-in the same command, a computed path that is not a segment of a path word, and anything else text
-matching cannot see. Those are left to the reviewer model, which reviews the request like any
-other.
+The rule errs toward asking, so it has false positives. `webpack.config`, `src/reviewer.js` and a
+bare `~/.config` all match, and so does a word that starts with a variable when the rest of it
+looks like the end of the config path. A `bash` command that only reads the file matches too,
+because the command text cannot tell a read from a write. Some forms are not recognized: a relative
+path after a `cd` in the same command, a variable or substitution in the middle of a path that
+stands for several directory levels (it is matched as one level, by its position), and anything
+else the rule cannot see in the request. Those are left to the reviewer model, which reviews the
+request like any other.
 
 ### Reviewer isolation
 
