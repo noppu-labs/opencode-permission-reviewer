@@ -88,6 +88,10 @@ export function response(overrides: Record<string, unknown> = {}): {
   };
 }
 
+/** The System One answer as an HTTP response that echoes `model`. */
+export const systemOneResponse = (model: string): Response =>
+  Response.json({ ...response(), model });
+
 export const JEV_MODEL = "opencode/jev-1.13-free";
 export const REASONING_MODEL = "openai/gpt-5.6-luna";
 const OUTCOMES = ["allow", "deny", "escalate"] as const;

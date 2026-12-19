@@ -11,6 +11,7 @@ import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { resolveSystemOneRouting } from "../../config/services/system-one-routing.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
 import { announceHandoff } from "../../status/services/ui-status-routing.ts";
+import type { ProviderCredentialResolver, ReviewOptions } from "../ports.ts";
 import { askJev } from "./system-one-ask.ts";
 import { budgetExhaustedResult } from "./system-one-budget.ts";
 import {
@@ -36,6 +37,8 @@ export type ReasoningEscalation<
   attempt: Attempt,
 ) => Promise<ReviewExecutionResult>;
 
+type RecordReviewerMs = (envelope: ReviewEnvelope, ms: number) => void;
+
 /** Calls Jev directly and hands its result to the reasoning reviewer at most
  *  once, when the hand-off decision says so. */
 export class SystemOneReviewerBackend<
@@ -48,10 +51,8 @@ export class SystemOneReviewerBackend<
     private readonly escalation?: ReasoningEscalation<Attempt>,
     private readonly escalationModel?: string,
     private readonly invoke?: SystemOneInvoke,
-    private readonly recordReviewerMs?: (
-      envelope: ReviewEnvelope,
-      ms: number,
-    ) => void,
+    private readonly recordReviewerMs?: RecordReviewerMs,
+    private readonly resolveCredentials?: ProviderCredentialResolver,
   ) {}
 
   owns(): boolean {
@@ -63,12 +64,14 @@ export class SystemOneReviewerBackend<
     attempt: Attempt,
     escalation: ReasoningEscalation<Attempt> | undefined = this.escalation,
     onHandoff?: OnHandoff,
+    { resolveCredentials = this.resolveCredentials }: ReviewOptions = {},
   ): Promise<ReviewExecutionResult> {
     const job = this.runReview(
       envelope,
       attempt,
       escalation,
       onHandoff,
+      resolveCredentials,
     ).finally(() => this.jobs.delete(job));
     this.jobs.add(job);
     return job;
@@ -83,10 +86,13 @@ export class SystemOneReviewerBackend<
     attempt: Attempt,
     escalation: ReasoningEscalation<Attempt> | undefined,
     onHandoff: OnHandoff | undefined,
+    resolveCredentials?: ProviderCredentialResolver,
   ): Promise<ReviewExecutionResult> {
     const started = performance.now();
     try {
-      const jev = await askJev(this.config, this.invoke, envelope, attempt);
+      const jev = await askJev(this.config, this.invoke, envelope, attempt, {
+        resolveCredentials,
+      });
       return await this.route(jev, envelope, attempt, escalation, onHandoff);
     } finally {
       const elapsed = performance.now() - started;

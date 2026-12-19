@@ -10,7 +10,7 @@ export type ProviderCredentialResolver = (
   signal: AbortSignal,
 ) => Promise<ProviderCredentials | undefined>;
 
-/** Per-review options of `SystemOneReviewerBackend.review`. One type, here, so later plans extend it (P7 PR 4a adds `config`). */
+/** Per-review options of `SystemOneReviewerBackend.review`. */
 export interface ReviewOptions {
-  readonly resolveCredentials?: ProviderCredentialResolver;
+  readonly resolveCredentials?: ProviderCredentialResolver | undefined;
 }

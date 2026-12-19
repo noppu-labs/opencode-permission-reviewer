@@ -1,7 +1,8 @@
 // Base URL and key for the generic System One provider. Both come from the
 // trusted file and environment, or from host provider settings the adapter
 // already read at the isolated location. Errors name the setting to fix and
-// never carry a key.
+// never carry a key. Requests to that endpoint never follow a redirect.
+import type { TypeSafeClient } from "@typesafe-ai/sdk";
 import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
 import { normalizeSystemOneBaseURL } from "../../config/models/system-one-provider-config.ts";
 import type { ProviderCredentials } from "../ports.ts";
@@ -53,7 +54,7 @@ const resolveBaseURL = (
 
 export const genericEndpoint = (input: {
   generic: SystemOneProviderConfig;
-  host?: ProviderCredentials;
+  host?: ProviderCredentials | undefined;
   label: string;
 }): { baseURL: string; apiKey: string } => {
   const { generic, host, label } = input;
@@ -67,3 +68,27 @@ export const genericEndpoint = (input: {
     );
   return { baseURL, apiKey };
 };
+
+type Fetch = TypeSafeClient["fetch"];
+
+const REDIRECT_ERROR =
+  "System One endpoint answered with a redirect; redirects are not followed";
+
+/** Sends with `redirect: "manual"` and fails on a redirect answer, so a
+ *  `Location` is never requested. */
+export const withoutRedirects =
+  (fetchImpl: Fetch | undefined): Fetch =>
+  async (input: string, init?: RequestInit): Promise<Response> => {
+    const response = await (fetchImpl ?? globalThis.fetch)(input, {
+      ...init,
+      redirect: "manual",
+    });
+    if (
+      response.type === "opaqueredirect" ||
+      (response.status >= 300 && response.status <= 399)
+    ) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error(REDIRECT_ERROR);
+    }
+    return response;
+  };
