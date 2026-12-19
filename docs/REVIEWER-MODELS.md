@@ -333,10 +333,10 @@ This calibration is separate from the chat-reviewer `confidenceThreshold`.
 
 Three gates apply to an `allow`, each with its own key and a `0` to `1` range:
 
-- `systemOneSupportingConfidenceThreshold` (default `0.3`): supporting classifications with
-  confidence below it restrict an `allow`.
-- `systemOneScopeAlignmentThreshold` (default `0.5`): a scope-alignment confidence below it
-  restricts an `allow`.
+- `systemOneSupportingConfidenceThreshold` (default `0.3`): the weakest confidence among the
+  five supporting classifications; below it, an `allow` is restricted.
+- `systemOneScopeAlignmentThreshold` (default `0.5`): the intent-scope signal
+  (`withinIntentScope` in the audit's System One scores); below it, an `allow` is restricted.
 - `systemOneIncompleteEvidenceConfidenceThreshold` (default `0.7`): when System One rates the
   evidence incomplete, the outcome confidence must reach it.
 

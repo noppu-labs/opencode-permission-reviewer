@@ -132,8 +132,7 @@ Every `ask` costs one reviewer call, so model spend grows with how much your pol
 lower reasoning `variant` or a higher `confidenceThreshold` reduces it. With a System One reviewer,
 `systemOneSupportingConfidenceThreshold` (default `0.3`), `systemOneScopeAlignmentThreshold`
 (default `0.5`) and `systemOneIncompleteEvidenceConfidenceThreshold` (default `0.7`) set the gates
-for an automatic allow; a project config can raise them but not lower them. Liquid AI and Baseten
-models may answer with a `-YYYYMMDD` suffix on the model name.
+for an automatic allow; a project config can raise them but not lower them.
 
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md) covers TUI registration, V2 server connections,
 every option, the trust rules between global and project config, unattended (fail-closed) mode,
