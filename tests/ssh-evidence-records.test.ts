@@ -250,3 +250,16 @@ describe("ssh evidence redaction", () => {
     expect(evidence).not.toContain(QUOTED_SECRET);
   });
 });
+
+describe("ssh stdin signal for versioned interpreters", () => {
+  test.each([
+    ["cat p.py | ssh h 'python3.12 -'", true],
+    ["cat p.py | ssh h 'node22 -'", true],
+    ["cat p.py | ssh h 'ruby3.2 -'", true],
+    ["cat p.py | ssh h 'cat > run.sh'", false],
+  ])("%s", async (command, executesStdin) => {
+    expect((await enrich(command)).text).toContain(
+      `"executesStdin": ${executesStdin}`,
+    );
+  });
+});

@@ -21,6 +21,21 @@ async function fixture(): Promise<string> {
   return directory;
 }
 
+async function collect(command: string): Promise<{ text: string }> {
+  const directory = await fixture();
+  await Promise.all(
+    ["x.py", "y.js", "x.rb", "x.sh", "pre.js", "main.js"].map((name) =>
+      writeFile(join(directory, name), `SENTINEL_${name}\n`),
+    ),
+  );
+  return enrichLocalScriptEvidence(
+    request({ patterns: [command], metadata: { command } }),
+    directory,
+    directory,
+    12_000,
+  );
+}
+
 afterEach(async () => {
   await Promise.all(
     temporaryDirectories
@@ -144,6 +159,30 @@ describe("local script evidence enrichment", () => {
     );
   });
 
+  test.each([
+    ["python3.12 x.py", "x.py", "python"],
+    ["node22 y.js", "y.js", "node"],
+    ["ruby3.2 x.rb", "x.rb", "ruby"],
+    ["dash x.sh", "x.sh", "dash"],
+  ])(
+    "%s reads the script under its family name",
+    async (command, file, family) => {
+      const { text } = await collect(command);
+      expect(text).toContain(`SENTINEL_${file}`);
+      expect(text).toContain(`"interpreter": "${family}"`);
+    },
+  );
+
+  test("preloads and the script both attach, and the option value never does", async () => {
+    const { text } = await collect("node -r ./pre.js --title x y.js");
+    expect(text).toContain("SENTINEL_pre.js");
+    expect(text).toContain("SENTINEL_y.js");
+    expect(text).not.toContain('/x"');
+    expect((await collect("bash -o pipefail x.sh")).text).not.toContain(
+      'pipefail"',
+    );
+  });
+
   test("a preload option attaches its local file before the script", async () => {
     const directory = await fixture();
     await writeFile(join(directory, "pre.js"), "// preload sentinel");
@@ -196,7 +235,7 @@ describe("local script evidence enrichment", () => {
       12_000,
     );
     expect(result.text).toContain("LOCAL_SCRIPT_ANALYSIS");
-    expect(result.text).toContain('"interpreter": "python3"');
+    expect(result.text).toContain('"interpreter": "python"');
     expect(result.text).toContain('"status": "included"');
     expect(result.text).toContain("bounded local script");
   });

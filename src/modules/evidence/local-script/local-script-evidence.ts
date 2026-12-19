@@ -1,5 +1,6 @@
 import { basename, resolve } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
+import { interpreterFamily } from "../../analysis/walk/executable-family.ts";
 import { executedScripts } from "../../analysis/walk/interpreter-script-target.ts";
 import {
   type ShellCommandSegmentWithDirectory,
@@ -17,7 +18,6 @@ export interface LocalScriptEnrichmentResult {
 
 const INTERPRETERS = new Set([
   "python",
-  "python3",
   "node",
   "bun",
   "deno",
@@ -25,6 +25,9 @@ const INTERPRETERS = new Set([
   "bash",
   "sh",
   "zsh",
+  "dash",
+  "ksh",
+  "ash",
   "ruby",
   "perl",
 ]);
@@ -37,13 +40,9 @@ interface InterpreterScript {
 function interpreterScripts(tokens: string[]): InterpreterScript[] {
   const command = localExecutableCommand(tokens)?.tokens;
   const executable = command?.[0];
-  if (
-    command === undefined ||
-    executable === undefined ||
-    !INTERPRETERS.has(basename(executable))
-  )
-    return [];
-  const interpreter = basename(executable);
+  if (command === undefined || executable === undefined) return [];
+  const interpreter = interpreterFamily(basename(executable));
+  if (!INTERPRETERS.has(interpreter)) return [];
   return executedScripts(command, 0, interpreter).map((path) => ({
     interpreter,
     path,
