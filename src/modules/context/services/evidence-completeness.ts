@@ -29,14 +29,14 @@ export function actionCompleteness(
   // (no elided command middle, no truncated PENDING_PERMISSION section, no
   // part hidden by secret redaction). The engine's allow gate blocks
   // automatic approval when this is false.
-  const { actionEvidenceComplete, redactionHidesAction } =
+  const { actionEvidenceComplete, elidedOrTruncated, redactionHidesAction } =
     pendingPermissionSection(request, config);
+  if (elidedOrTruncated)
+    reasons.push("pending action was elided or truncated in the evidence");
   if (redactionHidesAction)
     reasons.push(
       "secret redaction hid part of the pending action from the reviewer",
     );
-  else if (!actionEvidenceComplete)
-    reasons.push("pending action was elided or truncated in the evidence");
   const scriptUnavailable = verifiedScript?.status === "unavailable";
   if (scriptUnavailable)
     reasons.push(

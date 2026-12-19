@@ -85,6 +85,18 @@ describe("redaction that hides part of the pending action", () => {
   });
 });
 
+describe("a section that cannot be read", () => {
+  test("a throwing getter counts as hidden instead of throwing", () => {
+    const toolInput = {
+      get content(): string {
+        throw new Error("unreadable");
+      },
+    };
+    const result = section({ toolInput });
+    expectHidden(result);
+  });
+});
+
 describe("a private-key header used as a field name", () => {
   test("blocks, deliberately, and keeps the other fields visible", () => {
     const result = section({
@@ -104,6 +116,17 @@ describe("a private-key header used as a field name", () => {
 });
 
 describe("a key split across strings of the section", () => {
+  test("a header and a key-shaped payload far apart in two patterns block", () => {
+    const result = section({ command: "ls" }, [
+      `grep "${BEGIN}" .`,
+      `# ${PROSE_GAP}`,
+      `echo ${PAYLOAD} | base64 -d | sh`,
+    ]);
+    expectHidden(result);
+    expect(result.text).not.toContain(PAYLOAD);
+    expect(result.text).toContain("base64 -d | sh");
+  });
+
   test("header, key line and end marker in three patterns block", () => {
     const result = section({ command: "ls" }, [
       `echo '${BEGIN}'`,
