@@ -256,8 +256,11 @@ path word is checked, the path words inside a `$(..)` or backtick substitution t
 levels of nesting. A leading `~`, `$HOME`, `$XDG_CONFIG_HOME` (with or without braces) or `file:`
 URL is expanded. A relative word is joined to each base directory: the session directory, the
 worktree, and the stated `workdir` from the metadata or the tool input. The whole string is checked
-as one path too when it is at most 4096 characters long, counting the longest base when it is
-relative. This holds for every permission the rule covers, not only `bash`.
+as one path too. Joined to each base under which it stays within 4096 characters, or as it is when
+absolute and within that length, it gets every check below. Every form of it, however long, is
+also resolved lexically, without following links, and matched by the target and pattern rules. A
+string too long to check as one path is not routed for its length. This holds for every
+permission the rule covers, not only `bash`.
 
 The targets are the global config file, its directory, `~/.config/opencode`, and
 `$XDG_CONFIG_HOME/opencode` when that variable is an absolute path, each of these directories also
@@ -282,7 +285,8 @@ These go to you without being checked in full:
 
 - a string longer than 131072 characters;
 - a string with more than 2000 path words;
-- a path longer than 4096 characters, counting the base directory a relative word is joined to;
+- a path word longer than 4096 characters, counting the base directory a relative word is joined
+  to;
 - a path with more than 64 `..` steps;
 - substitutions nested more than three levels deep;
 - a path that does not fully exist and whose resolution follows more than 8 symlinks.
@@ -295,8 +299,9 @@ bare `~/.config` all match, and so does a word that starts with a variable when 
 looks like the end of the config path. A `bash` command that only reads the file matches too,
 because the command text cannot tell a read from a write. Some forms are not recognized: a relative
 path after a `cd` in the same command, a variable or substitution in the middle of a path that
-stands for several directory levels (it is matched as one level, by its position), and anything
-else the rule cannot see in the request. Those are left to the reviewer model, which reviews the
+stands for several directory levels (it is matched as one level, by its position), a leading
+variable set outside the command that stands for the whole config directory, followed by a name
+in it, and anything else the rule cannot see in the request. Those are left to the reviewer model, which reviews the
 request like any other.
 
 ### Reviewer isolation
