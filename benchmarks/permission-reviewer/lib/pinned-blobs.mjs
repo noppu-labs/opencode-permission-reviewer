@@ -129,7 +129,7 @@ export const PINNED_BLOBS = {
   "src/utils/redact.ts": "5e5653b2726a7852a85b23c3409bd5b3764cbaf8",
   "src/utils/evidence-json.ts": "45381827aad167ddace54a518d637a2d4d916e60",
   "src/utils/redaction-hides-part.ts":
-    "3b29a0d047873b336d9a48b6a342eec06447b40b",
+    "ab6fa36aea1f5b332f1fe15e235790b1b5a7ad14",
   "src/modules/analysis/capability/command-parser.ts":
     "f3b0d5f1aa67b655bbb3f6c277df7664e63d5ce8",
   "src/modules/analysis/capability/bash-analyzer.ts":

@@ -45,6 +45,10 @@ describe("redactionHidesTail", () => {
     ["an encrypted block", ENCRYPTED_BLOCK("\n")],
     ["an encrypted block with CRLF", ENCRYPTED_BLOCK("\r\n")],
     [
+      "a block with a blank line inside its body",
+      `${PEM_BEGIN}\n${KEY_LINE}\n\n${KEY_LINE}\nAB==\n${PEM_END}`,
+    ],
+    [
       "a JSON-escaped block",
       `"${PEM_BEGIN}\\n${KEY_LINE}\\nAB==\\n${PEM_END}\\n"`,
     ],

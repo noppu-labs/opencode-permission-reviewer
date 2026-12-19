@@ -30,7 +30,7 @@ const PEM_TRUNCATED_ONCE = new RegExp(PEM_TRUNCATED.source);
 // redirection or backslash inside a hidden header line could change how the
 // visible text after the block parses.
 const KEY_ARMOR_LINE =
-  /^(?:|=[A-Za-z0-9+/]{4}|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [A-Za-z0-9 ,.:/@_+=-]*)$/;
+  /^(?:=[A-Za-z0-9+/]{4}|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [A-Za-z0-9 ,.:/@_+=-]*)?$/;
 // The few characters between the markers of a `sed '/BEGIN/,/END/p'` range.
 const SED_RANGE_BODY = /^[\s/,]{0,3}$/;
 // A BEGIN or END private-key marker; the capture group keeps it in `split`.
