@@ -1,3 +1,5 @@
+import { APIError } from "@typesafe-ai/sdk";
+
 // A System One endpoint can echo the request's API key in an error response,
 // and the SDK copies that text into the error's message, stack and body. The
 // invoker passes every failure through here before it leaves the transport.
@@ -31,17 +33,47 @@ function keyForms(apiKey: string): string[] {
   return escaped === apiKey ? [apiKey] : [escaped, apiKey];
 }
 
+const ELLIPSIS = "…";
+const MIN_PREFIX_LENGTH = 4;
+
 function replaceKey(text: string, forms: readonly string[]): string {
   let result = text;
   for (const form of forms) result = result.replaceAll(form, REDACTED);
+  // The SDK cuts long bodies out of messages and marks the cut with an ellipsis,
+  // which can leave a prefix of the key just before it.
+  for (const form of forms)
+    for (let length = form.length - 1; length >= MIN_PREFIX_LENGTH; length--)
+      result = result.replaceAll(
+        form.slice(0, length) + ELLIPSIS,
+        REDACTED + ELLIPSIS,
+      );
   return result;
 }
 
 function scrubError(error: Error, forms: readonly string[]): void {
-  assign(error, "message", replaceKey(error.message, forms));
-  if (typeof error.stack === "string")
-    assign(error, "stack", replaceKey(error.stack, forms));
-  if ("body" in error) assign(error, "body", scrubBody(error.body, forms));
+  const original = { message: error.message, stack: error.stack };
+  let message = replaceKey(original.message, forms);
+  if (error instanceof APIError) {
+    // The SDK builds the message from the body, so rebuild it from the clean
+    // body rather than patch a text that may hold a cut-off piece of the key.
+    const described = describe(error, error.body) === original.message;
+    assign(error, "body", scrubBody(error.body, forms));
+    if (described) message = describe(error, error.body);
+  }
+  assign(error, "message", message);
+  if (typeof original.stack === "string")
+    assign(
+      error,
+      "stack",
+      replaceKey(original.stack.replaceAll(original.message, message), forms),
+    );
+  if (!(error instanceof APIError) && "body" in error)
+    assign(error, "body", scrubBody(error.body, forms));
+}
+
+/** The message the SDK builds for this error's status and a body. */
+function describe(error: APIError, body: unknown): string {
+  return APIError.fromResponse(error.status, body, error.headers).message;
 }
 
 function scrubBody(body: unknown, forms: readonly string[]): unknown {

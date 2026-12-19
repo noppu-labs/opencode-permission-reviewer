@@ -343,6 +343,57 @@ describe("System One reviewer", () => {
       expect(cyclic.message).toBe("loop [REDACTED]");
     });
 
+    // 18 + 172 characters of body precede the key, so the SDK's 200-character cut falls inside it.
+    const longBody = { pad: "x".repeat(172), auth: KEY };
+    const expectNoKeyPrefix = (text: string): void => {
+      expect(text).not.toContain(KEY);
+      expect(text).not.toContain(KEY.slice(0, 8));
+    };
+
+    test("a truncated message from a long body without a readable error field holds no part of the key", () => {
+      const error = new AuthenticationError(401, longBody, new Headers());
+      expect(error.message).toContain("…");
+      expect(error.message).toContain(KEY.slice(0, 8));
+      withoutKey(error, KEY);
+      expectNoKeyPrefix(error.message);
+      expectNoKeyPrefix(String(error.stack));
+      expectNoKeyPrefix(JSON.stringify(error.body));
+    });
+
+    test("a truncated message holds no part of the escaped key either", () => {
+      const quoted = `q"${KEY}`;
+      const error = new Error(
+        `401 {"a":"${"x".repeat(170)}${JSON.stringify(quoted).slice(1, 12)}…`,
+      );
+      withoutKey(error, quoted);
+      expect(error.message).not.toContain('q\\"synth');
+      expect(error.message.endsWith("…")).toBe(true);
+    });
+
+    test("a long 401 body whose key crosses the message cut is clean through the invoker and the backend", async () => {
+      process.env.OPENCODE_API_KEY = KEY;
+      const config = resolveConfig({ model: "opencode/jev-1.13" });
+      const fetchImpl = async (): Promise<Response> =>
+        Response.json(longBody, { status: 401 });
+      const error = await createSystemOneInvoker(config, fetchImpl)(
+        state,
+        new AbortController().signal,
+      ).catch((e: unknown) => e as Error & { body?: unknown });
+      const surfaced = error as Error & { body?: unknown };
+      expectNoKeyPrefix(surfaced.message);
+      expectNoKeyPrefix(String(surfaced.stack));
+      expectNoKeyPrefix(JSON.stringify(surfaced.body));
+      const backend = new SystemOneReviewerBackend(
+        config,
+        undefined,
+        undefined,
+        createSystemOneInvoker(config, fetchImpl),
+      );
+      const result = await reviewOnce(backend);
+      expect(result.decisionSource).toBe("failure-safe");
+      expectNoKeyPrefix(JSON.stringify(result));
+    });
+
     test("the audited failure reason of a keyed backend failure has no key", async () => {
       process.env.OPENCODE_API_KEY = KEY;
       const config = resolveConfig({ model: "opencode/jev-1.13" });
