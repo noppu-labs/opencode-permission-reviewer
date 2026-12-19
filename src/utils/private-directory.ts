@@ -2,7 +2,8 @@ import { chmod, lstat, mkdir } from "node:fs/promises";
 
 /** Create `directory` (absolute) if missing and make it private to this user.
  *  A symlink, a non-directory or a directory owned by someone else is refused
- *  rather than reused. */
+ *  rather than reused. Only the last path component is checked for a link;
+ *  parent directories are followed. */
 export async function ensurePrivateDirectory(
   directory: string,
 ): Promise<string> {

@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The V2 reviewer location is created in a private directory under
   `~/.local/share/opencode/permission-reviewer-isolated-v2/` (mode 0700) instead of the system
   temporary directory. Directories left by exited processes are removed after 24 hours. V1 uses the
-  same directory check. Directories that earlier versions left in the system temporary directory
+  same directory check and now also refuses a reviewer directory owned by another user.
+  Directories that earlier versions left in the system temporary directory
   are not cleaned up and can be deleted by hand (`opencode-reviewer-*`).
 
 ### Fixed
