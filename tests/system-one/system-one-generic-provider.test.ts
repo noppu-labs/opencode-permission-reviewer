@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { genericSystemOneProvider } from "../../src/modules/config/models/system-one-providers.ts";
 import { resolveConfig } from "../../src/modules/config/services/config.ts";
 import {
@@ -7,9 +7,21 @@ import {
   systemOneProviderFor,
 } from "../../src/modules/config/services/reviewer-model.ts";
 import { resolveSystemOneRouting } from "../../src/modules/config/services/system-one-routing.ts";
+import type {
+  ProviderCredentialResolver,
+  ReviewOptions,
+} from "../../src/modules/reviewer/ports.ts";
 import { parseSystemOneReview } from "../../src/modules/reviewer/services/review.ts";
+import {
+  genericEndpoint,
+  resolveConfigReference,
+} from "../../src/modules/reviewer/services/system-one-endpoint.ts";
 import { loadLayers } from "../config-layer-fixtures.ts";
-import { LIQUID_KEY } from "../fixtures/synthetic-secrets.ts";
+import {
+  LIQUID_KEY,
+  SK_CREDENTIAL,
+  SK_CREDENTIAL_LONG,
+} from "../fixtures/synthetic-secrets.ts";
 import { response } from "./system-one-fixtures.ts";
 
 const generic = { providerID: "omniroute", modelIDs: ["decision-1"] };
@@ -258,5 +270,195 @@ describe("trusted degradation judges escalationReviewer against the trusted prov
     });
     expect(config.configDegraded).toBeUndefined();
     expect(config.escalationReviewer?.model).toBe("omniroute/chat-big");
+  });
+});
+
+describe("generic System One endpoint and key choice", () => {
+  const label = "omniroute/decision-1";
+  const KEY = SK_CREDENTIAL;
+  const HOST_KEY = SK_CREDENTIAL_LONG;
+  const VAR = "SYNTHETIC_P6_ENDPOINT_KEY";
+  const saved = process.env[VAR];
+  afterEach(() => {
+    if (saved === undefined) delete process.env[VAR];
+    else process.env[VAR] = saved;
+  });
+  const messageOf = (run: () => unknown): string => {
+    try {
+      run();
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+    return "";
+  };
+
+  test("explicit apiKeyEnv and baseURL need no host lookup", () => {
+    process.env[VAR] = ` ${KEY} `;
+    expect(
+      genericEndpoint({
+        generic: {
+          providerID: "o",
+          apiKeyEnv: VAR,
+          baseURL: "https://gw.example.com",
+        },
+        label,
+      }),
+    ).toEqual({ baseURL: "https://gw.example.com", apiKey: KEY });
+  });
+
+  test("host baseURL http://10.0.0.5 is refused without allowInsecureHTTP", () => {
+    expect(() =>
+      genericEndpoint({
+        generic: { providerID: "o" },
+        host: { apiKey: HOST_KEY, baseURL: "http://10.0.0.5/v1" },
+        label,
+      }),
+    ).toThrow(/Invalid base URL for omniroute\/decision-1/);
+  });
+
+  test("host baseURL http://10.0.0.5 is accepted with allowInsecureHTTP", () => {
+    expect(
+      genericEndpoint({
+        generic: { providerID: "o", allowInsecureHTTP: true },
+        host: { apiKey: HOST_KEY, baseURL: "http://10.0.0.5/v1" },
+        label,
+      }),
+    ).toEqual({ baseURL: "http://10.0.0.5", apiKey: HOST_KEY });
+  });
+
+  test("{env:NAME} resolves from the environment; {file:x} and mixed text do not", () => {
+    process.env[VAR] = ` ${KEY} `;
+    expect(resolveConfigReference(` {env:${VAR}} `)).toBe(KEY);
+    expect(resolveConfigReference("{file:/tmp/k}")).toBeUndefined();
+    expect(resolveConfigReference(`pre-{env:${VAR}}`)).toBeUndefined();
+    expect(resolveConfigReference(`{env:${VAR}}-post`)).toBeUndefined();
+    expect(resolveConfigReference("  plain  ")).toBe("plain");
+    expect(resolveConfigReference(undefined)).toBeUndefined();
+    delete process.env[VAR];
+    expect(resolveConfigReference(`{env:${VAR}}`)).toBeUndefined();
+    process.env[VAR] = "  ";
+    expect(resolveConfigReference(`{env:${VAR}}`)).toBeUndefined();
+  });
+
+  test("a host {env:NAME} key and baseURL resolve through the environment", () => {
+    process.env[VAR] = KEY;
+    expect(
+      genericEndpoint({
+        generic: { providerID: "o" },
+        host: { apiKey: `{env:${VAR}}`, baseURL: "https://gw.example.com/v1" },
+        label,
+      }),
+    ).toEqual({ baseURL: "https://gw.example.com", apiKey: KEY });
+  });
+
+  test("error text names the setting and never the key", () => {
+    process.env[VAR] = KEY;
+    const missingURL = messageOf(() =>
+      genericEndpoint({
+        generic: { providerID: "o", apiKeyEnv: VAR },
+        host: { apiKey: HOST_KEY },
+        label,
+      }),
+    );
+    expect(missingURL).toMatch(/Missing base URL for omniroute\/decision-1/);
+    expect(missingURL).toContain("systemOneProvider.baseURL");
+    const badURL = messageOf(() =>
+      genericEndpoint({
+        generic: { providerID: "o", apiKeyEnv: VAR },
+        host: { baseURL: "http://10.0.0.5" },
+        label,
+      }),
+    );
+    expect(badURL).toContain("systemOneProvider.allowInsecureHTTP");
+    delete process.env[VAR];
+    const noKey = messageOf(() =>
+      genericEndpoint({
+        generic: {
+          providerID: "o",
+          apiKeyEnv: VAR,
+          baseURL: "https://gw.example.com",
+        },
+        label,
+      }),
+    );
+    expect(noKey).toMatch(/Missing credentials for omniroute\/decision-1/);
+    expect(noKey).toContain("systemOneProvider.apiKeyEnv");
+    expect(noKey).toContain(VAR);
+    const noKeyUnset = messageOf(() =>
+      genericEndpoint({
+        generic: { providerID: "o", baseURL: "https://gw.example.com" },
+        label,
+      }),
+    );
+    expect(noKeyUnset).toContain("systemOneProvider.apiKeyEnv");
+    for (const text of [missingURL, badURL, noKey, noKeyUnset]) {
+      expect(text).not.toContain(KEY);
+      expect(text).not.toContain(HOST_KEY);
+    }
+  });
+
+  test("an apiKeyEnv value wins over the host key", () => {
+    process.env[VAR] = KEY;
+    expect(
+      genericEndpoint({
+        generic: {
+          providerID: "o",
+          apiKeyEnv: VAR,
+          baseURL: "https://gw.example.com",
+        },
+        host: { apiKey: HOST_KEY },
+        label,
+      }).apiKey,
+    ).toBe(KEY);
+  });
+
+  test("an apiKeyEnv that is set but empty or missing fails with Missing credentials and does not use the host key", () => {
+    const run = (): string =>
+      messageOf(() =>
+        genericEndpoint({
+          generic: {
+            providerID: "o",
+            apiKeyEnv: VAR,
+            baseURL: "https://gw.example.com",
+          },
+          host: { apiKey: HOST_KEY },
+          label,
+        }),
+      );
+    delete process.env[VAR];
+    expect(run()).toMatch(/Missing credentials/);
+    process.env[VAR] = "   ";
+    const empty = run();
+    expect(empty).toMatch(/Missing credentials/);
+    expect(empty).not.toContain(HOST_KEY);
+  });
+
+  test("the host key is used only when apiKeyEnv is unset", () => {
+    expect(
+      genericEndpoint({
+        generic: { providerID: "o", baseURL: "https://gw.example.com" },
+        host: { apiKey: ` ${HOST_KEY} ` },
+        label,
+      }).apiKey,
+    ).toBe(HOST_KEY);
+  });
+
+  test("a credential resolver's result feeds the endpoint choice as the host lookup", async () => {
+    const resolveCredentials: ProviderCredentialResolver = async () => ({
+      apiKey: HOST_KEY,
+      baseURL: "https://gw.example.com/v1",
+    });
+    const options: ReviewOptions = { resolveCredentials };
+    const host = await options.resolveCredentials?.(
+      "omniroute",
+      new AbortController().signal,
+    );
+    expect(
+      genericEndpoint({
+        generic: { providerID: "omniroute" },
+        label,
+        ...(host === undefined ? {} : { host }),
+      }),
+    ).toEqual({ baseURL: "https://gw.example.com", apiKey: HOST_KEY });
   });
 });
