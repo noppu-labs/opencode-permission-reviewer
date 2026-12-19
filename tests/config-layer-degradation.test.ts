@@ -123,6 +123,14 @@ describe("an invalid systemOneProvider degrades the config", () => {
     expect(warnings).toEqual([`permission-reviewer: ${entry}; ${UNTIL_FIXED}`]);
   });
 
+  test("a null global value is recorded as not an object", () => {
+    const { config } = loadLayers({ global: { systemOneProvider: null } });
+    expect(config.configDegraded).toEqual([
+      "global config systemOneProvider is invalid and was ignored: systemOneProvider must be an object",
+    ]);
+    expect(config.systemOneProvider).toBeUndefined();
+  });
+
   test("a trusted inline value that fails validation is recorded without a warning", () => {
     const { config, warnings } = loadLayers({
       inline: { systemOneProvider: INSECURE },
@@ -168,6 +176,7 @@ describe("an invalid systemOneProvider degrades the config", () => {
     expect(withoutIDs.configDegraded).toEqual([
       "global config escalationReviewer is invalid and was ignored",
     ]);
+    expect(withoutIDs.escalationReviewer).toBeUndefined();
     const withIDs = loadConfig({
       global: {
         systemOneProvider: { providerID: "omniroute", modelIDs: ["a"] },
