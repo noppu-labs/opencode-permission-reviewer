@@ -271,8 +271,10 @@ Git operations (`add`, `commit`, `checkout`, `restore`, `rm`, `merge`, `rebase`,
 Snapshots use fixed non-interactive Git queries with locking and hooks disabled, a two-second
 timeout, and bounded output. The repository is never modified.
 
-The targets of `restore` and `checkout` are read with or without `--`. A single `checkout` operand
-is reported as a possible target, since it may name a branch or a path. Paths read with
+The targets of `restore` and `checkout` are read with or without `--`. Without `--`, every
+`checkout` operand is reported as a possible target, since it may name a revision, a branch or a
+path. With `-f`, the target list also covers the whole repository, because a forced checkout
+discards every unstaged change. Paths read with
 `--pathspec-from-file` appear as a `<pathspec-from-file>` marker among the unresolved planned paths.
 In the snapshot, push destinations are listed before the file lists, so a long list does not cut
 them off. `git clean -x` and `git clean -X` also

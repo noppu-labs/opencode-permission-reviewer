@@ -569,7 +569,7 @@ const PLANS: Array<[string, Partial<PlannedGitActions> | undefined]> = [
     "git checkout HEAD a.txt",
     {
       commands: ["checkout"],
-      discardTargets: ["a.txt"],
+      discardTargets: ["HEAD", "a.txt"],
       executionDirectory: "/work/repo",
     },
   ],
@@ -609,7 +609,7 @@ const PLANS: Array<[string, Partial<PlannedGitActions> | undefined]> = [
     "git checkout -f main",
     {
       commands: ["checkout"],
-      discardTargets: ["main"],
+      discardTargets: ["main", ":/"],
       executionDirectory: "/work/repo",
     },
   ],
@@ -698,6 +698,46 @@ const PLANS: Array<[string, Partial<PlannedGitActions> | undefined]> = [
     {
       commands: ["restore"],
       discardTargets: ["a.txt"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git checkout -f",
+    {
+      commands: ["checkout"],
+      discardTargets: [":/"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git checkout --force main",
+    {
+      commands: ["checkout"],
+      discardTargets: ["main", ":/"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git checkout a.txt b.txt",
+    {
+      commands: ["checkout"],
+      discardTargets: ["a.txt", "b.txt"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git checkout -f main -- a.txt",
+    {
+      commands: ["checkout"],
+      discardTargets: ["a.txt"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git checkout --fo main",
+    {
+      commands: ["checkout"],
+      discardTargets: ["main", ":/"],
       executionDirectory: "/work/repo",
     },
   ],

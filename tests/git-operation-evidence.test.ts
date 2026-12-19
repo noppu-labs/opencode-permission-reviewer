@@ -261,3 +261,16 @@ test("restore without a separator reports the diff of its targets", async () => 
   expect(record.discardTargets.values).toEqual(["target.txt"]);
   expect(record.affectedTargetNumstat).toBe("1\t1\ttarget.txt\n");
 });
+
+test("checkout -f reports every unstaged change it would discard", async () => {
+  const directory = await repository();
+  await writeFile(join(directory, "other.txt"), "base\n");
+  await git(directory, "add", "other.txt");
+  await git(directory, "commit", "-m", "second file");
+  await writeFile(join(directory, "target.txt"), "changed\n");
+  await writeFile(join(directory, "other.txt"), "changed\n");
+  const record = await evidence(directory, "git checkout -f dev");
+  expect(record.discardTargets.values).toEqual(["dev", ":/"]);
+  expect(record.affectedTargetNumstat).toContain("1\t1\ttarget.txt");
+  expect(record.affectedTargetNumstat).toContain("1\t1\tother.txt");
+});

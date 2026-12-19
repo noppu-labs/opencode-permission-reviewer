@@ -109,24 +109,20 @@ function discardsNothing(
   return options.some(staged) && !options.some(worktree);
 }
 
-/** Operands of a command with no `--`: the paths, or for `checkout` a
- *  revision followed by paths. */
-function discardOperands(
-  subcommand: "checkout" | "restore",
-  options: string[],
-): string[] {
+/** Operands of a command with no `--`. A `checkout` operand may name a
+ *  revision, a branch or a path, so each one is reported as a possible target. */
+function discardOperands(options: string[]): string[] {
   const operands: string[] = [];
   for (let cursor = 0; cursor < options.length; cursor++) {
     const arg = elementAt(options, cursor, "options");
     if (DISCARD_VALUE_OPTIONS.includes(arg)) cursor++;
     else if (!arg.startsWith("-")) operands.push(arg);
   }
-  const [first, ...rest] = operands;
-  if (subcommand === "restore" || first === undefined || rest.length === 0)
-    return operands;
-  // Several operands: the first is a revision unless it is written as a path.
-  return /^\.{1,2}(\/|$)/.test(first) ? operands : rest;
+  return operands;
 }
+
+/** Whole-repository pathspec: a forced checkout discards every unstaged change. */
+const WHOLE_REPOSITORY_TARGET = ":/";
 
 /** The paths a `checkout` or `restore` would overwrite in the working tree.
  *  `args` is the words after the subcommand. */
@@ -144,7 +140,13 @@ export function discardedPaths(
   )
     return [PATHSPEC_FROM_FILE_TARGET];
   if (separator >= 0) return args.slice(separator + 1);
-  return discardOperands(subcommand, options);
+  const operands = discardOperands(options);
+  const forced = options.some(
+    (option) =>
+      subcommand === "checkout" &&
+      (option === "-f" || isLongOption(option, "--force", "--fo")),
+  );
+  return forced ? [...operands, WHOLE_REPOSITORY_TARGET] : operands;
 }
 
 const REBASE_VALUE_OPTIONS = [
