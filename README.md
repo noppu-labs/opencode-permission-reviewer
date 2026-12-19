@@ -137,6 +137,9 @@ With a System One reviewer, `systemOneSupportingConfidenceThreshold` (default `0
 allow. Raising a gate sends more allows on for review, so it adds prompts and escalation calls. A
 project config can raise the gates but not lower them.
 
+To use a System One provider you run yourself, such as an LLM gateway, set `systemOneProvider` in
+the global file; see [Generic System One provider](docs/CONFIGURATION.md#generic-system-one-provider).
+
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md) covers TUI registration, V2 server connections,
 every option, the trust rules between global and project config, unattended (fail-closed) mode,
 and the audit log.
