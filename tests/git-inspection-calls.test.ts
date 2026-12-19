@@ -45,7 +45,8 @@ const HARDENING = [
 ];
 const SCAN = "config -z --get-regexp ^(filter|diff)\\.";
 const TOPLEVEL = "rev-parse --show-toplevel";
-const STATUS = "status --porcelain=v1 --branch --untracked-files=normal";
+const STATUS =
+  "status --porcelain=v1 --branch --untracked-files=normal --ignore-submodules=dirty";
 const INSPECTION_ENV = {
   GIT_OPTIONAL_LOCKS: "0",
   GIT_TERMINAL_PROMPT: "0",
@@ -191,7 +192,8 @@ const FULL_RESPONSES: Record<string, string> = {
   "rev-parse --abbrev-ref HEAD": "main\n",
   "config --get remote.pushDefault": "upstream\n",
   "config --get branch.main.remote": "origin\n",
-  "diff --numstat --no-ext-diff -- staged.txt gone.txt": "1\t0\tstaged.txt\n",
+  "diff --numstat --no-ext-diff --ignore-submodules=dirty -- staged.txt gone.txt":
+    "1\t0\tstaged.txt\n",
 };
 
 describe("git inspection calls", () => {
@@ -229,7 +231,7 @@ describe("git inspection calls", () => {
           "config --get remote.pushDefault",
           "rev-parse --abbrev-ref HEAD",
           "config --get branch.main.remote",
-          "diff --numstat --no-ext-diff -- staged.txt gone.txt",
+          "diff --numstat --no-ext-diff --ignore-submodules=dirty -- staged.txt gone.txt",
         ].map((args) => hardened(NEUTRALIZATION, args)),
       ]
         .map((argv) => JSON.stringify(argv))

@@ -87,7 +87,14 @@ function affectedTargetDiff(
     ? undefined
     : runGit(
         gitDirectory,
-        ["diff", "--numstat", "--no-ext-diff", "--", ...affectedTargets],
+        [
+          "diff",
+          "--numstat",
+          "--no-ext-diff",
+          "--ignore-submodules=dirty",
+          "--",
+          ...affectedTargets,
+        ],
         neutralization,
       );
 }
