@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { loadLayers } from "./config-layer-fixtures.ts";
+import { systemOneProviderIssue } from "../src/modules/config/models/system-one-provider-config.ts";
+import { loadConfig, loadLayers } from "./config-layer-fixtures.ts";
 
 const BAD_RULE = { id: "", source: "global", effect: "deny", reason: "x" };
 const INVALID: Record<string, unknown> = {
@@ -101,6 +102,80 @@ describe("trusted layers that cannot be honored degrade the config", () => {
     expect(warnings[1]).toContain(
       "permission-reviewer.jsonc is malformed and was ignored",
     );
+  });
+});
+
+describe("an invalid systemOneProvider degrades the config", () => {
+  const INSECURE = { providerID: "a", baseURL: "http://10.0.0.5" };
+  const issue = (value: unknown): string => {
+    const found = systemOneProviderIssue(value);
+    if (found === undefined) throw new Error("expected an issue");
+    return found;
+  };
+
+  test("a global value that fails validation is recorded and warned about", () => {
+    const { config, warnings } = loadLayers({
+      global: { systemOneProvider: INSECURE },
+    });
+    const entry = `global config systemOneProvider is invalid and was ignored: ${issue(INSECURE)}`;
+    expect(config.configDegraded).toEqual([entry]);
+    expect(config.systemOneProvider).toBeUndefined();
+    expect(warnings).toEqual([`permission-reviewer: ${entry}; ${UNTIL_FIXED}`]);
+  });
+
+  test("a trusted inline value that fails validation is recorded without a warning", () => {
+    const { config, warnings } = loadLayers({
+      inline: { systemOneProvider: INSECURE },
+    });
+    expect(config.configDegraded).toEqual([
+      `inline config systemOneProvider is invalid and was ignored: ${issue(INSECURE)}`,
+    ]);
+    expect(config.systemOneProvider).toBeUndefined();
+    expect(warnings).toEqual([]);
+  });
+
+  test.each(["unknown", "project"] as const)(
+    "%s inline options never degrade the config",
+    (trust) => {
+      const { config, warnings } = loadLayers({
+        inline: { systemOneProvider: INSECURE },
+        trust,
+      });
+      expect(config.configDegraded).toBeUndefined();
+      expect(warnings).toEqual([]);
+    },
+  );
+
+  test("a valid or absent value adds nothing", () => {
+    for (const global of [
+      { systemOneProvider: { providerID: "a", modelIDs: ["m"] } },
+      {},
+    ]) {
+      const { config, warnings } = loadLayers({ global });
+      expect(config.configDegraded).toBeUndefined();
+      expect(warnings.filter((w) => w.includes(UNTIL_FIXED))).toEqual([]);
+    }
+  });
+
+  test("an escalation reviewer is judged against the provider's modelIDs", () => {
+    const escalationReviewer = { model: "omniroute/b" };
+    const withoutIDs = loadConfig({
+      global: {
+        systemOneProvider: { providerID: "omniroute" },
+        escalationReviewer,
+      },
+    });
+    expect(withoutIDs.configDegraded).toEqual([
+      "global config escalationReviewer is invalid and was ignored",
+    ]);
+    const withIDs = loadConfig({
+      global: {
+        systemOneProvider: { providerID: "omniroute", modelIDs: ["a"] },
+        escalationReviewer,
+      },
+    });
+    expect(withIDs.configDegraded).toBeUndefined();
+    expect(withIDs.escalationReviewer).toMatchObject(escalationReviewer);
   });
 });
 

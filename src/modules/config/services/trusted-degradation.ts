@@ -1,5 +1,6 @@
 import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
 import { countInvalidPolicyRules } from "../models/config-policy-rules.ts";
+import { systemOneProviderIssue } from "../models/system-one-provider-config.ts";
 import type { ConfigLayer } from "./layer-read.ts";
 import { isValidEscalationReviewer } from "./reviewer-model.ts";
 import type { InlineOptionsTrust } from "./sources.ts";
@@ -24,6 +25,19 @@ function invalidEscalationReviewer(
     !isValidEscalationReviewer(raw.escalationReviewer, systemOneProvider)
     ? [`${layer} config escalationReviewer is invalid and was ignored`]
     : [];
+}
+
+function invalidSystemOneProvider(
+  raw: Record<string, unknown>,
+  layer: "global" | "inline",
+): string[] {
+  if (raw.systemOneProvider === undefined) return [];
+  const issue = systemOneProviderIssue(raw.systemOneProvider);
+  return issue === undefined
+    ? []
+    : [
+        `${layer} config systemOneProvider is invalid and was ignored: ${issue}`,
+      ];
 }
 
 function invalidModes(
@@ -77,7 +91,11 @@ export function globalLayerDegradation(
       `permission-reviewer: ${invalidRules} policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed`,
     );
   }
-  return [...degraded, ...warnUntilFixed(invalidModes(layer.raw, "global"))];
+  return [
+    ...degraded,
+    ...warnUntilFixed(invalidSystemOneProvider(layer.raw, "global")),
+    ...warnUntilFixed(invalidModes(layer.raw, "global")),
+  ];
 }
 
 /** Same visibility for trusted inline options, without console.warn.
@@ -100,6 +118,7 @@ export function inlineDegradation(
   return [
     ...degraded,
     ...invalidEscalationReviewer(inlineOptions, "inline", systemOneProvider),
+    ...invalidSystemOneProvider(inlineOptions, "inline"),
     ...invalidModes(inlineOptions, "inline"),
   ];
 }
