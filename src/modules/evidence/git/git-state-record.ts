@@ -18,7 +18,7 @@ export async function stateRecord(
   inspection: Extract<Inspection, { ok: true }>,
 ): Promise<Record<string, unknown>> {
   const { gitDirectory, neutralization, status: parsed } = inspection;
-  const [mergeHead, rewrite] = await Promise.all([
+  const [mergeHead, rewrite, indexEntries] = await Promise.all([
     planned.commands.some((cmd) => ["add", "commit", "merge"].includes(cmd))
       ? runGit(
           gitDirectory,
@@ -27,6 +27,11 @@ export async function stateRecord(
         )
       : undefined,
     rewriteEvidence(gitDirectory, planned, neutralization),
+    // Reads the index only: no worktree access and no conversion filters. The
+    // listing covers every indexed file, so it gets a larger output cap.
+    runGit(gitDirectory, ["ls-files", "--stage", "-z"], neutralization, {
+      maxBuffer: 16 * 1024 * 1024,
+    }),
   ]);
   const remotes = await remoteRecord(gitDirectory, planned, neutralization);
   const targetDiff = await affectedTargetDiff(
@@ -49,6 +54,7 @@ export async function stateRecord(
     ...(rewrite === undefined ? {} : { rewrite }),
     unstaged: boundedList(parsed.unstaged),
     untracked: boundedList(parsed.untracked),
+    ...submoduleRecord(indexEntries),
     discardTargets: boundedList(planned.discardTargets),
     removeTargets: boundedList(planned.removeTargets),
     ...remotes,
@@ -107,4 +113,22 @@ function numstatRecord(targetDiff: GitRun | undefined): Record<string, string> {
           targetDiff.stdout.slice(0, 8_000) || "<no unstaged diff>",
       }
     : { affectedTargetNumstat: `<unavailable: ${targetDiff.reason}>` };
+}
+
+const GITLINK_MODE = "160000";
+
+function submoduleRecord(indexEntries: GitRun): Record<string, unknown> {
+  if (!indexEntries.ok)
+    return {
+      submodulesNotInspected: `<unavailable: ${indexEntries.reason}>`,
+    };
+  const paths = new Set<string>();
+  for (const entry of indexEntries.stdout.split("\0")) {
+    const tab = entry.indexOf("\t");
+    if (tab !== -1 && entry.startsWith(`${GITLINK_MODE} `))
+      paths.add(entry.slice(tab + 1));
+  }
+  return paths.size === 0
+    ? {}
+    : { submodulesNotInspected: boundedList([...paths]) };
 }

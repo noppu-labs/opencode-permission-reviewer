@@ -173,3 +173,34 @@ test("a missing submodule directory does not make evidence unavailable", async (
   await expectAvailable(main, "git add -A");
   await expectAvailable(main, "git restore -- sub");
 }, 30_000);
+
+test("the record lists the submodule it did not inspect, without running its filter", async () => {
+  const { main, marker } = await submoduleFixture();
+  const { text } = await enrichGitEvidence(
+    request({ metadata: { command: "git add -A" }, patterns: ["git add -A"] }),
+    main,
+    24000,
+    main,
+  );
+  const snapshot = JSON.parse(text.split("\n").slice(1).join("\n"));
+  expect(snapshot.submodulesNotInspected.values).toEqual(["sub"]);
+  expect(existsSync(marker)).toBe(false);
+}, 30_000);
+
+test("the record has no submodule field in a repository without submodules", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "reviewer-plain-"));
+  directories.push(directory);
+  await initialise(directory);
+  await writeFile(join(directory, "a.txt"), "a\n");
+  await git(directory, "add", "a.txt");
+  await git(directory, "commit", "-m", "plain");
+  const { text } = await enrichGitEvidence(
+    request({ metadata: { command: "git add -A" }, patterns: ["git add -A"] }),
+    directory,
+    24000,
+    directory,
+  );
+  const snapshot = JSON.parse(text.split("\n").slice(1).join("\n"));
+  expect(snapshot.status).toBe("available");
+  expect(snapshot).not.toHaveProperty("submodulesNotInspected");
+}, 30_000);
