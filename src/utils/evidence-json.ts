@@ -21,28 +21,18 @@
 import { redactSecrets } from "./redact.ts";
 
 // The BEGIN/END marker shapes redact.ts uses for private keys, including the
-// `PGP PRIVATE KEY BLOCK` form.
-const KEY_MARKER = /-----(?:BEGIN|END) (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/g;
+// `PGP PRIVATE KEY BLOCK` form. The capture group makes `split` keep them.
+const KEY_MARKER =
+  /(-----(?:BEGIN|END) (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----)/;
 
-// Control characters tried in turn as the mask delimiter. No redaction rule
-// matches or rewrites a control character, and the first one absent from the
-// string is used, so restoring cannot touch text that was already there.
-const DELIMITERS = ["\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006"];
-
-function redactKeepingKeyMarkers(text: string): string {
-  const delimiter = DELIMITERS.find((candidate) => !text.includes(candidate));
-  if (delimiter === undefined || text.search(KEY_MARKER) < 0) {
-    return redactSecrets(text);
-  }
-  const markers: string[] = [];
-  const masked = text.replace(KEY_MARKER, (marker) => {
-    markers.push(marker);
-    return `${delimiter}${markers.length - 1}${delimiter}`;
-  });
-  return redactSecrets(masked).replace(
-    new RegExp(`${delimiter}(\\d+)${delimiter}`, "g"),
-    (_whole, index: string) => markers[Number(index)] ?? "",
-  );
+/** Redact the text between private-key markers, leaving the markers verbatim.
+ *  Odd entries of the split are the markers. Redacting each segment on its own
+ *  means no rule can consume a marker, so the whole-text pass still sees it. */
+function redactAroundKeyMarkers(text: string): string {
+  return text
+    .split(KEY_MARKER)
+    .map((part, index) => (index % 2 === 1 ? part : redactSecrets(part)))
+    .join("");
 }
 
 export function evidenceJson(
@@ -54,7 +44,7 @@ export function evidenceJson(
     (_key, item: unknown) => {
       const mapped = map ? map(item) : item;
       return typeof mapped === "string"
-        ? redactKeepingKeyMarkers(mapped)
+        ? redactAroundKeyMarkers(mapped)
         : mapped;
     },
     2,

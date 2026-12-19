@@ -86,8 +86,46 @@ describe("private keys split across several strings", () => {
     expect(evidenceJson(JSON.parse(out))).toBe(out);
   });
 
-  test("a string that looks like the masking token is left intact", () => {
-    const value = { s: "a\u00010\u0001b" };
-    expect(evidenceJson(value)).toBe(JSON.stringify(value, null, 2));
+  test("a service-account shape split across two strings", () => {
+    hidden(
+      evidenceJson({
+        a: `"private_key": "${KEY_BEGIN}\\n${KEY_BODY}`,
+        b: `${KEY_BODY}\\n${KEY_END}\\n`,
+      }),
+    );
+  });
+
+  test("a service-account shape split across three array elements", () => {
+    hidden(
+      evidenceJson([
+        `"private_key": "${KEY_BEGIN}\\n${KEY_BODY}`,
+        KEY_BODY,
+        `${KEY_BODY}\\n${KEY_END}\\n`,
+      ]),
+    );
+  });
+
+  test("an exported PRIVATE_KEY with the end marker in a later string", () => {
+    hidden(
+      evidenceJson({
+        a: `export PRIVATE_KEY='${KEY_BEGIN}\\n${KEY_BODY}`,
+        b: `${KEY_BODY}\\n${KEY_END}'`,
+      }),
+    );
+  });
+
+  test("token=<header><body> with the end marker in a later string", () => {
+    hidden(
+      evidenceJson({
+        a: `token=${KEY_BEGIN}${KEY_BODY}`,
+        b: `${KEY_BODY}${KEY_END}`,
+      }),
+    );
+  });
+
+  test("control characters in a string with a marker are left intact", () => {
+    const text = `a\u00010\u0001b ${KEY_BEGIN}`;
+    const out = evidenceJson({ s: text });
+    expect(out).toContain("\\u00010\\u0001b");
   });
 });
