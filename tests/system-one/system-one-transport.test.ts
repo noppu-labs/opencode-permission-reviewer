@@ -343,6 +343,29 @@ describe("System One reviewer", () => {
       expect(cyclic.message).toBe("loop [REDACTED]");
     });
 
+    test("withoutKey scrubs the error and four causes and leaves a fifth cause untouched", () => {
+      const chain = Array.from(
+        { length: 6 },
+        (_, i) => new Error(`level ${i} ${KEY}`),
+      );
+      for (const [i, link] of chain.entries()) link.cause = chain[i + 1];
+      withoutKey(chain[0], KEY);
+      for (const [i, link] of chain.slice(0, 5).entries())
+        expect(link.message).toBe(`level ${i} [REDACTED]`);
+      expect(chain.at(5)?.message).toBe(`level 5 ${KEY}`);
+    });
+
+    test("a message with replacement patterns keeps the stack intact and key-free", () => {
+      const error = new Error(`before $' $\` $& ${KEY} after`);
+      withoutKey(error, KEY);
+      expect(error.message).toBe("before $' $` $& [REDACTED] after");
+      expect(String(error.stack)).not.toContain(KEY);
+      expect(String(error.stack).startsWith(`Error: ${error.message}\n`)).toBe(
+        true,
+      );
+      expect(String(error.stack).split(error.message)).toHaveLength(2);
+    });
+
     // 18 + 172 characters of body precede the key, so the SDK's 200-character cut falls inside it.
     const longBody = { pad: "x".repeat(172), auth: KEY };
     const expectNoKeyPrefix = (text: string): void => {
@@ -408,6 +431,7 @@ describe("System One reviewer", () => {
       const result = await reviewOnce(backend);
       expect(result.decisionSource).toBe("failure-safe");
       expect(JSON.stringify(result)).not.toContain(KEY);
+      expect(JSON.stringify(result)).toContain("[REDACTED]");
     });
   });
 });

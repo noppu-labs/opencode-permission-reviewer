@@ -65,7 +65,10 @@ function scrubError(error: Error, forms: readonly string[]): void {
     assign(
       error,
       "stack",
-      replaceKey(original.stack.replaceAll(original.message, message), forms),
+      replaceKey(
+        original.stack.replaceAll(original.message, () => message),
+        forms,
+      ),
     );
   if (!(error instanceof APIError) && "body" in error)
     assign(error, "body", scrubBody(error.body, forms));
@@ -94,6 +97,6 @@ function assign(error: Error, field: string, value: unknown): void {
       writable: true,
     });
   } catch {
-    // A frozen error cannot be rewritten; the wrapper still never forwards the key elsewhere.
+    // SDK errors are never frozen; if one were, its text would stay unscrubbed.
   }
 }
