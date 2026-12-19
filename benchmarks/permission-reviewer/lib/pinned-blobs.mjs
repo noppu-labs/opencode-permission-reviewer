@@ -84,6 +84,16 @@ export const PINNED_BLOBS = {
     "d9fef32d812ba90ee99ea570412eddd5fb8fc690",
   "src/modules/review/services/protected-config.ts":
     "a385629195e64b94342f2c606a54cee40ed6b634",
+  "src/modules/review/services/protected-config-reach.ts":
+    "2fb454b6afa54871d007f9a6ecc322d2cbf37c5d",
+  "src/modules/review/services/protected-config-text.ts":
+    "b6175939d78f32fcf50110d60435ef6ebe5fd257",
+  "src/modules/review/services/shell-path-words.ts":
+    "e8c4bda9a092e38679b6f82471454c5134de63e9",
+  "src/modules/review/services/shell-pattern-segments.ts":
+    "bbea8048a3f25d515850697b97ce158aa55a172a",
+  "src/modules/review/services/wildcard-match.ts":
+    "1608ebea89d487ced6e0bf83e41c6ed0ac564690",
   "src/modules/analysis/brake/emergency-brake.ts":
     "70d494903100577d241ffb00c0e276df4b871280",
   "src/modules/analysis/brake/brake-body-commands.ts":
