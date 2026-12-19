@@ -124,6 +124,14 @@ function discardOperands(options: string[]): string[] {
 /** Whole-repository pathspec: a forced checkout discards every unstaged change. */
 const WHOLE_REPOSITORY_TARGET = ":/";
 
+/** True for `--force` (or a prefix git accepts) and for a short-option
+ *  cluster that reaches `f` before `b`, `B` or `U`, which take the rest of the
+ *  word as their value. */
+function isForce(word: string): boolean {
+  if (word.startsWith("--")) return isLongOption(word, "--force", "--f");
+  return /^-[^bBUf-]*f/.test(word);
+}
+
 /** The paths a `checkout` or `restore` would overwrite in the working tree.
  *  `args` is the words after the subcommand. */
 export function discardedPaths(
@@ -141,11 +149,7 @@ export function discardedPaths(
     return [PATHSPEC_FROM_FILE_TARGET];
   if (separator >= 0) return args.slice(separator + 1);
   const operands = discardOperands(options);
-  const forced = options.some(
-    (option) =>
-      subcommand === "checkout" &&
-      (option === "-f" || isLongOption(option, "--force", "--fo")),
-  );
+  const forced = subcommand === "checkout" && options.some(isForce);
   return forced ? [...operands, WHOLE_REPOSITORY_TARGET] : operands;
 }
 
