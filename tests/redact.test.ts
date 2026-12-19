@@ -540,6 +540,91 @@ describe("redactSecrets — private-key headers", () => {
     expect(redactSecrets(input)).toBe(input);
   });
 
+  // A named header more than 256 characters before a credential: the
+  // credential must be redacted whole, exactly as without the header.
+  const FAR_HEADER = `grep "${PEM_BEGIN}" . ${"note this file was copied from the old host and must be rotated ".repeat(5)}\n`;
+  const FAR_HEADER_OUT = FAR_HEADER.replace(PEM_BEGIN, "[REDACTED:pem]");
+  const PG_ADMIN = "postgres://" + "admin:";
+  const SK_ANT = "sk-" + "ant-api03-";
+  const SK_PROJ = "sk-" + "proj-";
+  const JWT_HEAD = "eyJ" + "hbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
+  const JWT_BODY = "eyJ" + "zdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6Ik";
+  test.each([
+    [
+      "credential assignment",
+      `SECRET_KEY="${KEY_LINE}-restOfSecret"`,
+      [KEY_LINE, "restOfSecret"],
+    ],
+    [
+      "URL userinfo",
+      `https://user:${KEY_LINE}-moresecret@host/`,
+      [KEY_LINE, "moresecret", "user:"],
+    ],
+    [
+      "database URL",
+      `${PG_ADMIN}${KEY_LINE}%21rest@db.example/app`,
+      [KEY_LINE, "%21rest", "admin"],
+    ],
+    [
+      "Anthropic key",
+      `${SK_ANT}${KEY_LINE}-Zz9Yy8Xx7Ww6Vv5Uu4Tt3Ss2Rr1Qq0AA`,
+      [KEY_LINE, "Zz9Yy8", "api03"],
+    ],
+    [
+      "OpenAI project key",
+      `${SK_PROJ}${KEY_LINE}_tailXyZ123`,
+      [KEY_LINE, "tailXyZ123", "proj-"],
+    ],
+    [
+      "Bearer JWT",
+      `curl -H "Authorization: Bearer ${JWT_HEAD}.${JWT_BODY}.${KEY_LINE}_sigTail-9" https://api.example/`,
+      [KEY_LINE, "sigTail", JWT_HEAD, JWT_BODY],
+    ],
+    // `#` ends the value for the generic rule with or without a header, so
+    // `#tail1234` stays visible either way; the run before it must not.
+    ["password with a comment", `password: ${KEY_LINE}#tail1234`, [KEY_LINE]],
+  ])(
+    "a credential far after a named header is redacted whole (%s)",
+    (_name, secret, parts) => {
+      const out = redactSecrets(FAR_HEADER + secret);
+      for (const part of parts) expect(out).not.toContain(part);
+      expect(out.endsWith(redactSecrets(secret))).toBe(true);
+      expect(redactSecrets(out)).toBe(out);
+    },
+  );
+
+  test("a key header inside a credential value still hides the key body", () => {
+    const out = redactSecrets(
+      `PRIVATE_KEY="${PEM_BEGIN}\n${"note this file was copied ".repeat(12)}\n${KEY_LINE}Lm4nOp5qRs6tUv7w\n${KEY_LINE}Zz09"`,
+    );
+    expect(out).not.toContain(KEY_LINE);
+    expect(out).toContain("[REDACTED:pem]");
+  });
+
+  test.each([
+    ["39 characters with a digit", `${KEY_LINE.slice(0, 39)}`, false],
+    ["40 characters with a digit", `${KEY_LINE.slice(0, 40)}`, true],
+    ["59 characters without a digit", NO_DIGIT_59, false],
+    ["60 characters without a digit", `${NO_DIGIT_59}T`, true],
+    ["59 without a digit plus padding", `${NO_DIGIT_59}=`, false],
+    ["60 without a digit plus padding", `${NO_DIGIT_59}T==`, true],
+    ["40 with a digit plus padding", `${KEY_LINE.slice(0, 40)}==`, true],
+  ])("backstop boundary far after a header: %s", (_name, run, redacted) => {
+    expect(redactSecrets(`${FAR_HEADER}${run} && ls`)).toBe(
+      `${FAR_HEADER_OUT}${redacted ? "[REDACTED:pem]" : run} && ls`,
+    );
+  });
+
+  test("prose between two redacted runs stays visible", () => {
+    expect(
+      redactSecrets(
+        `${FAR_HEADER}${KEY_LINE} then some words ${NO_DIGIT_LINE} && ls`,
+      ),
+    ).toBe(
+      `${FAR_HEADER_OUT}[REDACTED:pem] then some words [REDACTED:pem] && ls`,
+    );
+  });
+
   test("a long mixed-case base64 run with no key header is left alone", () => {
     const input = `echo ${KEY_LINE}Lm4nOp5qRs6tUv7w | base64 -d`;
     expect(redactSecrets(input)).toBe(input);

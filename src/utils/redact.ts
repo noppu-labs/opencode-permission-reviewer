@@ -42,11 +42,11 @@ const PEM_TRUNCATED = new RegExp(
   `${PEM_HEADER.source}(?=${PEM_KEY_START})[\\s\\S]*`,
   "g",
 );
-// The first header and everything after it, for the backstop below.
-const PEM_HEADER_AND_REST = new RegExp(
-  `(${PEM_HEADER.source})([\\s\\S]*)`,
-  "g",
-);
+// Every header the two key rules leave in place, for splitting the text.
+const PEM_HEADERS = new RegExp(PEM_HEADER.source, "g");
+// PEM_BLOCK, PEM_TRUNCATED and PEM_HEADERS carry the `g` flag for `replace`
+// and `split`. A predicate that calls `test` or `exec` on one of them must use
+// a non-global copy or reset `lastIndex` first.
 // A base64 run long enough to be a line of key body. Runs are matched whole
 // and the character classes checked afterwards, so the scan stays linear.
 const BASE64_RUN = /[A-Za-z0-9+/]{40,}={0,2}/g;
@@ -65,13 +65,13 @@ function redactKeyShapedRuns(text: string): string {
   );
 }
 
-// Order matters: run specific token formats first, then URL userinfo, then
-// auth headers, then generic credential assignments. Each value-level rule
-// carries a `(?!\[REDACTED)` guard so a second pass is a no-op.
-const RULES: ReadonlyArray<{
+type Rule = {
   re: RegExp;
   replace: (match: string, groups: string[]) => string;
-}> = [
+};
+
+// Private keys run first, on the whole text.
+const KEY_RULES: ReadonlyArray<Rule> = [
   // PEM private key blocks, redacted in place.
   { re: PEM_BLOCK, replace: () => REDACT("pem") },
   // Truncated PEM (BEGIN with no matching END within the complete-block
@@ -81,18 +81,12 @@ const RULES: ReadonlyArray<{
   // characters and each of its checks at most 64, and the `*` tail is a single
   // greedy linear scan, so the rule is safe from pathological backtracking.
   { re: PEM_TRUNCATED, replace: () => REDACT("pem") },
-  // Backstop for a header the rule above left in place: key text can still
-  // follow further than 256 characters after it. Every key-shaped base64 run
-  // after the header is redacted on its own, so the text between runs stays
-  // readable. The header itself is left for the next rule.
-  {
-    re: PEM_HEADER_AND_REST,
-    replace: (_m: string, g: string[]) =>
-      `${g[0] ?? ""}${redactKeyShapedRuns(g[1] ?? "")}`,
-  },
-  // A header with no key text after it is only named, as by a secret scan:
-  // redact the header alone and keep the rest of the command readable.
-  { re: new RegExp(PEM_HEADER.source, "g"), replace: () => REDACT("pem") },
+];
+
+// Order matters: run specific token formats first, then URL userinfo, then
+// auth headers, then generic credential assignments. Each value-level rule
+// carries a `(?!\[REDACTED)` guard so a second pass is a no-op.
+const RULES: ReadonlyArray<Rule> = [
   // AWS access key ids: long-term (AKIA) and temporary/session (ASIA).
   { re: /\bA(?:KIA|SIA)[0-9A-Z]{16}\b/g, replace: () => REDACT("aws") },
   // GitHub tokens (ghu_ covers user-to-server OAuth tokens).
@@ -186,9 +180,9 @@ const RULES: ReadonlyArray<{
   },
 ];
 
-export function redactSecrets(input: string): string {
+function applyRules(input: string, rules: ReadonlyArray<Rule>): string {
   let result = input;
-  for (const rule of RULES) {
+  for (const rule of rules) {
     rule.re.lastIndex = 0;
     result = result.replace(rule.re, (match, ...rest) => {
       // rest ends with (offset, string) when a full function is used; keep only
@@ -199,4 +193,21 @@ export function redactSecrets(input: string): string {
     });
   }
   return result;
+}
+
+export function redactSecrets(input: string): string {
+  // A header the key rules leave in place is either only named, as by a
+  // secret scan, or starts a key whose text begins more than 256 characters
+  // later. Each such header becomes a marker on its own and the text around
+  // it stays readable. The text between headers goes through the credential
+  // rules first, so a credential there is redacted whole, and only then
+  // through the backstop: every key-shaped base64 run after a header is
+  // redacted on its own.
+  return applyRules(input, KEY_RULES)
+    .split(PEM_HEADERS)
+    .map((part, index) => {
+      const redacted = applyRules(part, RULES);
+      return index === 0 ? redacted : redactKeyShapedRuns(redacted);
+    })
+    .join(REDACT("pem"));
 }
