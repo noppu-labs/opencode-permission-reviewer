@@ -29,7 +29,11 @@ async function initialise(directory: string): Promise<void> {
 // it, and the submodule's worktree edit keeps its size so git must hash the
 // content to notice the change.
 async function submoduleFixture(
-  options: { advanceSubmodule?: boolean; deinit?: boolean } = {},
+  options: {
+    advanceSubmodule?: boolean;
+    deinit?: boolean;
+    removeDirectory?: boolean;
+  } = {},
 ): Promise<{ main: string; marker: string }> {
   const root = await mkdtemp(join(tmpdir(), "reviewer-submodule-"));
   directories.push(root);
@@ -56,6 +60,8 @@ async function submoduleFixture(
   );
   await git(main, "commit", "-m", "add submodule");
   const clone = join(main, "sub");
+  // The filter config is set after the commands above that touch the
+  // submodule, so building the fixture never runs it.
   if (options.advanceSubmodule) {
     await git(clone, "config", "user.name", "Fixture");
     await git(clone, "config", "user.email", "fixture@example.invalid");
@@ -63,6 +69,8 @@ async function submoduleFixture(
     await git(clone, "add", "g.txt");
     await git(clone, "commit", "-m", "advance");
     await git(clone, "config", "filter.probe.clean", `touch ${marker}; cat`);
+  } else if (options.removeDirectory) {
+    await rm(clone, { recursive: true, force: true });
   } else if (options.deinit) {
     await git(clone, "config", "filter.probe.clean", `touch ${marker}; cat`);
     await git(main, "submodule", "deinit", "-f", "sub");
@@ -86,12 +94,17 @@ afterEach(async () => {
 
 test("verifiedInspection does not run a submodule's own conversion filter", async () => {
   const { main, marker } = await submoduleFixture();
+  // Repository configuration asks for submodule inspection; the command-line
+  // flag must still win.
+  await git(main, "config", "diff.ignoreSubmodules", "none");
+  await git(main, "config", "submodule.sub.ignore", "none");
   const result = await verifiedInspection(
     { executionDirectory: main } as PlannedGitActions,
     main,
     main,
   );
-  expect(result.ok).toBe(true);
+  if (!result.ok) throw new Error(result.reason);
+  expect(result.status.unstaged).not.toContain("sub");
   expect(existsSync(marker)).toBe(false);
 }, 30_000);
 
@@ -118,12 +131,13 @@ test("no git evidence command for a repository with a submodule runs the submodu
     "git restore -- sub",
     "git rm -r sub",
   ]) {
-    await enrichGitEvidence(
+    const { text } = await enrichGitEvidence(
       request({ metadata: { command }, patterns: [command] }),
       main,
       24000,
       main,
     );
+    expect(text).toContain('"status": "available"');
     expect(existsSync(marker)).toBe(false);
   }
 }, 60_000);
@@ -138,18 +152,24 @@ test("a submodule at a different commit is still reported as modified", async ()
   expect(inspection.status.unstaged).toContain("sub");
 }, 30_000);
 
+async function expectAvailable(main: string, command: string): Promise<void> {
+  const { text } = await enrichGitEvidence(
+    request({ metadata: { command }, patterns: [command] }),
+    main,
+    24000,
+    main,
+  );
+  expect(text).toContain('"status": "available"');
+}
+
 test("an uninitialised submodule directory does not make evidence unavailable", async () => {
   const { main } = await submoduleFixture({ deinit: true });
-  const text = (
-    await enrichGitEvidence(
-      request({
-        metadata: { command: "git add -A" },
-        patterns: ["git add -A"],
-      }),
-      main,
-      24000,
-      main,
-    )
-  ).text;
-  expect(text).toContain('"status": "available"');
+  await expectAvailable(main, "git add -A");
+  await expectAvailable(main, "git restore -- sub");
+}, 30_000);
+
+test("a missing submodule directory does not make evidence unavailable", async () => {
+  const { main } = await submoduleFixture({ removeDirectory: true });
+  await expectAvailable(main, "git add -A");
+  await expectAvailable(main, "git restore -- sub");
 }, 30_000);

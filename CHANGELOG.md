@@ -79,6 +79,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   see the new class.
 - Git evidence no longer inspects the worktrees of submodules. A submodule shows only as modified
   or not, from its recorded commit.
+- Git evidence no longer inspects the worktrees of submodules. A submodule shows as modified only
+  when its checked-out commit differs from the one the parent repository records.
 
 ## [3.9.3] - 2026-12-19
 

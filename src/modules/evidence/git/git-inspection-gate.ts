@@ -101,7 +101,9 @@ async function repositoryState(
       "--porcelain=v1",
       "--branch",
       "--untracked-files=normal",
-      // A submodule's own configuration can set conversion filters that the overrides above do not cover, so its worktree is not inspected.
+      // A submodule's own configuration can set conversion filters that the
+      // overrides from verifiedInspection do not cover, so its worktree is
+      // not inspected.
       "--ignore-submodules=dirty",
     ],
     neutralization,
