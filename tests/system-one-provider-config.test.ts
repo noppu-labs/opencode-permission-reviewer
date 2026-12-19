@@ -69,6 +69,10 @@ describe("systemOneProviderIssue", () => {
     expect(systemOneProviderIssue([])).toMatch(/must be an object/);
     expect(systemOneProviderIssue({})).toMatch(/providerID/);
     expect(systemOneProviderIssue({ providerID: "a/b" })).toMatch(/providerID/);
+    for (const id of [".", "..", ".hidden", "..x"])
+      expect(systemOneProviderIssue({ providerID: id })).toMatch(/providerID/);
+    for (const id of ["a.b", "a..b", "omniroute", "my-gw_1"])
+      expect(systemOneProviderIssue({ providerID: id })).toBeUndefined();
     expect(systemOneProviderIssue({ providerID: "a", extra: 1 })).toMatch(
       /unknown key "extra"/,
     );

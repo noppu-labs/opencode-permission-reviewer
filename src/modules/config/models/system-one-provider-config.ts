@@ -11,7 +11,7 @@ export const SYSTEM_ONE_PROVIDER_KEYS = [
   "allowInsecureHTTP",
 ] as const;
 
-const PROVIDER_ID = /^[A-Za-z0-9._-]+$/;
+const PROVIDER_ID = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // `URL` keeps the brackets in an IPv6 hostname.
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
@@ -77,7 +77,7 @@ export const systemOneProviderIssue = (value: unknown): string | undefined => {
       return `systemOneProvider has an unknown key "${key}"`;
   const { providerID, apiKeyEnv, allowInsecureHTTP } = value;
   if (typeof providerID !== "string" || !PROVIDER_ID.test(providerID))
-    return "systemOneProvider.providerID must be a string of letters, digits, '.', '_' and '-'";
+    return "systemOneProvider.providerID must be a string of letters, digits, '.', '_' and '-', not starting with '.'";
   if (allowInsecureHTTP !== undefined && typeof allowInsecureHTTP !== "boolean")
     return "systemOneProvider.allowInsecureHTTP must be a boolean";
   if (

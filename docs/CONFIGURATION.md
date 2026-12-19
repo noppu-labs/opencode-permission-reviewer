@@ -160,7 +160,7 @@ arrive in a following change and are refused until then.
 
 | Field               | Type     | Required | Validation                                                                                                                                                                        |
 | ------------------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `providerID`        | string   | yes      | Letters, digits, `.`, `_` and `-` only (no `/`)                                                                                                                                   |
+| `providerID`        | string   | yes      | Letters, digits, `.`, `_` and `-` only (no `/`), not starting with `.`                                                                                                            |
 | `modelIDs`          | string[] | no       | Non-empty array of non-empty strings; duplicates are dropped                                                                                                                      |
 | `baseURL`           | string   | no       | `https`, or `http` to `localhost`, `127.0.0.1` or `[::1]`, or `http` with `allowInsecureHTTP`; no credentials, query or fragment; a trailing `/v1` or `/v1/systemone` is stripped |
 | `apiKeyEnv`         | string   | no       | An environment variable name (`[A-Za-z_][A-Za-z0-9_]*`); the name only, never a key                                                                                               |
