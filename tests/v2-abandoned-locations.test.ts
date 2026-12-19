@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   existsSync,
+  lutimesSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -69,6 +70,7 @@ test("keeps a symlink entry and its target", async () => {
   utimesSync(outside, when, when);
   const link = join(base, "opencode-reviewer-999999-l");
   symlinkSync(outside, link);
+  lutimesSync(link, when, when);
   await removeAbandonedLocations(base, { isAlive: () => false });
   expect(existsSync(outside)).toBe(true);
   expect(existsSync(link)).toBe(true);
