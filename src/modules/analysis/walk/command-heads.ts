@@ -128,7 +128,8 @@ export function setsUnmodelledState(head: SegmentHead): boolean {
   const { word, args } = head;
   if (word === undefined || !STATE_HEADS.has(word)) return false;
   if (word === "alias" || word === "enable") return true;
-  if (word === "set") return !args.every(plainSetArgument);
+  if (word === "set")
+    return !args.every((arg, index) => plainSetArgument(arg, index, args));
   if (word === "shopt")
     return !args.every((arg) => arg.startsWith("-") || PLAIN_SHOPTS.has(arg));
   // An EXIT trap runs after every command; any other trap may run between them.

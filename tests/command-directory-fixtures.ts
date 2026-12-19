@@ -37,6 +37,18 @@ export function rmFoo(command: string): CommandDirectory | undefined {
   return trackCommandDirectories(segments, "/w")[index];
 }
 
+/** Asserts the first segment ending in `rm foo` is never reported as certain. */
+export function expectRmFooNotCertain(command: string): void {
+  const segments = directorySegments(command);
+  const index = segments.findIndex((segment) =>
+    segment.tokens.join(" ").endsWith("rm foo"),
+  );
+  expect(index).toBeGreaterThan(-1);
+  expect(trackCommandDirectories(segments, "/w")[index]?.kind).not.toBe(
+    "certain",
+  );
+}
+
 /** The kind and candidates of an entry, without the reason of an uncertain one. */
 export function shape(entry: CommandDirectory | undefined): unknown {
   if (entry?.kind === "uncertain")

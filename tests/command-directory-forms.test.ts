@@ -17,6 +17,7 @@ import {
   dirs,
   either,
   entryOf,
+  expectRmFooNotCertain,
   FUNCTION_OR_EVAL,
   shape,
 } from "./command-directory-fixtures.ts";
@@ -83,16 +84,7 @@ describe("forms the tracker does not model are never certain", () => {
     "x=CDPAT; : $(( ${x}H = 1 )); cd etc && rm foo",
     "X=$(true) set -P; cd /etc/.. && rm foo",
     '[[ x == "]]" && cd ]] && rm foo',
-  ])("%p", (command) => {
-    const segments = directorySegments(command);
-    const index = segments.findIndex((segment) =>
-      segment.tokens.join(" ").endsWith("rm foo"),
-    );
-    expect(index).toBeGreaterThan(-1);
-    expect(trackCommandDirectories(segments, "/w")[index]?.kind).not.toBe(
-      "certain",
-    );
-  });
+  ])("%p", expectRmFooNotCertain);
 });
 
 describe("common commands keep their directories", () => {
@@ -163,16 +155,7 @@ describe("words that lost their quoting, options and glued names are never certa
     "declare H{O,}ME=/etc; cd ~ && rm foo",
     "shopt -s extglob\ncd @(sub) && rm foo",
     "shopt -s extglob\ncd sub && cd @(inner|zz) && rm foo",
-  ])("%p", (command) => {
-    const segments = directorySegments(command);
-    const index = segments.findIndex((segment) =>
-      segment.tokens.join(" ").endsWith("rm foo"),
-    );
-    expect(index).toBeGreaterThan(-1);
-    expect(trackCommandDirectories(segments, "/w")[index]?.kind).not.toBe(
-      "certain",
-    );
-  });
+  ])("%p", expectRmFooNotCertain);
 
   test("an exit after a timed command may not exit", () => {
     expect(
@@ -268,16 +251,7 @@ describe("reserved words in argument or prefixed positions", () => {
     "getopts a H{O,}ME; cd ~ && rm foo",
     "X=$(true) mapfile -C 'cd /;:' -c 1 a < f; rm foo",
     "cd sub && X=$(true) readarray -C 'cd /;:' -c 1 a < f && rm foo",
-  ])("%p", (command) => {
-    const segments = directorySegments(command);
-    const index = segments.findIndex((segment) =>
-      segment.tokens.join(" ").endsWith("rm foo"),
-    );
-    expect(index).toBeGreaterThan(-1);
-    expect(trackCommandDirectories(segments, "/w")[index]?.kind).not.toBe(
-      "certain",
-    );
-  });
+  ])("%p", expectRmFooNotCertain);
 
   test("a reserved word as an argument keeps the list exact", () => {
     for (const command of [
