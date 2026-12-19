@@ -53,19 +53,25 @@ export function createSystemOneInvoker(
   config: ReviewerConfig,
   fetchImpl?: TypeSafeClient["fetch"],
 ): SystemOneInvoke {
-  const resolved = systemOneProviderFor(config.model);
+  const resolved = systemOneProviderFor(config.model, config.systemOneProvider);
   if (!resolved)
     throw new Error(`Unsupported System One reviewer model ${config.model}`);
   const { provider, modelID } = resolved;
+  if (provider.generic)
+    throw new Error(
+      `System One provider "${resolved.providerID}" is configured but its request path is not available in this version`,
+    );
   const reason = provider.incompatibleReason?.(modelID);
   if (reason)
     throw new Error(
       `${config.model} is known to reject the reviewer's request (${reason})`,
     );
-  const apiKey = process.env[provider.keyEnv]?.trim();
+  const { keyEnv } = provider;
+  // Every built-in provider names its key variable.
+  const apiKey = keyEnv === undefined ? undefined : process.env[keyEnv]?.trim();
   if (!apiKey)
     throw new Error(
-      `Missing ${provider.keyEnv} for System One reviewer ${config.model}`,
+      `Missing ${keyEnv ?? "API key"} for System One reviewer ${config.model}`,
     );
   if (provider.keyShape && !provider.keyShape.pattern.test(apiKey))
     throw new Error(provider.keyShape.message);

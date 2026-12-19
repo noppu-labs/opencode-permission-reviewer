@@ -33,6 +33,7 @@ export const TUI_SHIP_FILES: readonly string[] = [
   "dist/tui/modules/config/models/config-emergency-brake.ts",
   "dist/tui/kernel/emergency-brake-settings.ts",
   "dist/tui/modules/policy/config-rule-condition.ts",
+  "dist/tui/modules/config/models/system-one-provider-config.ts",
   "dist/tui/modules/config/services/reviewer-model.ts",
   "dist/tui/modules/config/services/system-one-routing.ts",
   "dist/tui/modules/config/services/loader.ts",

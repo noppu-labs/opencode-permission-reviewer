@@ -1,6 +1,9 @@
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import { systemOneProviderWarnings } from "../models/system-one-provider-config.ts";
 import {
   isSystemOneReviewerModel,
+  type ModelRef,
+  splitModel,
   systemOneProviderFor,
 } from "./reviewer-model.ts";
 
@@ -18,7 +21,8 @@ export interface SystemOneRouting {
 function inertCause(
   config: ReviewerConfig,
 ): "not-jev" | "no-reviewer" | undefined {
-  if (!isSystemOneReviewerModel(config.model)) return "not-jev";
+  if (!isSystemOneReviewerModel(config.model, config.systemOneProvider))
+    return "not-jev";
   if (config.escalationReviewer === undefined) return "no-reviewer";
   return undefined;
 }
@@ -68,9 +72,32 @@ function budgetFloorWarnings(config: ReviewerConfig): string[] {
 
 /** System One is never the escalation reviewer, so only `model` is checked. */
 export function systemOneModelWarnings(config: ReviewerConfig): string[] {
-  const target = systemOneProviderFor(config.model);
+  const target = systemOneProviderFor(config.model, config.systemOneProvider);
   const warning = target?.provider.configWarning?.(target.modelID);
   return warning === undefined ? [] : [warning];
+}
+
+function providerIDOf(model: string): string | undefined {
+  let parsed: ModelRef;
+  try {
+    parsed = splitModel(model);
+  } catch {
+    return;
+  }
+  return parsed.providerID;
+}
+
+/** The provider's own warnings, then whether it is inert. A System One model
+ *  is never the escalation reviewer, so only `model` is checked. */
+function systemOneProviderConfigWarnings(config: ReviewerConfig): string[] {
+  const provider = config.systemOneProvider;
+  if (provider === undefined) return [];
+  const warnings = systemOneProviderWarnings(provider);
+  if (providerIDOf(config.model) !== provider.providerID)
+    warnings.push(
+      `systemOneProvider is inactive: config.model is not on provider "${provider.providerID}"`,
+    );
+  return warnings;
 }
 
 const PREVIEW_CHARS = 80;
@@ -115,6 +142,7 @@ export function withSystemOneRoutingWarnings(
     ...invalidValueWarnings(config, source),
     ...systemOneRoutingWarnings(config),
     ...systemOneModelWarnings(config),
+    ...systemOneProviderConfigWarnings(config),
     ...budgetFloorWarnings(config),
     ...extraWarnings,
   ];

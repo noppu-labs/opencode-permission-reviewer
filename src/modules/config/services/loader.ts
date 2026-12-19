@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { countInvalidPolicyRules } from "../models/config-policy-rules.ts";
+import { resolveSystemOneProvider } from "../models/system-one-provider-config.ts";
 import { DEFAULT_CONFIG, resolveConfig } from "./config.ts";
 import { type ConfigLayer, readConfigLayer } from "./layer-read.ts";
 import type { InlineOptionsTrust } from "./sources.ts";
@@ -64,9 +65,16 @@ export function loadResolvedConfig(
   for (const layer of [globalLayer, projectLayer]) {
     if (layer.warning !== undefined) console.warn(layer.warning);
   }
+  // Merged as mergeLayers merges the trusted layers.
+  const trustedProvider = resolveSystemOneProvider(
+    {
+      ...globalLayer.raw,
+      ...(inlineTrust === "trusted" ? inlineOptions : {}),
+    }.systemOneProvider,
+  );
   const degraded = [
-    ...globalLayerDegradation(globalLayer),
-    ...inlineDegradation(inlineOptions, inlineTrust),
+    ...globalLayerDegradation(globalLayer, trustedProvider),
+    ...inlineDegradation(inlineOptions, inlineTrust, trustedProvider),
   ];
   // Dropped project rules are warned about but never degrade the config:
   // configDegraded describes trusted sources only, and project rules cannot

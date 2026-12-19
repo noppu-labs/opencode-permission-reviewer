@@ -39,7 +39,7 @@ export function createV2ReviewerBackend(
   config: ReviewerConfig,
   locationBase?: string,
 ): V2ReviewBackend {
-  if (!isSystemOneReviewerModel(config.model))
+  if (!isSystemOneReviewerModel(config.model, config.systemOneProvider))
     return new V2ReviewerBackend(context, config, locationBase);
   const secondaryConfig = escalationConfig(config);
   const secondary = secondaryConfig

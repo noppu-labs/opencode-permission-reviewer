@@ -1,3 +1,4 @@
+import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
 import { countInvalidPolicyRules } from "../models/config-policy-rules.ts";
 import type { ConfigLayer } from "./layer-read.ts";
 import { isValidEscalationReviewer } from "./reviewer-model.ts";
@@ -12,12 +13,15 @@ const MODE_FIELDS = [
   ["escalationMode", ["manual", "deny"]],
 ] as const;
 
+/** `systemOneProvider` is the one the merged trusted layers resolve to, so a
+ *  reviewer is judged against the provider the final config will have. */
 function invalidEscalationReviewer(
   raw: Record<string, unknown>,
   layer: "global" | "inline",
+  systemOneProvider: SystemOneProviderConfig | undefined,
 ): string[] {
   return raw.escalationReviewer !== undefined &&
-    !isValidEscalationReviewer(raw.escalationReviewer)
+    !isValidEscalationReviewer(raw.escalationReviewer, systemOneProvider)
     ? [`${layer} config escalationReviewer is invalid and was ignored`]
     : [];
 }
@@ -52,14 +56,17 @@ function warnUntilFixed(entries: string[]): string[] {
  *  thresholds). That must degrade the config — automatic approval stays off
  *  until the file is fixed — instead of quietly reactivating defaults. Each
  *  reason found in a readable global file is also warned about. */
-export function globalLayerDegradation(layer: ConfigLayer): string[] {
+export function globalLayerDegradation(
+  layer: ConfigLayer,
+  systemOneProvider?: SystemOneProviderConfig,
+): string[] {
   if (layer.status === "malformed")
     return ["global config file is malformed and was ignored"];
   if (layer.status === "read-error")
     return ["global config file exists but could not be read"];
   if (layer.status !== "ok") return [];
   const degraded = warnUntilFixed(
-    invalidEscalationReviewer(layer.raw, "global"),
+    invalidEscalationReviewer(layer.raw, "global", systemOneProvider),
   );
   const invalidRules = countInvalidPolicyRules(layer.raw.policyRules);
   if (invalidRules > 0) {
@@ -79,6 +86,7 @@ export function globalLayerDegradation(layer: ConfigLayer): string[] {
 export function inlineDegradation(
   inlineOptions: Record<string, unknown> | undefined,
   inlineTrust: InlineOptionsTrust,
+  systemOneProvider?: SystemOneProviderConfig,
 ): string[] {
   if (inlineTrust !== "trusted") return [];
   const invalidRules = countInvalidPolicyRules(inlineOptions?.policyRules);
@@ -91,7 +99,7 @@ export function inlineDegradation(
   if (inlineOptions === undefined) return degraded;
   return [
     ...degraded,
-    ...invalidEscalationReviewer(inlineOptions, "inline"),
+    ...invalidEscalationReviewer(inlineOptions, "inline", systemOneProvider),
     ...invalidModes(inlineOptions, "inline"),
   ];
 }

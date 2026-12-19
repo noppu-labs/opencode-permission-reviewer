@@ -435,3 +435,24 @@ describe("System One reviewer", () => {
     });
   });
 });
+
+describe("generic System One provider transport", () => {
+  test("a generic provider is refused by the invoker until the request path exists", () => {
+    expect(() =>
+      createSystemOneInvoker(
+        resolveConfig({
+          model: "omniroute/decision-1",
+          systemOneProvider: {
+            providerID: "omniroute",
+            modelIDs: ["decision-1"],
+            apiKeyEnv: "SYNTHETIC_GATEWAY_KEY",
+          },
+        }),
+      ),
+    ).toThrow(/request path is not available/);
+  });
+
+  test("systemOneProvider is absent from the resolved config by default and keeps key order stable", () => {
+    expect(Object.keys(resolveConfig({}))).not.toContain("systemOneProvider");
+  });
+});

@@ -27,7 +27,7 @@ export function createV1ReviewerBackend(
   log: Logger,
   recordReviewerMs: (envelope: ReviewEnvelope, ms: number) => void,
 ): ReviewerBackend {
-  if (!isSystemOneReviewerModel(config.model)) {
+  if (!isSystemOneReviewerModel(config.model, config.systemOneProvider)) {
     return new V1ReviewerBackend(ctx, config, log, recordReviewerMs);
   }
   const secondaryConfig = escalationConfig(config);
