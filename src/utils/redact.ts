@@ -19,7 +19,7 @@
  * The marker is stable (idempotent) thanks to `(?!\[REDACTED)` guards.
  */
 
-const REDACT = (type: string): string => `[REDACTED:${type}]`;
+export const REDACT = (type: string): string => `[REDACTED:${type}]`;
 
 const OPENCODE_SESSION_KEY = /^(?:session[_-]?id|session|sid)$/i;
 const OPENCODE_SESSION_ID =
@@ -28,9 +28,10 @@ const OPENCODE_SESSION_ID =
 // A whole private-key block, bounded to avoid pathological backtracking. The
 // optional ` BLOCK` arm covers ASCII-armored GPG secret keys
 // (`-----BEGIN PGP PRIVATE KEY BLOCK-----`). The group captures the body.
-const PEM_BLOCK =
+export const PEM_BLOCK: RegExp =
   /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----([\s\S]{0,8192}?)-----END (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/g;
-const PEM_HEADER = /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/;
+export const PEM_HEADER: RegExp =
+  /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/;
 // What a key looks like within 256 characters of its header: a run of 24 or
 // more base64 characters that holds a digit and a capital letter, wherever it
 // sits on its line (after a line number, a `# `, a quote or an escaped `\n`),
@@ -38,23 +39,23 @@ const PEM_HEADER = /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/;
 // header, such as a secret scan, has words, flags and short paths there.
 const PEM_KEY_START: string = String.raw`[\s\S]{0,256}?(?:(?=[A-Za-z0-9+/]{24})(?=[A-Za-z+/]{0,63}[0-9])(?=[a-z0-9+/]{0,63}[A-Z])|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):)`;
 // A header with key text after it and no end marker: the key runs to the end.
-const PEM_TRUNCATED = new RegExp(
+export const PEM_TRUNCATED: RegExp = new RegExp(
   `${PEM_HEADER.source}(?=${PEM_KEY_START})[\\s\\S]*`,
   "g",
 );
 // Every header the two key rules leave in place, for splitting the text.
-const PEM_HEADERS = new RegExp(PEM_HEADER.source, "g");
+export const PEM_HEADERS: RegExp = new RegExp(PEM_HEADER.source, "g");
 // PEM_BLOCK, PEM_TRUNCATED and PEM_HEADERS carry the `g` flag for `replace`
 // and `split`. A predicate that calls `test` or `exec` on one of them must use
 // a non-global copy or reset `lastIndex` first.
 // A base64 run long enough to be a line of key body. Runs are matched whole
 // and the character classes checked afterwards, so the scan stays linear.
-const BASE64_RUN = /[A-Za-z0-9+/]{40,}={0,2}/g;
+export const BASE64_RUN: RegExp = /[A-Za-z0-9+/]{40,}={0,2}/g;
 
 // A run is key-shaped when it mixes upper- and lower-case letters and either
 // holds a digit or is at least 60 characters long: a full line of key body
 // can happen to contain no digit.
-function isKeyShapedRun(run: string): boolean {
+export function isKeyShapedRun(run: string): boolean {
   if (!/[A-Z]/.test(run) || !/[a-z]/.test(run)) return false;
   return /[0-9]/.test(run) || run.replace(/=+$/, "").length >= 60;
 }
@@ -71,7 +72,7 @@ type Rule = {
 };
 
 // Private keys run first, on the whole text.
-const KEY_RULES: ReadonlyArray<Rule> = [
+export const KEY_RULES: ReadonlyArray<Rule> = [
   // PEM private key blocks, redacted in place.
   { re: PEM_BLOCK, replace: () => REDACT("pem") },
   // Truncated PEM (BEGIN with no matching END within the complete-block
@@ -180,7 +181,7 @@ const RULES: ReadonlyArray<Rule> = [
   },
 ];
 
-function applyRules(input: string, rules: ReadonlyArray<Rule>): string {
+export function applyRules(input: string, rules: ReadonlyArray<Rule>): string {
   let result = input;
   for (const rule of rules) {
     rule.re.lastIndex = 0;
