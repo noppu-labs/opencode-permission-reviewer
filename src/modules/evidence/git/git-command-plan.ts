@@ -7,6 +7,7 @@ import {
 } from "../../analysis/git/git-execution-directory.ts";
 import { shellCommandSegmentsWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import {
+  discardedPaths,
   plannedInvocation,
   positionalAfter,
   rebaseBase,
@@ -58,12 +59,11 @@ function recordSubcommand(
       result.removeTargets.push(...positionalAfter(tokens, index));
       break;
     case "checkout":
-    case "restore": {
-      const separator = tokens.indexOf("--", index + 1);
-      if (separator >= 0)
-        result.discardTargets.push(...tokens.slice(separator + 1));
+    case "restore":
+      result.discardTargets.push(
+        ...discardedPaths(subcommand, tokens.slice(index + 1)),
+      );
       break;
-    }
     case "push":
     case "fetch":
     case "pull":

@@ -43,6 +43,9 @@ const PLANNED_SUBCOMMANDS: string[] = [
   "commit",
   "checkout",
   "restore",
+  "reset",
+  "clean",
+  "switch",
   "rm",
   "merge",
   "rebase",
@@ -63,6 +66,82 @@ export function plannedInvocation(
   if (!subcommand || !PLANNED_SUBCOMMANDS.includes(subcommand))
     return undefined;
   return { tokens: local.tokens, prefix: local.prefix, subcommand, index };
+}
+
+/** Options of `checkout` and `restore` that take their value as the next
+ *  word. The `--opt=value` form is a single word and needs no skipping.
+ *  Other options with a separate value are out of scope. */
+const DISCARD_VALUE_OPTIONS = [
+  "-s",
+  "--source",
+  "--conflict",
+  "-U",
+  "--unified",
+];
+
+/** Marker target for paths read from a file the plan cannot see. */
+const PATHSPEC_FROM_FILE_TARGET = "<pathspec-from-file>";
+
+/** Options after which `checkout` creates or detaches a branch rather than
+ *  restoring paths. */
+const CHECKOUT_BRANCH_OPTIONS = ["-b", "-B", "--orphan", "--detach"];
+
+function hasOption(options: string[], ...names: string[]): boolean {
+  return options.some((option) => names.includes(option));
+}
+
+/** Nothing in the working tree is overwritten: only the index changes, or a
+ *  branch is created or detached. */
+function discardsNothing(
+  subcommand: "checkout" | "restore",
+  options: string[],
+): boolean {
+  if (subcommand === "checkout")
+    return hasOption(options, ...CHECKOUT_BRANCH_OPTIONS);
+  return (
+    hasOption(options, "--staged", "-S") &&
+    !hasOption(options, "--worktree", "-W")
+  );
+}
+
+/** Operands of a command with no `--`: the paths, or for `checkout` a
+ *  revision followed by paths. */
+function discardOperands(
+  subcommand: "checkout" | "restore",
+  options: string[],
+): string[] {
+  const operands: string[] = [];
+  for (let cursor = 0; cursor < options.length; cursor++) {
+    const arg = elementAt(options, cursor, "options");
+    if (DISCARD_VALUE_OPTIONS.includes(arg)) cursor++;
+    else if (!arg.startsWith("-")) operands.push(arg);
+  }
+  const [first, ...rest] = operands;
+  if (subcommand === "restore" || first === undefined || rest.length === 0)
+    return operands;
+  // Several operands: the first is a revision unless it is written as a path.
+  return /^\.{1,2}(\/|$)/.test(first) ? operands : rest;
+}
+
+/** The paths a `checkout` or `restore` would overwrite in the working tree.
+ *  `args` is the words after the subcommand. */
+export function discardedPaths(
+  subcommand: "checkout" | "restore",
+  args: string[],
+): string[] {
+  const separator = args.indexOf("--");
+  const options = separator >= 0 ? args.slice(0, separator) : args;
+  if (discardsNothing(subcommand, options)) return [];
+  if (
+    options.some(
+      (option) =>
+        option === "--pathspec-from-file" ||
+        option.startsWith("--pathspec-from-file="),
+    )
+  )
+    return [PATHSPEC_FROM_FILE_TARGET];
+  if (separator >= 0) return args.slice(separator + 1);
+  return discardOperands(subcommand, options);
 }
 
 const REBASE_VALUE_OPTIONS = [

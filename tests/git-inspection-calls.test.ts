@@ -383,7 +383,7 @@ describe("git inspection calls", () => {
         ...names.slice(0, filters).map((name) => `filter.${name}.smudge\nx\0`),
         ...names.slice(0, drivers).map((name) => `diff.${name}.textconv\nx\0`),
       ].join("");
-    const allowed = await inspect("git checkout main", {
+    const allowed = await inspect("git switch main", {
       [SCAN]: scan(50, 50),
       [STATUS]: "## main\n",
     });

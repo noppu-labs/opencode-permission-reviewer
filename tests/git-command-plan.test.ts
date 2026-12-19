@@ -521,8 +521,153 @@ const PLANS: Array<[string, Partial<PlannedGitActions> | undefined]> = [
     },
   ],
   [
+    "git reset --hard",
+    { commands: ["reset"], executionDirectory: "/work/repo" },
+  ],
+  ["git clean -fd", { commands: ["clean"], executionDirectory: "/work/repo" }],
+  [
+    "git switch -f main",
+    { commands: ["switch"], executionDirectory: "/work/repo" },
+  ],
+  [
+    "git restore a.txt b.txt",
+    {
+      commands: ["restore"],
+      discardTargets: ["a.txt", "b.txt"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git restore --source HEAD~1 a.txt",
+    {
+      commands: ["restore"],
+      discardTargets: ["a.txt"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git restore --source=HEAD~1 a.txt",
+    {
+      commands: ["restore"],
+      discardTargets: ["a.txt"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git restore --staged a.txt",
+    { commands: ["restore"], executionDirectory: "/work/repo" },
+  ],
+  [
+    "git restore --staged --worktree a.txt",
+    {
+      commands: ["restore"],
+      discardTargets: ["a.txt"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git checkout HEAD a.txt",
+    {
+      commands: ["checkout"],
+      discardTargets: ["a.txt"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git checkout .",
+    {
+      commands: ["checkout"],
+      discardTargets: ["."],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
     "git checkout main",
+    {
+      commands: ["checkout"],
+      discardTargets: ["main"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git checkout a.txt",
+    {
+      commands: ["checkout"],
+      discardTargets: ["a.txt"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git checkout src/a.txt",
+    {
+      commands: ["checkout"],
+      discardTargets: ["src/a.txt"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git checkout -f main",
+    {
+      commands: ["checkout"],
+      discardTargets: ["main"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git checkout -b topic",
     { commands: ["checkout"], executionDirectory: "/work/repo" },
+  ],
+  [
+    "git switch -c new",
+    { commands: ["switch"], executionDirectory: "/work/repo" },
+  ],
+  [
+    "git restore --staged -- a.txt",
+    { commands: ["restore"], executionDirectory: "/work/repo" },
+  ],
+  [
+    "git restore -S a.txt",
+    { commands: ["restore"], executionDirectory: "/work/repo" },
+  ],
+  [
+    "git restore -S -W a.txt",
+    {
+      commands: ["restore"],
+      discardTargets: ["a.txt"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git restore -W a.txt",
+    {
+      commands: ["restore"],
+      discardTargets: ["a.txt"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git restore --pathspec-from-file=list.txt",
+    {
+      commands: ["restore"],
+      discardTargets: ["<pathspec-from-file>"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git restore --pathspec-from-file list.txt",
+    {
+      commands: ["restore"],
+      discardTargets: ["<pathspec-from-file>"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git checkout main -- a.txt",
+    {
+      commands: ["checkout"],
+      discardTargets: ["a.txt"],
+      executionDirectory: "/work/repo",
+    },
   ],
   [
     "git restore -- a.txt",
