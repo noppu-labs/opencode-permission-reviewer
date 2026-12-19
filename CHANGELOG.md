@@ -82,8 +82,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when its directory is gone, but uncommitted work inside it does not show. The record lists the
   submodules it did not inspect, and names those that a discard or remove target covers.
 - Git evidence now covers `git reset`, `git clean` and `git switch`, and lists the paths that
-  `git restore` and `git checkout` overwrite when no `--` is given. Push destinations come before
-  the file lists in the record, so a long list never cuts them off.
+  `git restore` and `git checkout` overwrite when no `--` is given. In the repository snapshot,
+  push destinations now come before the file lists, so a long list no longer cuts them off.
 
 ## [3.9.3] - 2026-12-19
 

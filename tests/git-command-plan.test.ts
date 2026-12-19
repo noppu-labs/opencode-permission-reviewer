@@ -662,6 +662,46 @@ const PLANS: Array<[string, Partial<PlannedGitActions> | undefined]> = [
     },
   ],
   [
+    "git restore --staged --work a.txt",
+    {
+      commands: ["restore"],
+      discardTargets: ["a.txt"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git restore --pathspec-from=list.txt",
+    {
+      commands: ["restore"],
+      discardTargets: ["<pathspec-from-file>"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git restore --pathspec-fr list.txt",
+    {
+      commands: ["restore"],
+      discardTargets: ["<pathspec-from-file>"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
+    "git restore --stag a.txt",
+    { commands: ["restore"], executionDirectory: "/work/repo" },
+  ],
+  [
+    "git checkout -d HEAD~1",
+    { commands: ["checkout"], executionDirectory: "/work/repo" },
+  ],
+  [
+    "git restore -p --inter-hunk-context 3 a.txt",
+    {
+      commands: ["restore"],
+      discardTargets: ["a.txt"],
+      executionDirectory: "/work/repo",
+    },
+  ],
+  [
     "git checkout main -- a.txt",
     {
       commands: ["checkout"],

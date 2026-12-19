@@ -77,6 +77,7 @@ const DISCARD_VALUE_OPTIONS = [
   "--conflict",
   "-U",
   "--unified",
+  "--inter-hunk-context",
 ];
 
 /** Marker target for paths read from a file the plan cannot see. */
@@ -84,10 +85,13 @@ const PATHSPEC_FROM_FILE_TARGET = "<pathspec-from-file>";
 
 /** Options after which `checkout` creates or detaches a branch rather than
  *  restoring paths. */
-const CHECKOUT_BRANCH_OPTIONS = ["-b", "-B", "--orphan", "--detach"];
+const CHECKOUT_BRANCH_OPTIONS = ["-b", "-B", "-d", "--orphan", "--detach"];
 
-function hasOption(options: string[], ...names: string[]): boolean {
-  return options.some((option) => names.includes(option));
+/** Git accepts an unambiguous prefix of a long option. True when the word
+ *  (before any `=`) is `name` or a prefix of it at least `minimum` long. */
+function isLongOption(word: string, name: string, minimum: string): boolean {
+  const written = word.split("=", 1)[0] ?? word;
+  return name.startsWith(written) && written.startsWith(minimum);
 }
 
 /** Nothing in the working tree is overwritten: only the index changes, or a
@@ -97,11 +101,12 @@ function discardsNothing(
   options: string[],
 ): boolean {
   if (subcommand === "checkout")
-    return hasOption(options, ...CHECKOUT_BRANCH_OPTIONS);
-  return (
-    hasOption(options, "--staged", "-S") &&
-    !hasOption(options, "--worktree", "-W")
-  );
+    return options.some((option) => CHECKOUT_BRANCH_OPTIONS.includes(option));
+  const staged = (option: string): boolean =>
+    option === "-S" || isLongOption(option, "--staged", "--st");
+  const worktree = (option: string): boolean =>
+    option === "-W" || isLongOption(option, "--worktree", "--w");
+  return options.some(staged) && !options.some(worktree);
 }
 
 /** Operands of a command with no `--`: the paths, or for `checkout` a
@@ -133,10 +138,8 @@ export function discardedPaths(
   const options = separator >= 0 ? args.slice(0, separator) : args;
   if (discardsNothing(subcommand, options)) return [];
   if (
-    options.some(
-      (option) =>
-        option === "--pathspec-from-file" ||
-        option.startsWith("--pathspec-from-file="),
+    options.some((option) =>
+      isLongOption(option, "--pathspec-from-file", "--pathspec-fr"),
     )
   )
     return [PATHSPEC_FROM_FILE_TARGET];

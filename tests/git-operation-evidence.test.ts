@@ -259,5 +259,5 @@ test("restore without a separator reports the diff of its targets", async () => 
   await writeFile(join(directory, "target.txt"), "changed\n");
   const record = await evidence(directory, "git restore target.txt");
   expect(record.discardTargets.values).toEqual(["target.txt"]);
-  expect(record.affectedTargetNumstat).toContain("1\t1\ttarget.txt");
+  expect(record.affectedTargetNumstat).toBe("1\t1\ttarget.txt\n");
 });
