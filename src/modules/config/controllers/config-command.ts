@@ -42,8 +42,16 @@ export async function runConfig(argv: string[]): Promise<number> {
   return 0;
 }
 
-/** Defensive redaction: no ReviewerConfig field is sensitive today, but this
- *  guards against future additions (tokens, keys) leaking via print-effective. */
+/** A provider base URL may carry a token in its path, so only its origin is
+ *  printed, as `doctor` does. Every other field is printed as resolved. */
 function redactConfig(config: ReviewerConfig): ReviewerConfig {
-  return config;
+  const provider = config.systemOneProvider;
+  if (provider?.baseURL === undefined) return config;
+  return {
+    ...config,
+    systemOneProvider: {
+      ...provider,
+      baseURL: new URL(provider.baseURL).origin,
+    },
+  };
 }

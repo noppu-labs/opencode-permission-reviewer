@@ -515,4 +515,27 @@ describe("config print-effective output", () => {
     expect(config.configDegraded).toEqual([DEGRADED]);
     expect(result.stderr).toContain(`permission-reviewer: ${NOT_JEV}\n`);
   }, 15_000);
+
+  test("a provider base URL prints as its origin only", async () => {
+    fresh();
+    const global = join(home, ".config", "opencode");
+    mkdirSync(global, { recursive: true });
+    writeFileSync(
+      join(global, "permission-reviewer.jsonc"),
+      JSON.stringify({
+        systemOneProvider: {
+          providerID: "omniroute",
+          modelIDs: ["decision-1"],
+          baseURL: "https://gw.example.com/secret-token/v1",
+        },
+      }),
+    );
+    const result = await cli(["config", "print-effective"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("https://gw.example.com");
+    expect(result.stdout).not.toContain("secret-token");
+    const { config } = JSON.parse(result.stdout);
+    expect(config.systemOneProvider.baseURL).toBe("https://gw.example.com");
+    expect(config.systemOneProvider.providerID).toBe("omniroute");
+  }, 15_000);
 });
