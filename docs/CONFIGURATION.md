@@ -159,6 +159,8 @@ provider. Requests to it are enabled. In this version the URL comes from `baseUR
 the environment variable `apiKeyEnv` names; reading them from the global OpenCode provider config
 arrives in a following change. `doctor` shows the setting.
 
+In this version set both `baseURL` and `apiKeyEnv`; without either, a review fails closed.
+
 | Field               | Type     | Required | Validation                                                                                                                                                                        |
 | ------------------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `providerID`        | string   | yes      | Letters, digits, `.`, `_` and `-` only (no `/`), not starting with `.`                                                                                                            |
@@ -189,7 +191,7 @@ arrives in a following change. `doctor` shows the setting.
   missing variable fails with "Missing credentials" and nothing else is tried. A built-in
   provider's key variable is never sent to a generic endpoint unless `apiKeyEnv` names it.
 - Requests never follow redirects. A redirect answer is an error ("System One endpoint answered with
-  a redirect; redirects are not followed") and exactly one request is made.
+  a redirect; redirects are not followed"), and the redirect target is never requested.
 - Plain `http:` to a host other than `localhost`, `127.0.0.1` or `[::1]` is refused unless
   `allowInsecureHTTP` is set.
 - The key never appears in error text.

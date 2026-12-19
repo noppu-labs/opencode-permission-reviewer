@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `systemOneProvider` (`providerID`, `modelIDs`, `baseURL`, `apiKeyEnv`, `allowInsecureHTTP`) is
   validated and matched against reviewer models. It is read only from the global config file; a
   project config cannot add or change it.
-- Requests to the generic System One provider are enabled, with `baseURL` and `apiKeyEnv` from the global config file.
+- Requests to the generic System One provider are enabled, with `baseURL` and `apiKeyEnv` from the
+  global config file.
 
 ### Changed
 
@@ -47,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Liquid AI and Baseten System One models may answer with a release-date suffix. OpenRouter accepts
   later Liquid families (`liquid/d2…`).
 - Requests to a generic endpoint never follow redirects, refuse plain HTTP to a non-loopback host unless `allowInsecureHTTP` is set, and keep the key out of error text.
+- Requests to a generic endpoint never follow redirects, refuse plain HTTP to a non-loopback host
+  unless `allowInsecureHTTP` is set, and keep the key out of error text.
 
 ### Fixed
 
