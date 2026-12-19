@@ -19,16 +19,23 @@ import {
   PEM_HEADERS,
   PEM_TRUNCATED,
   REDACT,
+  redactCredentialsOnly,
 } from "./redact.ts";
 
 // A non-global copy, so `test` carries no `lastIndex` between calls.
 const PEM_TRUNCATED_ONCE = new RegExp(PEM_TRUNCATED.source);
 // A line a key body may hold besides key lines: blank, an armor checksum, or
-// an encrypted-PEM or armor header field. A field value may hold any text but
-// a shell operator, a substitution, a redirection or a backslash, so a header
-// line inside a command cannot run a second command.
+// an encrypted-PEM or armor header field. A field value holds only letters,
+// digits, spaces and `,.:/@_+=-`: a quote, `#`, shell operator, substitution,
+// redirection or backslash inside a hidden header line could change how the
+// visible text after the block parses.
 const KEY_ARMOR_LINE =
-  /^(?:|=[A-Za-z0-9+/]{4}|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [^\r\n;&|`$()<>\\]*)$/;
+  /^(?:|=[A-Za-z0-9+/]{4}|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [A-Za-z0-9 ,.:/@_+=-]*)$/;
+// The few characters between the markers of a `sed '/BEGIN/,/END/p'` range.
+const SED_RANGE_BODY = /^[\s/,]{0,3}$/;
+// A BEGIN or END private-key marker; the capture group keeps it in `split`.
+const KEY_MARKER =
+  /(-----(?:BEGIN|END) (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----)/;
 const KEY_BASE64_LINE = /^[A-Za-z0-9+/]+={0,2}$/;
 // A whole line that the backstop would redact as a key-shaped run.
 const KEY_RUN_LINE = new RegExp(`^(?:${BASE64_RUN.source})$`);
@@ -57,13 +64,14 @@ function trimSpaces(line: string): string {
 // Whether the text between complete markers is a key: around armor lines,
 // every line is a key-shaped run the backstop would redact, except that the
 // last of two or more may be a short key tail. A command, a word or a path
-// fails that. The few symbols of a `sed '/BEGIN/,/END/p'` range hide nothing
-// that runs. A line break may be escaped, once inside a string and again when
-// that string is serialized, hence up to four backslashes. Lines are trimmed
-// of spaces only, as in an indented YAML value; a tab, `# ` or `> ` prefix
-// makes the body not a key, which blocks approval (safe).
+// fails that. The few slashes, commas and spaces of a `sed '/BEGIN/,/END/p'`
+// range hide nothing that runs; a quote there would. A line break may be
+// escaped, once inside a string and again when that string is serialized,
+// hence up to four backslashes. Lines are trimmed of spaces only, as in an
+// indented YAML value; a tab, `# ` or `> ` prefix makes the body not a key,
+// which blocks approval (safe).
 function isKeyBody(body: string): boolean {
-  if (body.length <= 3 && !/[A-Za-z0-9]/.test(body)) return true;
+  if (SED_RANGE_BODY.test(body)) return true;
   const data = body
     .split(/\r?\n|\r|\\{1,4}r\\{1,4}n|\\{1,4}n/)
     .map(trimSpaces)
@@ -98,6 +106,19 @@ export function redactionHidesKeyText(input: string): boolean {
     .split(PEM_HEADERS)
     .slice(1)
     .some((part) => part.match(BASE64_RUN)?.some(isKeyShapedRun) ?? false);
+}
+
+/** The credential rules applied to the text between private-key markers,
+ *  with the markers left in place, as a serializer that redacts each string
+ *  before the key rules see the joined text does. No credential rule can then
+ *  consume a marker. */
+export function redactCredentialsAroundKeys(text: string): string {
+  return text
+    .split(KEY_MARKER)
+    .map((part, index) =>
+      index % 2 === 1 ? part : redactCredentialsOnly(part),
+    )
+    .join("");
 }
 
 /** Whether `input` holds a private-key header. */

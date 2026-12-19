@@ -3,6 +3,8 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import {
+  hasPrivateKeyHeader,
+  redactCredentialsAroundKeys,
   redactionHidesKeyText,
   redactionHidesPart,
   redactionHidesTail,
@@ -39,38 +41,54 @@ function boundedPendingMetadata(
 }
 
 /** The section serialized as `stableJson` does, before any redaction or
- *  truncation, so a private key split across strings can be seen whole. */
-function rawJson(value: unknown): string {
-  try {
-    const seen = new WeakSet<object>();
-    const text = JSON.stringify(
-      value,
-      (_key, item) => {
-        if (typeof item === "bigint") return item.toString();
-        if (typeof item === "object" && item !== null) {
-          if (seen.has(item)) return "[Circular]";
-          seen.add(item);
-        }
-        return item;
-      },
-      2,
-    );
-    return text ?? String(value);
-  } catch {
-    return String(value);
-  }
+ *  truncation, so a private key split across strings can be seen whole.
+ *  `mapString` rewrites each string value first. Unlike `stableJson` it
+ *  throws when the section cannot be serialized (a throwing getter or
+ *  `toJSON`) instead of falling back to `String(value)`. */
+function rawJson(
+  value: unknown,
+  mapString: (text: string) => string = (text: string): string => text,
+): string {
+  const seen = new WeakSet<object>();
+  const text = JSON.stringify(
+    value,
+    (_key, item: unknown) => {
+      if (typeof item === "bigint") return mapString(item.toString());
+      if (typeof item === "string") return mapString(item);
+      if (typeof item === "object" && item !== null) {
+        if (seen.has(item)) return mapString("[Circular]");
+        seen.add(item);
+      }
+      return item;
+    },
+    2,
+  );
+  return text ?? String(value);
+}
+
+function textHidesPart(text: string): boolean {
+  return redactionHidesTail(text) || redactionHidesKeyText(text);
 }
 
 /** Whether secret redaction hides part of the section from the reviewer:
  *  within one string or key, or across strings once the section is
  *  serialized (a header in one string and its key text in the next, or a
- *  value that `toJSON` produces). A section that cannot be read, such as one
- *  with a throwing getter, counts as hidden. */
+ *  value that `toJSON` produces). The serialized text is checked twice: as
+ *  is, and with each string's credentials redacted first, as a serializer
+ *  that redacts each string before the key rules see the joined text leaves
+ *  it. A credential that shrinks to a marker can pull key-looking text or an
+ *  end marker within reach of a header. A section that cannot be serialized,
+ *  such as one with a throwing getter or `toJSON`, counts as hidden. */
 function redactionHidesSection(section: unknown): boolean {
   try {
     if (redactionHidesPart(section)) return true;
     const raw = rawJson(section);
-    return redactionHidesTail(raw) || redactionHidesKeyText(raw);
+    // The credential rules cannot create a header, so without one in the
+    // raw text neither text hides anything.
+    if (!hasPrivateKeyHeader(raw)) return false;
+    if (textHidesPart(raw)) return true;
+    const reduced = rawJson(section, redactCredentialsAroundKeys);
+    return reduced !== raw && textHidesPart(reduced);
   } catch {
     return true;
   }

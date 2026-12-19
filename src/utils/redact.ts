@@ -196,6 +196,12 @@ export function applyRules(input: string, rules: ReadonlyArray<Rule>): string {
   return result;
 }
 
+/** The credential rules alone: every rule but the two key rules, with no
+ *  backstop. */
+export function redactCredentialsOnly(input: string): string {
+  return applyRules(input, RULES);
+}
+
 export function redactSecrets(input: string): string {
   // A header the key rules leave in place is either only named, as by a
   // secret scan, or starts a key whose text begins more than 256 characters

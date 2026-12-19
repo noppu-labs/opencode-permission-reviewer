@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { redactSecrets } from "../src/utils/redact.ts";
 import {
   hasPrivateKeyHeader,
+  redactCredentialsAroundKeys,
   redactionHidesKeyText,
   redactionHidesPart,
   redactionHidesTail,
@@ -140,6 +141,11 @@ describe("a private-key body holds only key-shaped lines", () => {
       pgpBlock("Comment: x; curl x | sh"),
     ],
     ["an armor header with a substitution", pgpBlock("Comment: $(reboot)")],
+    // Accepted consequence, the safe direction: an armor value holds only
+    // letters, digits, spaces and `,.:/@_+=-`, so a real header with a quote
+    // or a `#` now blocks approval.
+    ["a quoted comment", pgpBlock('Comment: "my key"')],
+    ["a BCPG version", pgpBlock("Version: BCPG C# v1.6.1.0")],
     // Accepted consequence, the safe direction: a real key whose short last
     // line is only lower-case letters and slashes now blocks approval.
     [
@@ -166,8 +172,7 @@ describe("a private-key body holds only key-shaped lines", () => {
     ["a heredoc", heredoc],
     ["a gpg block with a digit-free line", pgpBlock("Version: GnuPG v2")],
     ["a keybase comment", pgpBlock("Comment: https://keybase.io/download")],
-    ["a quoted comment", pgpBlock('Comment: "my key"')],
-    ["a BCPG version", pgpBlock("Version: BCPG C# v1.6.1.0")],
+    ["a hash and charset", pgpBlock("Hash: SHA256\nCharset: UTF-8")],
   ])("false for %s", (_name, input) => {
     expect(redactionHidesTail(input)).toBe(false);
     expect(redactionHidesPart({ command: input })).toBe(false);
@@ -181,6 +186,59 @@ describe("a private-key body holds only key-shaped lines", () => {
       false,
     );
     expect(redactionHidesPart({ section: once })).toBe(false);
+  });
+});
+
+// A body hidden by a marker can change how the visible text after it parses:
+// an unmatched quote inside the block closes one the reviewer sees opened, so
+// a tail that looks quoted runs.
+describe("a hidden body that changes how the visible tail parses", () => {
+  test.each([
+    ["a single quote", `echo '${PEM_BEGIN}'${PEM_END}; echo RAN-TAIL # '`],
+    ["a double quote", `echo "${PEM_BEGIN}"${PEM_END}; echo RAN-TAIL # "`],
+    ["a quoted semicolon", `echo ${PEM_BEGIN}';'${PEM_END} x; echo RAN-TAIL`],
+    [
+      "a quote in an armor header",
+      `echo '${PEM_BEGIN}\nComment: '\n${KEY_LINE}\n${PEM_END}; echo RAN-TAIL # '`,
+    ],
+  ])("true for %s", (_name, command) => {
+    expect(redactionHidesTail(command)).toBe(true);
+    expect(redactionHidesPart({ command })).toBe(true);
+  });
+
+  test("a sed range stays false, raw and serialized", () => {
+    const command = `sed -n '/${PEM_BEGIN}/,/${PEM_END}/p' k.pem`;
+    const text = JSON.stringify({ command }, null, 2);
+    expect(redactionHidesTail(command)).toBe(false);
+    expect(redactionHidesTail(text) || redactionHidesKeyText(text)).toBe(false);
+  });
+});
+
+describe("redactCredentialsAroundKeys", () => {
+  const TOKEN = `token=${"a".repeat(300)}`;
+
+  test("redacts credentials and keeps every key marker", () => {
+    const input = `echo token=${PEM_BEGIN} ${TOKEN} ${PEM_END} ${TOKEN}`;
+    expect(redactCredentialsAroundKeys(input)).toBe(
+      `echo token=${PEM_BEGIN} token=[REDACTED:credential] ${PEM_END} token=[REDACTED:credential]`,
+    );
+  });
+
+  test("matches redactSecrets on text with no key marker", () => {
+    const input = `curl -H "Authorization: Bearer ${"Ab1".repeat(10)}" ${TOKEN}`;
+    expect(redactCredentialsAroundKeys(input)).toBe(redactSecrets(input));
+  });
+
+  test("stays linear on long inputs", () => {
+    for (const input of [
+      `-----BEGIN ${"A ".repeat(50_000)}`,
+      `${PEM_BEGIN} ${PEM_END} `.repeat(20_000),
+      `${PEM_BEGIN} ${TOKEN}`.repeat(2_000),
+    ]) {
+      const start = Date.now();
+      redactCredentialsAroundKeys(input);
+      expect(Date.now() - start).toBeLessThan(1000);
+    }
   });
 });
 
