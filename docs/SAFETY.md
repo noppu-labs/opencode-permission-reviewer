@@ -272,7 +272,8 @@ request like any other.
 ### Evidence and intent
 
 - Known common credential formats are redacted from reviewer evidence. Redaction is defense in
-  depth and does not guarantee that every possible secret is detected.
+  depth and does not guarantee that every possible secret is detected. Redaction runs on each string
+  before it is serialized and again on the final evidence text.
 - SSH commands and executable stdin receive bounded, untrusted action enrichment. Enrichment never
   makes an approval decision on its own. [Evidence enrichment](HOW-IT-WORKS.md#evidence-enrichment)
   describes what is collected.

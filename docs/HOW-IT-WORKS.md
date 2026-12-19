@@ -150,7 +150,8 @@ Intent attribution uses a single origin rule:
 
 Recognized common credential formats are redacted from this evidence: `Bearer`, AWS, GitHub,
 OpenAI, Anthropic, Slack, Google, Stripe, and GitLab keys, JWTs, private keys, URL userinfo,
-cookies, and credential-bearing assignments. [Safety](SAFETY.md#evidence-and-intent) states the
+cookies, and credential-bearing assignments. Redaction runs on each string before it is serialized
+and again on the final evidence text. [Safety](SAFETY.md#evidence-and-intent) states the
 limits of redaction.
 
 ### 4. Reviewer backend

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Reviewer evidence is redacted before it is serialized, so a credential inside a quoted string in a
+  script, SSH, package-script, git or pending-action section is replaced with a marker instead of
+  surviving with escaped quotes.
+
 ## [3.9.3] - 2026-12-19
 
 ### Changed
