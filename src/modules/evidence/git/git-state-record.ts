@@ -28,10 +28,15 @@ export async function stateRecord(
       : undefined,
     rewriteEvidence(gitDirectory, planned, neutralization),
     // Reads the index only: no worktree access and no conversion filters. The
-    // listing covers every indexed file, so it gets a larger output cap.
-    runGit(gitDirectory, ["ls-files", "--stage", "-z"], neutralization, {
-      maxBuffer: 16 * 1024 * 1024,
-    }),
+    // pathspec and --full-name make the listing cover the whole repository
+    // with root-relative paths, whatever directory the command runs in. It
+    // lists every indexed file, so it gets a larger output cap.
+    runGit(
+      gitDirectory,
+      ["ls-files", "--stage", "-z", "--full-name", "--", ":/"],
+      neutralization,
+      { maxBuffer: INDEX_LISTING_MAX_BUFFER },
+    ),
   ]);
   const remotes = await remoteRecord(gitDirectory, planned, neutralization);
   const targetDiff = await affectedTargetDiff(
@@ -116,6 +121,7 @@ function numstatRecord(targetDiff: GitRun | undefined): Record<string, string> {
 }
 
 const GITLINK_MODE = "160000";
+const INDEX_LISTING_MAX_BUFFER = 16 * 1024 * 1024;
 
 function submoduleRecord(indexEntries: GitRun): Record<string, unknown> {
   if (!indexEntries.ok)

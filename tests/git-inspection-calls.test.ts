@@ -47,7 +47,7 @@ const SCAN = "config -z --get-regexp ^(filter|diff)\\.";
 const TOPLEVEL = "rev-parse --show-toplevel";
 const STATUS =
   "status --porcelain=v1 --branch --untracked-files=normal --ignore-submodules=dirty";
-const LS_FILES = "ls-files --stage -z";
+const LS_FILES = "ls-files --stage -z --full-name -- :/";
 const INSPECTION_ENV = {
   GIT_OPTIONAL_LOCKS: "0",
   GIT_TERMINAL_PROMPT: "0",

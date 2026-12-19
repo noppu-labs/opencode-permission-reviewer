@@ -204,3 +204,21 @@ test("the record has no submodule field in a repository without submodules", asy
   expect(snapshot.status).toBe("available");
   expect(snapshot).not.toHaveProperty("submodulesNotInspected");
 }, 30_000);
+
+test("the submodule list is read from the repository root when the command runs in a subdirectory", async () => {
+  const { main, marker } = await submoduleFixture();
+  await mkdir(join(main, "d"));
+  await writeFile(join(main, "d", "inner.txt"), "inner\n");
+  await git(main, "add", "d/inner.txt");
+  await git(main, "commit", "-m", "subdirectory");
+  const command = "git -C d add -A";
+  const { text } = await enrichGitEvidence(
+    request({ metadata: { command }, patterns: [command] }),
+    main,
+    24000,
+    main,
+  );
+  const snapshot = JSON.parse(text.split("\n").slice(1).join("\n"));
+  expect(snapshot.submodulesNotInspected.values).toEqual(["sub"]);
+  expect(existsSync(marker)).toBe(false);
+}, 30_000);
