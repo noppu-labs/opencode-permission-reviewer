@@ -246,14 +246,15 @@ The CLI and the plugin must use the same installed package version.
 Local interpreter commands (Python, Node, Bun, shell, Ruby, Perl, and compound commands that first
 activate an environment) get the same bounded inspection when they name an explicit script. Inline
 code, modules, stdin programs, dynamic paths, and remote-only SSH arguments are not misidentified as
-local files. Versioned names such as `python3.12` or `node22` count as their interpreter. Each
-interpreter's own options are followed, so an option value such as `bash -o pipefail` is never
-taken as the script, and local files preloaded with `node -r`/`--require`/`--import` or
-`bun`/`deno --preload`, and the files passed to `node --test`, are inspected too. Preloads named as
-packages are not. When the scripts together exceed the evidence limit, every script keeps its
-record: a long script is shortened to its head, after redaction, and marked with how many
-characters were left out. Only when the records alone are over the limit are middle records
-replaced by a count, keeping the first and the last.
+local files. Versioned names such as `python3.12` or `node22` count as their interpreter. Shell and
+Node options are followed using each interpreter's own option rules, so an option value such as
+`bash -o pipefail` is not taken as the script, and local files preloaded with
+`node -r`/`--require`/`--import` or `bun`/`deno --preload`, the `node --test-global-setup` file, and
+the files passed to `node --test` are inspected too. Preloads named as packages are not. When the
+scripts together exceed the evidence limit, every script keeps its record: a long script is
+shortened to its head, after redaction, and marked with how many characters were left out. Only when
+the records alone are over the limit are middle records replaced by a count, keeping the first and
+the last.
 
 ### Package scripts
 

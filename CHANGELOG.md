@@ -99,9 +99,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (other than `cd` or a bare redirection) may create it, and a `~` source or `cat -` input is reported as unresolved instead of being looked
   up under the working directory.
 - Script evidence follows each interpreter's own options. The value of `bash -o`, `node --title`
-  and similar options is no longer taken as the script. Files loaded with `node -r`, `--require`
-  or `--import`, with `bun --preload` or `deno --preload`, and the files given to `node --test`
-  are attached.
+  and similar options is no longer taken as the script. Local files loaded with `node -r`,
+  `--require` or `--import`, with `bun --preload` or `deno --preload`, and the files given to
+  `node --test` or named by `--test-global-setup` are attached.
 - Versioned interpreter names such as `python3.12`, `node22` and `ruby3.2` get script evidence,
   and the ssh stdin hint recognises them. A local script record now names the interpreter family,
   so `python3 x.py` is recorded as `"interpreter": "python"` instead of `"python3"`.
