@@ -16,7 +16,13 @@ import {
   enrichGitEvidence,
   type GitEnrichmentResult,
 } from "../src/modules/evidence/git/git-evidence.ts";
-import { evidenceWith, QUOTED_SECRET } from "./evidence-redaction-fixtures.ts";
+import {
+  evidenceWith,
+  KEY_BEGIN,
+  KEY_BODY,
+  KEY_END,
+  QUOTED_SECRET,
+} from "./evidence-redaction-fixtures.ts";
 import { request } from "./helpers.ts";
 
 const execFileAsync = promisify(execFile);
@@ -557,6 +563,20 @@ console.log((await enrichGitEvidence(${JSON.stringify(input)}, process.cwd(), 80
       expect(result.text).toContain("[REDACTED:credential]");
       expect(result.text).not.toContain(QUOTED_SECRET);
       expect(evidenceWith(result.text)).not.toContain(QUOTED_SECRET);
+    }
+  }, 30_000);
+
+  test("a private key split over several planned paths stays redacted", async () => {
+    const command = `git add -- '${KEY_BEGIN}' '${KEY_BODY}' '${KEY_END}'`;
+    const inRepository = await enrich(await repository(), command, 24_000);
+    const outside = await mkdtemp(join(tmpdir(), "approval-reviewer-nogit-"));
+    temporaryDirectories.push(outside);
+    const unavailable = await enrich(outside, command, 24_000);
+    for (const result of [inRepository, unavailable]) {
+      expect(result.text).toContain("GIT_STATE_ANALYSIS");
+      expect(result.text).toContain("[REDACTED:pem]");
+      expect(result.text).not.toContain(KEY_BODY);
+      expect(evidenceWith(result.text)).not.toContain(KEY_BODY);
     }
   }, 30_000);
 });

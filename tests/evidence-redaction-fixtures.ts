@@ -21,3 +21,10 @@ export function evidenceWith(enrichment: string): string {
     DEFAULT_CONFIG,
   );
 }
+
+// Key markers and body built by concatenation so secret scanners do not flag
+// this file. The body is a base64 run long enough for the key-body rules.
+export const KEY_BEGIN = "-----BEGIN " + "PRIVATE KEY-----";
+export const KEY_END = "-----END " + "PRIVATE KEY-----";
+export const KEY_BODY =
+  "MIIEvQIBADANBgkq" + "hkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7";

@@ -4,6 +4,7 @@ import { parseCommand } from "../src/modules/analysis/capability/command-parser.
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import type { MessageWithParts } from "../src/modules/context/models/message.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import { pendingPermissionSection } from "../src/modules/context/services/pending-permission.ts";
 import {
   buildEvidenceResult,
   buildIntentHistory,
@@ -12,6 +13,9 @@ import {
 import { CURRENT, PARENT } from "./evidence-assembly-fakes.ts";
 import { assemble, delegatedSessions } from "./evidence-assembly-fixtures.ts";
 import {
+  KEY_BEGIN,
+  KEY_BODY,
+  KEY_END,
   QUOTED_ASSIGNMENT,
   QUOTED_SECRET,
 } from "./evidence-redaction-fixtures.ts";
@@ -349,5 +353,27 @@ describe("pending permission redaction", () => {
       buildEvidenceResult(pendingEnvelope(), DEFAULT_CONFIG)
         .actionEvidenceComplete,
     ).toBe(true);
+  });
+
+  test("a private key split over several bash patterns stays redacted", () => {
+    const split = {
+      ...pendingEnvelope(),
+      request: request({
+        patterns: [
+          `echo '${KEY_BEGIN}'`,
+          `echo '${KEY_BODY}'`,
+          `echo '${KEY_END}'`,
+          "ls",
+        ],
+        metadata: {},
+      }),
+    };
+    const { text } = buildEvidenceResult(split, DEFAULT_CONFIG);
+    expect(text).toContain("PENDING_PERMISSION");
+    expect(text).toContain("[REDACTED:pem]");
+    expect(text).not.toContain(KEY_BODY);
+    expect(
+      pendingPermissionSection(split.request, DEFAULT_CONFIG).text,
+    ).not.toContain(KEY_BODY);
   });
 });

@@ -1,6 +1,7 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { evidenceJson } from "../src/utils/evidence-json.ts";
 import { redactSecrets } from "../src/utils/redact.ts";
+import { KEY_BEGIN, KEY_BODY, KEY_END } from "./evidence-redaction-fixtures.ts";
 
 // Built by concatenation so secret scanners do not flag the fixture.
 const VALUE = "abcdef1234" + "567890XYZ";
@@ -41,4 +42,52 @@ test("map is called for the root value before the string check", () => {
     typeof item === "bigint" ? "root" : item,
   );
   expect(out).toBe('"root"');
+});
+
+describe("private keys split across several strings", () => {
+  const hidden = (out: string): void => {
+    expect(out).not.toContain(KEY_BODY);
+    expect(out).toContain("[REDACTED:pem]");
+    expect(redactSecrets(out)).toBe(out);
+    expect(evidenceJson(JSON.parse(out))).toBe(out);
+  };
+
+  test("header, body and end marker in separate array elements", () => {
+    hidden(evidenceJson({ lines: [KEY_BEGIN, KEY_BODY, KEY_END] }));
+  });
+
+  test("header, body and end marker in separate fields", () => {
+    hidden(evidenceJson({ header: KEY_BEGIN, body: KEY_BODY, end: KEY_END }));
+  });
+
+  test("a complete block in one string is redacted", () => {
+    hidden(evidenceJson({ k: `${KEY_BEGIN}\n${KEY_BODY}\n${KEY_END}` }));
+  });
+
+  test("a credential in a quoted string after a header in the same string is still absent", () => {
+    const out = evidenceJson({ s: `echo ${KEY_BEGIN}; ${ASSIGNMENT}` });
+    expect(out).not.toContain(VALUE);
+    expect(redactSecrets(out)).toBe(out);
+  });
+
+  test("a complete block plus a quoted credential in one string", () => {
+    const out = evidenceJson({
+      s: `${KEY_BEGIN}\n${KEY_BODY}\n${KEY_END} && echo ${ASSIGNMENT}`,
+    });
+    expect(out).not.toContain(KEY_BODY);
+    expect(out).not.toContain(VALUE);
+    expect(out).toContain("[REDACTED:pem]");
+    expect(redactSecrets(out)).toBe(out);
+  });
+
+  test("a quoted credential alone is idempotent", () => {
+    const out = evidenceJson({ s: ASSIGNMENT });
+    expect(redactSecrets(out)).toBe(out);
+    expect(evidenceJson(JSON.parse(out))).toBe(out);
+  });
+
+  test("a string that looks like the masking token is left intact", () => {
+    const value = { s: "a\u00010\u0001b" };
+    expect(evidenceJson(value)).toBe(JSON.stringify(value, null, 2));
+  });
 });
