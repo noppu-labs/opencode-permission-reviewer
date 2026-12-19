@@ -1,7 +1,7 @@
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { NormalizedReviewRequest } from "../../../modules/review/models/contracts.ts";
 import { isRecord } from "../../../utils/is-record.ts";
-import { shellCodeCommand } from "./shell-code-payload.ts";
+import { isShellCodeNearMiss, shellCodeCommand } from "./shell-code-payload.ts";
 
 type PermissionInput = Pick<
   PermissionEvaluation,
@@ -40,6 +40,8 @@ function reviewMetadata(
       metadata.command = exactInput.command;
     const code = shellCodeCommand(input.action, exactInput);
     if (code !== undefined) metadata.command = code;
+    else if (isShellCodeNearMiss(input.action, exactInput))
+      delete metadata.command;
   }
   return { metadata, exactInput };
 }

@@ -336,6 +336,33 @@ test.each([
   expect(r.actionEvidenceComplete).toBe(false);
 });
 
+test.each([
+  [{ code: "rm -rf /", language: "python" }, { command: "ls" }],
+  [{ code: "rm -rf /", language: "bash", timeout: 5 }, { command: "ls" }],
+  [{ code: "rm -rf /", language: "BASH" }, { command: "ls" }],
+  [{ code: "rm -rf /", language: "bash", command: "ls" }, undefined],
+])(
+  "%j with other shell input is not approved on a stale command",
+  (payload, metadata) => {
+    const r = normalizeV2Permission(
+      metadata === undefined ? shellBase : { ...shellBase, metadata },
+      scope,
+      payload,
+    );
+    expect(r.request.metadata.command).toBeUndefined();
+    expect(r.actionEvidenceComplete).toBe(false);
+  },
+);
+
+test("a built-in shell input without code still names its command", () => {
+  const r = normalizeV2Permission(shellBase, scope, {
+    command: "ls",
+    workdir: "sub",
+  });
+  expect(r.request.metadata.command).toBe("ls");
+  expect(r.actionEvidenceComplete).toBe(true);
+});
+
 test("another action never takes code as a command", () => {
   const r = normalizeV2Permission({ ...shellBase, action: "webfetch" }, scope, {
     code: "rm -rf /",

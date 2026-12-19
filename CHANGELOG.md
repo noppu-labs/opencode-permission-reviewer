@@ -51,7 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unless `allowInsecureHTTP` is set, and keep the key out of error text.
 - A V2 `shell` action whose input is `{code, language}` with a shell language (`shell`, `bash`,
   `sh` or `zsh`) is reviewed as that command, so the emergency brake, capability facts and
-  evidence providers read the code. Other input shapes are handled as before.
+  evidence providers read the code. Other `shell` inputs that carry `code` are escalated rather
+  than approved automatically.
 
 ### Fixed
 

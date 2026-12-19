@@ -16,3 +16,16 @@ export function shellCodeCommand(
     return undefined;
   return code;
 }
+
+/** A shell input that carries `code` but is not the exact shape: what runs is unknown, so no command is named for it. */
+export function isShellCodeNearMiss(
+  action: string,
+  exactInput: Record<string, unknown> | undefined,
+): boolean {
+  return (
+    action === "shell" &&
+    exactInput !== undefined &&
+    Object.hasOwn(exactInput, "code") &&
+    shellCodeCommand(action, exactInput) === undefined
+  );
+}
