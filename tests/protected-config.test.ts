@@ -515,6 +515,11 @@ describe("backslash-continued lines, against the real-home GLOBAL", () => {
   ])("%s split over two lines is routed", (_name, command) => {
     expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
   });
+
+  test("a path after a comment ending in a backslash is routed", () => {
+    const command = "# note\\\n~/.c?nfig/opencode/plugins/x.sh";
+    expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
+  });
 });
 
 describe("very long input", () => {

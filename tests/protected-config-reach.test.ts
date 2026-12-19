@@ -16,7 +16,10 @@ import {
   reachesTarget,
   within,
 } from "../src/modules/review/services/protected-config-reach.ts";
-import { pathWords } from "../src/modules/review/services/shell-path-words.ts";
+import {
+  joinContinuedLines,
+  pathWords,
+} from "../src/modules/review/services/shell-path-words.ts";
 
 const DIR = "/h/.config/opencode";
 
@@ -119,8 +122,11 @@ describe("pathWords", () => {
     ]);
     expect(pathWords(": $(: `: $(: $(echo /a))`)")).toBeUndefined();
   });
-  test("joins backslash-continued lines first", () => {
-    expect(pathWords("echo x > /a/b\\\nc/d")).toEqual(["/a/bc/d"]);
+  test("reads a backslash-newline as written", () => {
+    expect(pathWords("echo x > /a/b\\\nc/d")).toEqual(["/a/b", "c/d"]);
+    expect(pathWords(joinContinuedLines("echo x > /a/b\\\nc/d"))).toEqual([
+      "/a/bc/d",
+    ]);
   });
   test("does not split on braces or commas", () => {
     expect(pathWords("cp x /h/{.config,x}/opencode")).toEqual([
