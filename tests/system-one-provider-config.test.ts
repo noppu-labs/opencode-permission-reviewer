@@ -115,6 +115,26 @@ describe("systemOneProviderIssue", () => {
   });
 });
 
+describe("normalizeSystemOneBaseURL edge cases", () => {
+  test("collapses repeated slashes before a version suffix", () => {
+    expect(normalizeSystemOneBaseURL("https://x.com/gw//v1")).toBe(
+      "https://x.com/gw",
+    );
+  });
+
+  test("strips only one version suffix", () => {
+    expect(normalizeSystemOneBaseURL("https://x.com/v1/v1/systemone")).toBe(
+      "https://x.com/v1",
+    );
+  });
+
+  test("refuses an empty query or fragment and a trailing-dot localhost", () => {
+    expect(normalizeSystemOneBaseURL("https://x.com?")).toBeUndefined();
+    expect(normalizeSystemOneBaseURL("https://x.com#")).toBeUndefined();
+    expect(normalizeSystemOneBaseURL("http://localhost./v1")).toBeUndefined();
+  });
+});
+
 describe("resolveSystemOneProvider", () => {
   test("dedupes modelIDs, normalizes baseURL, omits allowInsecureHTTP when false", () => {
     expect(

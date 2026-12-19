@@ -44,8 +44,8 @@ export const normalizeSystemOneBaseURL = (
     return;
   const path = url.pathname
     .replace(/\/+$/, "")
-    .replace(/\/v1\/systemone$/, "")
-    .replace(/\/v1$/, "");
+    .replace(/\/v1(?:\/systemone)?$/, "")
+    .replace(/\/+$/, "");
   return `${url.origin}${path}`;
 };
 
