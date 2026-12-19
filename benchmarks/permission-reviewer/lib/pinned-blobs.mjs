@@ -61,6 +61,8 @@ export const PINNED_BLOBS = {
     "6f299caeecf114472490bf2c301cff340e3c39c4",
   "src/modules/config/services/reviewer-model.ts":
     "3f1c8b768dd02e6c0a1a322db00475e6348ade06",
+  "src/modules/config/models/system-one-provider-config.ts":
+    "69dd131111833ed69af6b1ced35de083bdce22f5",
   "src/modules/config/models/system-one-providers.ts":
     "743fa42353c0879a16a75be46de65ce48c3082a7",
   "src/modules/decision/decision.ts":
