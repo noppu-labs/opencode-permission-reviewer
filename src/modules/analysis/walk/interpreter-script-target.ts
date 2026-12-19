@@ -5,7 +5,7 @@ import { elementAt } from "../../../utils/element-at.ts";
 import { UNRESOLVED_EXPANSION } from "../git/git-execution-directory.ts";
 import {
   OPTIONS_WITH_VALUE,
-  shellOptionKind,
+  shellOptionValues,
   stopsBeforeTarget,
 } from "./interpreter-options.ts";
 import {
@@ -31,6 +31,10 @@ interface ScanState {
   preloads: string[];
   testFiles: string[];
 }
+
+// `node --test` reads its operands as glob patterns: one holding glob syntax
+// names no single file.
+const TEST_GLOB_SYNTAX = /[[\]()!+@*?{}]/;
 
 // Only a path the command names itself is a preload: a package name resolves
 // through node_modules and a glob or expansion has no single file.
@@ -60,10 +64,9 @@ function preloadStep(
 }
 
 function shellStep(token: string): ScanStep | undefined {
-  const kind = shellOptionKind(token);
-  if (kind === "stop") return STOP;
-  if (kind === "value") return CONSUME_VALUE;
-  return kind === "flag" ? NEXT : undefined;
+  const values = shellOptionValues(token);
+  if (values === "stop") return STOP;
+  return values === undefined ? undefined : { done: false, skip: values };
 }
 
 // The step for a token seen before `--`, or undefined when it is an operand.
@@ -131,7 +134,11 @@ function scanStep(
     if (step !== undefined) return step;
   } else if (token === "-") return STOP;
   if (state.testRun) {
-    if (!UNRESOLVED_EXPANSION.test(token) && pathLikeFileTarget(token))
+    if (
+      !UNRESOLVED_EXPANSION.test(token) &&
+      !TEST_GLOB_SYNTAX.test(token) &&
+      pathLikeFileTarget(token)
+    )
       state.testFiles.push(token);
     return NEXT;
   }

@@ -98,6 +98,7 @@ const NODE_PRELOAD_OPTIONS = new Set([
   "--import",
   "--loader",
   "--experimental-loader",
+  "--test-global-setup",
 ]);
 
 const SHELL_SPEC: InterpreterSpec = { shellOptions: true };

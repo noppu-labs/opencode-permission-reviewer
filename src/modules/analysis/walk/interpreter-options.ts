@@ -1,7 +1,11 @@
 // Interpreter options the script-target planner classifies: those that end the
 // search (version and help flags, inline code, `-m` modules, per-runtime bail
-// options) and the shared spellings that consume the next token.
+// options), the shared spellings that consume the next token, and the shell
+// option grammar: a `-abc` or `+abc` cluster consumes one value for each `o`
+// or `O` letter, a `c` or `s` letter ends the search, and the long options in
+// `SHELL_LONG_VALUE_OPTIONS` consume one value.
 
+import { SHELL_LONG_VALUE_OPTIONS } from "../shell/shell-lexer-tables.ts";
 import type { InterpreterSpec } from "./interpreter-specs.ts";
 
 const INLINE_CODE_OPTIONS = new Set([
@@ -68,23 +72,18 @@ export function stopsBeforeTarget(
   );
 }
 
-// `--rcfile` and `--init-file` are the long shell options that take a value.
-const SHELL_VALUE_OPTIONS = new Set(["--rcfile", "--init-file"]);
-
 /**
  * How a shell treats a token before its script operand: `stop` when the
- * script cannot be told (inline code, stdin, help), `value` when the next token
- * belongs to the option, `flag` for any other option, undefined for an
- * operand. Clusters (`-eo`, `+x`) are read letter by letter; `--long` options
- * are never clusters.
+ * script cannot be told (inline code, stdin, help), a number for an option and
+ * how many of the following tokens it takes as values, undefined for an
+ * operand. Clusters (`-eo`, `+x`) are read letter by letter, one value for
+ * each `o` or `O`; `--long` options are never clusters.
  */
-export function shellOptionKind(
-  token: string,
-): "stop" | "value" | "flag" | undefined {
+export function shellOptionValues(token: string): "stop" | number | undefined {
   if (["-", "--help", "--version"].includes(token)) return "stop";
-  if (SHELL_VALUE_OPTIONS.has(token)) return "value";
-  if (token.startsWith("--")) return "flag";
+  if (SHELL_LONG_VALUE_OPTIONS.has(token)) return 1;
+  if (token.startsWith("--")) return 0;
   if (!/^[-+]./.test(token)) return;
   if (/[cs]/.test(token)) return "stop";
-  return /[oO]$/.test(token) ? "value" : "flag";
+  return token.replace(/[^oO]/g, "").length;
 }
