@@ -146,6 +146,15 @@ function tooLong(path: string): boolean {
   );
 }
 
+/** The word with a leading home or XDG form expanded, joined to each base
+ *  when relative. */
+export function statedPaths(word: string, bases: readonly string[]): string[] {
+  const expanded = expandStart(word);
+  return isAbsolute(expanded)
+    ? [expanded]
+    : bases.map((base) => `${base.replace(/\/+$/, "")}/${expanded}`);
+}
+
 /** Whether a command word names, or by pattern, link or `..` step could
  *  reach, any of `targets`. Relative words are tried against each base. A
  *  path too long to resolve on disk, or one that takes more than `MAX_LINKS`
@@ -156,10 +165,7 @@ export function reachesTarget(
   targets: readonly string[],
 ): boolean {
   const expanded = expandStart(word);
-  const stated = isAbsolute(expanded)
-    ? [expanded]
-    : bases.map((base) => `${base.replace(/\/+$/, "")}/${expanded}`);
-  for (const path of stated) {
+  for (const path of statedPaths(word, bases)) {
     if (tooLong(path)) return true;
     const linked = [linkedPath(resolve(path))];
     if (PARENT_STEP.test(path)) linked.push(linkedPath(path));

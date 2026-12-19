@@ -541,6 +541,22 @@ describe("very long input", () => {
     ).toBe(false);
   });
 
+  test("a path field too long to resolve on disk is still read as one path", () => {
+    const home = homedir().slice(1);
+    const relative = `../../${home}/.config/a b/../opencode/${"c d/../".repeat(700)}opencode.json`;
+    const absolute = `/${home}/.config/a b/../opencode/${"c d/../".repeat(700)}x.json`;
+    for (const filePath of [relative, absolute]) {
+      const pending = request({
+        permission: "write",
+        patterns: [],
+        metadata: { filePath },
+        always: [],
+      });
+      expect(filePath.length).toBeGreaterThan(4096);
+      expect(touchesProtectedConfig(pending, GLOBAL, ["/srv/p"])).toBe(true);
+    }
+  });
+
   test("a word with more than 64 parent steps is routed", () => {
     const steps = (count: number): string =>
       `echo x > /tmp/${"a/../".repeat(count)}x`;

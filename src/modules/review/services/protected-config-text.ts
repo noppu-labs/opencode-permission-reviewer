@@ -1,27 +1,44 @@
-import { isAbsolute } from "node:path";
+import { resolve } from "node:path";
 import {
-  expandStart,
   MAX_PHYSICAL_LENGTH,
+  patternReaches,
   reachesTarget,
+  statedPaths,
+  within,
 } from "./protected-config-reach.ts";
 import { pathWords } from "./shell-path-words.ts";
 
 const MAX_PATH_WORDS = 2000;
 const MAX_TEXT_LENGTH = 131072;
 
-/** Whether `text`, read as one path and joined to a base when relative,
- *  stays within the length resolved on disk. A longer string is checked
- *  only word by word: as one path it would be routed for its length. */
-function fitsOnePath(text: string, bases: readonly string[]): boolean {
-  const expanded = expandStart(text);
-  const base = isAbsolute(expanded)
-    ? 0
-    : Math.max(0, ...bases.map((dir) => dir.length + 1));
-  return expanded.length + base <= MAX_PHYSICAL_LENGTH;
+const fits = (path: string): boolean => path.length <= MAX_PHYSICAL_LENGTH;
+
+/** Whether `text`, read as one path, reaches a target. Joined to each base
+ *  under which it fits the length resolved on disk, it gets the full word
+ *  check; every form, however long, is also resolved lexically and matched
+ *  by pattern. */
+function wholeReaches(
+  text: string,
+  bases: readonly string[],
+  targets: readonly string[],
+): boolean {
+  const fitting = bases.filter((base) => statedPaths(text, [base]).every(fits));
+  if (
+    statedPaths(text, fitting).every(fits) &&
+    reachesTarget(text, fitting, targets)
+  ) {
+    return true;
+  }
+  return statedPaths(text, bases).some((path) => {
+    const lexical = resolve(path);
+    return targets.some(
+      (target) => within(lexical, target) || patternReaches(lexical, target),
+    );
+  });
 }
 
-/** Whether a path word of `text`, or `text` itself when short enough to be
- *  one path, reaches a target. A string or word list too long or too deeply
+/** Whether a path word of `text`, or `text` itself read as one path,
+ *  reaches a target. A string or word list too long or too deeply
  *  nested to read in full counts as reaching. */
 export function textReaches(
   text: string,
@@ -33,7 +50,7 @@ export function textReaches(
   return (
     words === undefined ||
     words.length > MAX_PATH_WORDS ||
-    (fitsOnePath(text, bases) && reachesTarget(text, bases, targets)) ||
+    wholeReaches(text, bases, targets) ||
     words.some((word) => reachesTarget(word, bases, targets))
   );
 }
