@@ -28,8 +28,9 @@ export async function removeAbandonedLocations(
       names.map(async (name) => {
         const pid = Number(NAME.exec(name)?.[1]);
         // pid 0 would probe this process group.
-        // Assumes a reviewer location never lives near 24 hours; the pid check
-        // only sees processes in this PID namespace, and mtime is not refreshed.
+        // The pid check only sees this PID namespace. A live location is refreshed
+        // at least hourly, so only one untouched for 24 hours whose process is not
+        // visible here is removed.
         if (!Number.isSafeInteger(pid) || pid <= 0 || isAlive(pid)) return;
         const path = join(base, name);
         try {

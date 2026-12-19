@@ -15,8 +15,8 @@ import { basename, dirname, join } from "node:path";
 import {
   createIsolatedLocation,
   DEFAULT_REVIEWER_BASE,
+  REFRESH_INTERVAL_MS,
 } from "../src/adapters/opencode/v2/isolated-location.ts";
-import { expandHome } from "../src/modules/audit/services/audit.ts";
 
 const activate =
   async (): Promise<() => Promise<void>> => async (): Promise<void> => {};
@@ -36,8 +36,9 @@ afterEach(() => {
 
 async function create(
   target: string = base,
+  refreshMs?: number,
 ): Promise<Awaited<ReturnType<typeof createIsolatedLocation>>> {
-  const location = await createIsolatedLocation(activate, target);
+  const location = await createIsolatedLocation(activate, target, refreshMs);
   release = location.release;
   return location;
 }
@@ -46,7 +47,7 @@ test("the default base is under the data directory, not the temporary directory"
   expect(DEFAULT_REVIEWER_BASE.startsWith("~/.local/share/opencode/")).toBe(
     true,
   );
-  expect(expandHome(DEFAULT_REVIEWER_BASE).startsWith(tmpdir())).toBe(false);
+  expect(DEFAULT_REVIEWER_BASE).not.toMatch(/tmp|var\/folders/i);
 });
 
 test("the location is a pid-named directory directly under the base", async () => {
@@ -105,4 +106,35 @@ test("the location still holds index.js, package.json and opencode.json with mod
   expect(readFileSync(join(directory, "opencode.json"), "utf8")).toContain(
     directory,
   );
+});
+
+const wait = (ms: number): Promise<unknown> =>
+  new Promise((done) => setTimeout(done, ms));
+
+function age(path: string): void {
+  const when = (Date.now() - 25 * 60 * 60 * 1000) / 1000;
+  utimesSync(path, when, when);
+}
+
+test("a live location's timestamp is refreshed", async () => {
+  const { directory } = await create(base, 20);
+  age(directory);
+  const aged = statSync(directory).mtimeMs;
+  for (let i = 0; i < 100 && statSync(directory).mtimeMs <= aged; i++)
+    await wait(20);
+  expect(Date.now() - statSync(directory).mtimeMs).toBeLessThan(60 * 1000);
+});
+
+test("the refresh stops after release", async () => {
+  const { directory, release: stop } = await create(base, 20);
+  stop();
+  age(directory);
+  const aged = statSync(directory).mtimeMs;
+  await wait(200);
+  expect(statSync(directory).mtimeMs).toBe(aged);
+});
+
+test("the default refresh interval is at most an hour", () => {
+  expect(REFRESH_INTERVAL_MS).toBeGreaterThan(0);
+  expect(REFRESH_INTERVAL_MS).toBeLessThanOrEqual(60 * 60 * 1000);
 });
