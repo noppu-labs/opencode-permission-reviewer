@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.3] - 2026-12-19
+
+### Changed
+
+- The real-host matrix moves its V2 reference from 2.4.2 to 2.6.4, the latest OpenCode V2 release,
+  so V2 is now verified up to 2.6.4. 2.4.2 moves to the on-demand window
+  (`tests/compatibility/verify-v2-window.ts`). V1 stays verified up to 1.19.6, still the latest V1
+  release. The supported ranges are unchanged.
+- The OpenRouter decision model list adds `cloudflare/clef-2`, `morph/prism` and
+  `nace-ai/drex-max-v2`, and drops `liquid/d1.2-ultra`, which OpenRouter stopped serving on
+  2026-12-11. The new models are unbenchmarked, so selecting one raises a config notice. A config
+  that still names `liquid/d1.2-ultra` now raises the same notice.
+- Bumped the runtime dependency `@opencode/client` and the dev dependency `@opencode/plugin` to
+  2.6.3, `@biomejs/biome` to 2.6.10, `knip` to 6.55.0 and `tsdown` to 0.23.10.
+  `github/codeql-action` moves to a newer v4 commit.
+
 ## [3.9.2] - 2026-12-10
 
 ### Added
