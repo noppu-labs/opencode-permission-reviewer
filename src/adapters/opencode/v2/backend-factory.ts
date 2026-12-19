@@ -37,12 +37,13 @@ function escalationConfig(config: ReviewerConfig): ReviewerConfig | undefined {
 export function createV2ReviewerBackend(
   context: Context,
   config: ReviewerConfig,
+  locationBase?: string,
 ): V2ReviewBackend {
   if (!isSystemOneReviewerModel(config.model))
-    return new V2ReviewerBackend(context, config);
+    return new V2ReviewerBackend(context, config, locationBase);
   const secondaryConfig = escalationConfig(config);
   const secondary = secondaryConfig
-    ? new V2ReviewerBackend(context, secondaryConfig)
+    ? new V2ReviewerBackend(context, secondaryConfig, locationBase)
     : undefined;
   const primary = new SystemOneReviewerBackend<ReviewAttempt>(
     config,

@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +14,11 @@ import { formatFailureReason } from "../src/modules/decision/failure-reason.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { config, defined, MockClient, request, runtime } from "./helpers.ts";
 import { hostEventStream } from "./v2-host-event-stream.ts";
+
+const reviewerBase = mkdtempSync(join(tmpdir(), "reviewer-isolated-v2-test-"));
+afterAll(() => {
+  rmSync(reviewerBase, { recursive: true, force: true });
+});
 
 type V2Context = Parameters<Plugin.Plugin["setup"]>[0];
 type V2Input = Parameters<typeof normalizeV2Permission>[0] & {
@@ -142,6 +148,7 @@ test("v2 reviewer session call failure keeps deny and failure-safe with cause", 
   const backend = new V2ReviewerBackend(
     ctx,
     config({ model: "fixture/reviewer", escalationMode: "deny" }),
+    reviewerBase,
   );
   const attempt = new ReviewAttempt("generation_fixture", 5000);
   const envelope: ReviewEnvelope = {

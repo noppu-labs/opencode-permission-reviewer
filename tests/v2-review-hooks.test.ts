@@ -6,6 +6,7 @@ import { config, decision } from "./helpers.ts";
 import {
   answer,
   returns,
+  reviewerBase,
   type StubInput,
   TOOL,
   type V2ReviewFixture,
@@ -191,7 +192,7 @@ test.each([
   "a failed $failing registration disposes the hooks before it",
   async (row) => {
     const { ctx, disposed } = registrationContext(row.failing);
-    const backend = new V2ReviewerBackend(ctx, config());
+    const backend = new V2ReviewerBackend(ctx, config(), reviewerBase);
     await expect(backend.register()).rejects.toThrow(
       `${row.failing} unavailable`,
     );
@@ -201,7 +202,11 @@ test.each([
 
 test("registration cleanup disposes every hook", async () => {
   const { ctx, disposed } = registrationContext("none");
-  const cleanup = await new V2ReviewerBackend(ctx, config()).register();
+  const cleanup = await new V2ReviewerBackend(
+    ctx,
+    config(),
+    reviewerBase,
+  ).register();
   expect(disposed).toEqual([]);
   await cleanup();
   expect(disposed).toEqual(["tool.transform", "session.hook", "tool.hook"]);

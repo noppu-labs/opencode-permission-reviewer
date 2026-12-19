@@ -1,6 +1,9 @@
 // A V2 reviewer backend over a stub client: the host loads the isolation
 // bootstrap on its first plugin listing, and every client call is recorded.
-import { afterEach } from "bun:test";
+import { afterAll, afterEach } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { OpenCodeClient } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin";
@@ -47,6 +50,14 @@ export interface V2ReviewFixture {
   calls: Array<[string, unknown]>;
   review: (attempt?: ReviewAttempt) => Promise<ReviewExecutionResult>;
 }
+
+/** Scratch base for the reviewer location, so no test writes under the real home. */
+export const reviewerBase = mkdtempSync(
+  join(tmpdir(), "reviewer-isolated-v2-test-"),
+);
+afterAll(() => {
+  rmSync(reviewerBase, { recursive: true, force: true });
+});
 
 const backends: V2ReviewerBackend[] = [];
 afterEach(async () => {
@@ -162,6 +173,7 @@ export function v2ReviewFixture(
   const backend = new V2ReviewerBackend(
     ctx as unknown as Context,
     config({ model: "fixture/reviewer", variant: "max", ...overrides }),
+    reviewerBase,
   );
   backends.push(backend);
   const envelope: ReviewEnvelope = {

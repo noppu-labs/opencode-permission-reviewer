@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
+import { expandHome } from "../../../modules/audit/services/audit.ts";
+import { ensurePrivateDirectory } from "../../../utils/private-directory.ts";
+import { removeAbandonedLocations } from "./abandoned-locations.ts";
 
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
 type Activate = (ctx: Context) => Promise<() => Promise<void>>;
+export const DEFAULT_REVIEWER_BASE =
+  "~/.local/share/opencode/permission-reviewer-isolated-v2";
 const KEY = "opencode-permission-reviewer.isolated-activation";
 const symbol = Symbol.for(KEY);
 const globals = globalThis as typeof globalThis & {
@@ -29,8 +33,14 @@ process.once("exit", () => {
 /** A host-loaded bootstrap registers only this backend's isolated hooks. */
 export async function createIsolatedLocation(
   activate: Activate,
+  base: string = DEFAULT_REVIEWER_BASE,
 ): Promise<{ directory: string; pluginID: string; release(): void }> {
-  const directory = await mkdtemp(join(tmpdir(), "opencode-reviewer-"));
+  const root = await ensurePrivateDirectory(expandHome(base));
+  // Not awaited: a slow scan must not delay a review. It never rejects.
+  void removeAbandonedLocations(root).catch(() => {});
+  const directory = await mkdtemp(
+    join(root, `opencode-reviewer-${process.pid}-`),
+  );
   const key = randomUUID();
   const pluginID = `permission-reviewer-isolation-${key}`;
   activations.set(key, async (ctx) => {
