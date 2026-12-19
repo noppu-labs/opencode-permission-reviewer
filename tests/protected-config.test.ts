@@ -507,6 +507,16 @@ describe("substitutions and leading variables, against the real-home GLOBAL", ()
   );
 });
 
+describe("backslash-continued lines, against the real-home GLOBAL", () => {
+  test.each([
+    ["a pattern", "echo x > ~/.c?nf\\\nig/opencode/a"],
+    ["a literal path", "echo x > ~/.conf\\\nig/opencode/opencode.json"],
+    ["a CRLF line end", "echo x > ~/.c?nf\\\r\nig/opencode/a"],
+  ])("%s split over two lines is routed", (_name, command) => {
+    expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
+  });
+});
+
 describe("very long input", () => {
   test("many unclosed substitutions are read quickly", () => {
     const started = performance.now();

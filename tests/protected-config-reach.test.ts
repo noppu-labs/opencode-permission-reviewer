@@ -119,6 +119,9 @@ describe("pathWords", () => {
     ]);
     expect(pathWords(": $(: `: $(: $(echo /a))`)")).toBeUndefined();
   });
+  test("joins backslash-continued lines first", () => {
+    expect(pathWords("echo x > /a/b\\\nc/d")).toEqual(["/a/bc/d"]);
+  });
   test("does not split on braces or commas", () => {
     expect(pathWords("cp x /h/{.config,x}/opencode")).toEqual([
       "/h/{.config,x}/opencode",

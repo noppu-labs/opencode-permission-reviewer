@@ -90,10 +90,17 @@ function withBodies(
   return words;
 }
 
+/** The text with each backslash-newline pair removed, as the shell reads a
+ *  continued line. */
+export function joinContinuedLines(text: string): string {
+  return text.replace(/\\\r?\n/g, "");
+}
+
 /** Path-like words of a command or argument: those with a `/`, or starting
- *  with `~` or `$`. A `$(...)` or backtick substitution stays inside its
- *  word, and the path words of its body are added too, three levels deep.
- *  Undefined when substitutions nest deeper than that. */
+ *  with `~` or `$`, after continued lines are joined. A `$(...)` or backtick
+ *  substitution stays inside its word, and the path words of its body are
+ *  added too, three levels deep. Undefined when substitutions nest deeper
+ *  than that. */
 export function pathWords(text: string): string[] | undefined {
-  return wordsAt(text.replace(/['"\\]/g, ""), 0);
+  return wordsAt(joinContinuedLines(text).replace(/['"\\]/g, ""), 0);
 }

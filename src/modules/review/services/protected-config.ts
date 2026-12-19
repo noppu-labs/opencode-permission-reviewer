@@ -5,6 +5,7 @@ import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
 import { physicalPath, within } from "./protected-config-reach.ts";
 import { textReaches } from "./protected-config-text.ts";
+import { joinContinuedLines } from "./shell-path-words.ts";
 
 export const PROTECTED_CONFIG_REASON =
   "This request touches the permission reviewer's global config, which controls the emergency brake. Only you can approve it.";
@@ -53,7 +54,14 @@ export function touchesProtectedConfig(
   if (READ_ONLY_PERMISSIONS.has(request.permission)) return false;
   const protectedPaths = protectedPathForms(protectedPath);
   const protectedDirs = protectedDirectories(protectedPaths);
-  const texts = [...new Set(candidateStrings(request))];
+  const texts = [
+    ...new Set(
+      candidateStrings(request).flatMap((text) => [
+        text,
+        joinContinuedLines(text),
+      ]),
+    ),
+  ];
   if (
     texts.some(
       (text) =>
