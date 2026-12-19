@@ -33,12 +33,15 @@ const returnsJev = (_modelID: string, returned: string): boolean =>
   isJev(returned);
 const sameModel = (modelID: string, returned: string): boolean =>
   returned === modelID;
+// A dated echo (`<modelID>-YYYYMMDD`) names the same model as the id asked for.
+export const sameOrDatedModel = (modelID: string, returned: string): boolean =>
+  new RegExp(`^${escapeRegExp(modelID)}(?:-\\d{8})?$`).test(returned);
 
-// New Jev and d1 releases count before the weekly list picks them up. A `~`
+// New Jev and Liquid d-family releases count before the weekly list picks them up. A `~`
 // goes only with a `-latest` alias, the only form acceptsResponse can answer.
 const OPENROUTER_FAMILIES: readonly RegExp[] = [
   /^(?:typesafe\/jev-\d[a-z0-9.-]*(?<!-latest)|~typesafe\/jev-latest)$/,
-  /^(?:liquid\/d1(?:[-.][a-z0-9.-]*)?(?<!-latest)|~liquid\/d1(?:[-.][a-z0-9.-]*)?-latest)$/,
+  /^(?:liquid\/d\d(?:[-.][a-z0-9.-]*)?(?<!-latest)|~liquid\/d\d(?:[-.][a-z0-9.-]*)?-latest)$/,
 ];
 const OPENROUTER_ROUTING_SUFFIX = /:[a-z0-9-]+$/;
 const OPENROUTER_ALIAS = /^~(.+)-latest$/;
@@ -130,14 +133,14 @@ export const SYSTEM_ONE_PROVIDERS: Readonly<Record<string, SystemOneProvider>> =
       },
       accepts: (modelID: string): boolean =>
         LIQUID_DECISION_MODEL.test(modelID),
-      acceptsResponse: sameModel,
+      acceptsResponse: sameOrDatedModel,
     },
     baseten: {
       keyEnv: "BASETEN_API_KEY",
       baseURL: "https://inference.baseten.co",
       accepts: (modelID: string): boolean =>
         BASETEN_DECISION_MODEL.test(modelID),
-      acceptsResponse: sameModel,
+      acceptsResponse: sameOrDatedModel,
     },
     subq: {
       keyEnv: "SUBQ_API_KEY",
