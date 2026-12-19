@@ -103,6 +103,22 @@ describe("pathWords", () => {
   test("an unclosed substitution ends at the word", () => {
     expect(pathWords("echo /h/$(echo a /b/c")).toEqual(["/h/$(echo", "/b/c"]);
   });
+  test("adds the path words of substitution bodies", () => {
+    expect(pathWords("cp x $(echo ~/.c/a)")).toEqual([
+      "$(echo ~/.c/a)",
+      "~/.c/a",
+    ]);
+    expect(pathWords("cp x `echo ~/a`/b")).toEqual(["`echo ~/a`/b", "~/a"]);
+  });
+  test("is undefined past three nested substitutions", () => {
+    expect(pathWords(": $(: $(: $(echo /a)))")).toEqual([
+      "$(: $(: $(echo /a)))",
+      "$(: $(echo /a))",
+      "$(echo /a)",
+      "/a",
+    ]);
+    expect(pathWords(": $(: `: $(: $(echo /a))`)")).toBeUndefined();
+  });
   test("does not split on braces or commas", () => {
     expect(pathWords("cp x /h/{.config,x}/opencode")).toEqual([
       "/h/{.config,x}/opencode",
@@ -216,6 +232,13 @@ describe("physicalPath and reachesTarget on disk", () => {
     ).toBe(true);
     expect(reachesTarget("cfglink/x", [tmp], [target])).toBe(true);
     expect(reachesTarget("dirlink/x", [tmp], [target])).toBe(false);
+  });
+  test("reachesTarget lets a leading variable stand for a leading part", () => {
+    const target = join(tmp, ".config", "opencode");
+    expect(reachesTarget("$h/.c*/opencode/x", [], [target])).toBe(true);
+    expect(reachesTarget("$h/opencode", [], [target])).toBe(true);
+    expect(reachesTarget("$h/notes.txt", [], [target])).toBe(false);
+    expect(reachesTarget("$h", [], [target])).toBe(false);
   });
   test("reachesTarget matches a pattern word", () => {
     expect(

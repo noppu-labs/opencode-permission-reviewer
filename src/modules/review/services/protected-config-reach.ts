@@ -9,7 +9,7 @@ import {
   resolve,
 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fold, segmentsReach } from "./shell-pattern-segments.ts";
+import { fold, leadReaches, segmentsReach } from "./shell-pattern-segments.ts";
 
 const PARENT_STEP = /\/\.\.(?=\/|$)/;
 const PARENT_STEPS = /\/\.\.(?=\/|$)/g;
@@ -141,5 +141,8 @@ export function reachesTarget(
     );
     if (hit) return true;
   }
-  return false;
+  return (
+    !isAbsolute(expanded) &&
+    targets.some((target) => leadReaches(expanded, target))
+  );
 }

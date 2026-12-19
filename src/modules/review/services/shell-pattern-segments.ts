@@ -51,19 +51,41 @@ function segmentReaches(segment: string, target: string): boolean {
   return wildcardMatches(segment, target);
 }
 
-/** See `patternReaches`. */
-export function segmentsReach(path: string, directory: string): boolean {
-  const have = fold(path).split("/");
-  const want = fold(directory).split("/");
+const CLOSED: GroupState = { braces: 0, parens: 0, tick: false };
+
+function matchFrom(
+  have: readonly string[],
+  want: readonly string[],
+  start: GroupState,
+): boolean {
   if (have.length < want.length) return false;
-  let state: GroupState = { braces: 0, parens: 0, tick: false };
+  let state = start;
   for (let i = 0; i < want.length; i++) {
     const segment = have[i] as string;
-    const enteredOpen = isOpen(state);
-    if (!enteredOpen && !segmentReaches(segment, want[i] as string)) {
+    if (!isOpen(state) && !segmentReaches(segment, want[i] as string)) {
       return false;
     }
     state = advance(state, segment);
   }
   return true;
+}
+
+/** See `patternReaches`. */
+export function segmentsReach(path: string, directory: string): boolean {
+  return matchFrom(fold(path).split("/"), fold(directory).split("/"), CLOSED);
+}
+
+/** Whether a relative word whose first segment is a variable, substitution,
+ *  brace group or `~name` can name `directory` or something below it, the
+ *  first segment standing for any leading part of `directory` short of the
+ *  whole of it. */
+export function leadReaches(word: string, directory: string): boolean {
+  const [first = "", ...rest] = fold(word).split("/");
+  if (rest.length === 0 || !/^[$`{~]/.test(first)) return false;
+  const want = fold(directory).split("/");
+  const state = advance(CLOSED, first);
+  for (let k = 1; k < want.length; k++) {
+    if (matchFrom(rest, want.slice(k), state)) return true;
+  }
+  return false;
 }

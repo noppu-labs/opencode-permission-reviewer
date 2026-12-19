@@ -455,6 +455,58 @@ describe("shell patterns, against the real-home GLOBAL", () => {
   });
 });
 
+describe("substitutions and leading variables, against the real-home GLOBAL", () => {
+  test.each([
+    "cp x $(echo ~/.c?nfig/opencode/opencode.json)",
+    "cp x $(ls -d ~/.c?nfig/opencode)/opencode.json",
+    ": $(echo x > ~/.c?nfig/opencode/a)",
+    ": `echo x > ~/.c?nfig/opencode/a`",
+    'tee "$(printf %s ~/.c?nfig/opencode/opencode.json)" < x',
+    ": $(: $(: $(echo hi > ~/.c?nfig/opencode/a)))",
+  ])("a path inside a substitution is routed: %s", (command) => {
+    expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
+  });
+
+  test("substitutions nested deeper than three levels are routed", () => {
+    expect(
+      touchesProtectedConfig(bashRequest(": $(: $(: $(echo hi)))"), GLOBAL),
+    ).toBe(false);
+    expect(
+      touchesProtectedConfig(
+        bashRequest(": $(: $(: $(: $(echo hi))))"),
+        GLOBAL,
+      ),
+    ).toBe(true);
+  });
+
+  test.each([
+    "h=$HOME; echo x > $h/.c*/opencode/opencode.json",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
+    "echo x > ${HOME%/}/.c*/opencode/opencode.json",
+    "echo x > `echo ~`/.c*/opencode/opencode.json",
+    "echo x > $(echo ~)/.c*/opencode/opencode.json",
+    "tee {/tmp/a,~/.c?nfig/opencode/opencode.json} < x",
+    "echo x > ~someuser/.c*/opencode/opencode.json",
+  ])(
+    "a word led by a variable, substitution, brace group or ~name is routed: %s",
+    (command) => {
+      expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
+    },
+  );
+
+  test.each([
+    "echo x > $d/notes.txt",
+    "cp $SRC/a.txt $DEST/b.txt",
+    "echo x > `pwd`/out.txt",
+    "cat $(git rev-parse --show-toplevel)/README.md",
+  ])(
+    "a leading variable with an unrelated rest is not routed: %s",
+    (command) => {
+      expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(false);
+    },
+  );
+});
+
 describe("very long input", () => {
   test("many unclosed substitutions are read quickly", () => {
     const started = performance.now();
