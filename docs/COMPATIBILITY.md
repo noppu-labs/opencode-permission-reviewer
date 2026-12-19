@@ -8,7 +8,7 @@ and fixes for common problems.
 | Component             | Supported                   | Notes                                                         |
 | --------------------- | --------------------------- | ------------------------------------------------------------- |
 | OpenCode V1           | `>=1.18.29 <2`              | Dual object entrypoint; verified up to 1.19.6                 |
-| OpenCode V2           | `>=2.0.22 <3`               | Compatibility layer; verified up to 2.4.2                     |
+| OpenCode V2           | `>=2.0.22 <3`               | Compatibility layer; verified up to 2.6.4                     |
 | `@opencode-ai/plugin` | `>=1.18.29 <2`              | Optional V1 peer dependency                                   |
 | `@opencode/plugin`    | `>=2.0.22 <3`               | Optional V2 peer dependency                                   |
 | Bun                   | `>=1.3.14`                  | Declared in `engines.bun` (OpenTUI 0.9 floor); CI runs 1.3.14 |
@@ -16,7 +16,7 @@ and fixes for common problems.
 | OS                    | Linux, macOS arm64, Windows | CI on Linux; macOS and Windows checked on real hosts locally  |
 
 The real-host matrix in CI runs the minimum and the latest release of each line: V1 1.18.29 and
-1.19.6, and V2 2.0.22 and 2.4.2. V2 also runs 2.2.5, the pinned host on OpenTUI 0.8. The pinned
+1.19.6, and V2 2.0.22 and 2.6.4. V2 also runs 2.2.5, the pinned host on OpenTUI 0.8. The pinned
 versions and their package integrities are in
 [`tests/compatibility/host-contracts.json`](../tests/compatibility/host-contracts.json).
 
