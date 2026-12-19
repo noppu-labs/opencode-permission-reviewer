@@ -117,6 +117,10 @@ describe("physicalPath and reachesTarget on disk", () => {
     for (let i = 2; i <= 9; i++) {
       symlinkSync(join(tmp, `chain${i - 1}`), join(tmp, `chain${i}`));
     }
+    mkdirSync(join(tmp, "real", "sub"), { recursive: true });
+    mkdirSync(join(tmp, "other"));
+    symlinkSync(join(tmp, "real", "sub"), join(tmp, "other", "dl"));
+    symlinkSync("../newfile.json", join(tmp, "real", "sub", "dangling"));
     symlinkSync(join(tmp, "loop2"), join(tmp, "loop1"));
     symlinkSync(join(tmp, "loop1"), join(tmp, "loop2"));
   });
@@ -134,6 +138,11 @@ describe("physicalPath and reachesTarget on disk", () => {
   });
   test("follows a dangling link to where a write would land", () => {
     expect(physicalPath(join(tmp, "dangling"))).toBe(join(tmp, "missing.json"));
+  });
+  test("resolves a relative dangling link from its physical directory", () => {
+    expect(physicalPath(join(tmp, "other", "dl", "dangling"))).toBe(
+      join(tmp, "real", "newfile.json"),
+    );
   });
   test("keeps the missing tail under a missing directory", () => {
     expect(physicalPath(join(tmp, "nope", "deeper", "f"))).toBe(

@@ -22,6 +22,14 @@ export function patternReaches(path: string, directory: string): boolean {
   return segmentsReach(path, directory);
 }
 
+function physicalDirectory(path: string): string {
+  try {
+    return realpathSync(dirname(path));
+  } catch {
+    return dirname(path);
+  }
+}
+
 function followExisting(path: string): string {
   let current = path;
   const tail: string[] = [];
@@ -41,7 +49,7 @@ function followExisting(path: string): string {
     if (link !== undefined) {
       links++;
       if (links > MAX_LINKS) return join(current, ...tail);
-      current = resolve(dirname(current), link);
+      current = resolve(physicalDirectory(current), link);
       continue;
     }
     const parent = dirname(current);
