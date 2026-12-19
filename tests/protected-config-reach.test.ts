@@ -11,12 +11,12 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import {
   expandStart,
-  pathWords,
   patternReaches,
   physicalPath,
   reachesTarget,
   within,
 } from "../src/modules/review/services/protected-config-reach.ts";
+import { pathWords } from "../src/modules/review/services/shell-path-words.ts";
 
 const DIR = "/h/.config/opencode";
 
@@ -124,6 +124,16 @@ describe("expandStart", () => {
       else process.env.XDG_CONFIG_HOME = saved;
     }
   });
+  test("takes the XDG value literally", () => {
+    const saved = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = "/x$&y";
+    try {
+      expect(expandStart("$XDG_CONFIG_HOME/opencode")).toBe("/x$&y/opencode");
+    } finally {
+      if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = saved;
+    }
+  });
   test("expands home forms and file URLs", () => {
     expect(expandStart("~/a")).toMatch(/^\/.+\/a$/);
     expect(expandStart("$HOME/a")).toBe(expandStart("~/a"));
@@ -216,10 +226,10 @@ describe("physicalPath and reachesTarget on disk", () => {
       ),
     ).toBe(true);
   });
-  test("reachesTarget skips physical resolution of very long words", () => {
-    const long = `${tmp}/${"a/".repeat(3000)}x`;
+  test("reachesTarget routes a word over the length limit", () => {
+    const long = `${tmp}/cfglink/${"a/".repeat(3000)}x`;
     expect(reachesTarget(long, [], [join(tmp, ".config", "opencode")])).toBe(
-      false,
+      true,
     );
   });
 });

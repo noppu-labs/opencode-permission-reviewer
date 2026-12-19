@@ -443,7 +443,7 @@ describe("shell patterns, against the real-home GLOBAL", () => {
     expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(false);
   });
 
-  test("the same command in patterns, always and metadata counts once", () => {
+  test("the same command in patterns, always and command is not routed", () => {
     const command = Array(1500).fill("a/b").join(" ");
     const pending = request({
       permission: "bash",
@@ -452,6 +452,26 @@ describe("shell patterns, against the real-home GLOBAL", () => {
       metadata: { command },
     });
     expect(touchesProtectedConfig(pending, GLOBAL)).toBe(false);
+  });
+});
+
+describe("very long input", () => {
+  test("many unclosed substitutions are read quickly", () => {
+    const started = performance.now();
+    touchesProtectedConfig(bashRequest("$( ".repeat(40000)), GLOBAL);
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+
+  test("a string over 131072 characters is routed", () => {
+    const command = `echo ${"a".repeat(131072)}`;
+    expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
+  });
+
+  test("a word with more than 64 parent steps is routed", () => {
+    const steps = (count: number): string =>
+      `echo x > /tmp/${"a/../".repeat(count)}x`;
+    expect(touchesProtectedConfig(bashRequest(steps(64)), GLOBAL)).toBe(false);
+    expect(touchesProtectedConfig(bashRequest(steps(65)), GLOBAL)).toBe(true);
   });
 });
 
@@ -550,6 +570,17 @@ describe("symlinks, workdir and XDG, in a temp fixture", () => {
     expect(
       touchesProtectedConfig(
         bashRequest("echo x > link/opencode.json"),
+        protectedFile,
+        [root],
+      ),
+    ).toBe(true);
+  });
+
+  test("a relative word near the length limit is resolved or routed", () => {
+    const pad = "./".repeat(Math.floor((4090 - root.length) / 2));
+    expect(
+      touchesProtectedConfig(
+        bashRequest(`echo x > link/${pad}x.json`),
         protectedFile,
         [root],
       ),

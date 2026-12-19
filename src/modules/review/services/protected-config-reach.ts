@@ -12,8 +12,11 @@ import { fileURLToPath } from "node:url";
 import { fold, segmentsReach } from "./shell-pattern-segments.ts";
 
 const PARENT_STEP = /\/\.\.(?=\/|$)/;
+const PARENT_STEPS = /\/\.\.(?=\/|$)/g;
 const MAX_LINKS = 8;
-const MAX_PHYSICAL_LENGTH = 4096;
+/** Longest path resolved on disk; a longer one counts as reaching. */
+export const MAX_PHYSICAL_LENGTH = 4096;
+const MAX_PARENT_STEPS = 64;
 
 /** Whether a shell word, which may hold glob characters, brace groups, `$`
  *  variables or substitutions, can name `directory` or something below it.
@@ -102,57 +105,21 @@ export function expandStart(value: string): string {
   }
   return value
     .replace(/^(~|\$HOME|\$\{HOME\})(?=\/|$)/, () => homedir())
-    .replace(
-      /^(\$XDG_CONFIG_HOME|\$\{XDG_CONFIG_HOME\})(?=\/|$)/,
+    .replace(/^(\$XDG_CONFIG_HOME|\$\{XDG_CONFIG_HOME\})(?=\/|$)/, () =>
       configHome(),
     );
 }
 
-const WORD_SPLIT = /[\s;|&<>=()]/;
-const WORD_END = /[\s;|&<>=]/;
-
-/** Index of the last character of the `$(` substitution that opens at `open`.
- *  Without a closing `)` it runs to the end of the word. */
-function substitutionEnd(text: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < text.length; i++) {
-    if (text[i] === "$" && text[i + 1] === "(") {
-      depth++;
-      i++;
-    } else if (text[i] === ")" && --depth === 0) return i;
-  }
-  let end = open + 1;
-  while (end + 1 < text.length && !WORD_END.test(text[end + 1] as string)) {
-    end++;
-  }
-  return end;
-}
-
-/** Path-like words of a command or argument: those with a `/`, or starting
- *  with `~` or `$`. A `$(...)` substitution stays inside its word. */
-export function pathWords(text: string): string[] {
-  const clean = text.replace(/['"\\]/g, "");
-  const words: string[] = [];
-  let word = "";
-  const flush = (): void => {
-    if (word.includes("/") || /^[~$]/.test(word)) words.push(word);
-    word = "";
-  };
-  for (let i = 0; i < clean.length; i++) {
-    const char = clean[i] as string;
-    if (char === "$" && clean[i + 1] === "(") {
-      const end = substitutionEnd(clean, i);
-      word += clean.slice(i, end + 1);
-      i = end;
-    } else if (WORD_SPLIT.test(char)) flush();
-    else word += char;
-  }
-  flush();
-  return words;
+function tooLong(path: string): boolean {
+  return (
+    path.length > MAX_PHYSICAL_LENGTH ||
+    (path.match(PARENT_STEPS)?.length ?? 0) > MAX_PARENT_STEPS
+  );
 }
 
 /** Whether a command word names, or by pattern, link or `..` step could
- *  reach, any of `targets`. Relative words are tried against each base. */
+ *  reach, any of `targets`. Relative words are tried against each base. A
+ *  path too long to resolve on disk counts as reaching. */
 export function reachesTarget(
   word: string,
   bases: readonly string[],
@@ -163,11 +130,9 @@ export function reachesTarget(
     ? [expanded]
     : bases.map((base) => `${base.replace(/\/+$/, "")}/${expanded}`);
   for (const path of stated) {
-    const candidates = [resolve(path)];
-    if (path.length <= MAX_PHYSICAL_LENGTH) {
-      candidates.push(physicalPath(resolve(path)));
-      if (PARENT_STEP.test(path)) candidates.push(physicalPath(path));
-    }
+    if (tooLong(path)) return true;
+    const candidates = [resolve(path), physicalPath(resolve(path))];
+    if (PARENT_STEP.test(path)) candidates.push(physicalPath(path));
     const hit = candidates.some((candidate) =>
       targets.some(
         (target) =>

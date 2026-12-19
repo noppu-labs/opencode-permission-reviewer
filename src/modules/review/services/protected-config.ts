@@ -3,12 +3,8 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
-import {
-  pathWords,
-  physicalPath,
-  reachesTarget,
-  within,
-} from "./protected-config-reach.ts";
+import { physicalPath, within } from "./protected-config-reach.ts";
+import { textReaches } from "./protected-config-text.ts";
 
 export const PROTECTED_CONFIG_REASON =
   "This request touches the permission reviewer's global config, which controls the emergency brake. Only you can approve it.";
@@ -42,7 +38,6 @@ const LINKED_ENTRIES = [
   "plugin",
   "plugins",
 ];
-const MAX_PATH_WORDS = 2000;
 
 /** Whether a non-read request names the reviewer's global config or its
  *  directory, directly or through a command or argument that merely mentions
@@ -70,14 +65,7 @@ export function touchesProtectedConfig(
   }
   const targets = reachTargets(protectedPaths);
   const bases = baseDirectories(request, directories);
-  return texts.some((text) => {
-    const words = pathWords(text);
-    return (
-      words.length > MAX_PATH_WORDS ||
-      reachesTarget(text, bases, targets) ||
-      words.some((word) => reachesTarget(word, bases, targets))
-    );
-  });
+  return texts.some((text) => textReaches(text, bases, targets));
 }
 
 /** The protected directory in its stated and physical forms, OpenCode's own
@@ -110,7 +98,9 @@ function baseDirectories(
   for (const value of [request.metadata.workdir, toolInput?.workdir]) {
     if (typeof value === "string") found.push(value);
   }
-  return found.filter((base) => base.length > 0 && isAbsolute(base));
+  return [
+    ...new Set(found.filter((base) => base.length > 0 && isAbsolute(base))),
+  ];
 }
 
 function unquoted(text: string): string {
