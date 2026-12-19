@@ -530,6 +530,31 @@ describe("generic System One provider transport", () => {
     );
   });
 
+  test("TYPESAFE_BASE_URL and TYPESAFE_API_KEY in the environment are not used for a generic request", async () => {
+    const saved = {
+      baseURL: process.env.TYPESAFE_BASE_URL,
+      apiKey: process.env.TYPESAFE_API_KEY,
+    };
+    process.env.TYPESAFE_BASE_URL = "https://env-typesafe.example.com";
+    process.env.TYPESAFE_API_KEY = OPENROUTER_KEY;
+    try {
+      const { calls, fetchImpl } = recorder();
+      await createSystemOneInvoker(gateway(), fetchImpl)(state, signal);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.url).toBe("https://gw.example.com/v1/systemone");
+      expect(new Headers(calls[0]?.init.headers).get("authorization")).toBe(
+        `Bearer ${KEY}`,
+      );
+      expect(JSON.stringify(calls[0])).not.toContain("env-typesafe");
+      expect(JSON.stringify(calls[0])).not.toContain(OPENROUTER_KEY);
+    } finally {
+      if (saved.baseURL === undefined) delete process.env.TYPESAFE_BASE_URL;
+      else process.env.TYPESAFE_BASE_URL = saved.baseURL;
+      if (saved.apiKey === undefined) delete process.env.TYPESAFE_API_KEY;
+      else process.env.TYPESAFE_API_KEY = saved.apiKey;
+    }
+  });
+
   test("a redirect response is an error and the Location is never requested", async () => {
     const { calls, fetchImpl } = recorder(
       () =>
@@ -661,7 +686,7 @@ describe("generic System One provider transport", () => {
     expect(fromHost.calls[0]?.url).toBe("http://localhost:4000/v1/systemone");
   });
 
-  test("the Task 7 guard test is replaced: a generic provider with explicit baseURL and apiKeyEnv now makes a request", async () => {
+  test("a generic provider with explicit baseURL and apiKeyEnv makes a request", async () => {
     const { calls, fetchImpl } = recorder();
     const config = gateway();
     let invoke: SystemOneInvoke | undefined;
