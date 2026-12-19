@@ -131,7 +131,6 @@ describe("local script evidence enrichment", () => {
         "node --conditions ./argument.js ./actual.js",
         "node -C ./argument.js ./actual.js",
         "node --env-file ./argument.js ./actual.js",
-        "node --experimental-loader ./argument.js ./actual.js",
       ].map(async (command) => {
         const result = await enrichLocalScriptEvidence(
           request({ metadata: { command }, patterns: [command] }),
@@ -142,6 +141,24 @@ describe("local script evidence enrichment", () => {
         expect(result.text).toContain("actual script sentinel");
         expect(result.text).not.toContain("argument-only sentinel");
       }),
+    );
+  });
+
+  test("a preload option attaches its local file before the script", async () => {
+    const directory = await fixture();
+    await writeFile(join(directory, "pre.js"), "// preload sentinel");
+    await writeFile(join(directory, "main.js"), "// main sentinel");
+    const command = "node --experimental-loader ./pre.js ./main.js";
+    const result = await enrichLocalScriptEvidence(
+      request({ metadata: { command }, patterns: [command] }),
+      directory,
+      directory,
+      8000,
+    );
+    expect(result.text).toContain("preload sentinel");
+    expect(result.text).toContain("main sentinel");
+    expect(result.text.indexOf("preload sentinel")).toBeLessThan(
+      result.text.indexOf("main sentinel"),
     );
   });
 

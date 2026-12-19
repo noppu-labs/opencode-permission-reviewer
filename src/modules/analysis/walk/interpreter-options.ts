@@ -67,3 +67,24 @@ export function stopsBeforeTarget(
     (spec?.bailOptions !== undefined && matchesOption(token, spec.bailOptions))
   );
 }
+
+// `--rcfile` and `--init-file` are the long shell options that take a value.
+const SHELL_VALUE_OPTIONS = new Set(["--rcfile", "--init-file"]);
+
+/**
+ * How a shell treats a token before its script operand: `stop` when the
+ * script cannot be told (inline code, stdin, help), `value` when the next token
+ * belongs to the option, `flag` for any other option, undefined for an
+ * operand. Clusters (`-eo`, `+x`) are read letter by letter; `--long` options
+ * are never clusters.
+ */
+export function shellOptionKind(
+  token: string,
+): "stop" | "value" | "flag" | undefined {
+  if (["-", "--help", "--version"].includes(token)) return "stop";
+  if (SHELL_VALUE_OPTIONS.has(token)) return "value";
+  if (token.startsWith("--")) return "flag";
+  if (!/^[-+]./.test(token)) return;
+  if (/[cs]/.test(token)) return "stop";
+  return /[oO]$/.test(token) ? "value" : "flag";
+}
