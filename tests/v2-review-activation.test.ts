@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
 import {
+  cleanUpV2ReviewFixtures,
   type Stub,
   type StubInput,
   v2ReviewFixture,
 } from "./v2-review-fixture.ts";
+
+cleanUpV2ReviewFixtures();
 
 const SHUTDOWN =
   "reviewer session call failed (Error): Reviewer backend is shutting down";

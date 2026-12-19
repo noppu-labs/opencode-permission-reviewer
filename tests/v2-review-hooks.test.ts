@@ -5,13 +5,16 @@ import { REVIEWER_SYSTEM_PROMPT } from "../src/modules/context/services/prompt/p
 import { config, decision } from "./helpers.ts";
 import {
   answer,
+  cleanUpV2ReviewFixtures,
   returns,
-  reviewerBase,
   type StubInput,
+  scratchBase,
   TOOL,
   type V2ReviewFixture,
   v2ReviewFixture,
 } from "./v2-review-fixture.ts";
+
+cleanUpV2ReviewFixtures();
 
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
 type ContextEvent = Parameters<V2ReviewFixture["host"]["context"]>[0];
@@ -192,7 +195,7 @@ test.each([
   "a failed $failing registration disposes the hooks before it",
   async (row) => {
     const { ctx, disposed } = registrationContext(row.failing);
-    const backend = new V2ReviewerBackend(ctx, config(), reviewerBase);
+    const backend = new V2ReviewerBackend(ctx, config(), scratchBase());
     await expect(backend.register()).rejects.toThrow(
       `${row.failing} unavailable`,
     );
@@ -205,7 +208,7 @@ test("registration cleanup disposes every hook", async () => {
   const cleanup = await new V2ReviewerBackend(
     ctx,
     config(),
-    reviewerBase,
+    scratchBase(),
   ).register();
   expect(disposed).toEqual([]);
   await cleanup();

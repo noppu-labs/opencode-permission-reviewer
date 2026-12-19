@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import {
+  cleanUpV2ReviewFixtures,
   returns,
   type Stub,
   type StubInput,
@@ -8,6 +9,8 @@ import {
   type V2ReviewFixture,
   v2ReviewFixture,
 } from "./v2-review-fixture.ts";
+
+cleanUpV2ReviewFixtures();
 
 const interrupt = "session.interrupt";
 const remove = "session.remove";

@@ -3,12 +3,15 @@ import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts"
 import { decision } from "./helpers.ts";
 import {
   answer,
+  cleanUpV2ReviewFixtures,
   completed,
   returns,
   type StubInput,
   TOOL,
   v2ReviewFixture,
 } from "./v2-review-fixture.ts";
+
+cleanUpV2ReviewFixtures();
 
 const CORRECTION =
   "\nThe prior response was invalid. Return exactly one valid decision using the requested format.";

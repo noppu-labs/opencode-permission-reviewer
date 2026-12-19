@@ -1,6 +1,6 @@
 // A V2 reviewer backend over a stub client: the host loads the isolation
 // bootstrap on its first plugin listing, and every client call is recorded.
-import { afterAll, afterEach } from "bun:test";
+import { afterEach } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -51,20 +51,26 @@ export interface V2ReviewFixture {
   review: (attempt?: ReviewAttempt) => Promise<ReviewExecutionResult>;
 }
 
-/** Scratch base for the reviewer location, so no test writes under the real home. */
-export const reviewerBase = mkdtempSync(
-  join(tmpdir(), "reviewer-isolated-v2-test-"),
-);
-afterAll(() => {
-  rmSync(reviewerBase, { recursive: true, force: true });
-});
+/** Scratch base for a reviewer location, so no test writes under the real home. */
+const scratchBases: string[] = [];
+export function scratchBase(): string {
+  const base = mkdtempSync(join(tmpdir(), "reviewer-isolated-v2-test-"));
+  scratchBases.push(base);
+  return base;
+}
 
 const backends: V2ReviewerBackend[] = [];
-afterEach(async () => {
-  await Promise.allSettled(
-    backends.splice(0).map((backend) => backend.dispose()),
-  );
-});
+/** Call once at the top of each test file: a hook registered while a shared module
+ *  loads belongs only to the first file that imports it. */
+export function cleanUpV2ReviewFixtures(): void {
+  afterEach(async () => {
+    await Promise.allSettled(
+      backends.splice(0).map((backend) => backend.dispose()),
+    );
+    for (const base of scratchBases.splice(0))
+      rmSync(base, { recursive: true, force: true });
+  });
+}
 
 /** The context reply to a review prompt: the admitted user message, then `content`. */
 export const answer = (...content: unknown[]): unknown[] => [
@@ -173,7 +179,7 @@ export function v2ReviewFixture(
   const backend = new V2ReviewerBackend(
     ctx as unknown as Context,
     config({ model: "fixture/reviewer", variant: "max", ...overrides }),
-    reviewerBase,
+    scratchBase(),
   );
   backends.push(backend);
   const envelope: ReviewEnvelope = {
