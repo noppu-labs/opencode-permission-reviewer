@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `systemOneSupportingConfidenceThreshold`, `systemOneScopeAlignmentThreshold` and
+  `systemOneIncompleteEvidenceConfidenceThreshold` set the three System One allow gates. Defaults
+  keep today's values (0.3, 0.5, 0.7); a project config can raise them but not lower them.
+
 ### Changed
 
 - Automatic approval is blocked, with its own audit reason, when secret redaction hides part of the
@@ -32,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   load: the reviewer's own directories under `~/.local/share/opencode`, and `AGENTS.md`,
   `CLAUDE.md`, `CONTEXT.md`, `opencode.json`, `opencode.jsonc` and `.opencode` in each directory
   from there up to the home directory.
+- The effective policy hash now covers `systemOneConfidenceThreshold`, `systemOneReasoningThreshold`
+  and the three gates, so its value changes once after upgrading.
+- Liquid AI and Baseten System One models may answer with a release-date suffix. OpenRouter accepts
+  later Liquid families (`liquid/d2…`).
 
 ### Fixed
 
@@ -42,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so the reviewer sees the rest of the command.
 - Key text more than 256 characters after a private-key header is redacted even when it is wrapped
   narrower than a full line.
+- A System One request failure no longer carries the API key in its error text.
 
 ## [3.9.3] - 2026-12-19
 

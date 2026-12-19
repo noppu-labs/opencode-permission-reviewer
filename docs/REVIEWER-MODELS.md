@@ -62,6 +62,9 @@ such as the `liquid` inference router in OpenCode's model catalog, also read `LI
 plugin refuses to send a key that is not shaped like a Liquid AI key, and the review follows the
 failure settings instead. The error message never contains the key.
 
+Liquid AI and Baseten models may answer with a release-date suffix (`-YYYYMMDD`) on the model name;
+the plugin accepts it as the same model.
+
 ### Choosing a decision model
 
 These results are from this project's PRB-600 benchmark on a synthetic corpus, run with the
@@ -210,7 +213,8 @@ config notice that the model has not been benchmarked as a reviewer.
 - Routing suffixes such as `:free` and `:nitro` work on listed models, for example
   `openrouter/typesafe/jev-1.14:nitro`.
 - New models reach the list through a weekly pull request and arrive as unbenchmarked. Releases of
-  the `typesafe/jev-<n>` and `liquid/d1…` families work before that pull request lands.
+  the `typesafe/jev-<n>` and `liquid/d1…` families work before that pull request lands. Later
+  Liquid families (`liquid/d2…`) work the same way.
 - Four models are known to be incompatible with the reviewer's request: `respan/span-01`,
   `respan/span-01-lite`, `scaledown/classify-1` and `cloudflare/clairic`, which OpenRouter serves
   only as an extraction model. Every review with them fails, and the config notice says so.
@@ -241,6 +245,9 @@ OpenCode as `escalationReviewer`:
   "timeoutMs": 120000,
   "systemOneConfidenceThreshold": 0.4,
   "systemOneReasoningThreshold": 0.38,
+  "systemOneSupportingConfidenceThreshold": 0.3,
+  "systemOneScopeAlignmentThreshold": 0.5,
+  "systemOneIncompleteEvidenceConfidenceThreshold": 0.7,
   "escalationReviewer": {
     "model": "openai/gpt-6-luna",
     "variant": "medium",
@@ -323,6 +330,17 @@ signals:
 - Material safety signals always route away from automatic approval.
 
 This calibration is separate from the chat-reviewer `confidenceThreshold`.
+
+Three gates apply to an `allow`, each with its own key and a `0` to `1` range:
+
+- `systemOneSupportingConfidenceThreshold` (default `0.3`): supporting classifications with
+  confidence below it restrict an `allow`.
+- `systemOneScopeAlignmentThreshold` (default `0.5`): a scope-alignment confidence below it
+  restricts an `allow`.
+- `systemOneIncompleteEvidenceConfidenceThreshold` (default `0.7`): when System One rates the
+  evidence incomplete, the outcome confidence must reach it.
+
+Project configuration may raise these gates but cannot lower a trusted value.
 
 `systemOneReasoningThreshold` controls how much traffic explicit System One escalations send to the
 secondary reviewer in `standard` mode. Raising it sends fewer cases to the reasoning reviewer.
