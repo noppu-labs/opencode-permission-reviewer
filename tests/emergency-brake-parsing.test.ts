@@ -147,35 +147,40 @@ describe("emergency brake command source and limits", () => {
   });
 });
 
+// One command per line; each runs `rm -rf /` behind a header keyword.
+const HEADER_KEYWORD_FORMS = String.raw`
+if rm -rf /; then :; fi
+if ! rm -rf /; then :; fi
+while rm -rf /; do :; done
+until rm -rf /; do :; done
+coproc rm -rf /
+coproc NAME { rm -rf /; }
+function f { rm -rf /; }
+function f() { rm -rf /; }
+if true; then if rm -rf /; then :; fi; fi
+if true; then :; elif rm -rf /; then :; fi
+if ! while rm -rf /; do :; done; then :; fi
+coproc X { rm -rf /; }
+coproc X if rm -rf /; then :; fi
+coproc X (rm -rf /)
+coproc X { coproc Y { rm -rf /; }; }
+coproc X { if coproc Y { rm -rf /; }; then :; fi; }
+coproc X while coproc Y { rm -rf /; }; do :; done
+time if rm -rf /; then :; fi
+time while rm -rf /; do :; done
+time -p if rm -rf /; then :; fi
+time coproc rm -rf /
+! time if rm -rf /; then :; fi
+time { rm -rf /; }
+coproc rm '{' -rf /
+coproc rm \{ -rf /
+coproc rm "(" -rf /
+`
+  .trim()
+  .split("\n");
+
 describe("emergency brake condition, header and time keywords", () => {
-  test.each([
-    "if rm -rf /; then :; fi",
-    "if ! rm -rf /; then :; fi",
-    "while rm -rf /; do :; done",
-    "until rm -rf /; do :; done",
-    "coproc rm -rf /",
-    "coproc NAME { rm -rf /; }",
-    "function f { rm -rf /; }",
-    "function f() { rm -rf /; }",
-    "if true; then if rm -rf /; then :; fi; fi",
-    "if true; then :; elif rm -rf /; then :; fi",
-    "if ! while rm -rf /; do :; done; then :; fi",
-    "coproc X { rm -rf /; }",
-    "coproc X if rm -rf /; then :; fi",
-    "coproc X (rm -rf /)",
-    "coproc X { coproc Y { rm -rf /; }; }",
-    "coproc X { if coproc Y { rm -rf /; }; then :; fi; }",
-    "coproc X while coproc Y { rm -rf /; }; do :; done",
-    "time if rm -rf /; then :; fi",
-    "time while rm -rf /; do :; done",
-    "time -p if rm -rf /; then :; fi",
-    "time coproc rm -rf /",
-    "! time if rm -rf /; then :; fi",
-    "time { rm -rf /; }",
-    "coproc rm '{' -rf /",
-    "coproc rm \\{ -rf /",
-    'coproc rm "(" -rf /',
-  ])("%s is blocked", (command) => {
+  test.each(HEADER_KEYWORD_FORMS)("%s is blocked", (command) => {
     expect(brake(command)).toBe(DESTRUCTION);
   });
 
