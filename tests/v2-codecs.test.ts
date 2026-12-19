@@ -342,6 +342,12 @@ test("another action never takes code as a command", () => {
     language: "bash",
   });
   expect(r.request.metadata.command).toBeUndefined();
+  const bash = normalizeV2Permission({ ...shellBase, action: "bash" }, scope, {
+    code: "rm -rf /",
+    language: "bash",
+  });
+  expect(bash.request.metadata.command).toBeUndefined();
+  expect(bash.actionEvidenceComplete).toBe(false);
 });
 
 test("a host-supplied command is replaced by the code that runs", () => {
