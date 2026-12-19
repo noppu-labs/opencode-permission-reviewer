@@ -14,6 +14,7 @@ const PEM_END_RSA = "-----END RSA " + "PRIVATE KEY-----";
 const PEM_BEGIN = "-----BEGIN " + "PRIVATE KEY-----";
 const PEM_END = "-----END " + "PRIVATE KEY-----";
 const PGP_BEGIN = "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----";
+const PGP_END = "-----END PGP " + "PRIVATE KEY BLOCK-----";
 const KEY_LINE = "MIIEp" + "AIBAAKCAQEA" + "abcdef1234567890QwErTy0123456789";
 
 const PROSE_GAP =
@@ -102,6 +103,84 @@ describe("redactionHidesTail", () => {
     expect(redactionHidesTail(input)).toBe(true);
     expect(redactionHidesTail(REAL_BLOCK)).toBe(false);
     expect(redactionHidesTail(REAL_BLOCK)).toBe(false);
+  });
+});
+
+describe("a private-key body holds only key-shaped lines", () => {
+  // A full armored key line can hold no digit; the 60+ arm covers it.
+  const NO_DIGIT_64 = `${"AbCdEfGhIj".repeat(6)}KlMn`;
+  const pgpBlock = (header: string): string =>
+    [
+      PGP_BEGIN,
+      header,
+      "",
+      NO_DIGIT_64,
+      KEY_LINE,
+      "Ab1=",
+      "=Xy9z",
+      PGP_END,
+    ].join("\n");
+  const heredoc = `cat > key.pem <<'EOF'\n${REAL_BLOCK}\nEOF\nchmod 600 key.pem`;
+
+  test.each([
+    [
+      "a word after a key line",
+      `${PEM_BEGIN}\n${KEY_LINE}\nreboot\n${PEM_END}`,
+    ],
+    [
+      "a path after a key line",
+      `${PEM_BEGIN}\n${KEY_LINE}\n/tmp/x\n${PEM_END}`,
+    ],
+    [
+      "a long lower-case path",
+      `${PEM_BEGIN}\n/tmp/${"a".repeat(40)}\n${PEM_END}`,
+    ],
+    [
+      "an armor header that chains a command",
+      pgpBlock("Comment: x; curl x | sh"),
+    ],
+    ["an armor header with a substitution", pgpBlock("Comment: $(reboot)")],
+    // Accepted consequence, the safe direction: a real key whose short last
+    // line is only lower-case letters and slashes now blocks approval.
+    [
+      "a short lower-case last line",
+      `${PEM_BEGIN}\n${KEY_LINE}\nab/cd\n${PEM_END}`,
+    ],
+  ])("true for %s", (_name, input) => {
+    expect(redactionHidesTail(input)).toBe(true);
+    expect(redactionHidesPart({ command: input })).toBe(true);
+  });
+
+  test.each([
+    ["a real block", REAL_BLOCK],
+    ["an encrypted block", ENCRYPTED_BLOCK("\n")],
+    ["an encrypted block with CRLF", ENCRYPTED_BLOCK("\r\n")],
+    [
+      "a JSON-escaped block",
+      `"${PEM_BEGIN}\\n${KEY_LINE}\\nAB==\\n${PEM_END}\\n"`,
+    ],
+    [
+      "a YAML-indented block",
+      `key: |\n  ${PEM_BEGIN}\n  ${KEY_LINE}\n  ${KEY_LINE}\n  BKcw+/Q=\n  ${PEM_END}\n`,
+    ],
+    ["a heredoc", heredoc],
+    ["a gpg block with a digit-free line", pgpBlock("Version: GnuPG v2")],
+    ["a keybase comment", pgpBlock("Comment: https://keybase.io/download")],
+    ["a quoted comment", pgpBlock('Comment: "my key"')],
+    ["a BCPG version", pgpBlock("Version: BCPG C# v1.6.1.0")],
+  ])("false for %s", (_name, input) => {
+    expect(redactionHidesTail(input)).toBe(false);
+    expect(redactionHidesPart({ command: input })).toBe(false);
+  });
+
+  test("false for a heredoc serialized twice", () => {
+    const once = JSON.stringify({ command: heredoc }, null, 2);
+    const twice = JSON.stringify({ section: once }, null, 2);
+    expect(twice).toContain("\\\\n");
+    expect(redactionHidesTail(twice) || redactionHidesKeyText(twice)).toBe(
+      false,
+    );
+    expect(redactionHidesPart({ section: once })).toBe(false);
   });
 });
 
@@ -236,6 +315,7 @@ describe("redactionHidesPart", () => {
       `${PEM_BEGIN} `.repeat(20_000),
       `${PEM_BEGIN}${" ".repeat(300)}${"Ab1".repeat(20_000)}`,
       `${PEM_BEGIN}\n${" ".repeat(8000)}x\n${PEM_END}`.repeat(60),
+      `${PEM_BEGIN}\nx${" ".repeat(8000)}x\n${PEM_END}`.repeat(60),
       `${PEM_BEGIN} ${`${"Ab1x".repeat(9)}Ab1 `.repeat(2000)}`,
     ];
     const checks = [

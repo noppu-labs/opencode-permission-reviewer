@@ -23,32 +23,57 @@ import {
 
 // A non-global copy, so `test` carries no `lastIndex` between calls.
 const PEM_TRUNCATED_ONCE = new RegExp(PEM_TRUNCATED.source);
-// A line a key body may hold besides base64: blank, an armor checksum, or an
-// encrypted-PEM or armor header field.
+// A line a key body may hold besides key lines: blank, an armor checksum, or
+// an encrypted-PEM or armor header field. A field value may hold any text but
+// a shell operator, a substitution, a redirection or a backslash, so a header
+// line inside a command cannot run a second command.
 const KEY_ARMOR_LINE =
-  /^(?:|=[A-Za-z0-9+/]{4}|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [\w .,-]*)$/;
+  /^(?:|=[A-Za-z0-9+/]{4}|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [^\r\n;&|`$()<>\\]*)$/;
 const KEY_BASE64_LINE = /^[A-Za-z0-9+/]+={0,2}$/;
+// A whole line that the backstop would redact as a key-shaped run.
+const KEY_RUN_LINE = new RegExp(`^(?:${BASE64_RUN.source})$`);
 
-// Whether the text between complete markers is a key: full base64 lines,
-// around armor lines, of which only the last may be short. A command needs a
-// space, an operator or a call, and a lone word is too short for a line. The
-// few symbols of a `sed '/BEGIN/,/END/p'` range hide nothing that runs. A line
-// break may be escaped, once inside a string and again when that string is
-// serialized, hence up to four backslashes. Lines are trimmed of spaces only,
-// as in an indented YAML value; a tab, `# ` or `> ` prefix makes the body not
-// a key, which blocks approval (safe).
+function isKeyLine(line: string): boolean {
+  return KEY_RUN_LINE.test(line) && isKeyShapedRun(line);
+}
+
+// The short last line of a key: base64 with a capital, a digit or padding.
+// A short line of only lower-case letters and slashes, a word or a path,
+// does not qualify.
+function isKeyTail(line: string): boolean {
+  return (
+    isKeyLine(line) || (KEY_BASE64_LINE.test(line) && /[A-Z0-9=]/.test(line))
+  );
+}
+
+// Strips spaces at both ends in linear time: `/ +$/` would rescan a run of
+// inner spaces from every start position.
+function trimSpaces(line: string): string {
+  let end = line.length;
+  while (end > 0 && line.charCodeAt(end - 1) === 32) end -= 1;
+  return line.slice(0, end).replace(/^ +/, "");
+}
+
+// Whether the text between complete markers is a key: around armor lines,
+// every line is a key-shaped run the backstop would redact, except that the
+// last of two or more may be a short key tail. A command, a word or a path
+// fails that. The few symbols of a `sed '/BEGIN/,/END/p'` range hide nothing
+// that runs. A line break may be escaped, once inside a string and again when
+// that string is serialized, hence up to four backslashes. Lines are trimmed
+// of spaces only, as in an indented YAML value; a tab, `# ` or `> ` prefix
+// makes the body not a key, which blocks approval (safe).
 function isKeyBody(body: string): boolean {
   if (body.length <= 3 && !/[A-Za-z0-9]/.test(body)) return true;
   const data = body
     .split(/\r?\n|\r|\\{1,4}r\\{1,4}n|\\{1,4}n/)
-    .map((line) => line.replace(/^ +| +$/g, ""))
+    .map(trimSpaces)
     .filter((line) => !KEY_ARMOR_LINE.test(line));
   return (
     data.length > 0 &&
-    data.every(
-      (line, index) =>
-        KEY_BASE64_LINE.test(line) &&
-        (line.length >= 40 || (index > 0 && index === data.length - 1)),
+    data.every((line, index) =>
+      index > 0 && index === data.length - 1
+        ? isKeyTail(line)
+        : isKeyLine(line),
     )
   );
 }
