@@ -90,6 +90,20 @@ export interface EscalationReviewerConfig {
   timeoutMs: number;
 }
 
+/** A generic System One provider, set in the trusted global file only. */
+export interface SystemOneProviderConfig {
+  /** The provider ID the host knows, letters, digits, `.`, `_` and `-`. */
+  providerID: string;
+  /** Model IDs on the provider that are System One models. Absent: every model on it. */
+  modelIDs?: string[];
+  /** Normalized origin plus path, without a trailing `/v1` or `/v1/systemone`. */
+  baseURL?: string;
+  /** Name of the environment variable that holds the key; the key itself is never stored. */
+  apiKeyEnv?: string;
+  /** Allow plain http to a non-loopback host. Set only when true. */
+  allowInsecureHTTP?: true;
+}
+
 export interface ReviewerConfig {
   model: string;
   variant: string;
@@ -111,6 +125,8 @@ export interface ReviewerConfig {
   systemOneScopeAlignmentThreshold: number;
   /** Outcome confidence an allow with incomplete evidence must reach. Default 0.7. */
   systemOneIncompleteEvidenceConfidenceThreshold: number;
+  /** Generic System One provider. Trusted global config only; absent by default. */
+  systemOneProvider?: SystemOneProviderConfig;
   /** Read through resolveSystemOneRouting, which applies the Jev and escalationReviewer conditions. */
   systemOneEscalation: SystemOneEscalationMode;
   /** Send uncertain Jev denials to the escalation reviewer. Read through resolveSystemOneRouting. */
