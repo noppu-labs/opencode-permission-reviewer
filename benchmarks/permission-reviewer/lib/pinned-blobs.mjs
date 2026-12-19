@@ -79,11 +79,11 @@ export const PINNED_BLOBS = {
   "src/modules/decision/escalation.ts":
     "c21a24121188eabd76a6980ef4475123fa32c2a6",
   "src/modules/review/services/review-engine.ts":
-    "a1cb0f0c4479f51950955725ed70d3b4e5c85bab",
+    "062994eea0a8e67b29dc65ea7ab19570a421516f",
   "src/modules/review/services/review-result-gates.ts":
     "d9fef32d812ba90ee99ea570412eddd5fb8fc690",
   "src/modules/review/services/protected-config.ts":
-    "2cf17c080c0d1bc695715f078b21d5b68c3d4b42",
+    "3cf68ea17334d333e7eac81ccfde9d66245bdeca",
   "src/modules/analysis/brake/emergency-brake.ts":
     "70d494903100577d241ffb00c0e276df4b871280",
   "src/modules/analysis/brake/brake-body-commands.ts":
