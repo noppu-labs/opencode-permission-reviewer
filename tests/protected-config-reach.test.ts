@@ -7,8 +7,8 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import {
   expandStart,
   pathWords,
@@ -43,6 +43,37 @@ describe("patternReaches", () => {
     "/h/.configure/opencode/x",
     "/h/.x{a,b/opencode}/x",
   ])("is false for %s", (p) => expect(patternReaches(p, DIR)).toBe(false));
+});
+
+describe("patternReaches on long wildcard runs", () => {
+  const config = join(homedir(), ".config", "opencode");
+  const parent = dirname(homedir());
+  const stars = "*".repeat(200);
+
+  test("a segment of 200 stars is matched quickly and correctly", () => {
+    const last = basename(homedir()).toLowerCase().slice(-1);
+    const started = performance.now();
+    expect(
+      patternReaches(`${parent}/${stars}q/.config/opencode/x`, config),
+    ).toBe(false);
+    expect(
+      patternReaches(`${parent}/${stars}${last}/.config/opencode/x`, config),
+    ).toBe(true);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
+  test.each([
+    ["*fig", true],
+    ["?config", true],
+    ["[.]config", true],
+    ["[.config", false],
+    ["[co*", true],
+    ["*x*", false],
+  ])("a wildcard segment %s against .config is %p", (segment, expected) => {
+    expect(patternReaches(`${homedir()}/${segment}/opencode`, config)).toBe(
+      expected,
+    );
+  });
 });
 
 describe("within", () => {

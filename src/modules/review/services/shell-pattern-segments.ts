@@ -1,3 +1,5 @@
+import { wildcardMatches } from "./wildcard-match.ts";
+
 const PATTERN_CHARS = new Set(["*", "?", "[", "{", "}", "$", "`"]);
 
 export const fold = (value: string): string => value.toLowerCase();
@@ -38,24 +40,6 @@ function literalPrefix(segment: string): string {
   return segment;
 }
 
-function globToRegExp(segment: string): RegExp {
-  let source = "";
-  for (let i = 0; i < segment.length; i++) {
-    const char = segment[i] as string;
-    if (char === "*") source += ".*";
-    else if (char === "?") source += ".";
-    else if (char === "[") {
-      const close = segment.indexOf("]", i + 2);
-      if (close === -1) source += ".";
-      else {
-        source += ".";
-        i = close;
-      }
-    } else source += char.replace(/[.+^${}()|\\\]]/g, "\\$&");
-  }
-  return new RegExp(`^${source}$`);
-}
-
 function segmentReaches(segment: string, target: string): boolean {
   if (segment === target) return true;
   const chars = [...segment];
@@ -64,7 +48,7 @@ function segmentReaches(segment: string, target: string): boolean {
   if (chars.some((c) => c === "{" || c === "}" || c === "$" || c === "`")) {
     return true;
   }
-  return globToRegExp(segment).test(target);
+  return wildcardMatches(segment, target);
 }
 
 /** See `patternReaches`. */
