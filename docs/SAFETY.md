@@ -249,17 +249,26 @@ backslashes:
   `.config/*` or `.config/$X`;
 - the absolute path of the global config's directory, and a pattern that is the file's own path
   (`~` allowed);
-- for tools other than `bash`, a path that resolves through a symlink to the file.
+- a path word whose directory segments can expand, through `*`, `?`, `[..]`, `{..}`, `$var`,
+  `$(..)` or a backtick substitution, to the config directory or something in it;
+- a path that resolves through symlinks, also before `..`, to the config directory, its entries,
+  or the real path of an entry kept elsewhere.
+
+`bash` words are resolved against the stated `workdir` and the session directory. A relative path
+after a `cd` in the same command is not followed. A `bash` command that only reads the config is
+still routed to you. A string with more than 2000 path words goes to you without being read in
+full.
 
 Final escalations follow [`escalationMode`](CONFIGURATION.md#interactive-vs-autonomous), so with
 `"deny"` the request is denied instead of put to you.
 
 Text matching errs toward asking, so it has false positives. `webpack.config`, `src/reviewer.js`
 and a bare `~/.config` all match. A `bash` command that only reads the file matches too, because
-the command text cannot tell a read from a write. Spellings that hide the path, such as a name
-built from variables or pieces, a glob, or a computed path, are not recognized, and neither is
-anything else text matching cannot see. Those are left to the reviewer model, which reviews the
-request like any other.
+the command text cannot tell a read from a write. Globs, variables, braces and command
+substitutions in a path segment are recognized. Not recognized are a relative path after a `cd`
+in the same command, a computed path that is not a segment of a path word, and anything else text
+matching cannot see. Those are left to the reviewer model, which reviews the request like any
+other.
 
 ### Reviewer isolation
 

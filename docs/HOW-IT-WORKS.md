@@ -132,8 +132,8 @@ reviewer call, a request that touches the reviewer's global config file or its d
 permission but `read`, `glob`, `grep` and `list`) is escalated, so it reaches you or, under
 `escalationMode: "deny"`, is denied. Only its patterns, the command and its path fields are read,
 not diffs or file content. It is a text match with
-known false positives, such as `webpack.config` and `src/reviewer.js`, and it leaves obfuscated
-spellings to the reviewer model. See [Safety](SAFETY.md#protected-global-config).
+known false positives, such as `webpack.config` and `src/reviewer.js`, and it leaves spellings it
+cannot see to the reviewer model. See [Safety](SAFETY.md#protected-global-config).
 
 ### 3. Evidence
 

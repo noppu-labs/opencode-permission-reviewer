@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a home directory the user owns and can write.
   Directories that earlier versions left in the system temporary directory
   are not cleaned up and can be deleted by hand (`opencode-reviewer-*`).
+- The protected-config rule also routes shell patterns, variable, brace and command-substitution
+  segments, and symlinked paths that lead to the global OpenCode config to the user, for `bash` as
+  well as file tools. A command string with more than 2000 path words goes to the user as well.
 
 ### Fixed
 
