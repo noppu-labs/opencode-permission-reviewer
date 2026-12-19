@@ -40,7 +40,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/message-summary.ts":
     "28531fd9a79158418fd0ca90f5c9a9daf705c6af",
   "src/modules/context/services/pending-permission.ts":
-    "87e366d7e3f9585d324f9b60b4a403f32d5fc8b9",
+    "d5167504a7d528f159eec707360ef84fd206de23",
   "src/modules/context/services/synthetic-parts.ts":
     "d57f10540a5b243a4da49f3dc72deb71d307d322",
   "src/modules/config/services/config.ts":
@@ -79,7 +79,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/review-engine.ts":
     "a1cb0f0c4479f51950955725ed70d3b4e5c85bab",
   "src/modules/review/services/review-result-gates.ts":
-    "183cce730bdc30be3ab0e7478dbea44acbbb01f3",
+    "d9fef32d812ba90ee99ea570412eddd5fb8fc690",
   "src/modules/review/services/protected-config.ts":
     "2cf17c080c0d1bc695715f078b21d5b68c3d4b42",
   "src/modules/analysis/brake/emergency-brake.ts":

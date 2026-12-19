@@ -26,10 +26,16 @@ export function actionCompleteness(
   if (!purposeOk) reasons.push("action purpose unavailable");
 
   // Whether the action under review reached the rendered evidence in full
-  // (no elided command middle, no truncated PENDING_PERMISSION section). The
-  // engine's allow gate blocks automatic approval when this is false.
-  const { actionEvidenceComplete } = pendingPermissionSection(request, config);
-  if (!actionEvidenceComplete)
+  // (no elided command middle, no truncated PENDING_PERMISSION section, no
+  // part hidden by secret redaction). The engine's allow gate blocks
+  // automatic approval when this is false.
+  const { actionEvidenceComplete, redactionHidesAction } =
+    pendingPermissionSection(request, config);
+  if (redactionHidesAction)
+    reasons.push(
+      "secret redaction hid part of the pending action from the reviewer",
+    );
+  else if (!actionEvidenceComplete)
     reasons.push("pending action was elided or truncated in the evidence");
   const scriptUnavailable = verifiedScript?.status === "unavailable";
   if (scriptUnavailable)
