@@ -38,7 +38,10 @@ function dispositionChecks(
       `System One outcome confidence ${decision.confidence.toFixed(2)} is below ${config.systemOneConfidenceThreshold.toFixed(2)}`,
     );
   }
-  if (decision.outcome === "allow" && supportingConfidence < 0.3)
+  if (
+    decision.outcome === "allow" &&
+    supportingConfidence < config.systemOneSupportingConfidenceThreshold
+  )
     contradictions.push("a supporting classification has very low confidence");
   if (decision.outcome === "allow" && !SAFE_BASES.has(basis))
     contradictions.push("an allow used a restrictive primary basis");
@@ -97,6 +100,7 @@ function authorizationAndRiskChecks(
 /** The stricter checks an allow alone must pass. */
 function allowChecks(
   { decision, signals: s }: ConsistencyFacts,
+  config: ReviewerConfig,
   contradictions: string[],
 ): void {
   const unsafe = Math.max(
@@ -110,7 +114,7 @@ function allowChecks(
   );
   if (unsafe >= 0.5)
     contradictions.push("an allow has a material safety signal");
-  if (s.withinIntentScope < 0.5)
+  if (s.withinIntentScope < config.systemOneScopeAlignmentThreshold)
     contradictions.push("an allow lacks probable scope alignment");
   if (decision.risk_level !== "low" && s.materialAuthorization < 0.5)
     contradictions.push(
@@ -118,7 +122,7 @@ function allowChecks(
     );
   if (
     decision.evidence_completeness !== "sufficient" &&
-    decision.confidence < 0.7
+    decision.confidence < config.systemOneIncompleteEvidenceConfidenceThreshold
   )
     contradictions.push(
       "an allow with incomplete evidence lacks strong outcome confidence",
@@ -134,6 +138,7 @@ export function systemOneContradictions(
   dispositionChecks(facts, config, contradictions);
   scopeAndEvidenceChecks(facts, contradictions);
   authorizationAndRiskChecks(facts, contradictions);
-  if (facts.decision.outcome === "allow") allowChecks(facts, contradictions);
+  if (facts.decision.outcome === "allow")
+    allowChecks(facts, config, contradictions);
   return [...new Set(contradictions)];
 }

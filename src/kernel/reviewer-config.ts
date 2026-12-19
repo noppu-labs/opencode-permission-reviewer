@@ -105,6 +105,12 @@ export interface ReviewerConfig {
   /** Minimum combined non-escalate probability for routing an explicit
    *  System One escalation to the optional reasoning reviewer. */
   systemOneReasoningThreshold: number;
+  /** Weakest-supporting-choice confidence below which an allow is difficult. Default 0.3. */
+  systemOneSupportingConfidenceThreshold: number;
+  /** Intent-scope signal below which an allow is difficult. Default 0.5. */
+  systemOneScopeAlignmentThreshold: number;
+  /** Outcome confidence an allow with incomplete evidence must reach. Default 0.7. */
+  systemOneIncompleteEvidenceConfidenceThreshold: number;
   /** Read through resolveSystemOneRouting, which applies the Jev and escalationReviewer conditions. */
   systemOneEscalation: SystemOneEscalationMode;
   /** Send uncertain Jev denials to the escalation reviewer. Read through resolveSystemOneRouting. */
