@@ -29,10 +29,12 @@ function boundedPendingMetadata(
     typeof input === "object" &&
     input !== null &&
     !Array.isArray(input) &&
-    (input as Record<string, unknown>).command === command
+    ((input as Record<string, unknown>).command === command ||
+      (input as Record<string, unknown>).code === command)
   ) {
     const rest = { ...(input as Record<string, unknown>) };
-    delete rest.command;
+    if (rest.command === command) delete rest.command;
+    if (rest.code === command) delete rest.code;
     compact.toolInput = rest;
   }
   return {
