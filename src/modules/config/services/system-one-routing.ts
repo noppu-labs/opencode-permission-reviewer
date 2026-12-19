@@ -2,8 +2,6 @@ import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { systemOneProviderWarnings } from "../models/system-one-provider-config.ts";
 import {
   isSystemOneReviewerModel,
-  type ModelRef,
-  splitModel,
   systemOneProviderFor,
 } from "./reviewer-model.ts";
 
@@ -77,25 +75,15 @@ export function systemOneModelWarnings(config: ReviewerConfig): string[] {
   return warning === undefined ? [] : [warning];
 }
 
-function providerIDOf(model: string): string | undefined {
-  let parsed: ModelRef;
-  try {
-    parsed = splitModel(model);
-  } catch {
-    return;
-  }
-  return parsed.providerID;
-}
-
 /** The provider's own warnings, then whether it is inert. A System One model
  *  is never the escalation reviewer, so only `model` is checked. */
 function systemOneProviderConfigWarnings(config: ReviewerConfig): string[] {
   const provider = config.systemOneProvider;
   if (provider === undefined) return [];
   const warnings = systemOneProviderWarnings(provider);
-  if (providerIDOf(config.model) !== provider.providerID)
+  if (systemOneProviderFor(config.model, provider)?.provider.generic !== true)
     warnings.push(
-      `systemOneProvider is inactive: config.model is not on provider "${provider.providerID}"`,
+      `systemOneProvider is inactive: config.model "${config.model}" is not a System One model on provider "${provider.providerID}"`,
     );
   return warnings;
 }

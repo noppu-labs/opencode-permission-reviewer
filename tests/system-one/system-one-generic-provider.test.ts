@@ -157,7 +157,27 @@ describe("generic System One provider routing and warnings", () => {
   test("a provider the reviewer model is not on gets an inactive warning", () => {
     const config = resolveConfig({ systemOneProvider: generic });
     expect(config.configWarnings).toEqual([
-      'systemOneProvider is inactive: config.model is not on provider "omniroute"',
+      'systemOneProvider is inactive: config.model "openai/gpt-6-luna" is not a System One model on provider "omniroute"',
+    ]);
+  });
+
+  test("a model on the provider that modelIDs leaves out gets the inactive warning", () => {
+    const config = resolveConfig({
+      model: "omniroute/chat-big",
+      systemOneProvider: generic,
+    });
+    expect(config.configWarnings).toEqual([
+      'systemOneProvider is inactive: config.model "omniroute/chat-big" is not a System One model on provider "omniroute"',
+    ]);
+  });
+
+  test("a model the fixed table claims gets the inactive warning", () => {
+    const config = resolveConfig({
+      model: "opencode/jev-1",
+      systemOneProvider: { providerID: "opencode", modelIDs: ["other"] },
+    });
+    expect(config.configWarnings).toEqual([
+      'systemOneProvider is inactive: config.model "opencode/jev-1" is not a System One model on provider "opencode"',
     ]);
   });
 
