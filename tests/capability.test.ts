@@ -610,7 +610,7 @@ describe("capability analyzer — watch command strings", () => {
   });
 });
 
-describe("commands after condition keywords", () => {
+describe("commands after condition keywords, nested headers and time", () => {
   test.each([
     "if rm -rf /; then :; fi",
     "while rm -rf /; do :; done",
@@ -623,21 +623,6 @@ describe("commands after condition keywords", () => {
     "coproc X { rm -rf /; }",
     "coproc X if rm -rf /; then :; fi",
     "coproc X (rm -rf /)",
-  ])("classifies %s as destruction", (command) => {
-    const facts = assess(command);
-    expect(facts.actionClass.value).toBe("destruction");
-    expect(facts.writeEffects.deletion.value).toBe(true);
-  });
-
-  test("reports privilege escalation inside a condition", () => {
-    expect(
-      assess("if sudo id; then :; fi").process.privilegeEscalation.value,
-    ).toBe(true);
-  });
-});
-
-describe("commands after nested headers and time", () => {
-  test.each([
     "coproc X { coproc Y { rm -rf /; }; }",
     "coproc X { if coproc Y { rm -rf /; }; then :; fi; }",
     "coproc X while coproc Y { rm -rf /; }; do :; done",
@@ -654,6 +639,12 @@ describe("commands after nested headers and time", () => {
     const facts = assess(command);
     expect(facts.actionClass.value).toBe("destruction");
     expect(facts.writeEffects.deletion.value).toBe(true);
+  });
+
+  test("reports privilege escalation inside a condition", () => {
+    expect(
+      assess("if sudo id; then :; fi").process.privilegeEscalation.value,
+    ).toBe(true);
   });
 
   test("a wrapper that runs a program named if keeps it as the program", () => {

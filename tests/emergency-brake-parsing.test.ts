@@ -147,7 +147,7 @@ describe("emergency brake command source and limits", () => {
   });
 });
 
-describe("emergency brake condition and header keywords", () => {
+describe("emergency brake condition, header and time keywords", () => {
   test.each([
     "if rm -rf /; then :; fi",
     "if ! rm -rf /; then :; fi",
@@ -163,22 +163,6 @@ describe("emergency brake condition and header keywords", () => {
     "coproc X { rm -rf /; }",
     "coproc X if rm -rf /; then :; fi",
     "coproc X (rm -rf /)",
-  ])("%s is blocked", (command) => {
-    expect(brake(command)).toBe(DESTRUCTION);
-  });
-
-  test.each([
-    "echo if rm -rf /tmp/x",
-    'git commit -m "while rm -rf /"',
-    "if true; then echo ok; fi",
-    "coproc echo rm -rf /",
-  ])("%s is not blocked", (command) => {
-    expect(brake(command)).toBeUndefined();
-  });
-});
-
-describe("emergency brake nested headers, time and limits", () => {
-  test.each([
     "coproc X { coproc Y { rm -rf /; }; }",
     "coproc X { if coproc Y { rm -rf /; }; then :; fi; }",
     "coproc X while coproc Y { rm -rf /; }; do :; done",
@@ -193,6 +177,15 @@ describe("emergency brake nested headers, time and limits", () => {
     'coproc rm "(" -rf /',
   ])("%s is blocked", (command) => {
     expect(brake(command)).toBe(DESTRUCTION);
+  });
+
+  test.each([
+    "echo if rm -rf /tmp/x",
+    'git commit -m "while rm -rf /"',
+    "if true; then echo ok; fi",
+    "coproc echo rm -rf /",
+  ])("%s is not blocked", (command) => {
+    expect(brake(command)).toBeUndefined();
   });
 
   test("a wrapper that runs a program named if is not read as a keyword", () => {
