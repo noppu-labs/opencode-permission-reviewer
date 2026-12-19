@@ -48,6 +48,8 @@ export async function stateRecord(
     branch: parsed.branch,
     plannedCommands: planned.commands,
     commitRequested: planned.commit,
+    // Before the file lists, so a cut at the size limit never hides a destination.
+    ...remotes,
     plannedAdd: boundedList(planned.plannedAdd),
     preexistingStaged: boundedList(parsed.staged),
     ...mergeIndexRecord(mergeHead),
@@ -59,7 +61,6 @@ export async function stateRecord(
     untracked: boundedList(parsed.untracked),
     discardTargets: boundedList(planned.discardTargets),
     removeTargets: boundedList(planned.removeTargets),
-    ...remotes,
     unresolvedPlannedPaths: boundedList(
       unresolved([
         ...planned.plannedAdd,
