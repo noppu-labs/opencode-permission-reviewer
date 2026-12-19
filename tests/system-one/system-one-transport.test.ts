@@ -1,9 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { APIConnectionError, AuthenticationError } from "@typesafe-ai/sdk";
 import { resolveConfig } from "../../src/modules/config/services/config.ts";
 import { isSystemOneReviewerModel } from "../../src/modules/config/services/reviewer-model.ts";
 import { SystemOneReviewerBackend } from "../../src/modules/reviewer/services/backend.ts";
 import { parseSystemOneReview } from "../../src/modules/reviewer/services/review.ts";
 import { createSystemOneInvoker } from "../../src/modules/reviewer/services/system-one-invoker.ts";
+import { withoutKey } from "../../src/modules/reviewer/services/system-one-key-scrub.ts";
 import { SYSTEM_ONE_QUESTIONS } from "../../src/modules/reviewer/services/system-one-questions.ts";
 import { response, reviewOnce } from "./system-one-fixtures.ts";
 
@@ -213,6 +215,148 @@ describe("System One reviewer", () => {
       setTimeout(() => controller.abort(new Error("Review cancelled")), 20);
       await expect(pending).rejects.toThrow(/aborted/);
       expect(calls).toBe(1);
+    });
+  });
+
+  describe("API key in error text", () => {
+    const KEY = `synthetic-key-${"abcdef123456"}`;
+    const previousOpencodeKey = process.env.OPENCODE_API_KEY;
+    afterEach(() => {
+      if (previousOpencodeKey === undefined)
+        delete process.env.OPENCODE_API_KEY;
+      else process.env.OPENCODE_API_KEY = previousOpencodeKey;
+    });
+    const state = {
+      trustedPolicy: { reviewer: "policy", tenant: "tenant" },
+      untrustedEvidence: "evidence",
+    };
+    const failWith = async (
+      body: unknown,
+      status = 401,
+    ): Promise<{ stack?: string; body?: unknown; message: string }> => {
+      process.env.OPENCODE_API_KEY = KEY;
+      const invoke = createSystemOneInvoker(
+        resolveConfig({ model: "opencode/jev-1.13" }),
+        async () => Response.json(body, { status }),
+      );
+      return (await invoke(state, new AbortController().signal).catch(
+        (e: unknown) => e,
+      )) as { stack?: string; body?: unknown; message: string };
+    };
+    const expectClean = (error: {
+      stack?: string;
+      body?: unknown;
+      message: string;
+    }): void => {
+      expect(String(error.message)).not.toContain(KEY);
+      expect(String(error.stack)).not.toContain(KEY);
+      expect(JSON.stringify(error.body ?? null)).not.toContain(KEY);
+      expect(
+        JSON.stringify(error, Object.getOwnPropertyNames(error)),
+      ).not.toContain(KEY);
+    };
+
+    test("a 401 whose body echoes the key never reaches the surfaced error", async () => {
+      const error = await failWith({ error: `bad key ${KEY}` });
+      expect(error.message).toContain("[REDACTED]");
+      expectClean(error);
+    });
+
+    test("a 401 whose JSON body nests the key in an object never reaches error.body", async () => {
+      const error = await failWith({ error: { detail: [`bad key ${KEY}`] } });
+      expect(error).toBeInstanceOf(AuthenticationError);
+      expectClean(error);
+      expect(JSON.stringify(error.body)).toContain("[REDACTED]");
+    });
+
+    test("a 401 with a plain-text body echoing the key is scrubbed", async () => {
+      process.env.OPENCODE_API_KEY = KEY;
+      const invoke = createSystemOneInvoker(
+        resolveConfig({ model: "opencode/jev-1.13" }),
+        async () =>
+          new Response(`rejected ${KEY}`, {
+            status: 401,
+            headers: { "content-type": "text/plain" },
+          }),
+      );
+      const error = (await invoke(state, new AbortController().signal).catch(
+        (e: unknown) => e,
+      )) as { stack?: string; body?: unknown; message: string };
+      expectClean(error);
+    });
+
+    test("withoutKey scrubs an object body, a string body and a nested cause, and leaves short keys", () => {
+      const escaped = JSON.stringify(`quote"${KEY}`).slice(1, -1);
+      const objectBody = new AuthenticationError(
+        401,
+        { error: { detail: [KEY, { deep: `x ${KEY}` }] }, n: 1 },
+        new Headers({ "x-typesafe-request-id": "req-1" }),
+      );
+      expect(withoutKey(objectBody, KEY)).toBe(objectBody);
+      expect(objectBody.body).toEqual({
+        error: { detail: ["[REDACTED]", { deep: "x [REDACTED]" }] },
+        n: 1,
+      });
+      expect(objectBody.headers.get("x-typesafe-request-id")).toBe("req-1");
+      expectClean(objectBody);
+
+      const stringBody = new AuthenticationError(
+        401,
+        `raw ${KEY}`,
+        new Headers(),
+      );
+      withoutKey(stringBody, KEY);
+      expect(stringBody.body).toBe("raw [REDACTED]");
+      expectClean(stringBody);
+
+      const escapedBody = new AuthenticationError(
+        401,
+        { error: `quote"${KEY}` },
+        new Headers(),
+      );
+      withoutKey(escapedBody, KEY);
+      expect(JSON.stringify(escapedBody.body)).not.toContain(escaped);
+      expect(JSON.stringify(escapedBody.body)).not.toContain(KEY);
+
+      const inner = new Error(`inner ${KEY}`, { cause: new Error(KEY) });
+      const outer = new APIConnectionError(`Connection error: ${KEY}`, {
+        cause: inner,
+      });
+      withoutKey(outer, KEY);
+      expect(outer.message).toBe("Connection error: [REDACTED]");
+      expect(String(outer.stack)).not.toContain(KEY);
+      expect(inner.message).toBe("inner [REDACTED]");
+      expect(String(inner.stack)).not.toContain(KEY);
+      expect((inner.cause as Error).message).toBe("[REDACTED]");
+
+      const short = new Error("token short12 here");
+      withoutKey(short, "short12");
+      expect(short.message).toBe("token short12 here");
+      expect(withoutKey("not an error", KEY)).toBe("not an error");
+      expect(withoutKey(undefined, KEY)).toBeUndefined();
+    });
+
+    test("withoutKey stops at depth 4 and survives a cyclic cause", () => {
+      const cyclic = new Error(`loop ${KEY}`);
+      cyclic.cause = cyclic;
+      withoutKey(cyclic, KEY);
+      expect(cyclic.message).toBe("loop [REDACTED]");
+    });
+
+    test("the audited failure reason of a keyed backend failure has no key", async () => {
+      process.env.OPENCODE_API_KEY = KEY;
+      const config = resolveConfig({ model: "opencode/jev-1.13" });
+      const backend = new SystemOneReviewerBackend(
+        config,
+        undefined,
+        undefined,
+        createSystemOneInvoker(config, async () =>
+          Response.json({ error: `bad key ${KEY}` }, { status: 401 }),
+        ),
+      );
+      const result = await reviewOnce(backend);
+      expect(result.decisionSource).toBe("failure-safe");
+      expect(JSON.stringify(result)).not.toContain(KEY);
     });
   });
 });
