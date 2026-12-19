@@ -258,8 +258,8 @@ access, never as an observed network operation.
 
 ### Git operations
 
-Git operations (`add`, `commit`, `checkout`, `restore`, `rm`, `merge`, `rebase`, and `stash`) get
-a read-only pre-command snapshot with:
+Git operations (`add`, `commit`, `checkout`, `restore`, `rm`, `merge`, `rebase`, `stash`, `reset`,
+`clean`, and `switch`) get a read-only pre-command snapshot with:
 
 - the current branch
 - files already staged before the command
@@ -270,6 +270,11 @@ a read-only pre-command snapshot with:
 
 Snapshots use fixed non-interactive Git queries with locking and hooks disabled, a two-second
 timeout, and bounded output. The repository is never modified.
+
+The targets of `restore` and `checkout` are read with or without `--`. A single `checkout` operand
+is reported as a possible target, since it may name a branch or a path. Push destinations are listed
+before the file lists, so a long list never cuts them off. `git clean -x` and `git clean -X` also
+remove ignored files, which the record does not list.
 
 Repository-configured conversion filters (`clean`, `smudge`, `process`) and diff `textconv` drivers
 are enumerated before every snapshot and neutralized with config overrides, including dotted names.
