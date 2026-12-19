@@ -5,11 +5,16 @@ import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import type { MessageWithParts } from "../src/modules/context/models/message.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
 import {
+  buildEvidenceResult,
   buildIntentHistory,
   buildTranscript,
 } from "../src/modules/context/services/prompt/context.ts";
 import { CURRENT, PARENT } from "./evidence-assembly-fakes.ts";
 import { assemble, delegatedSessions } from "./evidence-assembly-fixtures.ts";
+import {
+  QUOTED_ASSIGNMENT,
+  QUOTED_SECRET,
+} from "./evidence-redaction-fixtures.ts";
 import { MockClient, request } from "./helpers.ts";
 
 const TOOL_MESSAGE = {
@@ -319,5 +324,30 @@ describe("assembleEvidence time bounds", () => {
       `collect git per_1 ${SCOPE}`,
       `collect hung per_1 ${SCOPE}`,
     ]);
+  });
+});
+
+describe("pending permission redaction", () => {
+  const pendingEnvelope = (): ReviewEnvelope => ({
+    request: request({ metadata: { command: `echo ${QUOTED_ASSIGNMENT}` } }),
+    directory: "/repo",
+    worktree: "/repo",
+    transcript: "",
+    intentHistory: "",
+    enrichment: "",
+    sshAudit: [],
+  });
+
+  test("the pending command's quoted credential is redacted in the built evidence", () => {
+    const { text } = buildEvidenceResult(pendingEnvelope(), DEFAULT_CONFIG);
+    expect(text).toContain("PENDING_PERMISSION");
+    expect(text).not.toContain(QUOTED_SECRET);
+  });
+
+  test("the PENDING_PERMISSION section survives the whole-text redaction pass unchanged", () => {
+    expect(
+      buildEvidenceResult(pendingEnvelope(), DEFAULT_CONFIG)
+        .actionEvidenceComplete,
+    ).toBe(true);
   });
 });

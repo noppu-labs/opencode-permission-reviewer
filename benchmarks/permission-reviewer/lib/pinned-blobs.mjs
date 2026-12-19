@@ -28,7 +28,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/evidence-sections.ts":
     "906a71d21492be9d141dd0fa0fa70c9a3cc71caa",
   "src/modules/context/services/prompt-budget.ts":
-    "5c2b3aff99e9e4d8ca0822387b76f4aff6d91c51",
+    "7312858993696e7282fd36b57d3976a606b4e404",
   "src/modules/context/services/actor-sections.ts":
     "eceb157103b5861dab0381b18914caa5c73f9e43",
   "src/modules/context/services/capability-section.ts":
