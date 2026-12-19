@@ -3,6 +3,34 @@ import { BRAKE_RULES } from "../../kernel/emergency-brake-settings.ts";
 import type { ReviewerConfig } from "../../kernel/reviewer-config.ts";
 import type { SourceInfo } from "../../modules/config/controllers/config-sources.ts";
 
+/** The generic System One provider. Holds the base URL's origin only, never its path, and never a key. */
+export interface DoctorSystemOneProvider {
+  providerID: string;
+  modelIDs: string[] | null;
+  baseURLOrigin: string | null;
+  baseURLSource:
+    | "systemOneProvider.baseURL"
+    | "host provider config (read at review time)";
+  apiKeyEnv: string | null;
+  allowInsecureHTTP: boolean;
+}
+
+export function doctorSystemOneProvider(
+  provider: ReviewerConfig["systemOneProvider"],
+): DoctorSystemOneProvider | null {
+  if (!provider) return null;
+  return {
+    providerID: provider.providerID,
+    modelIDs: provider.modelIDs ?? null,
+    baseURLOrigin: provider.baseURL ? new URL(provider.baseURL).origin : null,
+    baseURLSource: provider.baseURL
+      ? "systemOneProvider.baseURL"
+      : "host provider config (read at review time)",
+    apiKeyEnv: provider.apiKeyEnv ?? null,
+    allowInsecureHTTP: provider.allowInsecureHTTP ?? false,
+  };
+}
+
 export interface DoctorReport {
   mode: "connected" | "local-only";
   host: { binaryVersion: string | null; runtime: unknown };
@@ -20,6 +48,7 @@ export interface DoctorReport {
     policyRuleCount: number;
     effectivePolicyHash: string;
     emergencyBrake: ReviewerConfig["emergencyBrake"];
+    systemOneProvider: DoctorSystemOneProvider | null;
     configWarnings: string[];
     configDegraded: string[];
   };
@@ -57,6 +86,12 @@ export function printDoctorHuman(report: DoctorReport): void {
   console.error(
     `  emergency brake: ${brake.enabled ? "on" : "off"}; rules off: ${rulesOff.join(", ") || "none"}; trusted hosts: ${brake.trustedHosts.length}`,
   );
+  const generic = config.systemOneProvider;
+  if (generic) {
+    console.error(
+      `  system one: ${generic.providerID}  models: ${generic.modelIDs?.join(", ") ?? "all"}  base URL: ${generic.baseURLOrigin ?? "host provider config"}  key env: ${generic.apiKeyEnv ?? "host provider config"}`,
+    );
+  }
   printEntries("warning", config.configWarnings);
   printEntries("degraded", config.configDegraded);
   console.error(`audit`);
