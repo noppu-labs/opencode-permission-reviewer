@@ -18,29 +18,54 @@ export interface ScriptInvocation {
   unresolved?: string;
 }
 
+// Options that choose another directory, a workspace or several packages,
+// with or without `=value`. Calls that use one are left unresolved.
 const DIRECTORY_SELECTION =
-  /^(?:--(?:cwd|prefix|workspace|workspaces|filter)|-F|-C)(?:=|$)/;
+  /^(?:--(?:cwd|dir|prefix|workspaces?|ws|workspace-root|include-workspace-root|filter(?:-prod)?|recursive)|-[FCwr]|-ws)(?:=|$)/;
 const VALUED_MANAGER_OPTIONS = [
   "--cwd",
+  "--dir",
   "--prefix",
   "--workspace",
   "--filter",
+  "--filter-prod",
   "-F",
   "-C",
 ];
+
+// npm's `-w <name>` takes a value; pnpm's `-w` (`--workspace-root`) does not.
+function takesValue(manager: string, option: string): boolean {
+  return (
+    VALUED_MANAGER_OPTIONS.includes(option) ||
+    (manager === "npm" && option === "-w")
+  );
+}
 
 interface OptionScan {
   cursor: number;
   ambiguous: boolean;
 }
 
-function skipManagerOptions(tokens: string[], scan: OptionScan): void {
+function skipManagerOptions(
+  manager: string,
+  tokens: string[],
+  scan: OptionScan,
+): void {
   while (tokens[scan.cursor]?.startsWith("-")) {
     const option = elementAt(tokens, scan.cursor, "tokens");
     scan.cursor += 1;
     if (DIRECTORY_SELECTION.test(option)) scan.ambiguous = true;
-    if (VALUED_MANAGER_OPTIONS.includes(option)) scan.cursor += 1;
+    if (takesValue(manager, option)) scan.cursor += 1;
   }
+}
+
+/** npm also reads its own options after the script name, up to `--`; the
+ *  tokens after `--` belong to the script. */
+function npmSelectsAfterScript(scriptArguments: string[]): boolean {
+  const end = scriptArguments.indexOf("--");
+  return (end < 0 ? scriptArguments : scriptArguments.slice(0, end)).some(
+    (token) => DIRECTORY_SELECTION.test(token),
+  );
 }
 
 function lifecycleScript(subcommand: string | undefined): string | undefined {
@@ -63,20 +88,24 @@ export function invocation(tokens: string[]): ScriptInvocation | undefined {
   const manager = basename(tokens[0] ?? "");
   if (!MANAGERS.has(manager)) return;
   const scan: OptionScan = { cursor: 1, ambiguous: false };
-  skipManagerOptions(tokens, scan);
+  skipManagerOptions(manager, tokens, scan);
   const subcommand = tokens[scan.cursor];
   if (manager === "bun" && subcommand !== "run") return;
   const runs = subcommand === "run" || subcommand === "run-script";
   if (runs) {
     scan.cursor++;
-    skipManagerOptions(tokens, scan);
+    skipManagerOptions(manager, tokens, scan);
   }
   const script = runs ? tokens[scan.cursor] : lifecycleScript(subcommand);
   if (!isScriptName(script)) return;
+  const scriptArguments = tokens.slice(scan.cursor + 1);
+  if (manager === "npm" && npmSelectsAfterScript(scriptArguments)) {
+    scan.ambiguous = true;
+  }
   return {
     manager,
     script,
-    arguments: tokens.slice(scan.cursor + 1),
+    arguments: scriptArguments,
     ...(scan.ambiguous
       ? {
           unresolved:

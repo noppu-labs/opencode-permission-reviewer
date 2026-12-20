@@ -246,15 +246,22 @@ The CLI and the plugin must use the same installed package version.
 Local interpreter commands (Python, Node, Bun, shell, Ruby, Perl, and compound commands that first
 activate an environment) get the same bounded inspection when they name an explicit script. Inline
 code, modules, stdin programs, dynamic paths, and remote-only SSH arguments are not misidentified as
-local files.
+local files. When the scripts together exceed the evidence limit, every script keeps its record: a
+long script is shortened to its head, after redaction, and marked with how many characters were
+left out. Only when the records alone are over the limit are middle records replaced by a count,
+keeping the first and the last.
 
 ### Package scripts
 
 Package scripts (`bun run`, `npm run`, `pnpm run`, and `yarn run`) include the selected manifest
 definition, defined conditional lifecycle hooks, and bounded literal calls to other local scripts.
-Inspection never executes package code. Cycles, unsupported workspace selection, unavailable files,
-and expansion limits remain explicit gaps. Running a local script is reported as possible network
-access, never as an observed network operation.
+Inspection never executes package code. A call that selects a workspace or another directory
+(`--prefix`, `--dir`, `--cwd`, `-w`, `--workspace`, `-ws`, `--ws`, `--filter`, `--filter-prod`,
+`-r` and similar, and for
+npm also after the script name, up to `--`) is reported as unresolved instead of showing the root
+manifest's script. Cycles, workspace selection, unavailable files, and expansion limits remain
+explicit gaps. Running a local script is reported as possible network access, never as an observed
+network operation.
 
 ### Git operations
 
@@ -327,6 +334,8 @@ safe.
 ### SSH preflight rejection
 
 The only deterministic SSH preflight rejection is an executable stdin file that still does not
-exist after a 100 ms recheck. The primary agent gets an actionable instruction to create it and
-retry. Every other SSH case (sensitive, binary, blocked, or truncated evidence) remains a reviewer
-decision.
+exist after a 100 ms recheck, when no earlier command in the line other than `cd` could have created
+it. A command that is only a redirection does not count. When one could, the stdin record still reports the file as missing and the reviewer decides. A
+`~` source or a `cat -` input is reported as unresolved, not looked up under the working directory.
+The primary agent gets an actionable instruction to create the file and retry. Every other SSH
+case (sensitive, binary, blocked, or truncated evidence) remains a reviewer decision.

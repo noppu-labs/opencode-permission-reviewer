@@ -1,7 +1,7 @@
 // The file a pipeline feeds into ssh's stdin: its producing command, the evidence read for it, and the
 // preflight denial when it is missing.
 
-import { isAbsolute } from "node:path";
+import { basename, isAbsolute } from "node:path";
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import { includeEvidenceFile } from "../files/evidence-file-reader.ts";
 import { type FileEvidence, isMissingFile } from "../files/file-evidence.ts";
@@ -16,14 +16,24 @@ import { catSource } from "./ssh-command-segments.ts";
 export function pipelineProducer(
   segments: ShellCommandSegmentWithDirectory[],
   segmentIndex: number,
-): ShellCommandSegmentWithDirectory | undefined {
+): { producer: ShellCommandSegmentWithDirectory; index: number } | undefined {
   let producerIndex = segmentIndex - 1;
   let producer = segments[producerIndex];
   while (producer !== undefined && producer.tokens.length === 0) {
     producerIndex -= 1;
     producer = segments[producerIndex];
   }
-  return producer;
+  return producer === undefined
+    ? undefined
+    : { producer, index: producerIndex };
+}
+
+/** The segments before the pipeline producer. */
+export function earlierSegments(
+  segments: ReadonlyArray<ShellCommandSegmentWithDirectory>,
+  producerIndex: number,
+): ReadonlyArray<ShellCommandSegmentWithDirectory> {
+  return segments.slice(0, Math.max(0, producerIndex));
 }
 
 export async function stdinEvidence(
@@ -59,10 +69,21 @@ export async function stdinEvidence(
   );
 }
 
+// Redirect targets are not kept in segment tokens, so any earlier command with
+// tokens other than `cd` may be the one that creates the file. A redirect-only
+// command has no tokens and does not count. The stdin record still reports the
+// file as missing.
+function mayCreateFile(segment: ShellCommandSegmentWithDirectory): boolean {
+  const [head] = segment.tokens;
+  return head !== undefined && basename(head) !== "cd";
+}
+
 export function deterministicDenial(
   stdin: FileEvidence | undefined,
+  earlier: ReadonlyArray<ShellCommandSegmentWithDirectory>,
 ): string | undefined {
   if (!stdin) return;
+  if (earlier.some(mayCreateFile)) return;
   if (isMissingFile(stdin)) {
     return `The file sent over stdin does not exist after a second check: ${stdin.path}. Create it and retry the command.`;
   }
