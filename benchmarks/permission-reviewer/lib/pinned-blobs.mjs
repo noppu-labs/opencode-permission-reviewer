@@ -165,9 +165,9 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-effective-commands.ts":
     "2bb231f309bbeedbc693a7322daa582fc7dd5f32",
   "src/modules/analysis/walk/effective-command-walk.ts":
-    "38659a0e41699c10708e8fb279f4da2993c80b23",
+    "211cb562cf0de331cf1f718cf49dcdd4d52e4ea5",
   "src/modules/analysis/shell/shell-wrapper-options.ts":
-    "9ea1dd744c9fd01b3b89b4c7b3b46dace167e2be",
+    "454e5b7632e919be53df1f73cd5f4d610e62079f",
   "src/modules/analysis/shell/shell-command-strings.ts":
     "7628a529bd65b238d7a68c1f39ca051295be6c18",
   "src/modules/analysis/walk/env-split-string.ts":
@@ -178,7 +178,7 @@ export const PINNED_BLOBS = {
     "53ff7d2ff8920f8043827fdaa3fef9a35c946b62",
   "src/utils/element-at.ts": "592422429eaad69ccdfa77a80d61ac4e0ea05453",
   "src/modules/analysis/shell/shell-lexer-tables.ts":
-    "8bd5f261d6d1ad58765a02987afb79ab368225a3",
+    "28ef360f747c597e1468eae4227eb6552bb61256",
   "src/modules/analysis/shell/shell-token.ts":
     "f3bf94abd5cad440aa52cac8063fe768f215c873",
   "src/modules/analysis/shell/shell-redirections.ts":

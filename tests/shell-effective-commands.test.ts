@@ -34,9 +34,9 @@ describe("effective-command walk: command head", () => {
     expect(commandsOf("sudo -- -- rm")).toEqual([]);
   });
 
-  test("keywords are skipped before assignments, and `if` is not a keyword", () => {
+  test("keywords, including `if`, are skipped before assignments", () => {
     expect(commandsOf("then FOO=1 rm")).toEqual([["rm"]]);
-    expect(commandsOf("if then rm")).toEqual([["if", "then", "rm"]]);
+    expect(commandsOf("if then rm")).toEqual([["rm"]]);
   });
 
   test.each([

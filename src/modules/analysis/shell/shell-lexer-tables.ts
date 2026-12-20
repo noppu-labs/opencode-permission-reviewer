@@ -231,4 +231,8 @@ export const SHELL_KEYWORDS = new Set([
   "do",
   "elif",
   "!",
+  "if",
+  "while",
+  "until",
+  "coproc",
 ]);
