@@ -96,6 +96,17 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 - A manual reply that arrives while a review is in flight supersedes it. The reviewer stops without
   replying or resurrecting a UI state.
 
+### Live settings
+
+On V2 the enforcement mode, the escalation mode, the review budget and `debug` reload at the next
+review when a config file changes (see [Live reload](CONFIGURATION.md#live-reload-v2)). Each review
+runs under one copy of the config, read when it starts, so an edit never changes a review in
+flight. The audit's `effectiveConfigHash` is the hash of that per-review copy, and the status RPC
+reports the current one. A global file that becomes malformed or unreadable blocks automatic
+approval until it is fixed, and the running session keeps its last good enforcement and escalation
+modes instead of falling back to the defaults. A write to the global config file by an agent still
+always goes to you.
+
 ### Emergency brake settings
 
 The trusted [`emergencyBrake`](CONFIGURATION.md#emergency-brake) key lets you turn off the whole

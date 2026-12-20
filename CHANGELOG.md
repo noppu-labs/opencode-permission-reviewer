@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   global config file. When `systemOneProvider` leaves them out, the base URL and key come from your
   global OpenCode provider config, read at the reviewer's isolated location, so a repository's own
   `opencode.json` is not used. `doctor` also reports where the key comes from.
+- Requests to the generic System One provider are enabled, with `baseURL` and `apiKeyEnv` from the
+  global config file.
+- On V2, `enforcementMode`, `escalationMode`, `reviewBudgetMs` and `debug` take effect at the next
+  review after a config file changes, without a restart. Each review keeps the config it started
+  with, and a malformed or unreadable global file keeps the last good values and blocks automatic
+  approval until it is fixed.
 
 ### Changed
 
@@ -83,6 +89,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   already was. A rule keyed on the action class `package-management` no longer matches such a command.
 - `pnpm up`/`i`, `bun a`/`i`, `uv tool install`, `uv pip install` and `go mod download`/`tidy` count as
   package management.
+- The audit's `effectiveConfigHash` on V2 is now the hash of the config one review ran under, taken
+  over sorted keys, so its value differs from earlier releases even for an unchanged config.
 
 ### Fixed
 

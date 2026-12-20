@@ -329,12 +329,35 @@ provider and lowering them hides evidence, so only global configuration may chan
 Project and inline values of the wrong type, including `null`, are ignored. They are never
 normalized back to defaults.
 
+## Live reload (V2)
+
+On V2, `enforcementMode`, `escalationMode`, `reviewBudgetMs` and `debug` take effect at the next
+review after the global or project config file changes, with no restart. The server re-runs the
+same loader as at startup when either file changes, so inline options, the project layer and the
+trust boundary apply as they did. Every other key, including `model`, `variant`,
+`escalationReviewer`, `timeoutMs`, the thresholds and `audit`, still loads once at startup. V1 loads
+everything at startup.
+
+- Each review keeps the config it started with. A file edit during a review applies to the next
+  one, and the review's audit record carries the hash of the config that decided it. That hash is
+  taken over the config with sorted keys, so a config reached by an edit hashes the same as that
+  config loaded at startup.
+- A global file that becomes malformed or unreadable keeps the last good `enforcementMode`,
+  `escalationMode`, `reviewBudgetMs` and `debug`, and reports the new degradation, so a bad edit
+  never loosens a running session. The next valid write clears it.
+- Removing a key from the file returns it to the default. Deleting the whole global file does the
+  same.
+- A reload prints the loader's warnings for a file that changed, so a file with an invalid value is
+  warned about on each edit of either file.
+
 ## Degraded config
 
 A config file that exists but cannot be honored fails closed on the trusted side. Any of these
 marks the run as degraded:
 
-- A malformed or unreadable global config.
+- A malformed or unreadable global config. A running V2 session that meets this after an edit keeps
+  its last good live settings (see [Live reload](#live-reload-v2)) and stays degraded until the file
+  is fixed.
 - Trusted `policyRules` dropped by validation.
 - An invalid `escalationReviewer`, `enforcementMode`, or `escalationMode` in the global config.
 - An invalid `systemOneProvider` in the global config or trusted inline options.
