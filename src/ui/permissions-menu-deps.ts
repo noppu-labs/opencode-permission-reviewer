@@ -3,6 +3,7 @@ import {
   PANEL_KEYS,
   type PanelEdit,
   type PanelKey,
+  type PanelSettings,
 } from "../modules/config/models/panel-keys.ts";
 import {
   type BrakeSettingsEdit,
@@ -35,7 +36,8 @@ export function hostPermissionsDeps(
     serverSettings: base.serverSettings,
     panelSettings: base.panelSettings,
     readPanel: () => readSettingsFile(path),
-    writePanel: (edit: PanelEdit) => writeSetting(path, edit),
+    writePanel: (edit: PanelEdit, expected?: PanelSettings) =>
+      writeSetting(path, edit, expected),
     reloadOf: (key: PanelKey) => PANEL_KEYS[key].reload,
     read: () => readBrakeSettingsFile(path),
     write: (edit: BrakeSettingsEdit) => writeBrakeSettings(path, edit),

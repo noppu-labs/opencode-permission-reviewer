@@ -118,6 +118,20 @@ export function resolvePanelSettings(
   return panelSettingsOf(resolveConfig(raw));
 }
 
+/** The set edit for `key` and `value`, or the message that refuses it: a value
+ *  the table does not allow, or one the loader would not keep. */
+export function setEditOf<K extends PanelKey>(
+  key: K,
+  value: unknown,
+): PanelEdit | string {
+  if (!isPanelValueOf(key, value)) {
+    return valueProblem(key, specOf(key), value) ?? `${key} was not understood`;
+  }
+  // The predicate proved `value` fits `key`; TypeScript cannot pair them across the union.
+  const edit = { kind: "set", key, value } as PanelEdit;
+  return validatePanelEdit(edit) ?? edit;
+}
+
 export function validatePanelEdit(edit: PanelEdit): string | undefined {
   const name: string = edit.key;
   if (!isPanelKey(name)) return `${name} is not a setting the panel edits`;
@@ -134,14 +148,16 @@ export function validatePanelEdit(edit: PanelEdit): string | undefined {
 }
 
 /** The decoded settings, or undefined when `value` is missing, is not an
- *  object, or holds any value the table does not allow (an older or odd
- *  server). Never a partial result. */
+ *  object, lacks a key the table requires, or holds any value the table does
+ *  not allow (an older or odd server). Never a partial result. */
 export function decodePanelSettings(value: unknown): PanelSettings | undefined {
   if (!isRecord(value)) return undefined;
   const draft: Draft = {};
   for (const key of KEYS) {
     const field = value[key];
-    if (field !== undefined && !assign(draft, key, field)) return undefined;
+    if (field === undefined) {
+      if (specOf(key).optional !== true) return undefined;
+    } else if (!assign(draft, key, field)) return undefined;
   }
   return draft;
 }

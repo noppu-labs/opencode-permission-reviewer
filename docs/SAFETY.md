@@ -117,7 +117,8 @@ Comments and other keys are kept, and an edit whose value is already stored leav
 
 Moving `enforcementMode` to `observe`, or `escalationMode` from `deny` to `manual`, loosens a
 safeguard, so the menu asks first with a sentence on what stops happening. It checks this against
-the file as it is when you confirm, not as it was when the menu opened. The server runs these two
+the file as it is when you confirm, not as it was when the menu opened, and the write is refused if
+the file changed between that read and the write. The server runs these two
 settings as loaded at startup, so a saved change applies after OpenCode restarts.
 
 ### Emergency brake settings

@@ -27,9 +27,10 @@ export interface Script {
   /** Successive answers; the last one repeats. */
   server?: Array<EmergencyBrakeSettings | undefined>;
   file?: Read;
-  /** What a write answers; the file's settings after the edit by default. */
+  /** What a brake write answers; fixed default brake settings, the edit not applied. */
   writeResult?: Awaited<ReturnType<PermissionsMenuDeps["write"]>>;
-  /** Successive panel settings the server reports; the last one repeats. */
+  /** Successive panel settings the server reports; the last one repeats. The
+   *  settings in the file by default, so the server agrees with the file. */
   panel?: Array<PanelSettings | undefined>;
   /** The panel settings in the file. */
   panelFile?: ReturnType<PermissionsMenuDeps["readPanel"]>;
@@ -69,6 +70,8 @@ export interface Harness {
   toasts: Array<{ variant: string; message: string }>;
   writes: BrakeSettingsEdit[];
   panelWrites: PanelEdit[];
+  /** The settings each panel write was based on. */
+  panelExpected: Array<PanelSettings | undefined>;
   waits: number[];
   readonly serverCalls: number;
   readonly reads: number;
@@ -90,7 +93,13 @@ export function harness(script: Script = {}): Harness {
   const writes: BrakeSettingsEdit[] = [];
   const waits: number[] = [];
   const panelWrites: PanelEdit[] = [];
-  const panel = [...(script.panel ?? [])];
+  const panelExpected: Array<PanelSettings | undefined> = [];
+  const panel = [
+    ...(script.panel ??
+      (script.panelFile?.status === "ok"
+        ? [script.panelFile.settings]
+        : [PANEL])),
+  ];
   const files = [...(script.panelFiles ?? [])];
   let serverCalls = 0;
   let reads = 0;
@@ -123,8 +132,9 @@ export function harness(script: Script = {}): Harness {
     readPanel: () =>
       (files.length > 1 ? files.shift() : files[0]) ??
       script.panelFile ?? { status: "ok", settings: PANEL },
-    writePanel: async (edit: PanelEdit) => {
+    writePanel: async (edit: PanelEdit, expected?: PanelSettings) => {
       panelWrites.push(edit);
+      panelExpected.push(expected);
       const stored =
         script.panelFile?.status === "error"
           ? PANEL
@@ -158,6 +168,7 @@ export function harness(script: Script = {}): Harness {
     toasts,
     writes,
     panelWrites,
+    panelExpected,
     waits,
     get serverCalls(): number {
       return serverCalls;

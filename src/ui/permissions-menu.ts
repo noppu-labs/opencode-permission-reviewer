@@ -13,6 +13,7 @@ import { editHosts } from "./permissions-menu-hosts.ts";
 import {
   ENABLED,
   HOSTS,
+  isSectionRow,
   OFF_WARNINGS,
   onOff,
   type Row,
@@ -127,14 +128,14 @@ async function choose(
     await editHosts(deps, settings, (edit, done) => save(deps, edit, done));
     return;
   }
-  if (row.startsWith(SECTION_PREFIX)) {
+  if (isSectionRow(row)) {
     const section = SECTIONS.find(
       (candidate) => `${SECTION_PREFIX}${candidate.id}` === row,
     );
     if (section !== undefined) await openSection(deps, section);
     return;
   }
-  await editSwitch(deps, row as BrakeRule | typeof ENABLED, settings);
+  await editSwitch(deps, row, settings);
 }
 
 /** The `/permission-reviewer` menu: the emergency brake's switches and trusted

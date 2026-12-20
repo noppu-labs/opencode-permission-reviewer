@@ -17,7 +17,12 @@ export interface WaitDeps extends MenuUi {
 /** What the menu needs to edit the panel settings. */
 export interface PanelMenuDeps extends WaitDeps {
   readPanel(): ReturnType<typeof readSettingsFile>;
-  writePanel(edit: PanelEdit): ReturnType<typeof writeSetting>;
+  /** `expected` is the file's settings the caller based its confirmation on;
+   *  the write is refused if the file no longer holds that value. */
+  writePanel(
+    edit: PanelEdit,
+    expected?: PanelSettings,
+  ): ReturnType<typeof writeSetting>;
   /** The settings the running reviewer server reports, when it answers. */
   panelSettings(): Promise<PanelSettings | undefined>;
   /** Whether the running server picks the key up without restarting. */
@@ -50,7 +55,8 @@ export async function pollServer(
   return answered ? "stale" : "silent";
 }
 
-const RESTART_NOTE = "Applies when OpenCode restarts.";
+const RESTART_NOTE =
+  "Applies when OpenCode restarts, unless a project or inline setting decides it.";
 
 async function liveSaved(
   deps: PanelMenuDeps,
@@ -76,18 +82,19 @@ async function liveSaved(
   });
 }
 
-/** Writes one panel edit. `running` is what the server reports (or the file
- *  when it does not answer) and `file` the stored value before the edit. A
- *  value that already differs between the two is set by a project layer or an
- *  inline option, so no restart note is promised. */
+/** Writes one panel edit. `running` is what the server reports, undefined when
+ *  it did not answer, and `file` the value in the file the edit was based on.
+ *  A live key whose running value already differs from the file is decided
+ *  elsewhere (a project layer, an inline option, or a file edited since
+ *  startup), so its change is not waited for. */
 export async function savePanel(
   deps: PanelMenuDeps,
   edit: PanelEdit,
   label: string,
-  running: PanelSettings,
+  running: PanelSettings | undefined,
   file: PanelSettings,
 ): Promise<void> {
-  const result = await deps.writePanel(edit);
+  const result = await deps.writePanel(edit, file);
   if (!result.ok) {
     deps.toast({
       variant: "error",
@@ -95,15 +102,17 @@ export async function savePanel(
     });
     return;
   }
-  if (deps.reloadOf(edit.key) === "live") {
+  const decidedElsewhere =
+    running !== undefined && !samePanelValue(running, file, edit.key);
+  if (deps.reloadOf(edit.key) === "live" && !decidedElsewhere) {
     await liveSaved(deps, edit.key, result.settings);
-    return;
+  } else {
+    deps.toast({
+      variant: "success",
+      message:
+        deps.reloadOf(edit.key) === "live"
+          ? "Saved to the global file."
+          : `Saved to the global file. ${RESTART_NOTE}`,
+    });
   }
-  const overridden = !samePanelValue(running, file, edit.key);
-  deps.toast({
-    variant: "success",
-    message: overridden
-      ? "Saved to the global file."
-      : `Saved to the global file. ${RESTART_NOTE}`,
-  });
 }

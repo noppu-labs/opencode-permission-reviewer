@@ -15,7 +15,8 @@ export interface Section {
   readonly rows: readonly RowSpec[];
 }
 
-export const SECTIONS: readonly Section[] = [
+// biome-ignore lint/nursery/useExplicitType: `as const satisfies` keeps the literal ids that SectionId derives from
+export const SECTIONS = [
   {
     id: "safety",
     title: "Safety modes",
@@ -32,7 +33,9 @@ export const SECTIONS: readonly Section[] = [
       },
     ],
   },
-];
+] as const satisfies readonly Section[];
+
+export type SectionId = (typeof SECTIONS)[number]["id"];
 
 /** A value as the menu shows it. */
 export function valueText(
@@ -42,15 +45,19 @@ export function valueText(
   return value === undefined ? "not set" : String(value);
 }
 
-/** `Label  value`, with `· file: value` when the stored value is not the one
- *  the server is running. */
+/** `Label  value`. With `· file: value` when the stored value is not the one
+ *  the server is running; when the server did not answer the file's value is
+ *  shown and marked, since what is running is not known. */
 export function rowTitle(
   spec: RowSpec,
-  running: PanelSettings,
+  running: PanelSettings | undefined,
   file: PanelSettings,
 ): string {
-  const now = running[spec.key];
   const stored = file[spec.key];
+  if (running === undefined) {
+    return `${spec.label}  ${valueText(stored)} · running value unknown`;
+  }
+  const now = running[spec.key];
   const marker = now === stored ? "" : ` · file: ${valueText(stored)}`;
   return `${spec.label}  ${valueText(now)}${marker}`;
 }

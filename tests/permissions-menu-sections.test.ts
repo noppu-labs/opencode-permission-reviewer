@@ -14,6 +14,8 @@ const ENFORCE = {
   enforcementMode: "enforce",
   escalationMode: "manual",
 } as const;
+const RESTART_TOAST =
+  "Saved to the global file. Applies when OpenCode restarts, unless a project or inline setting decides it.";
 const DENY = { enforcementMode: "observe", escalationMode: "deny" } as const;
 
 function file(settings: typeof OBSERVE | typeof ENFORCE | typeof DENY): Script {
@@ -127,11 +129,16 @@ describe("the safety modes section", () => {
     expect(options(t.selectCalls[2])).toEqual(["observe", "enforce"]);
   });
 
-  test("choosing the file value writes nothing", async () => {
+  test("choosing the value already stored writes nothing and says so", async () => {
     const t = pickRow("enforcementMode", "enforce", file(ENFORCE));
     await t.run();
     expect(t.panelWrites).toEqual([]);
-    expect(t.toasts).toEqual([]);
+    expect(t.toasts).toEqual([
+      {
+        variant: "success",
+        message: "Enforcement mode is already enforce. Nothing was changed.",
+      },
+    ]);
   });
 
   test("running enforce with file observe: choosing enforce writes (file is the reference)", async () => {
@@ -183,18 +190,35 @@ describe("the safety modes section", () => {
     expect(t.panelWrites).toEqual([]);
   });
 
-  test("a file that now holds the picked value after the confirmation is not written again", async () => {
+  test("the write is based on the settings the confirmation was read from", async () => {
     const t = pickRow("enforcementMode", "observe", {
       panelFiles: [
-        { status: "ok", settings: ENFORCE },
-        { status: "ok", settings: ENFORCE },
         { status: "ok", settings: OBSERVE },
+        { status: "ok", settings: ENFORCE },
       ],
       confirms: [true],
     });
     await t.run();
-    expect(t.confirmCalls).toHaveLength(1);
-    expect(t.panelWrites).toEqual([]);
+    expect(t.panelExpected).toEqual([ENFORCE]);
+  });
+
+  test("a write refused because the file changed while saving shows that and nothing else", async () => {
+    const t = pickRow("enforcementMode", "observe", {
+      ...file(ENFORCE),
+      confirms: [true],
+      panelWriteResult: {
+        ok: false,
+        message: "the settings file changed while saving",
+      },
+    });
+    await t.run();
+    expect(t.toasts).toEqual([
+      {
+        variant: "error",
+        message:
+          "Could not save enforcement mode: the settings file changed while saving",
+      },
+    ]);
   });
 
   test("a file that cannot be read when saving shows an error and writes nothing", async () => {
@@ -226,14 +250,16 @@ describe("the safety modes section", () => {
     expect(options(t.selectCalls[1])[1]).toBe("Escalation mode  manual");
   });
 
-  test("with no server answer the rows come from the file and carry no marker", async () => {
+  test("with no server answer the rows show the file value and say the running value is unknown", async () => {
     const t = harness({
       ...file(ENFORCE),
       panel: [undefined],
       selects: ["section:safety", undefined],
     });
     await t.run();
-    expect(options(t.selectCalls[1])[0]).toBe("Enforcement mode  enforce");
+    expect(options(t.selectCalls[1])[0]).toBe(
+      "Enforcement mode  enforce · running value unknown",
+    );
   });
 
   test("a file read error shows an error toast and leaves the section", async () => {
@@ -257,21 +283,30 @@ describe("the safety modes section", () => {
     expect(t.toasts).toEqual([
       {
         variant: "success",
-        message: "Saved to the global file. Applies when OpenCode restarts.",
+        message: RESTART_TOAST,
       },
     ]);
     expect(t.waits).toEqual([]);
   });
 
-  test("a project or inline tightening: the row shows the server value and the toast does not promise a restart", async () => {
+  test("a project or inline value that equals the file value still gets the hedged restart text", async () => {
+    // Running equals the stored value, but that may be a project or inline
+    // value: the save cannot promise the file decides it.
+    const t = pickRow("enforcementMode", "enforce", {
+      ...file(OBSERVE),
+      panel: [OBSERVE],
+    });
+    await t.run();
+    expect(t.toasts).toEqual([{ variant: "success", message: RESTART_TOAST }]);
+  });
+
+  test("a restart key whose running value differs from the file still gets the restart text", async () => {
     const t = pickRow("enforcementMode", "enforce", {
       ...file(OBSERVE),
       panel: [ENFORCE],
     });
     await t.run();
-    expect(t.toasts).toEqual([
-      { variant: "success", message: "Saved to the global file." },
-    ]);
+    expect(t.toasts).toEqual([{ variant: "success", message: RESTART_TOAST }]);
     expect(options(t.selectCalls[1])[0]).toBe(
       "Enforcement mode  enforce · file: observe",
     );
@@ -326,6 +361,40 @@ describe("the safety modes section", () => {
     await t.run();
     expect(t.toasts).toEqual([
       { variant: "success", message: "Saved to the global file." },
+    ]);
+  });
+
+  test("a live key whose running value already differs from the file is not waited for", async () => {
+    // Something else (a project layer, an inline option) decides the running
+    // value, so polling for the saved value would only end in a false warning.
+    const t = pickRow("enforcementMode", "enforce", {
+      ...file(OBSERVE),
+      live: ["enforcementMode"],
+      panel: [ENFORCE],
+    });
+    await t.run();
+    expect(t.waits).toEqual([]);
+    expect(t.toasts).toEqual([
+      { variant: "success", message: "Saved to the global file." },
+    ]);
+  });
+
+  test("a live key is judged against the file as read when saving, not when the section opened", async () => {
+    // Opened with observe stored; by the pick the file says enforce and the
+    // server runs enforce. Picking observe loosens, and the server then catches
+    // up: judged against the stale open-time file it would look overridden.
+    const t = pickRow("enforcementMode", "observe", {
+      panelFiles: [
+        { status: "ok", settings: OBSERVE },
+        { status: "ok", settings: ENFORCE },
+      ],
+      live: ["enforcementMode"],
+      panel: [ENFORCE, ENFORCE, OBSERVE],
+      confirms: [true],
+    });
+    await t.run();
+    expect(t.toasts).toEqual([
+      { variant: "success", message: "Applies to the next review." },
     ]);
   });
 

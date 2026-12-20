@@ -36,6 +36,8 @@ export const TUI_SHIP_FILES: readonly string[] = [
   "dist/tui/modules/config/models/config-policy-rules.ts",
   "dist/tui/modules/config/models/config-risk-policy.ts",
   "dist/tui/modules/config/models/config-emergency-brake.ts",
+  "dist/tui/modules/config/models/system-one-providers.ts",
+  "dist/tui/modules/config/models/openrouter-decision-models.ts",
   "dist/tui/modules/config/models/panel-keys.ts",
   "dist/tui/kernel/emergency-brake-settings.ts",
   "dist/tui/modules/policy/config-rule-condition.ts",

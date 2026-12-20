@@ -6,8 +6,7 @@ import {
   type PanelSettings,
 } from "../modules/config/models/panel-keys.ts";
 import { looseningOf } from "../modules/config/services/panel-loosening.ts";
-import { validatePanelEdit } from "../modules/config/services/panel-settings.ts";
-import { onOff } from "./permissions-menu-rows.ts";
+import { setEditOf } from "../modules/config/services/panel-settings.ts";
 import { type PanelMenuDeps, savePanel } from "./permissions-menu-save.ts";
 import {
   type RowSpec,
@@ -22,7 +21,7 @@ async function pick(
   spec: RowSpec,
   keySpec: KeySpec,
   file: PanelSettings,
-): Promise<string | boolean | undefined> {
+): Promise<string | undefined> {
   const stored = file[spec.key];
   if (keySpec.kind === "enum") {
     return deps.dialog.select<string>({
@@ -34,53 +33,41 @@ async function pick(
       })),
     });
   }
-  if (keySpec.kind === "bool") {
-    const chosen = await deps.dialog.select<"on" | "off">({
-      title: spec.label,
-      ...(typeof stored === "boolean" ? { current: onOff(stored) } : {}),
-      options: [
-        { title: "on", value: "on" },
-        { title: "off", value: "off" },
-      ],
-    });
-    return chosen === undefined ? undefined : chosen === "on";
-  }
   return undefined;
 }
 
-/** The stored settings to write against, or undefined when there is nothing
- *  to write. The file is read again here, not taken from when the menu opened:
- *  it may have changed since, and a loosening is confirmed against what is
- *  stored right now. A confirmation covers one warning; if a later read turns
- *  up a different one, it is asked again. */
+/** The stored settings the edit was confirmed against, read fresh because the
+ *  file may have changed since the menu opened; a loosening is confirmed
+ *  against that read, and the write is refused if the file changes after it.
+ *  Undefined when the file cannot be read, the value is already stored, or the
+ *  user declines. */
 async function confirmedAgainstFile(
   deps: PanelMenuDeps,
   spec: RowSpec,
   edit: PanelEdit,
 ): Promise<PanelSettings | undefined> {
-  let asked: string | undefined;
-  for (;;) {
-    const fresh = deps.readPanel();
-    if (fresh.status === "error") {
-      deps.toast({
-        variant: "error",
-        message: `Could not read the settings: ${fresh.message}`,
-      });
-      return undefined;
-    }
-    if (edit.kind === "set" && fresh.settings[edit.key] === edit.value) {
-      return undefined;
-    }
-    const warning = looseningOf(edit, fresh.settings);
-    if (warning === undefined || warning === asked) return fresh.settings;
-    // biome-ignore lint/performance/noAwaitInLoops: each confirmation must finish before the file is read again
-    const confirmed = await deps.dialog.confirm({
-      title: `Change ${spec.label.toLowerCase()}?`,
-      message: warning,
+  const fresh = deps.readPanel();
+  if (fresh.status === "error") {
+    deps.toast({
+      variant: "error",
+      message: `Could not read the settings: ${fresh.message}`,
     });
-    if (confirmed !== true) return undefined;
-    asked = warning;
+    return undefined;
   }
+  if (edit.kind === "set" && fresh.settings[edit.key] === edit.value) {
+    deps.toast({
+      variant: "success",
+      message: `${spec.label} is already ${valueText(edit.value)}. Nothing was changed.`,
+    });
+    return undefined;
+  }
+  const warning = looseningOf(edit, fresh.settings);
+  if (warning === undefined) return fresh.settings;
+  const confirmed = await deps.dialog.confirm({
+    title: `Change ${spec.label.toLowerCase()}?`,
+    message: warning,
+  });
+  return confirmed === true ? fresh.settings : undefined;
 }
 
 /** One row: pick a value, refuse what the loader would not keep, confirm a
@@ -88,16 +75,14 @@ async function confirmedAgainstFile(
 async function editPanelRow(
   deps: PanelMenuDeps,
   spec: RowSpec,
-  running: PanelSettings,
+  running: PanelSettings | undefined,
   file: PanelSettings,
 ): Promise<void> {
   const chosen = await pick(deps, spec, PANEL_KEYS[spec.key], file);
   if (chosen === undefined) return;
-  // The picked value comes from the key's own options; validatePanelEdit re-checks it.
-  const edit = { kind: "set", key: spec.key, value: chosen } as PanelEdit;
-  const refused = validatePanelEdit(edit);
-  if (refused !== undefined) {
-    deps.toast({ variant: "warning", message: refused });
+  const edit = setEditOf(spec.key, chosen);
+  if (typeof edit === "string") {
+    deps.toast({ variant: "warning", message: edit });
     return;
   }
   const stored = await confirmedAgainstFile(deps, spec, edit);
@@ -120,7 +105,7 @@ export async function openSection(
       return;
     }
     // biome-ignore lint/performance/noAwaitInLoops: the section reopens only after the previous edit finished, and reads the settings that edit changed
-    const running = (await deps.panelSettings()) ?? file.settings;
+    const running = await deps.panelSettings();
     const key = await deps.dialog.select<PanelKey>({
       title: section.title,
       options: section.rows.map((spec) => ({

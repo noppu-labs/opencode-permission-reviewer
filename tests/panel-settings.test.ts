@@ -189,6 +189,9 @@ test("decodePanelSettings returns undefined for non-objects, wrong-typed fields 
   expect(decodePanelSettings(undefined)).toBeUndefined();
   expect(decodePanelSettings("x")).toBeUndefined();
   expect(decodePanelSettings([])).toBeUndefined();
+  // A missing key is not "not set": a partial object is not decoded at all.
+  expect(decodePanelSettings({})).toBeUndefined();
+  expect(decodePanelSettings({ enforcementMode: "enforce" })).toBeUndefined();
   expect(decodePanelSettings({ enforcementMode: "strict" })).toBeUndefined();
   expect(decodePanelSettings({ enforcementMode: 1 })).toBeUndefined();
   expect(

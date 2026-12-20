@@ -121,15 +121,16 @@ Permission reviewer
 - **Settings › Safety modes** lists `Enforcement mode` and `Escalation mode`. Each row shows the
   value the server is running. When the global file holds a different value, for example because
   a project config tightens it or the file changed after OpenCode started, the row ends with
-  `· file: <value>`. If the server does not answer, the rows show the file's values.
+  `· file: <value>`. If the server does not answer, the rows show the file's values and end with
+  `· running value unknown`, since what is running is not known.
 - Choosing a row opens a select with the file's value marked. Moving to `observe` or from `deny` to
   `manual` loosens a safeguard, so it asks you to confirm first, checked against the file as it is
-  when you confirm. Anything else writes at once. A value the loader would not keep is refused
-  with a message and nothing is written.
+  when you confirm, and the write is refused if the file changed between that read and the write.
+  Anything else writes at once. Choosing the value already stored changes nothing and says so. A
+  value the loader would not keep is refused with a message and nothing is written.
 - These settings are read once when OpenCode starts. Saving ends with the toast "Saved to the
-  global file. Applies when OpenCode restarts." The toast only says "Saved to the global file." when
-  the server is already running a different value than the file held, since something else is
-  deciding it.
+  global file. Applies when OpenCode restarts, unless a project or inline setting decides it." A
+  project config or an inline option can decide the value, and the menu cannot always tell.
 
 The menu edits `~/.config/opencode/permission-reviewer.jsonc` in place. It changes only
 `emergencyBrake`, keeps the rest of the file as it was, and replaces the file atomically. Comments

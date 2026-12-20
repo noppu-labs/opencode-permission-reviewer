@@ -68,7 +68,7 @@ export async function setupTuiV2(ctx: Context): Promise<() => void> {
                 dialog: ctx.ui.dialog,
                 toast: ctx.ui.toast,
                 serverSettings: () => feed.brakeSettings(),
-                panelSettings: () => feed.panelSettings(),
+                panelSettings: feed.panelSettings,
               }),
             );
           },
