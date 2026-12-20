@@ -51,6 +51,10 @@ export const PEM_HEADERS: RegExp = new RegExp(PEM_HEADER.source, "g");
 // A base64 run long enough to be a line of key body. Runs are matched whole
 // and the character classes checked afterwards, so the scan stays linear.
 export const BASE64_RUN: RegExp = /[A-Za-z0-9+/]{40,}={0,2}/g;
+// Key text after a header the key rules leave in place: a run of 16 or more,
+// so a body wrapped narrower than a full line counts too. A run under 40 is
+// key-shaped only with upper, lower and a digit (see isKeyShapedRun).
+export const KEY_TEXT_RUN: RegExp = /[A-Za-z0-9+/]{16,}={0,2}/g;
 
 // A run is key-shaped when it mixes upper- and lower-case letters and either
 // holds a digit or is at least 60 characters long: a full line of key body
@@ -61,7 +65,7 @@ export function isKeyShapedRun(run: string): boolean {
 }
 
 function redactKeyShapedRuns(text: string): string {
-  return text.replace(BASE64_RUN, (run) =>
+  return text.replace(KEY_TEXT_RUN, (run) =>
     isKeyShapedRun(run) ? REDACT("pem") : run,
   );
 }

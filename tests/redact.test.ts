@@ -9,7 +9,8 @@ import {
   buildReviewerPrompt,
   DEFAULT_TENANT_POLICY,
 } from "../src/modules/context/services/prompt/policy.ts";
-import { redactSecrets } from "../src/utils/redact.ts";
+import { isKeyShapedRun, redactSecrets } from "../src/utils/redact.ts";
+import { redactionHidesKeyText } from "../src/utils/redaction-hides-part.ts";
 import {
   ANTHROPIC_KEY,
   BASIC_DASHED_PADDED,
@@ -507,6 +508,42 @@ describe("redactSecrets — private-key headers", () => {
     },
   );
 
+  // A key wrapped narrower than a full line, more than 256 characters after
+  // its header: each line of 16 or more characters is key text too.
+  const B64 =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ" +
+    "abcdefghijklmnopqrstuvwxyz" +
+    "0123456789+/";
+  const NARROW_BODY = Array.from(
+    { length: 160 },
+    (_, i) => B64[(i * 7) % 64],
+  ).join("");
+  test.each(
+    [16, 20, 24, 32, 36].flatMap((width) =>
+      ["raw", "numbered", "JSON-escaped"].map((name) => [width, name] as const),
+    ),
+  )(
+    "a narrow key body far after its header is redacted (width %d, %s)",
+    (width, name) => {
+      const lines = NARROW_BODY.match(new RegExp(`.{1,${width}}`, "g")) ?? [];
+      const full = lines.filter((line) => line.length === width);
+      for (const line of full) expect(isKeyShapedRun(line)).toBe(true);
+      const body = [PEM_BEGIN, FAR_LINES[1], ...lines];
+      const input =
+        name === "JSON-escaped"
+          ? JSON.stringify({ key: body.join("\n"), after: TAIL })
+          : name === "numbered"
+            ? [...body, TAIL]
+                .map((l, i) => `${String(i + 1).padStart(5, "0")}| ${l}`)
+                .join("\n")
+            : [...body, TAIL].join("\n");
+      const out = redactSecrets(input);
+      for (const line of full) expect(out).not.toContain(line);
+      expect(out).toContain(TAIL);
+      expect(redactionHidesKeyText(input)).toBe(true);
+    },
+  );
+
   // A full line of key body can happen to hold no digit, as in armored GPG keys.
   const NO_DIGIT_LINE = `${"AbCdEfGhIj".repeat(6)}KlMnOp`;
   const NO_DIGIT_59 = `${"AbCdEfGhIj".repeat(5)}KlMnOpQrS`;
@@ -602,7 +639,10 @@ describe("redactSecrets — private-key headers", () => {
   });
 
   test.each([
-    ["39 characters with a digit", `${KEY_LINE.slice(0, 39)}`, false],
+    ["15 characters with a digit", "Ab3dEf6hIj9kLm2", false],
+    ["16 characters with a digit", "Ab3dEf6hIj9kLm2n", true],
+    ["16 characters without a digit", "AbCdEfGhIjKlMnOp", false],
+    ["39 characters with a digit", `${KEY_LINE.slice(0, 39)}`, true],
     ["40 characters with a digit", `${KEY_LINE.slice(0, 40)}`, true],
     ["59 characters without a digit", NO_DIGIT_59, false],
     ["60 characters without a digit", `${NO_DIGIT_59}T`, true],

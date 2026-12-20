@@ -14,6 +14,7 @@ import {
   BASE64_RUN,
   isKeyShapedRun,
   KEY_RULES,
+  KEY_TEXT_RUN,
   PEM_BLOCK,
   PEM_HEADER,
   PEM_HEADERS,
@@ -103,7 +104,7 @@ export function redactionHidesKeyText(input: string): boolean {
   return applyRules(input, KEY_RULES)
     .split(PEM_HEADERS)
     .slice(1)
-    .some((part) => part.match(BASE64_RUN)?.some(isKeyShapedRun) ?? false);
+    .some((part) => part.match(KEY_TEXT_RUN)?.some(isKeyShapedRun) ?? false);
 }
 
 /** The credential rules applied to the text between private-key markers,
