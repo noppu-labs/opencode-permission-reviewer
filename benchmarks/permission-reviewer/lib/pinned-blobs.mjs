@@ -79,11 +79,29 @@ export const PINNED_BLOBS = {
   "src/modules/decision/escalation.ts":
     "c21a24121188eabd76a6980ef4475123fa32c2a6",
   "src/modules/review/services/review-engine.ts":
-    "a1cb0f0c4479f51950955725ed70d3b4e5c85bab",
+    "062994eea0a8e67b29dc65ea7ab19570a421516f",
   "src/modules/review/services/review-result-gates.ts":
     "d9fef32d812ba90ee99ea570412eddd5fb8fc690",
   "src/modules/review/services/protected-config.ts":
-    "2cf17c080c0d1bc695715f078b21d5b68c3d4b42",
+    "2669669f5318f20384321bd59c646afe9d6c57b6",
+  "src/modules/review/services/protected-config-reach.ts":
+    "91f4a3ae479ec04e56a145a0847ad3b69c2b2424",
+  "src/modules/review/services/protected-config-text.ts":
+    "5a372356a7cecc8bc68b483f02eff5b81d5969c6",
+  "src/modules/review/services/shell-path-words.ts":
+    "f55100bc4274bc4e70fec8b29770ea12f05ce716",
+  "src/modules/review/services/shell-pattern-segments.ts":
+    "a6e6013ebfc25993f6810164ca4148ea01f57b50",
+  "src/modules/review/services/shell-quoted-words.ts":
+    "17fb5849ff89331c6d1c14b13bb95435d1d0022f",
+  "src/modules/review/services/reviewer-location-targets.ts":
+    "17901028b2a3e4c81dee26a945971dc3c21e5ee1",
+  "src/kernel/reviewer-locations.ts":
+    "25b1d7ba5bc400fa5a282d111f1271f669178e8e",
+  "src/modules/review/services/protected-config-bases.ts":
+    "151409d39ac0017cb3d543f0c30c1b31392c0003",
+  "src/modules/review/services/wildcard-match.ts":
+    "b64226c6ee34442d178b06c8f8d9d9b7fc468988",
   "src/modules/analysis/brake/emergency-brake.ts":
     "70d494903100577d241ffb00c0e276df4b871280",
   "src/modules/analysis/brake/brake-body-commands.ts":

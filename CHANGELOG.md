@@ -22,6 +22,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a home directory the user owns and can write.
   Directories that earlier versions left in the system temporary directory
   are not cleaned up and can be deleted by hand (`opencode-reviewer-*`).
+- The protected-config rule now also checks path words against the global OpenCode config on disk
+  and as shell patterns: wildcards (character classes and `(a|b)` glob groups included), brace
+  groups, variables and command substitutions in a path, quoted paths with spaces, paths inside
+  command substitutions, and symlinks, including dangling ones and links before a `..` step. It
+  covers `bash` and file tools alike, and resolves a relative `workdir` against the session
+  directory. Input too long or too deeply nested to check in full goes to the user.
+- The protected-config rule also protects the instruction and config files the reviewer session can
+  load: the reviewer's own directories under `~/.local/share/opencode`, and `AGENTS.md`,
+  `CLAUDE.md`, `CONTEXT.md`, `opencode.json`, `opencode.jsonc` and `.opencode` in each directory
+  from there up to the home directory.
 
 ### Fixed
 
