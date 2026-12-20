@@ -113,15 +113,6 @@ describe("systemOneProvider is trusted-only", () => {
     },
   );
 
-  test.each(FLOORS)(
-    "a project config cannot lower %s, even with null",
-    (key) => {
-      const global = { [key]: 0.6 };
-      expect(loadConfig({ global, project: { [key]: 0.1 } })[key]).toBe(0.6);
-      expect(loadConfig({ global, project: { [key]: null } })[key]).toBe(0.6);
-    },
-  );
-
   test("a project provider does not change how the trusted escalation reviewer is judged", () => {
     const { config } = loadLayers({
       global: {

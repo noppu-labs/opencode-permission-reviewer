@@ -3,7 +3,7 @@ import { BRAKE_RULES } from "../../kernel/emergency-brake-settings.ts";
 import type { ReviewerConfig } from "../../kernel/reviewer-config.ts";
 import type { SourceInfo } from "../../modules/config/controllers/config-sources.ts";
 
-/** The generic System One provider. Holds the base URL's origin only, never its path, and never a key. */
+/** The base URL's origin only, never its path; never a key. */
 export interface DoctorSystemOneProvider {
   providerID: string;
   modelIDs: string[] | null;
@@ -89,7 +89,7 @@ export function printDoctorHuman(report: DoctorReport): void {
   const generic = config.systemOneProvider;
   if (generic) {
     console.error(
-      `  system one: ${generic.providerID}  models: ${generic.modelIDs?.join(", ") ?? "all"}  base URL: ${generic.baseURLOrigin ?? "host provider config"}  key env: ${generic.apiKeyEnv ?? "host provider config"}`,
+      `  system one: ${generic.providerID}  models: ${generic.modelIDs?.join(", ") ?? "all"}  base URL: ${generic.baseURLOrigin ?? "host provider config"}  key env: ${generic.apiKeyEnv ?? "host provider config"}${generic.allowInsecureHTTP ? "  plain http allowed" : ""}`,
     );
   }
   printEntries("warning", config.configWarnings);

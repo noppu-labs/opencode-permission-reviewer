@@ -270,8 +270,8 @@ set the same field.
 The project layer cannot:
 
 - Choose the reviewer `model`, `escalationReviewer`, `variant`, or `outputFormat`, add or change
-  `systemOneProvider`, or replace the `policy` text. These decide where code and context travel and how the reviewer enforces and
-  reports.
+  `systemOneProvider`, or replace the `policy` text. These decide where code and context travel
+  and how the reviewer enforces and reports.
 - Redirect `auditPath`.
 - Flip `retainReviewSessions`, `askDecisions`, or `debug`.
 - Grant `actorProfiles`.

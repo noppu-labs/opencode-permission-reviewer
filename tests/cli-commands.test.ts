@@ -138,6 +138,24 @@ describe("doctor", () => {
       }
     }, 20_000);
 
+    test("says when plain http is allowed", async () => {
+      const { home } = withGlobalConfig({
+        systemOneProvider: {
+          providerID: "omniroute",
+          baseURL: "http://10.0.0.5:8080",
+          allowInsecureHTTP: true,
+        },
+      });
+      try {
+        const human = await run(["doctor"], { HOME: home });
+        expect(human.stderr).toContain(
+          "base URL: http://10.0.0.5:8080  key env: host provider config  plain http allowed",
+        );
+      } finally {
+        rmSync(home, { recursive: true });
+      }
+    }, 20_000);
+
     test("is null and prints no line when unset", async () => {
       const home = mkdtempSync(join(tmpdir(), "reviewer-doc-"));
       try {

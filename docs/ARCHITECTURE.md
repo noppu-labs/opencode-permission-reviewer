@@ -135,9 +135,10 @@ Reports versions, configuration sources, the policy hash and whether the audit p
   `OPENCODE_SERVER_PASSWORD` and exits 2 without one.
 - Output: a report with `mode` (`local-only` or `connected`), `host`, `version`, `config` (each
   config file's path, whether it exists and the first 16 hex digits of its SHA-256, then `model`,
-  `enforcementMode`, `repositoryTrust`, the policy rule count, the effective policy hash, config
-  warnings and degradations) and `audit` (path, writable, error). JSON with `--json`, text
-  otherwise. Exit 0.
+  `enforcementMode`, `repositoryTrust`, the policy rule count, the effective policy hash, the
+  generic System One provider when one is set (base URL origin and key variable name, never a
+  key), config warnings and degradations) and `audit` (path, writable, error). JSON with
+  `--json`, text otherwise. Exit 0.
 - Writes: the writability probe creates the audit directory and opens the audit file for
   appending with mode 0600, so it creates an empty audit file when there is none.
 
@@ -146,8 +147,9 @@ Reports versions, configuration sources, the policy hash and whether the audit p
 - Options: `--project <dir>`, `-h`/`--help`.
 - Output: JSON on stdout with `command`, `directory`, `sources` (as in `doctor`), `config` (the
   whole resolved configuration) and `policy` (rule count and effective policy hash). The
-  configuration has no credential fields and is printed unredacted, so free text such as `policy`
-  appears as written.
+  configuration holds no keys: `systemOneProvider.apiKeyEnv` is a variable name, and
+  `systemOneProvider.baseURL` is cut to its origin, since its path may carry a token. Everything
+  else, including free text such as `policy`, appears as written.
 - Exit 2 with a usage line when `print-effective` is missing or with `--help`. It writes nothing.
 
 #### `audit report`

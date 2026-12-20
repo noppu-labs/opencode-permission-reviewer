@@ -42,8 +42,8 @@ export async function runConfig(argv: string[]): Promise<number> {
   return 0;
 }
 
-/** A provider base URL may carry a token in its path, so only its origin is
- *  printed, as `doctor` does. Every other field is printed as resolved. */
+/** Only the origin of a provider base URL is printed, as `doctor` does: its
+ *  path may carry a token. */
 function redactConfig(config: ReviewerConfig): ReviewerConfig {
   const provider = config.systemOneProvider;
   if (provider?.baseURL === undefined) return config;

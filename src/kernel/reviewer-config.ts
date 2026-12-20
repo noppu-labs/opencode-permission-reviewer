@@ -92,7 +92,7 @@ export interface EscalationReviewerConfig {
 
 /** A generic System One provider, set in the trusted global file only. */
 export interface SystemOneProviderConfig {
-  /** The provider ID the host knows, letters, digits, `.`, `_` and `-`. */
+  /** The provider ID the host knows. */
   providerID: string;
   /** Model IDs on the provider that are System One models. Absent: every model on it. */
   modelIDs?: string[];
@@ -125,7 +125,7 @@ export interface ReviewerConfig {
   systemOneScopeAlignmentThreshold: number;
   /** Outcome confidence an allow with incomplete evidence must reach. Default 0.7. */
   systemOneIncompleteEvidenceConfidenceThreshold: number;
-  /** Generic System One provider. Trusted global config only; absent by default. */
+  /** Trusted global config only. */
   systemOneProvider?: SystemOneProviderConfig;
   /** Read through resolveSystemOneRouting, which applies the Jev and escalationReviewer conditions. */
   systemOneEscalation: SystemOneEscalationMode;
