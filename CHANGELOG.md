@@ -86,6 +86,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Script, Git and ssh evidence, including a verified ssh script, now start from the directory the
+  shell tool was asked to run in (`workdir`) instead of the session directory when the request
+  states a `workdir`. Read access is still limited to the approved roots, and a `workdir` that is
+  not an existing directory gives unavailable evidence.
 - Reviewer evidence is redacted before it is serialized, so a credential inside a quoted string in a
   script, SSH, package-script, git or pending-action section is replaced with a marker instead of
   surviving with escaped quotes.

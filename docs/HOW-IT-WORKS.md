@@ -328,6 +328,9 @@ The directory follows `cd` and `pushd` through conditions, loops, braces and pip
 command text cannot tell which directory a later command runs in (a function, `eval` or `source`,
 a here-document after a `cd`), its relative paths are reported as unresolved instead of being read
 from a guessed directory.
+When the shell request states a `workdir`, that directory (followed to its real path) is where the
+command starts, and relative paths in script, ssh, package-script and Git evidence resolve from it.
+A `workdir` that is not an existing directory leaves those paths unresolved.
 
 Git state inspection is contained to the same roots. A `cd /other/repo && git …` or
 `git -C /other/repo …` yields an explicitly unavailable snapshot instead of reading an unrelated

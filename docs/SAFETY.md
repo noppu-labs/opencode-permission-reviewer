@@ -454,6 +454,11 @@ program path there (`sh -c 'echo $(date); ./x.sh'`) is not counted.
 - SSH commands and executable stdin receive bounded, untrusted action enrichment. Enrichment never
   makes an approval decision on its own. [Evidence enrichment](HOW-IT-WORKS.md#evidence-enrichment)
   describes what is collected.
+- When the shell request states a `workdir`, enrichment starts from that directory, followed to its
+  real path, and relative paths resolve there. The read roots do not move: a `workdir` outside the
+  session directory, the worktree and `/tmp/opencode` still yields blocked or unavailable evidence.
+  A `workdir` that is not an existing directory yields unavailable evidence; the session
+  directory is never used in its place.
 - Synthetic compaction and control messages are excluded from authorization evidence.
 
 Long-session user intent is recovered separately from recent operational context, and later
