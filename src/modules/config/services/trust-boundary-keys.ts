@@ -9,6 +9,9 @@ export const TRUST_BOUNDARY_KEYS: ReadonlySet<string> = new Set([
   "confidenceThreshold",
   "systemOneConfidenceThreshold",
   "systemOneReasoningThreshold",
+  "systemOneSupportingConfidenceThreshold",
+  "systemOneScopeAlignmentThreshold",
+  "systemOneIncompleteEvidenceConfidenceThreshold",
   "audit",
   "auditPath",
   "model",
@@ -104,4 +107,7 @@ export const CONFIDENCE_FLOOR_KEYS = [
   "confidenceThreshold",
   "systemOneConfidenceThreshold",
   "systemOneReasoningThreshold",
+  "systemOneSupportingConfidenceThreshold",
+  "systemOneScopeAlignmentThreshold",
+  "systemOneIncompleteEvidenceConfidenceThreshold",
 ] as const;

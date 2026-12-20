@@ -12,6 +12,7 @@ import {
   REVIEWER_SYSTEM_PROMPT,
 } from "../../context/services/prompt/policy.ts";
 import type { SystemOneState } from "./review.ts";
+import { withoutKey } from "./system-one-key-scrub.ts";
 import { SYSTEM_ONE_QUESTIONS } from "./system-one-questions.ts";
 
 export type SystemOneInvoke = (
@@ -80,12 +81,16 @@ export function createSystemOneInvoker(
   return async (state: SystemOneState, signal: AbortSignal) => {
     const deadline = AbortSignal.timeout(config.timeoutMs);
     const boundedSignal = AbortSignal.any([signal, deadline]);
-    const { data } = await client
-      .systemOne(
-        { model: modelID, state, questions: SYSTEM_ONE_QUESTIONS },
-        { signal: boundedSignal, timeout: config.timeoutMs },
-      )
-      .withResponse();
-    return data;
+    try {
+      const { data } = await client
+        .systemOne(
+          { model: modelID, state, questions: SYSTEM_ONE_QUESTIONS },
+          { signal: boundedSignal, timeout: config.timeoutMs },
+        )
+        .withResponse();
+      return data;
+    } catch (error) {
+      throw withoutKey(error, apiKey);
+    }
   };
 }

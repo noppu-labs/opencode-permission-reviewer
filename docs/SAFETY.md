@@ -39,6 +39,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   configuration can widen that matrix.
 - An `allow` the reviewer judged misaligned with the user's intent escalates, and so does an
   `allow` at medium or high risk with insufficient evidence.
+- System One's allow gates (`systemOneSupportingConfidenceThreshold`, `systemOneScopeAlignmentThreshold`
+  and `systemOneIncompleteEvidenceConfidenceThreshold`) are floors. A project config may raise them
+  but cannot lower a trusted value; the effective policy hash covers them.
 - Invalid, low-confidence, or inconsistent output never becomes an approval, and neither do
   reviewer errors or timeouts.
 - A degraded trusted config (see [Degraded config](CONFIGURATION.md#degraded-config)), or evidence

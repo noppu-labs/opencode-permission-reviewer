@@ -35,10 +35,16 @@ const FLOORS: Array<
   | "confidenceThreshold"
   | "systemOneConfidenceThreshold"
   | "systemOneReasoningThreshold"
+  | "systemOneSupportingConfidenceThreshold"
+  | "systemOneScopeAlignmentThreshold"
+  | "systemOneIncompleteEvidenceConfidenceThreshold"
 > = [
   "confidenceThreshold",
   "systemOneConfidenceThreshold",
   "systemOneReasoningThreshold",
+  "systemOneSupportingConfidenceThreshold",
+  "systemOneScopeAlignmentThreshold",
+  "systemOneIncompleteEvidenceConfidenceThreshold",
 ];
 
 describe("the project layer cannot set a trusted-only key", () => {

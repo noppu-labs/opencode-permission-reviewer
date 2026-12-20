@@ -25,6 +25,9 @@ const NUMBER_KNOBS: Knob[] = [
   ["confidenceThreshold", 0.5, 1],
   ["systemOneConfidenceThreshold", 0.3, 1],
   ["systemOneReasoningThreshold", 0, 1],
+  ["systemOneSupportingConfidenceThreshold", 0, 1],
+  ["systemOneScopeAlignmentThreshold", 0, 1],
+  ["systemOneIncompleteEvidenceConfidenceThreshold", 0, 1],
 ];
 
 function resolved(key: string, value: unknown): unknown {

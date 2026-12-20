@@ -2,8 +2,14 @@ import { describe, expect, test } from "bun:test";
 import type { ActorContext } from "../src/kernel/actor-context-types.ts";
 import type { PolicyRule } from "../src/kernel/reviewer-config.ts";
 import type { CapabilityAssessment } from "../src/modules/analysis/capability/models/capability-types.ts";
-import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
-import { evaluatePolicy } from "../src/modules/policy/policy-engine.ts";
+import {
+  DEFAULT_CONFIG,
+  resolveConfig,
+} from "../src/modules/config/services/config.ts";
+import {
+  evaluatePolicy,
+  hashEffectivePolicy,
+} from "../src/modules/policy/policy-engine.ts";
 import { PROFILE_TEMPLATES } from "../src/modules/policy/profile-templates.ts";
 
 function cap(
@@ -214,6 +220,19 @@ describe("policy engine — basics", () => {
       evaluatePolicy(cap(), undefined, config, r1).effectivePolicyHash,
     ).not.toBe(
       evaluatePolicy(cap(), undefined, config, r2).effectivePolicyHash,
+    );
+  });
+
+  test.each([
+    ["systemOneConfidenceThreshold", 0.6],
+    ["systemOneReasoningThreshold", 0.5],
+    ["systemOneSupportingConfidenceThreshold", 0.4],
+    ["systemOneScopeAlignmentThreshold", 0.6],
+    ["systemOneIncompleteEvidenceConfidenceThreshold", 0.8],
+  ])("changing %s changes the effective policy hash", (key, value) => {
+    const base = hashEffectivePolicy([], resolveConfig({}));
+    expect(hashEffectivePolicy([], resolveConfig({ [key]: value }))).not.toBe(
+      base,
     );
   });
 });

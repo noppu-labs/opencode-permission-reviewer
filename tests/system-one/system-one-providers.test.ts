@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { SYSTEM_ONE_PROVIDERS } from "../../src/modules/config/models/system-one-providers.ts";
+import {
+  SYSTEM_ONE_PROVIDERS,
+  sameOrDatedModel,
+} from "../../src/modules/config/models/system-one-providers.ts";
 import { resolveConfig } from "../../src/modules/config/services/config.ts";
 import { isSystemOneReviewerModel } from "../../src/modules/config/services/reviewer-model.ts";
 import { parseSystemOneReview } from "../../src/modules/reviewer/services/review.ts";
@@ -289,6 +292,54 @@ describe("OpenRouter System One provider", () => {
         escalationReviewer: { model: "openrouter/typesafe/jev-1.14" },
       }).escalationReviewer,
     ).toBeUndefined();
+  });
+
+  test("liquid and baseten accept a dated response model, not another model", () => {
+    const liquid = SYSTEM_ONE_PROVIDERS["liquid-ai"];
+    expect(liquid?.acceptsResponse("d1.2", "d1.2-20261201")).toBe(true);
+    expect(liquid?.acceptsResponse("d1.2", "d1.2")).toBe(true);
+    expect(liquid?.acceptsResponse("d1.2", "d1.3-20261201")).toBe(false);
+    expect(liquid?.acceptsResponse("d1.2", "d1.2-2026120")).toBe(false);
+    const baseten = SYSTEM_ONE_PROVIDERS.baseten;
+    expect(
+      baseten?.acceptsResponse(
+        "decision-models/baseten-a",
+        "decision-models/baseten-a-20261201",
+      ),
+    ).toBe(true);
+    expect(
+      baseten?.acceptsResponse(
+        "decision-models/baseten-a",
+        "decision-models/baseten-b",
+      ),
+    ).toBe(false);
+    expect(
+      SYSTEM_ONE_PROVIDERS.subq?.acceptsResponse(
+        "subq-snap-1.3",
+        "subq-snap-1.3-20261201",
+      ),
+    ).toBe(false);
+  });
+
+  test("sameOrDatedModel escapes the model id and needs eight digits", () => {
+    expect(sameOrDatedModel("d1.2", "d1x2")).toBe(false);
+    expect(sameOrDatedModel("d1.2", "d1.2-20261201")).toBe(true);
+    expect(sameOrDatedModel("d1.2", "d1.2-20261201x")).toBe(false);
+  });
+
+  test("openrouter accepts later liquid families but not a bare d10", () => {
+    for (const model of [
+      "openrouter/liquid/d2",
+      "openrouter/liquid/d2.1",
+      "openrouter/liquid/d3-beta",
+      "openrouter/~liquid/d2-latest",
+    ])
+      expect(isSystemOneReviewerModel(model)).toBe(true);
+    for (const model of [
+      "openrouter/liquid/d10",
+      "openrouter/liquid/d2-latest",
+    ])
+      expect(isSystemOneReviewerModel(model)).toBe(false);
   });
 
   test("an unlisted family release is System One", () => {
