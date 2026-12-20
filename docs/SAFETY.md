@@ -98,14 +98,15 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ### Live settings
 
-On V2 the enforcement mode, the escalation mode, the review budget and `debug` reload at the next
-review when a config file changes (see [Live reload](CONFIGURATION.md#live-reload-v2)). Each review
-runs under one copy of the config, read when it starts, so an edit never changes a review in
-flight. The audit's `effectiveConfigHash` is the hash of that per-review copy, and the status RPC
-reports the current one. A global file that becomes malformed or unreadable blocks automatic
-approval until it is fixed, and the running session keeps its last good enforcement and escalation
-modes instead of falling back to the defaults. A write to the global config file by an agent still
-always goes to you.
+On V2 the enforcement mode, the review budget and `debug` reload at the next review when a config
+file changes (see [Live reload](CONFIGURATION.md#live-reload-v2)); the escalation mode and every
+other setting load at startup. Each review runs under one copy of the config, read when it starts,
+so an edit never changes a review in flight. The audit's `effectiveConfigHash` is the hash of that
+per-review copy, including the emergency brake in force, and the status RPC reports the current
+one. A global or project file that becomes malformed, unreadable or missing after it was read
+blocks automatic approval until a readable file returns, and the running session keeps its last
+good live settings instead of falling back to the defaults. So does a mistyped value in the global
+file, for that setting. A write to the global config file by an agent still always goes to you.
 
 ### Emergency brake settings
 

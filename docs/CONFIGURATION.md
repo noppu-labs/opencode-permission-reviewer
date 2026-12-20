@@ -331,24 +331,29 @@ normalized back to defaults.
 
 ## Live reload (V2)
 
-On V2, `enforcementMode`, `escalationMode`, `reviewBudgetMs` and `debug` take effect at the next
-review after the global or project config file changes, with no restart. The server re-runs the
-same loader as at startup when either file changes, so inline options, the project layer and the
-trust boundary apply as they did. Every other key, including `model`, `variant`,
-`escalationReviewer`, `timeoutMs`, the thresholds and `audit`, still loads once at startup. V1 loads
-everything at startup.
+On V2, `enforcementMode`, `reviewBudgetMs` and `debug` take effect at the next review after the
+global or project config file changes, with no restart. The server re-runs the same loader as at
+startup when either file changes, so inline options, the project layer and the trust boundary
+apply as they did. Every other key, including `escalationMode`, `model`, `variant`,
+`escalationReviewer`, `timeoutMs`, the thresholds and `audit`, still loads once at startup. V1
+loads everything at startup.
 
 - Each review keeps the config it started with. A file edit during a review applies to the next
-  one, and the review's audit record carries the hash of the config that decided it. That hash is
-  taken over the config with sorted keys, so a config reached by an edit hashes the same as that
-  config loaded at startup.
-- A global file that becomes malformed or unreadable keeps the last good `enforcementMode`,
-  `escalationMode`, `reviewBudgetMs` and `debug`, and reports the new degradation, so a bad edit
-  never loosens a running session. The next valid write clears it.
-- Removing a key from the file returns it to the default. Deleting the whole global file does the
-  same.
-- A reload prints the loader's warnings for a file that changed, so a file with an invalid value is
-  warned about on each edit of either file.
+  one, and the review's audit record carries the hash of the config that decided it. The hash is
+  taken over the config with sorted keys and includes the `emergencyBrake` settings in force, so a
+  config reached by an edit hashes the same as that config loaded at startup, and it differs from
+  hashes in older audit records.
+- A reload never relaxes a live setting because a source stopped being usable. A global or project
+  file that is malformed or unreadable, or that was read earlier and is now missing, keeps the last
+  good `enforcementMode`, `reviewBudgetMs` and `debug` and reports a degradation, so automatic
+  approval stays off until a readable file returns. A value in the global file that the loader
+  would replace with a default (for example a mistyped `enforcementMode`) keeps that setting's last
+  good value. A file that was absent at startup and is still absent uses the defaults.
+- Removing a key from a readable file returns it to the default.
+- On V2 the `status` RPC reports the live `configDegraded` and the live hash. `configWarnings`,
+  `model` and `variant` are those of startup.
+- A reload prints the loader's warnings about an unusable file, an invalid escalation reviewer or
+  dropped policy rules, on each edit of either file. The per-value warnings are not printed again.
 
 ## Degraded config
 

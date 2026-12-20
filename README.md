@@ -128,7 +128,7 @@ Restart OpenCode fully after installing or rebuilding, because the host loads pl
 startup. Then ask the agent to run something safe, such as `printf hello`; it should run
 normally. A denied action returns a short reason the agent can act on.
 
-On V2, `enforcementMode`, `escalationMode`, `reviewBudgetMs` and `debug` apply at the next review
+On V2, `enforcementMode`, `reviewBudgetMs` and `debug` apply at the next review
 after you edit the config file, with no restart; see
 [Live reload](docs/CONFIGURATION.md#live-reload-v2).
 
