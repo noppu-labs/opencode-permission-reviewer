@@ -33,6 +33,8 @@ export interface Script {
   panel?: Array<PanelSettings | undefined>;
   /** The panel settings in the file. */
   panelFile?: ReturnType<PermissionsMenuDeps["readPanel"]>;
+  /** Successive reads of the panel file; the last one repeats. */
+  panelFiles?: Array<ReturnType<PermissionsMenuDeps["readPanel"]>>;
   /** What a panel write answers; the file's settings with the edit by default. */
   panelWriteResult?: Awaited<ReturnType<PermissionsMenuDeps["writePanel"]>>;
   /** Which keys reload live; none by default. */
@@ -89,6 +91,7 @@ export function harness(script: Script = {}): Harness {
   const waits: number[] = [];
   const panelWrites: PanelEdit[] = [];
   const panel = [...(script.panel ?? [])];
+  const files = [...(script.panelFiles ?? [])];
   let serverCalls = 0;
   let reads = 0;
   const deps = {
@@ -117,7 +120,9 @@ export function harness(script: Script = {}): Harness {
       writes.push(edit);
       return script.writeResult ?? { ok: true, settings: settings() };
     },
-    readPanel: () => script.panelFile ?? { status: "ok", settings: PANEL },
+    readPanel: () =>
+      (files.length > 1 ? files.shift() : files[0]) ??
+      script.panelFile ?? { status: "ok", settings: PANEL },
     writePanel: async (edit: PanelEdit) => {
       panelWrites.push(edit);
       const stored =

@@ -374,6 +374,9 @@ test("TUI still starts when the host rejects the keymap layer", async () => {
 });
 
 test("/permission-reviewer shows the settings the server reports", async () => {
+  const home = mkdtempSync(join(tmpdir(), "permissions-menu-"));
+  brakeFile.push(home);
+  setGlobalConfigPathForTests(join(home, "permission-reviewer.jsonc"));
   const fixture = permissionsHost({
     status: {
       emergencyBrake: {
@@ -394,6 +397,7 @@ test("/permission-reviewer shows the settings the server reports", async () => {
       "Device destruction  on · brake off",
       "Credential export  off · brake off",
       "Trusted hosts  1 · a.example.com",
+      "Safety modes ›",
     ]);
   } finally {
     dispose();

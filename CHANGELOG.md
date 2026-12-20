@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The OpenCode V2 permissions menu has a Settings category with a Safety modes section, where you
+  can change `enforcementMode` and `escalationMode`. A change that loosens a mode asks first, and
+  the server reports these values in its status.
 - `systemOneSupportingConfidenceThreshold`, `systemOneScopeAlignmentThreshold` and
   `systemOneIncompleteEvidenceConfidenceThreshold` set the three System One allow gates. Defaults
   keep today's values (0.3, 0.5, 0.7); a project config can raise them but not lower them.
