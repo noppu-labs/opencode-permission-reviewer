@@ -66,6 +66,11 @@ const ROWS: Array<[string, string, string[]]> = [
   ["git checkout main -- a.txt", "checkout", ["a.txt"]],
   ["git restore -- a.txt", "restore", ["a.txt"]],
   ["git checkout -tf main", "checkout", ["main"]],
+  ["git checkout -f -b topic", "checkout", ["topic", ":/"]],
+  ["git checkout -B topic -f", "checkout", ["topic", ":/"]],
+  ["git checkout -fb topic", "checkout", ["topic", ":/"]],
+  ["git checkout -f --detach", "checkout", [":/"]],
+  ["git checkout --force --orphan topic", "checkout", ["topic", ":/"]],
 ];
 
 describe("Git discard planning", () => {

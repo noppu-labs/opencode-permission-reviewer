@@ -80,7 +80,6 @@ const DISCARD_VALUE_OPTIONS = [
   "--inter-hunk-context",
 ];
 
-/** Marker target for paths read from a file the plan cannot see. */
 const PATHSPEC_FROM_FILE_TARGET = "<pathspec-from-file>";
 
 /** Options after which `checkout` creates or detaches a branch rather than
@@ -94,14 +93,17 @@ function isLongOption(word: string, name: string, minimum: string): boolean {
   return name.startsWith(written) && written.startsWith(minimum);
 }
 
-/** Nothing in the working tree is overwritten: only the index changes, or a
- *  branch is created or detached. */
+/** Nothing in the working tree is overwritten: only the index changes, or
+ *  `checkout` creates or detaches a branch without forcing it. */
 function discardsNothing(
   subcommand: "checkout" | "restore",
   options: string[],
 ): boolean {
   if (subcommand === "checkout")
-    return options.some((option) => CHECKOUT_BRANCH_OPTIONS.includes(option));
+    return (
+      !options.some(isForce) &&
+      options.some((option) => CHECKOUT_BRANCH_OPTIONS.includes(option))
+    );
   const staged = (option: string): boolean =>
     option === "-S" || isLongOption(option, "--staged", "--st");
   const worktree = (option: string): boolean =>
@@ -132,8 +134,7 @@ function isForce(word: string): boolean {
   return /^-[^bBUtf-]*f/.test(word);
 }
 
-/** The paths a `checkout` or `restore` would overwrite in the working tree.
- *  `args` is the words after the subcommand. */
+/** The paths a `checkout` or `restore` would overwrite in the working tree. */
 export function discardedPaths(
   subcommand: "checkout" | "restore",
   args: string[],
