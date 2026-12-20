@@ -114,7 +114,8 @@ describe("trackCommandDirectories across shell constructs", () => {
       "command cd /etc && rm foo",
     ])
       expect(dirs(command)[1]).toStrictEqual(certain("/etc"));
-    // After `!`, bash 3.2 runs `time` as the external program, so a timed cd may stay put.
+    // The tracker assumes `time` may run as the external program (bash 3.2 does after `!`), so
+    // a timed cd may stay put.
     for (const command of [
       "time cd /etc && rm foo",
       "time -p cd /etc && rm foo",

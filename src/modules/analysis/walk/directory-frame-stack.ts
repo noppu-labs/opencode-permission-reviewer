@@ -69,7 +69,8 @@ export class FrameStack {
     this.visible += 1;
   }
 
-  /** From here on nothing is known: a function or eval may have redefined any command. */
+  /** From here on nothing is known, for `reason` (by default, a function or eval that may have
+   *  redefined any command). */
   protected poisonNow(reason = FUNCTION_OR_EVAL): void {
     this.poison ??= reason;
   }

@@ -16,8 +16,8 @@ export interface SegmentHead {
   readonly runs: boolean;
   /** Whether an assignment or a `command`/`builtin` prefix came before the command word. */
   readonly prefixed: boolean;
-  /** Whether a `time` word came before the command, which bash 3.2 reads as the external
-   *  program after `!`. */
+  /** Whether a `time` word came before the command. After `!`, bash 3.2 runs `time` as the
+   *  external program; the walk assumes that for any `time`. */
   readonly timed: boolean;
 }
 
@@ -132,7 +132,7 @@ export function setsUnmodelledState(head: SegmentHead): boolean {
     return !args.every((arg, index) => plainSetArgument(arg, index, args));
   if (word === "shopt")
     return !args.every((arg) => arg.startsWith("-") || PLAIN_SHOPTS.has(arg));
-  // An EXIT trap runs after every command; any other trap may run between them.
+  // An EXIT trap runs only when the shell exits; any other trap may run between commands.
   return word === "trap" && !trapsExitOnly(args);
 }
 

@@ -81,8 +81,8 @@ export class DirectorySpace {
             : "preceding cd target is unresolved",
       };
     const options = leadingOptions(args);
-    // `-P` and `-e` resolve symbolic links, which the tracker cannot see; pushd options do not
-    // even change directory.
+    // A cd option other than `-L` (`-P`, `-e`) resolves symbolic links, which the tracker cannot
+    // see; any pushd option is untracked too (`-n` skips the cd).
     if (
       options.some((option) => verb === "pushd" || /[^L]/.test(option.slice(1)))
     )

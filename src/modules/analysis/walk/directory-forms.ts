@@ -1,6 +1,6 @@
 // The forms the working-directory walk recognises but does not model, and the words it treats as
-// moving the shell or running code it cannot see. Each one met in the walk makes every later
-// command unknown.
+// moving the shell or running code it cannot see. An unmodelled form or a code-running word makes
+// every later command unknown; cd, pushd and popd move the directory set instead.
 
 import {
   isExpandedWord,
@@ -58,7 +58,7 @@ export function closesCompound(head: SegmentHead): number {
   return braces + (word === "fi" || word === "done" || word === "esac" ? 1 : 0);
 }
 
-// `((` starting a command, or `for ((`: two parentheses with nothing between them.
+// `((` starting a command, or `for ((` or `select ((`: two parentheses with nothing between them.
 function opensArithmetic(
   segment: Neighbours,
   head: SegmentHead,
