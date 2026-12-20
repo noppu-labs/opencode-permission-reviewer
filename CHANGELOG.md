@@ -47,7 +47,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the three gates, so its value changes once after upgrading.
 - Liquid AI and Baseten System One models may answer with a release-date suffix. OpenRouter accepts
   later Liquid families (`liquid/d2…`).
-- Requests to a generic endpoint never follow redirects, refuse plain HTTP to a non-loopback host unless `allowInsecureHTTP` is set, and keep the key out of error text.
 - Requests to a generic endpoint never follow redirects, refuse plain HTTP to a non-loopback host
   unless `allowInsecureHTTP` is set, and keep the key out of error text.
 
