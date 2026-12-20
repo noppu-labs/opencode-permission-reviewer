@@ -269,7 +269,11 @@ The targets are the global config file, its directory, `~/.config/opencode`, and
 `$XDG_CONFIG_HOME/opencode` when that variable is an absolute path, each of these directories also
 with its symlinks resolved, and the real location of `permission-reviewer.jsonc`, `opencode.json`,
 `opencode.jsonc`, `config.json`, `tui.json`, `plugin` or `plugins` in them when that entry is a
-link to somewhere outside them. A path reaches a target when:
+link to somewhere outside them. The instruction and config files the reviewer session can load are
+targets too: the reviewer's own directories, `~/.local/share/opencode/permission-reviewer-isolated`
+and `~/.local/share/opencode/permission-reviewer-isolated-v2`, and `AGENTS.md`, `CLAUDE.md`,
+`CONTEXT.md`, `opencode.json`, `opencode.jsonc` and `.opencode` in each directory from
+`~/.local/share/opencode` up to your home directory. A path reaches a target when:
 
 - its segments can expand to the target or something in it. A segment with `*`, `?` or `[..]` has
   to match the target's segment as a wildcard, where `*` stands for any run of characters and `?`

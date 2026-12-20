@@ -83,7 +83,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/review-result-gates.ts":
     "d9fef32d812ba90ee99ea570412eddd5fb8fc690",
   "src/modules/review/services/protected-config.ts":
-    "a4a61a13523bbd1617478e6d2a9ed77004349646",
+    "45b3fafddcd358f78e524274930f9a2ad5799bd5",
   "src/modules/review/services/protected-config-reach.ts":
     "70c12e27be4f1e1c9941bb62a6b1cd4f90edf2cd",
   "src/modules/review/services/protected-config-text.ts":
@@ -94,6 +94,10 @@ export const PINNED_BLOBS = {
     "a6e6013ebfc25993f6810164ca4148ea01f57b50",
   "src/modules/review/services/shell-quoted-words.ts":
     "17fb5849ff89331c6d1c14b13bb95435d1d0022f",
+  "src/modules/review/services/reviewer-location-targets.ts":
+    "17901028b2a3e4c81dee26a945971dc3c21e5ee1",
+  "src/kernel/reviewer-locations.ts":
+    "25b1d7ba5bc400fa5a282d111f1271f669178e8e",
   "src/modules/review/services/wildcard-match.ts":
     "b64226c6ee34442d178b06c8f8d9d9b7fc468988",
   "src/modules/analysis/brake/emergency-brake.ts":

@@ -5,6 +5,7 @@ import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
 import { physicalPath } from "./protected-config-reach.ts";
 import { textReaches } from "./protected-config-text.ts";
+import { reviewerLocationTargets } from "./reviewer-location-targets.ts";
 import { joinContinuedLines } from "./shell-path-words.ts";
 import { within } from "./shell-pattern-segments.ts";
 
@@ -78,8 +79,8 @@ export function touchesProtectedConfig(
 }
 
 /** The protected directory in its stated and physical forms, OpenCode's own
- *  config directory, and the real location of each linked entry that lives
- *  outside it. */
+ *  config directory, the real location of each linked entry that lives
+ *  outside it, and what a reviewer session loads from its location. */
 function reachTargets(protectedPaths: Set<string>): string[] {
   const targets = new Set<string>();
   for (const path of protectedPaths) targets.add(dirname(path));
@@ -94,6 +95,7 @@ function reachTargets(protectedPaths: Set<string>): string[] {
       if (!directories.some((known) => within(real, known))) targets.add(real);
     }
   }
+  for (const path of reviewerLocationTargets()) targets.add(path);
   for (const path of protectedPaths) targets.add(path);
   return [...targets];
 }

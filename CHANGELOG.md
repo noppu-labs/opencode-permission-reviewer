@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command substitutions, and symlinks, including dangling ones and links before a `..` step. It
   covers `bash` and file tools alike, and resolves a relative `workdir` against the session
   directory. Input too long or too deeply nested to check in full goes to the user.
+- The protected-config rule also protects the instruction and config files the reviewer session can
+  load: the reviewer's own directories under `~/.local/share/opencode`, and `AGENTS.md`,
+  `CLAUDE.md`, `CONTEXT.md`, `opencode.json`, `opencode.jsonc` and `.opencode` in each directory
+  from there up to the home directory.
 
 ### Fixed
 
