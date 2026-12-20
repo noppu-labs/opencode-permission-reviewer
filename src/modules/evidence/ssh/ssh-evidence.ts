@@ -1,7 +1,8 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { evidenceJson } from "../../../utils/evidence-json.ts";
-import { shellCommandSegmentsWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
+import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import { type FileEvidence, sha256 } from "../files/file-evidence.ts";
+import { startSegments } from "../files/start-segments.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
 import { sourceCommand } from "../providers/source-command.ts";
 import {
@@ -37,6 +38,7 @@ export async function enrichSshEvidence(
   directory: string,
   worktree: string,
   maxChars: number,
+  start: StartDirectory = { directory },
 ): Promise<SshEnrichmentResult> {
   if (request.permission !== "bash") return { text: "", audit: [] };
   const command = sourceCommand(request);
@@ -45,7 +47,7 @@ export async function enrichSshEvidence(
   // pipelines (same representation the local-script and git enrichments use)
   // so a stdin source resolves where the producing command runs, not against
   // the ssh segment's directory.
-  const segments = shellCommandSegmentsWithDirectory(command, directory);
+  const segments = startSegments(command, start);
   const scope: EvidenceScope = { directory, worktree, maxChars };
   const records: Array<Record<string, unknown>> = [];
   const audit: SshAuditSummary[] = [];

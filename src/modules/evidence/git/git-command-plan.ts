@@ -5,7 +5,8 @@ import {
   recordExecutionDirectory,
   settledExecutionDirectory,
 } from "../../analysis/git/git-execution-directory.ts";
-import { shellCommandSegmentsWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
+import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
+import { startSegments } from "../files/start-segments.ts";
 import {
   discardedPaths,
   plannedInvocation,
@@ -82,6 +83,7 @@ function recordSubcommand(
 export function plannedActions(
   command: string,
   directory: string,
+  start: StartDirectory = { directory },
 ): PlannedGitActions {
   const result: PlannedGitActions = {
     relevant: false,
@@ -97,7 +99,7 @@ export function plannedActions(
   const executionDirectories = new Set<string>();
   const directoryReasons = new Set<string>();
 
-  for (const segment of shellCommandSegmentsWithDirectory(command, directory)) {
+  for (const segment of startSegments(command, start)) {
     const invocation = plannedInvocation(segment.tokens);
     if (invocation === undefined) continue;
     const { tokens, prefix, subcommand, index } = invocation;

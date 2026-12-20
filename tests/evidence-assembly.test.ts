@@ -43,6 +43,7 @@ const SCOPE = JSON.stringify({
   directory: "/repo",
   worktree: "/repo",
   maxChars: DEFAULT_CONFIG.maxEnrichmentChars,
+  start: { directory: "/repo" },
 });
 const LIMIT = Math.max(
   DEFAULT_CONFIG.historyMessages,

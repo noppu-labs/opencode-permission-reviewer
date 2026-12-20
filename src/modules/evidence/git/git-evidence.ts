@@ -1,5 +1,6 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { evidenceJson } from "../../../utils/evidence-json.ts";
+import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import { sourceCommand } from "../providers/source-command.ts";
 import { plannedActions } from "./git-command-plan.ts";
 import { verifiedInspection } from "./git-inspection-gate.ts";
@@ -29,10 +30,11 @@ export async function enrichGitEvidence(
   directory: string,
   maxChars: number,
   worktree?: string,
+  start: StartDirectory = { directory },
 ): Promise<GitEnrichmentResult> {
   if (request.permission !== "bash") return { text: "" };
   const command = sourceCommand(request);
-  const planned = plannedActions(command, directory);
+  const planned = plannedActions(command, directory, start);
   if (!planned.relevant) return { text: "" };
   const publicPlanned = {
     ...planned,
