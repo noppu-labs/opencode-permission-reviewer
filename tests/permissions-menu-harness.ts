@@ -9,6 +9,7 @@ import type {
 } from "../src/modules/config/models/panel-keys.ts";
 import type { BrakeSettingsEdit } from "../src/modules/config/services/brake-settings-file.ts";
 import { resolvePanelSettings } from "../src/modules/config/services/panel-settings.ts";
+import type { ProviderEdit } from "../src/modules/config/services/provider-edit.ts";
 import {
   openPermissionsMenu,
   type PermissionsMenuDeps,
@@ -42,6 +43,10 @@ export interface Script {
   warnings?: string[];
   /** What a panel preview answers instead of `warnings`. */
   panelPreview?: Awaited<ReturnType<PermissionsMenuDeps["previewPanel"]>>;
+  /** What a provider preview answers; no warnings by default. */
+  providerPreview?: Awaited<ReturnType<PermissionsMenuDeps["previewProvider"]>>;
+  /** What a provider write answers; success by default. */
+  providerWrite?: Awaited<ReturnType<PermissionsMenuDeps["writeProvider"]>>;
   /** Which keys reload live; none by default. */
   live?: readonly PanelKey[];
 }
@@ -76,6 +81,7 @@ export interface Harness {
   panelWrites: PanelEdit[];
   /** The edits `previewPanel` was asked about. */
   previews: PanelEdit[];
+  providerWrites: ProviderEdit[];
   /** The settings each panel write was based on. */
   panelExpected: Array<PanelSettings | undefined>;
   waits: number[];
@@ -100,6 +106,7 @@ export function harness(script: Script = {}): Harness {
   const waits: number[] = [];
   const panelWrites: PanelEdit[] = [];
   const previews: PanelEdit[] = [];
+  const providerWrites: ProviderEdit[] = [];
   const panelExpected: Array<PanelSettings | undefined> = [];
   const panel = [
     ...(script.panel ??
@@ -167,6 +174,22 @@ export function harness(script: Script = {}): Harness {
         }
       );
     },
+    previewProvider: async () =>
+      script.providerPreview ?? {
+        ok: true as const,
+        settings: PANEL,
+        warnings: script.warnings ?? [],
+      },
+    writeProvider: async (edit: ProviderEdit) => {
+      providerWrites.push(edit);
+      return (
+        script.providerWrite ?? {
+          ok: true as const,
+          settings: PANEL,
+          warnings: [],
+        }
+      );
+    },
     panelSettings: async () => (panel.length > 1 ? panel.shift() : panel[0]),
     reloadOf: (key: PanelKey) =>
       script.live?.includes(key) === true ? "live" : "restart",
@@ -188,6 +211,7 @@ export function harness(script: Script = {}): Harness {
     panelWrites,
     panelExpected,
     previews,
+    providerWrites,
     waits,
     get serverCalls(): number {
       return serverCalls;

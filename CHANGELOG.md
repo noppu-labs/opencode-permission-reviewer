@@ -38,6 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and one that already exists and is not a regular file (a device, a directory, a pipe, a link) is
   refused. A budget or timeout that would leave a System One hand-off too little time shows the
   loader's warning and asks before saving.
+- A Providers section adds, edits and removes the System One provider. It stores only the name of
+  the API key variable, never a key. A base URL is saved as the loader reads it, plain HTTP, removal,
+  an all-models list and a key-shaped variable name ask first, a provider that would leave the
+  escalation reviewer unusable is refused, and a stored provider the loader ignores is shown with the
+  reason and can be removed.
+- Requests to the generic System One provider are enabled, with `baseURL` and `apiKeyEnv` from the
+  global config file.
 
 ### Changed
 

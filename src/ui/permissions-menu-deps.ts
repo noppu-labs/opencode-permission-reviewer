@@ -11,6 +11,11 @@ import {
   writeBrakeSettings,
 } from "../modules/config/services/brake-settings-file.ts";
 import { globalConfigPath } from "../modules/config/services/loader.ts";
+import type { ProviderEdit } from "../modules/config/services/provider-edit.ts";
+import {
+  previewProvider,
+  writeProvider,
+} from "../modules/config/services/provider-file.ts";
 import {
   previewSetting,
   readSettingsFile,
@@ -40,6 +45,9 @@ export function hostPermissionsDeps(
     writePanel: (edit: PanelEdit, expected?: PanelSettings) =>
       writeSetting(path, edit, expected),
     previewPanel: (edit: PanelEdit) => previewSetting(path, edit),
+    previewProvider: (edit: ProviderEdit) => previewProvider(path, edit),
+    writeProvider: (edit: ProviderEdit, expected?: PanelSettings) =>
+      writeProvider(path, edit, expected),
     reloadOf: (key: PanelKey) => PANEL_KEYS[key].reload,
     read: () => readBrakeSettingsFile(path),
     write: (edit: BrakeSettingsEdit) => writeBrakeSettings(path, edit),

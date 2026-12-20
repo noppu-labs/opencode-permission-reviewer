@@ -137,6 +137,12 @@ export const SECTIONS = [
       },
     ],
   },
+  {
+    id: "providers",
+    title: "Providers",
+    // Edited by `openProviders`, which is not a list of panel keys.
+    rows: [],
+  },
 ] as const satisfies readonly Section[];
 
 export type SectionId = (typeof SECTIONS)[number]["id"];

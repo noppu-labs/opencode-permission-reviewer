@@ -4,6 +4,11 @@ import type {
   PanelSettings,
 } from "../modules/config/models/panel-keys.ts";
 import { samePanelValue } from "../modules/config/services/panel-settings.ts";
+import type { ProviderEdit } from "../modules/config/services/provider-edit.ts";
+import type {
+  previewProvider,
+  writeProvider,
+} from "../modules/config/services/provider-file.ts";
 import type {
   previewSetting,
   readSettingsFile,
@@ -26,6 +31,13 @@ export interface PanelMenuDeps extends WaitDeps {
     edit: PanelEdit,
     expected?: PanelSettings,
   ): ReturnType<typeof writeSetting>;
+  /** What `writeProvider` would answer, without writing. */
+  previewProvider(edit: ProviderEdit): ReturnType<typeof previewProvider>;
+  /** Like `writePanel`, for the System One provider. */
+  writeProvider(
+    edit: ProviderEdit,
+    expected?: PanelSettings,
+  ): ReturnType<typeof writeProvider>;
   /** The settings the running reviewer server reports, when it answers. */
   panelSettings(): Promise<PanelSettings | undefined>;
   /** Whether the running server picks the key up without restarting. */

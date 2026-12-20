@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import type { PanelSettings } from "../models/panel-keys.ts";
 import type { Change } from "./brake-settings-edit.ts";
 
 export const EMPTY_OBJECT = "{}";
@@ -11,6 +12,28 @@ export type ReadResult<Settings> =
 
 export type WriteResult<Settings> =
   | { ok: true; settings: Settings }
+  | { ok: false; message: string };
+
+/** What the file holds. `providerIssue` is why a stored `systemOneProvider`
+ *  is not in the settings (the loader would ignore it). */
+export type PanelRead =
+  | {
+      status: "ok" | "missing";
+      settings: PanelSettings;
+      providerIssue?: string;
+    }
+  | { status: "error"; message: string };
+
+/** `warnings` are the config warnings the edit adds; ones the file already
+ *  had are left out. */
+export type PanelWriteResult =
+  | {
+      ok: true;
+      settings: PanelSettings;
+      warnings: string[];
+      /** The file already held the requested value and was not touched. */
+      unchanged?: true;
+    }
   | { ok: false; message: string };
 
 export function errorMessage(error: unknown): string {
