@@ -51,8 +51,8 @@ export interface V2ReviewFixture {
   review: (attempt?: ReviewAttempt) => Promise<ReviewExecutionResult>;
 }
 
-/** Scratch base for a reviewer location, so no test writes under the real home. */
 const scratchBases: string[] = [];
+/** Scratch base for a reviewer location, so no test writes under the real home. */
 export function scratchBase(): string {
   const base = mkdtempSync(join(tmpdir(), "reviewer-isolated-v2-test-"));
   scratchBases.push(base);

@@ -3,14 +3,14 @@ import { rmSync } from "node:fs";
 import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
+import { V2_REVIEWER_BASE } from "../../../kernel/reviewer-locations.ts";
 import { expandHome } from "../../../modules/audit/services/audit.ts";
 import { ensurePrivateDirectory } from "../../../utils/private-directory.ts";
 import { removeAbandonedLocations } from "./abandoned-locations.ts";
 
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
 type Activate = (ctx: Context) => Promise<() => Promise<void>>;
-export const DEFAULT_REVIEWER_BASE =
-  "~/.local/share/opencode/permission-reviewer-isolated-v2";
+export const DEFAULT_REVIEWER_BASE: string = V2_REVIEWER_BASE;
 const KEY = "opencode-permission-reviewer.isolated-activation";
 const symbol = Symbol.for(KEY);
 const globals = globalThis as typeof globalThis & {
@@ -19,7 +19,6 @@ const globals = globalThis as typeof globalThis & {
 const activations: Map<string, Activate> =
   globals[symbol] ?? new Map<string, Activate>();
 globals[symbol] = activations;
-/** How often a live location's timestamp is refreshed. */
 export const REFRESH_INTERVAL_MS = 60 * 60 * 1000;
 const directories = new Map<string, ReturnType<typeof setInterval>>();
 process.once("exit", () => {
@@ -45,8 +44,9 @@ export async function createIsolatedLocation(
   const directory = await mkdtemp(
     join(root, `opencode-reviewer-${process.pid}-`),
   );
-  // Keeps the timestamp fresh so a scan elsewhere (for example another PID
-  // namespace sharing this base) never sees a live location as untouched.
+  // Refreshes the timestamp until the process exits, since a released
+  // location stays on disk, so a scan in another PID namespace sharing this
+  // base does not treat it as abandoned.
   const timer = setInterval(() => {
     const now = new Date();
     utimes(directory, now, now).catch(() => {});
@@ -96,7 +96,6 @@ export async function createIsolatedLocation(
       directory,
       pluginID,
       release: () => {
-        clearInterval(timer);
         activations.delete(key);
       },
     };

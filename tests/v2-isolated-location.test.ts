@@ -125,13 +125,14 @@ test("a live location's timestamp is refreshed", async () => {
   expect(Date.now() - statSync(directory).mtimeMs).toBeLessThan(60 * 1000);
 });
 
-test("the refresh stops after release", async () => {
+test("the refresh continues after release, since the location stays on disk", async () => {
   const { directory, release: stop } = await create(base, 20);
   stop();
   age(directory);
   const aged = statSync(directory).mtimeMs;
-  await wait(200);
-  expect(statSync(directory).mtimeMs).toBe(aged);
+  for (let i = 0; i < 100 && statSync(directory).mtimeMs <= aged; i++)
+    await wait(20);
+  expect(Date.now() - statSync(directory).mtimeMs).toBeLessThan(60 * 1000);
 });
 
 test("the default refresh interval is at most an hour", () => {

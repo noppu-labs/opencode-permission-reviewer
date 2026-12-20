@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { lstat as LStat } from "node:fs/promises";
 import { join } from "node:path";
+import { V1_REVIEWER_BASE } from "../../../kernel/reviewer-locations.ts";
 import type { Logger } from "../../../utils/logger.ts";
 import { ensurePrivateDirectory } from "../../../utils/private-directory.ts";
 import type { RuntimeContext } from "../types.ts";
@@ -61,9 +62,7 @@ export async function setupIsolatedDirectory(
     const { expandHome } = await import(
       "../../../modules/audit/services/audit.ts"
     );
-    const base =
-      ctx.reviewerDirectoryBase ??
-      "~/.local/share/opencode/permission-reviewer-isolated";
+    const base = ctx.reviewerDirectoryBase ?? V1_REVIEWER_BASE;
     const directory = await ensurePrivateDirectory(expandHome(base));
     // Publish the bootstrap before the config that references it. Atomic
     // replacements keep other backends and host processes from observing

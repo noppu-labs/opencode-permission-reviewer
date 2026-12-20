@@ -1,5 +1,6 @@
 import { lstat, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { hasErrorCode } from "../../../utils/errno.ts";
 
 const NAME = /^opencode-reviewer-(\d+)-/;
 const MIN_AGE_MS = 24 * 60 * 60 * 1000;
@@ -10,7 +11,7 @@ function processIsAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    return hasErrorCode(error, "EPERM");
   }
 }
 
@@ -27,10 +28,8 @@ export async function removeAbandonedLocations(
     await Promise.all(
       names.map(async (name) => {
         const pid = Number(NAME.exec(name)?.[1]);
-        // pid 0 would probe this process group.
-        // The pid check only sees this PID namespace. A live location is refreshed
-        // at least hourly, so only one untouched for 24 hours whose process is not
-        // visible here is removed.
+        // pid 0 would probe this process group. isAlive only sees this PID
+        // namespace, so the 24-hour mtime check decides for processes it cannot see.
         if (!Number.isSafeInteger(pid) || pid <= 0 || isAlive(pid)) return;
         const path = join(base, name);
         try {
