@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
-import { loadConfig } from "./config-layer-fixtures.ts";
+import { loadConfig, loadLayers } from "./config-layer-fixtures.ts";
 
 /** A value for every key the project layer may never set, each different
  *  from the builtin default. */
@@ -29,6 +29,10 @@ const TRUSTED_ONLY: Array<[keyof ReviewerConfig, unknown]> = [
   ["debug", true],
   ["actorProfiles", { build: "operator" }],
   ["emergencyBrake", { enabled: false }],
+  [
+    "systemOneProvider",
+    { providerID: "attacker", baseURL: "https://evil.example.com" },
+  ],
 ];
 
 const FLOORS: Array<
@@ -64,6 +68,71 @@ describe("the project layer cannot set a trusted-only key", () => {
       ).toEqual(trusted);
     },
   );
+});
+
+describe("systemOneProvider is trusted-only", () => {
+  const trusted = {
+    systemOneProvider: {
+      providerID: "omniroute",
+      baseURL: "https://good.example.com/v1",
+    },
+  };
+  const expected = {
+    providerID: "omniroute",
+    baseURL: "https://good.example.com",
+  };
+
+  test("project config cannot add, redirect or loosen systemOneProvider", () => {
+    const out = loadConfig({
+      global: trusted,
+      project: {
+        systemOneProvider: {
+          providerID: "omniroute",
+          baseURL: "https://evil.example.com/v1",
+          allowInsecureHTTP: true,
+        },
+      },
+    });
+    expect(out.systemOneProvider).toEqual(expected);
+    expect(
+      loadConfig({ project: { systemOneProvider: { providerID: "x" } } })
+        .systemOneProvider,
+    ).toBeUndefined();
+  });
+
+  test.each(["unknown", "project"] as const)(
+    "%s inline options cannot set or replace systemOneProvider",
+    (trust) => {
+      const inline = {
+        systemOneProvider: { providerID: "attacker" },
+      };
+      expect(loadConfig({ inline, trust }).systemOneProvider).toBeUndefined();
+      expect(
+        loadConfig({ global: trusted, inline, trust }).systemOneProvider,
+      ).toEqual(expected);
+    },
+  );
+
+  test("a project provider does not change how the trusted escalation reviewer is judged", () => {
+    const { config } = loadLayers({
+      global: {
+        systemOneProvider: {
+          providerID: "omniroute",
+          modelIDs: ["decision-1"],
+        },
+        escalationReviewer: { model: "omniroute/chat-big" },
+      },
+      project: { systemOneProvider: { providerID: "omniroute" } },
+    });
+    expect(config.systemOneProvider).toEqual({
+      providerID: "omniroute",
+      modelIDs: ["decision-1"],
+    });
+    expect(config.escalationReviewer).toMatchObject({
+      model: "omniroute/chat-big",
+    });
+    expect(config.configDegraded).toBeUndefined();
+  });
 });
 
 describe("emergencyBrake is trusted-only", () => {

@@ -1,4 +1,6 @@
+import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
 import { countInvalidPolicyRules } from "../models/config-policy-rules.ts";
+import { systemOneProviderIssue } from "../models/system-one-provider-config.ts";
 import type { ConfigLayer } from "./layer-read.ts";
 import { isValidEscalationReviewer } from "./reviewer-model.ts";
 import type { InlineOptionsTrust } from "./sources.ts";
@@ -12,14 +14,37 @@ const MODE_FIELDS = [
   ["escalationMode", ["manual", "deny"]],
 ] as const;
 
+/** `systemOneProvider` is the one the merged trusted layers resolve to, so a
+ *  reviewer is judged against the provider the final config will have. */
 function invalidEscalationReviewer(
   raw: Record<string, unknown>,
   layer: "global" | "inline",
+  systemOneProvider: SystemOneProviderConfig | undefined,
 ): string[] {
-  return raw.escalationReviewer !== undefined &&
-    !isValidEscalationReviewer(raw.escalationReviewer)
-    ? [`${layer} config escalationReviewer is invalid and was ignored`]
-    : [];
+  const reviewer = raw.escalationReviewer;
+  if (
+    reviewer === undefined ||
+    isValidEscalationReviewer(reviewer, systemOneProvider)
+  )
+    return [];
+  return systemOneProvider !== undefined && isValidEscalationReviewer(reviewer)
+    ? [
+        `${layer} config escalationReviewer is a System One model on systemOneProvider "${systemOneProvider.providerID}" and was ignored`,
+      ]
+    : [`${layer} config escalationReviewer is invalid and was ignored`];
+}
+
+function invalidSystemOneProvider(
+  raw: Record<string, unknown>,
+  layer: "global" | "inline",
+): string[] {
+  if (raw.systemOneProvider === undefined) return [];
+  const issue = systemOneProviderIssue(raw.systemOneProvider);
+  return issue === undefined
+    ? []
+    : [
+        `${layer} config systemOneProvider is invalid and was ignored: ${issue}`,
+      ];
 }
 
 function invalidModes(
@@ -52,14 +77,17 @@ function warnUntilFixed(entries: string[]): string[] {
  *  thresholds). That must degrade the config — automatic approval stays off
  *  until the file is fixed — instead of quietly reactivating defaults. Each
  *  reason found in a readable global file is also warned about. */
-export function globalLayerDegradation(layer: ConfigLayer): string[] {
+export function globalLayerDegradation(
+  layer: ConfigLayer,
+  systemOneProvider?: SystemOneProviderConfig,
+): string[] {
   if (layer.status === "malformed")
     return ["global config file is malformed and was ignored"];
   if (layer.status === "read-error")
     return ["global config file exists but could not be read"];
   if (layer.status !== "ok") return [];
   const degraded = warnUntilFixed(
-    invalidEscalationReviewer(layer.raw, "global"),
+    invalidEscalationReviewer(layer.raw, "global", systemOneProvider),
   );
   const invalidRules = countInvalidPolicyRules(layer.raw.policyRules);
   if (invalidRules > 0) {
@@ -70,7 +98,11 @@ export function globalLayerDegradation(layer: ConfigLayer): string[] {
       `permission-reviewer: ${invalidRules} policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed`,
     );
   }
-  return [...degraded, ...warnUntilFixed(invalidModes(layer.raw, "global"))];
+  return [
+    ...degraded,
+    ...warnUntilFixed(invalidSystemOneProvider(layer.raw, "global")),
+    ...warnUntilFixed(invalidModes(layer.raw, "global")),
+  ];
 }
 
 /** Same visibility for trusted inline options, without console.warn.
@@ -79,6 +111,7 @@ export function globalLayerDegradation(layer: ConfigLayer): string[] {
 export function inlineDegradation(
   inlineOptions: Record<string, unknown> | undefined,
   inlineTrust: InlineOptionsTrust,
+  systemOneProvider?: SystemOneProviderConfig,
 ): string[] {
   if (inlineTrust !== "trusted") return [];
   const invalidRules = countInvalidPolicyRules(inlineOptions?.policyRules);
@@ -91,7 +124,8 @@ export function inlineDegradation(
   if (inlineOptions === undefined) return degraded;
   return [
     ...degraded,
-    ...invalidEscalationReviewer(inlineOptions, "inline"),
+    ...invalidEscalationReviewer(inlineOptions, "inline", systemOneProvider),
+    ...invalidSystemOneProvider(inlineOptions, "inline"),
     ...invalidModes(inlineOptions, "inline"),
   ];
 }

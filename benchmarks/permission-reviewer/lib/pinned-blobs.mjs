@@ -46,7 +46,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/synthetic-parts.ts":
     "d57f10540a5b243a4da49f3dc72deb71d307d322",
   "src/modules/config/services/config.ts":
-    "9568b1ba3fcc09bf7ca873906fbfe965d9763518",
+    "0506ee2574b8de5a26aa3ce9ca51328a611904f0",
   "src/modules/config/models/config-fields.ts":
     "fc5d43ec9c4c4607d5553af79b11006c956592da",
   "src/modules/config/models/config-knobs.ts":
@@ -58,11 +58,13 @@ export const PINNED_BLOBS = {
   "src/modules/policy/config-rule-condition.ts":
     "715b0c26ea736ec7c3a2c49196ec36e9d22ec51f",
   "src/modules/config/services/system-one-routing.ts":
-    "e8c8f6a9182e6ca33a875aff1233215035bd3910",
+    "ff8edee9ed07a153f350f2d79be2348d9240801e",
   "src/modules/config/services/reviewer-model.ts":
-    "ffd63e49a0e4f71d395ed7beb9bd9c5af8a1bd66",
+    "3f1c8b768dd02e6c0a1a322db00475e6348ade06",
+  "src/modules/config/models/system-one-provider-config.ts":
+    "391f1f937057c6861680d89587730f3803883b94",
   "src/modules/config/models/system-one-providers.ts":
-    "b9c239a4b40370337e088153824214fb96dddea2",
+    "743fa42353c0879a16a75be46de65ce48c3082a7",
   "src/modules/decision/decision.ts":
     "5be4072b5621cefb276291d866089364df31cdc7",
   "src/utils/is-record.ts": "e659b433eacbe23c2a76e43b22c02be146df74ba",
@@ -224,7 +226,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/heredoc/heredoc-frame-starts.ts":
     "7f28c2b734ca0a6565701f844311df6a716246b2",
   "src/modules/reviewer/services/review.ts":
-    "316960099fd891d871582b05013366cfac41d4fb",
+    "d042b8a44173b2892e9d3c62b91e9f14bb528673",
   "src/modules/reviewer/services/system-one-questions.ts":
     "5008341e04e7fc87061e82001cfc43b91fd06846",
   "src/modules/reviewer/services/system-one-answers.ts":

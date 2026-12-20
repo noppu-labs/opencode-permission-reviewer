@@ -1,12 +1,16 @@
 // The providers that serve System One decision models: which model IDs each
 // accepts, where its endpoint lives and which key it reads.
+import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
 import {
   OPENROUTER_DECISION_MODELS,
   type OpenRouterDecisionModels,
 } from "./openrouter-decision-models.ts";
 
 export interface SystemOneProvider {
-  readonly keyEnv: string;
+  /** Set only on the provider built from the `systemOneProvider` setting. */
+  readonly generic?: true;
+  /** Undefined only for a generic provider without `apiKeyEnv`. */
+  readonly keyEnv: string | undefined;
   readonly baseURL?: string;
   /** The key is never sent unless it matches; `message` is the thrown error, never the key. */
   readonly keyShape?: { readonly pattern: RegExp; readonly message: string };
@@ -162,3 +166,19 @@ export const SYSTEM_ONE_PROVIDERS: Readonly<Record<string, SystemOneProvider>> =
       configWarning: openRouterConfigWarning,
     },
   };
+
+/** The `systemOneProvider` setting as a provider: it serves the listed model
+ *  IDs, or every model on it when `modelIDs` is absent. */
+export const genericSystemOneProvider = (
+  config: SystemOneProviderConfig,
+): SystemOneProvider => {
+  const { modelIDs } = config;
+  return {
+    generic: true,
+    keyEnv: config.apiKeyEnv,
+    ...(config.baseURL === undefined ? {} : { baseURL: config.baseURL }),
+    accepts: (modelID: string): boolean =>
+      modelIDs === undefined || modelIDs.includes(modelID),
+    acceptsResponse: sameOrDatedModel,
+  };
+};

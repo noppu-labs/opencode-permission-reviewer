@@ -10,7 +10,11 @@ import {
 import { findPackageJson } from "../../utils/package-json.ts";
 import { probeOpencodeVersion } from "../init/init-host-version.ts";
 import { checkWritable, connectedStatus } from "./doctor-probes.ts";
-import { type DoctorReport, printDoctorHuman } from "./doctor-report.ts";
+import {
+  type DoctorReport,
+  doctorSystemOneProvider,
+  printDoctorHuman,
+} from "./doctor-report.ts";
 
 export async function runDoctor(argv: string[]): Promise<number> {
   const { values } = parseArgs({
@@ -83,6 +87,7 @@ async function buildReport(
       policyRuleCount: config.policyRules.length,
       effectivePolicyHash: effectiveHash,
       emergencyBrake: config.emergencyBrake,
+      systemOneProvider: doctorSystemOneProvider(config.systemOneProvider),
       configWarnings: config.configWarnings ?? [],
       configDegraded: config.configDegraded ?? [],
     },

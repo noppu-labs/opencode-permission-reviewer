@@ -45,7 +45,9 @@ function statusVariant(
 ): string {
   if (reviewerModel && reviewerModel !== config.model)
     return config.escalationReviewer?.variant ?? config.variant;
-  return isSystemOneReviewerModel(config.model) ? "system-one" : config.variant;
+  return isSystemOneReviewerModel(config.model, config.systemOneProvider)
+    ? "system-one"
+    : config.variant;
 }
 
 function statusFor(

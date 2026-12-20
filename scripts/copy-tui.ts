@@ -49,6 +49,7 @@ const paths = [
   "modules/config/models/config-emergency-brake.ts",
   "kernel/emergency-brake-settings.ts",
   "modules/config/models/system-one-providers.ts",
+  "modules/config/models/system-one-provider-config.ts",
   "modules/config/models/openrouter-decision-models.ts",
   "modules/policy/config-rule-condition.ts",
   "modules/config/services/reviewer-model.ts",

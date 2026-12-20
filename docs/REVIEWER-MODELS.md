@@ -349,6 +349,32 @@ Project configuration may raise this value but cannot lower a trusted threshold.
 
 Audit records include System One's own scores; see [System One scores](CONFIGURATION.md#system-one-scores).
 
+### Adding your own System One provider
+
+To use a System One model served by your own provider, such as an LLM gateway, add
+`systemOneProvider` to the global file and point `model` at it:
+
+```jsonc
+// ~/.config/opencode/permission-reviewer.jsonc
+{
+  "model": "my-gateway/system-one",
+  "systemOneProvider": {
+    "providerID": "my-gateway",
+    "modelIDs": ["system-one"],
+    "baseURL": "https://llm-gateway.example.com",
+    "apiKeyEnv": "MY_GATEWAY_API_KEY",
+  },
+}
+```
+
+List the System One models in `modelIDs`; without it, every model on the provider is treated as a
+System One decision model. Other models on that provider stay usable as `escalationReviewer`. The
+built-in providers above keep priority. The setting is read from the global file only, and the
+fields are listed under
+[Generic System One provider](CONFIGURATION.md#generic-system-one-provider). The setting is
+accepted and validated in this version; requests to it arrive in a following change and are
+refused until then.
+
 ## Reviewer models without structured-output support
 
 Some models, such as `opencode-go/deepseek-v4-flash`, do not support OpenCode's `json_schema`

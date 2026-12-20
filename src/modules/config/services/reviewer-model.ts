@@ -1,10 +1,12 @@
 import type {
   EscalationReviewerConfig,
   ReviewerConfig,
+  SystemOneProviderConfig,
 } from "../../../kernel/reviewer-config.ts";
 import { nonEmptyStringOr } from "../models/config-fields.ts";
 import { boundedInteger } from "../models/config-knobs.ts";
 import {
+  genericSystemOneProvider,
   SYSTEM_ONE_PROVIDERS,
   type SystemOneProvider,
 } from "../models/system-one-providers.ts";
@@ -27,8 +29,11 @@ export function splitModel(model: string): ModelRef {
   };
 }
 
+/** The fixed table wins for an id it accepts; otherwise the generic provider
+ *  applies to a model on its provider ID that it accepts. */
 export function systemOneProviderFor(
   model: string,
+  generic?: SystemOneProviderConfig,
 ): (ModelRef & { readonly provider: SystemOneProvider }) | undefined {
   let parsed: ModelRef;
   try {
@@ -36,15 +41,22 @@ export function systemOneProviderFor(
   } catch {
     return;
   }
-  if (!Object.hasOwn(SYSTEM_ONE_PROVIDERS, parsed.providerID)) return;
-  const provider = SYSTEM_ONE_PROVIDERS[parsed.providerID];
-  if (!provider?.accepts(parsed.modelID)) return;
+  const fixed = Object.hasOwn(SYSTEM_ONE_PROVIDERS, parsed.providerID)
+    ? SYSTEM_ONE_PROVIDERS[parsed.providerID]
+    : undefined;
+  if (fixed?.accepts(parsed.modelID)) return { provider: fixed, ...parsed };
+  if (generic?.providerID !== parsed.providerID) return;
+  const provider = genericSystemOneProvider(generic);
+  if (!provider.accepts(parsed.modelID)) return;
   return { provider, ...parsed };
 }
 
-export function isSystemOneReviewerModel(model: string): boolean {
+export function isSystemOneReviewerModel(
+  model: string,
+  generic?: SystemOneProviderConfig,
+): boolean {
   // System One models use the typed System One API rather than a chat-session transport.
-  return systemOneProviderFor(model) !== undefined;
+  return systemOneProviderFor(model, generic) !== undefined;
 }
 
 export function isProviderModelId(value: unknown): value is string {
@@ -55,13 +67,14 @@ export function isProviderModelId(value: unknown): value is string {
  *  System One model, or undefined when the value cannot be one. */
 function escalationReviewerSource(
   value: unknown,
+  generic: SystemOneProviderConfig | undefined,
 ): (Record<string, unknown> & { model: string }) | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return;
   const source = value as Record<string, unknown>;
   if (
     !isProviderModelId(source.model) ||
-    isSystemOneReviewerModel(source.model)
+    isSystemOneReviewerModel(source.model, generic)
   )
     return;
   return source as Record<string, unknown> & { model: string };
@@ -70,8 +83,9 @@ function escalationReviewerSource(
 export function resolveEscalationReviewer(
   value: unknown,
   defaults: ReviewerConfig,
+  generic?: SystemOneProviderConfig,
 ): EscalationReviewerConfig | undefined {
-  const source = escalationReviewerSource(value);
+  const source = escalationReviewerSource(value, generic);
   if (source === undefined) return;
   return {
     model: source.model,
@@ -86,8 +100,11 @@ export function resolveEscalationReviewer(
   };
 }
 
-export function isValidEscalationReviewer(value: unknown): boolean {
-  const source = escalationReviewerSource(value);
+export function isValidEscalationReviewer(
+  value: unknown,
+  generic?: SystemOneProviderConfig,
+): boolean {
+  const source = escalationReviewerSource(value, generic);
   if (source === undefined) return false;
   return (
     (source.variant === undefined ||

@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `systemOneSupportingConfidenceThreshold`, `systemOneScopeAlignmentThreshold` and
   `systemOneIncompleteEvidenceConfidenceThreshold` set the three System One allow gates. Defaults
   keep today's values (0.3, 0.5, 0.7); a project config can raise them but not lower them.
+- `systemOneProvider` (`providerID`, `modelIDs`, `baseURL`, `apiKeyEnv`, `allowInsecureHTTP`) is
+  validated and matched against reviewer models. It is read only from the global config file; a
+  project config cannot add or change it. Requests to it are enabled in a following change.
 
 ### Changed
 

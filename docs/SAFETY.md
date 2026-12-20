@@ -42,6 +42,10 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 - System One's allow gates (`systemOneSupportingConfidenceThreshold`, `systemOneScopeAlignmentThreshold`
   and `systemOneIncompleteEvidenceConfidenceThreshold`) are floors. A project config may raise them
   but cannot lower a trusted value; the effective policy hash covers them.
+- `systemOneProvider` is trusted-only. It sets where the review request and its key go, so a
+  project config or untrusted inline options cannot add or change it, and an invalid trusted value
+  degrades the run. Trusting the endpoint is your responsibility; see
+  [Generic System One provider](CONFIGURATION.md#generic-system-one-provider).
 - Invalid, low-confidence, or inconsistent output never becomes an approval, and neither do
   reviewer errors or timeouts.
 - A degraded trusted config (see [Degraded config](CONFIGURATION.md#degraded-config)), or evidence

@@ -126,6 +126,7 @@ falls back to the default.
 | `systemOneSupportingConfidenceThreshold`         | `0.3`                                                              | `0` to `1`                          | Weakest supporting-classification confidence below which System One cannot auto-allow                                           |
 | `systemOneScopeAlignmentThreshold`               | `0.5`                                                              | `0` to `1`                          | Intent-scope signal (`withinIntentScope` in the audit's System One scores) below which System One cannot auto-allow             |
 | `systemOneIncompleteEvidenceConfidenceThreshold` | `0.7`                                                              | `0` to `1`                          | Outcome confidence System One needs to auto-allow when it rates the evidence incomplete                                         |
+| `systemOneProvider`                              | unset                                                              | trusted object                      | A System One provider you run yourself; see [Generic System One provider](#generic-system-one-provider)                         |
 | `systemOneEscalation`                            | `standard`                                                         | `standard` / `reasoning-first`      | `reasoning-first` sends every escalation that starts at System One to `escalationReviewer` first                                |
 | `systemOneDenialReview`                          | `false`                                                            | boolean                             | Send [uncertain System One denials](REVIEWER-MODELS.md#systemonedenialreview-true) to `escalationReviewer` for a second opinion |
 | `maxContextChars`                                | `32000`                                                            | `4000` to `200000`                  | Total transcript evidence budget                                                                                                |
@@ -150,6 +151,44 @@ falls back to the default.
 | `policyRules`                                    | `[]`                                                               | array                               | Declarative rules (most-restrictive wins); project rules combine with trusted ones                                              |
 | `askDecisions`                                   | `true`                                                             | boolean                             | Show the reviewer what the user answered in agent ask dialogs (scoped authorization evidence)                                   |
 | `emergencyBrake`                                 | everything on, no trusted hosts                                    | trusted object                      | Brake switches and trusted hosts; see [Emergency brake](#emergency-brake)                                                       |
+
+### Generic System One provider
+
+`systemOneProvider` marks one provider you run yourself, such as an LLM gateway, as a System One
+provider. It is accepted and validated in this version, and `doctor` shows it. Requests to it
+arrive in a following change and are refused until then.
+
+| Field               | Type     | Required | Validation                                                                                                                                                                        |
+| ------------------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `providerID`        | string   | yes      | Letters, digits, `.`, `_` and `-` only (no `/`), not starting with `.`                                                                                                            |
+| `modelIDs`          | string[] | no       | Non-empty array of non-empty strings without surrounding spaces; duplicates are dropped                                                                                           |
+| `baseURL`           | string   | no       | `https`, or `http` to `localhost`, `127.0.0.1` or `[::1]`, or `http` with `allowInsecureHTTP`; no credentials, query or fragment; a trailing `/v1` or `/v1/systemone` is stripped |
+| `apiKeyEnv`         | string   | no       | An environment variable name (`[A-Za-z_][A-Za-z0-9_]*`, at most 128 characters); the name only, never a key. A value shaped like a built-in provider's key is refused             |
+| `allowInsecureHTTP` | boolean  | no       | Default `false`                                                                                                                                                                   |
+
+```jsonc
+// ~/.config/opencode/permission-reviewer.jsonc
+{
+  "model": "my-gateway/system-one",
+  "systemOneProvider": {
+    "providerID": "my-gateway",
+    "modelIDs": ["system-one"],
+    "baseURL": "https://llm-gateway.example.com",
+    "apiKeyEnv": "MY_GATEWAY_API_KEY",
+  },
+}
+```
+
+- Trusting the endpoint is your responsibility; set it in the global file only. A project config
+  and untrusted inline options cannot add or change `systemOneProvider`.
+- Without `modelIDs`, every model on the provider is treated as a System One decision model. A
+  config warning says so.
+- With `modelIDs`, only those models are System One models. Other models on the same provider stay
+  usable as an `escalationReviewer`. The built-in providers keep priority over `systemOneProvider`.
+- An invalid value in a trusted layer is ignored and degrades the run: automatic approval stays off
+  until it is fixed (see [Degraded config](#degraded-config)).
+- `doctor` prints one `system one:` line with the provider ID, the model IDs (or `all`), the base
+  URL's origin only, and the name of the key variable. It never prints a key or the URL's path.
 
 ## Emergency brake
 
@@ -230,9 +269,9 @@ set the same field.
 
 The project layer cannot:
 
-- Choose the reviewer `model`, `escalationReviewer`, `variant`, or `outputFormat`, or replace the
-  `policy` text. These decide where code and context travel and how the reviewer enforces and
-  reports.
+- Choose the reviewer `model`, `escalationReviewer`, `variant`, or `outputFormat`, add or change
+  `systemOneProvider`, or replace the `policy` text. These decide where code and context travel
+  and how the reviewer enforces and reports.
 - Redirect `auditPath`.
 - Flip `retainReviewSessions`, `askDecisions`, or `debug`.
 - Grant `actorProfiles`.
@@ -262,6 +301,9 @@ marks the run as degraded:
 - A malformed or unreadable global config.
 - Trusted `policyRules` dropped by validation.
 - An invalid `escalationReviewer`, `enforcementMode`, or `escalationMode` in the global config.
+- An invalid `systemOneProvider` in the global config or trusted inline options.
+- An `escalationReviewer` on the `systemOneProvider`'s provider is dropped, which degrades the run,
+  when the provider has no `modelIDs` or its `modelIDs` list that model.
 
 In a degraded run, reviews still run, but automatic approval stays off and everything escalates
 until the file is fixed. The plugin reports the degradation on stderr, and `doctor` lists each
@@ -280,6 +322,10 @@ You get a warning when:
 
 - An `emergencyBrake.trustedHosts` entry in the global config is not a valid
   [host pattern](#trusted-hosts). The entry is ignored.
+- `systemOneProvider` has no `modelIDs` (every model on the provider is then a System One model),
+  its `apiKeyEnv` names the key variable of a built-in provider, or `model` is not a System One
+  model on the provider (another provider, a model `modelIDs` leaves out, or one a built-in provider
+  already covers), so it is inactive.
 - `systemOneEscalation` or `systemOneDenialReview` has an invalid value in the global config or
   trusted inline options. It falls back to `"standard"` or `false`, which adds no hand-off to
   `escalationReviewer`, so unlike an invalid `escalationMode` it does not degrade the run. A
