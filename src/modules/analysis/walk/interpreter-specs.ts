@@ -44,6 +44,8 @@ export interface InterpreterSpec {
   // A POSIX-style shell: short flags cluster (`-eo pipefail`), `+` spells an
   // option off, and `-o`/`-O` take the next token as a value.
   shellOptions?: true;
+  // `--test` runs node's test runner over the operands (`tsx` passes it on).
+  testRunner?: true;
 }
 
 // Deno permission shorts and require-equals flags never consume the next
@@ -113,6 +115,7 @@ export const INTERPRETER_SPECS: Readonly<Record<string, InterpreterSpec>> = {
   node: {
     valueOptions: NODE_VALUE_OPTIONS,
     preloadOptions: NODE_PRELOAD_OPTIONS,
+    testRunner: true,
   },
   bun: {
     fileTargetSubcommands: new Set(["run"]),
@@ -161,6 +164,7 @@ export const INTERPRETER_SPECS: Readonly<Record<string, InterpreterSpec>> = {
   tsx: {
     fileTargetSubcommands: new Set(["watch"]),
     preloadOptions: NODE_PRELOAD_OPTIONS,
+    testRunner: true,
     valueOptions: new Set([
       "--tsconfig",
       "--include",

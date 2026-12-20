@@ -250,11 +250,11 @@ local files. Versioned names such as `python3.12` or `node22` count as their int
 Node options are followed using each interpreter's own option rules, so an option value such as
 `bash -o pipefail` is not taken as the script, and local files preloaded with
 `node -r`/`--require`/`--import` or `bun`/`deno --preload`, the `node --test-global-setup` file, and
-the files passed to `node --test` are inspected too. Preloads named as packages, and `node --test`
-glob patterns, are not. When the scripts together exceed the evidence limit, every script keeps its
-record: a long script is shortened to its head, after redaction, and marked with how many characters
-were left out. Only when the records alone are over the limit are middle records replaced by a
-count, keeping the first and the last.
+the files passed to `node --test` or `tsx --test` are inspected too. Preloads named as packages, and
+`node --test` glob patterns, are not. When the scripts together exceed the evidence limit, every
+script keeps its record: a long script is shortened to its head, after redaction, and marked with
+how many characters were left out. Only when the records alone are over the limit are middle records
+replaced by a count, keeping the first and the last.
 
 ### Package scripts
 

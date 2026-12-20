@@ -4,6 +4,8 @@
 import { elementAt } from "../../../utils/element-at.ts";
 import { UNRESOLVED_EXPANSION } from "../git/git-execution-directory.ts";
 import {
+  discardsEarlierFiles,
+  localPreload,
   OPTIONS_WITH_VALUE,
   shellOptionValues,
   stopsBeforeTarget,
@@ -26,7 +28,8 @@ const CONSUME_VALUE: ScanStep = { done: false, skip: 1 };
 interface ScanState {
   fileTargetPending: boolean;
   optionsEnded: boolean;
-  // `node --test`: every path-like operand is a test file.
+  // `node --test` (or `tsx --test`, which passes it on to node): every
+  // path-like operand is a test file.
   testRun: boolean;
   preloads: string[];
   testFiles: string[];
@@ -35,14 +38,6 @@ interface ScanState {
 // `node --test` reads its operands as glob patterns: one holding glob syntax
 // names no single file.
 const TEST_GLOB_SYNTAX = /[[\]()!+@*?{}]/;
-
-// Only a path the command names itself is a preload: a package name resolves
-// through node_modules and a glob or expansion has no single file.
-function localPreload(value: string | undefined): string | undefined {
-  if (value === undefined || UNRESOLVED_EXPANSION.test(value)) return;
-  if (value.includes("[")) return;
-  return /^(?:\.\.?)?\//.test(value) ? value : undefined;
-}
 
 // The `--require=./x` or `-r ./x` spelling of a preload option: the step for
 // it, or undefined when the token is not one.
@@ -78,8 +73,14 @@ function optionStep(
   state: ScanState,
 ): ScanStep | undefined {
   if (spec?.shellOptions) return shellStep(token);
-  if (stopsBeforeTarget(token, interpreter, spec)) return STOP;
-  if (interpreter === "node" && token === "--test") {
+  if (stopsBeforeTarget(token, interpreter, spec)) {
+    if (discardsEarlierFiles(token, interpreter, spec)) {
+      state.preloads = [];
+      state.testFiles = [];
+    }
+    return STOP;
+  }
+  if (spec?.testRunner && token === "--test") {
     state.testRun = true;
     return NEXT;
   }
@@ -156,7 +157,8 @@ function scanStep(
  * The local files an interpreter invocation runs, in order: the preload files,
  * then the script operand (or the `node --test` operands). `interpreter` is a
  * family name; an argument list whose script cannot be told gives only the
- * preloads found before the point where it was lost.
+ * preloads found before the point where it was lost, and none at all after a
+ * version or help flag or a bail option.
  */
 export function executedScripts(
   tokens: string[],

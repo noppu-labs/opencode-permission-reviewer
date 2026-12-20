@@ -122,7 +122,7 @@ export async function enrichLocalScriptEvidence(
       const key = scriptKey(script, segment, directory);
       if (seen.has(key)) continue;
       seen.add(key);
-      // biome-ignore lint/performance/noAwaitInLoops: kept sequential on the evidence trust path: the segment count comes from the reviewed command, so one script evidence file is open at a time (includeEvidenceFile closes its handle and retries a missing file once after 100 ms); records are appended in command order
+      // biome-ignore lint/performance/noAwaitInLoops: kept sequential on the evidence trust path: the script count comes from the reviewed command, so one script evidence file is open at a time (includeEvidenceFile closes its handle and retries a missing file once after 100 ms); records are appended in command order
       const file = await scriptEvidence(script, segment, {
         directory,
         rootDirectory,
