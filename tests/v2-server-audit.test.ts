@@ -197,11 +197,16 @@ test.each([
       "configDegraded",
       "configWarnings",
       "emergencyBrake",
+      "settings",
       "effectiveConfigHash",
       "connection",
       "eventConnection",
       "capabilities",
     ]);
+    expect(status.settings).toEqual({
+      enforcementMode: "observe",
+      escalationMode: "manual",
+    });
     expect(status).toMatchObject({
       ...expected,
       adapter: "permission.evaluate",

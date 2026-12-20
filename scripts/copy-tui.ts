@@ -31,6 +31,7 @@ const paths = [
   "ui/v2.tsx",
   "modules/status/models/rpc.ts",
   "ui/review-feed.ts",
+  "ui/server-status-read.ts",
   "ui/permissions-menu.ts",
   "ui/permissions-menu-rows.ts",
   "ui/permissions-menu-hosts.ts",

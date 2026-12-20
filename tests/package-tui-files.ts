@@ -15,6 +15,7 @@ export const TUI_SHIP_FILES: readonly string[] = [
   "dist/tui/ui/v2.tsx",
   "dist/tui/modules/status/models/rpc.ts",
   "dist/tui/ui/review-feed.ts",
+  "dist/tui/ui/server-status-read.ts",
   "dist/tui/ui/permissions-menu.ts",
   "dist/tui/ui/permissions-menu-rows.ts",
   "dist/tui/ui/permissions-menu-hosts.ts",

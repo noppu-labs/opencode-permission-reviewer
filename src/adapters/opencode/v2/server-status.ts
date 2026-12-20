@@ -5,6 +5,7 @@ import type {
   RpcHandlers,
   RpcRegistration,
 } from "@opencode/plugin/promise/rpc";
+import { panelSettingsOf } from "../../../modules/config/services/panel-settings.ts";
 import { ReviewerRpc } from "../../../modules/status/models/rpc.ts";
 import type { ReviewUiStatus } from "../../../modules/status/models/ui-protocol.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
@@ -60,6 +61,7 @@ function statusHandlers(state: ServerState): RpcHandlers<typeof ReviewerRpc> {
         configDegraded: live.configDegraded ?? [],
         configWarnings: config.configWarnings ?? [],
         emergencyBrake: live.emergencyBrake,
+        settings: panelSettingsOf(live),
         effectiveConfigHash: reviewConfigHash(live),
         connection: state.connectionState,
         eventConnection: state.eventStreamHealthy ? "connected" : "unavailable",
