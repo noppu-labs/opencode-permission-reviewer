@@ -95,11 +95,15 @@ describe("doctor", () => {
           baseURLOrigin: "https://gw.example.com",
           baseURLSource: "systemOneProvider.baseURL",
           apiKeyEnv: "SYNTHETIC_DOCTOR_KEY",
+          keySource: "apiKeyEnv",
           allowInsecureHTTP: false,
         });
         const human = await run(["doctor"], env);
         expect(human.stderr).toContain(
           "  system one: omniroute  models: decision-1  base URL: https://gw.example.com  key env: SYNTHETIC_DOCTOR_KEY",
+        );
+        expect(human.stderr).toContain(
+          "  system one: key from apiKeyEnv SYNTHETIC_DOCTOR_KEY",
         );
         for (const out of [
           json.stdout,
@@ -127,12 +131,17 @@ describe("doctor", () => {
           baseURLOrigin: null,
           baseURLSource: "host provider config (read at review time)",
           apiKeyEnv: null,
+          keySource: "host provider settings (read at review time)",
           allowInsecureHTTP: false,
         });
         const human = await run(["doctor"], { HOME: home });
         expect(human.stderr).toContain(
           "  system one: omniroute  models: all  base URL: host provider config  key env: host provider config",
         );
+        expect(human.stderr).toContain(
+          "  system one: key from host provider settings, read at review time",
+        );
+        expect(human.stderr).not.toContain("key from none");
       } finally {
         rmSync(home, { recursive: true });
       }

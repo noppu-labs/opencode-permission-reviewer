@@ -12,6 +12,8 @@ export interface DoctorSystemOneProvider {
     | "systemOneProvider.baseURL"
     | "host provider config (read at review time)";
   apiKeyEnv: string | null;
+  /** Where the key comes from; the key itself is never reported. */
+  keySource: "apiKeyEnv" | "host provider settings (read at review time)";
   allowInsecureHTTP: boolean;
 }
 
@@ -27,6 +29,9 @@ export function doctorSystemOneProvider(
       ? "systemOneProvider.baseURL"
       : "host provider config (read at review time)",
     apiKeyEnv: provider.apiKeyEnv ?? null,
+    keySource: provider.apiKeyEnv
+      ? "apiKeyEnv"
+      : "host provider settings (read at review time)",
     allowInsecureHTTP: provider.allowInsecureHTTP ?? false,
   };
 }
@@ -53,6 +58,13 @@ export interface DoctorReport {
     configDegraded: string[];
   };
   audit: { path: string; writable: boolean; error?: string };
+}
+
+/** The variable's name, or where the host lookup finds it; never a key. */
+function keySourceText(generic: DoctorSystemOneProvider): string {
+  return generic.apiKeyEnv
+    ? `apiKeyEnv ${generic.apiKeyEnv}`
+    : "host provider settings, read at review time";
 }
 
 export function printDoctorHuman(report: DoctorReport): void {
@@ -93,6 +105,7 @@ export function printDoctorHuman(report: DoctorReport): void {
     );
     if (generic.allowInsecureHTTP)
       console.error("  system one: plain http allowed");
+    console.error(`  system one: key from ${keySourceText(generic)}`);
   }
   printEntries("warning", config.configWarnings);
   printEntries("degraded", config.configDegraded);
