@@ -1,3 +1,4 @@
+import { expandHome } from "../../../utils/expand-home.ts";
 import {
   type KeySpec,
   PANEL_KEYS,
@@ -66,11 +67,16 @@ export function looseningOf(
     : undefined;
 }
 
-/** What an edit to `auditPath` changes, asked about on every set or removal:
- *  the records move, and the file they were going to stops receiving them. */
-function auditPathCopy(edit: PanelEdit): string | undefined {
+/** What an edit to `auditPath` changes, asked about on every set or removal
+ *  that changes the file: the records move, and the file they were going to stops receiving them. */
+function auditPathCopy(
+  edit: PanelEdit,
+  file: PanelSettings,
+): string | undefined {
   if (edit.key !== "auditPath") return undefined;
-  const to = edit.kind === "set" ? edit.value : "the default location";
+  if (edit.kind === "unset" && file.auditPath === undefined) return undefined;
+  const to =
+    edit.kind === "set" ? expandHome(edit.value) : "the default location";
   return `Audit records will go to ${to}; the current file stops receiving them.`;
 }
 
@@ -80,5 +86,5 @@ export function confirmationOf(
   edit: PanelEdit,
   file: PanelSettings,
 ): string | undefined {
-  return looseningOf(edit, file) ?? auditPathCopy(edit);
+  return looseningOf(edit, file) ?? auditPathCopy(edit, file);
 }

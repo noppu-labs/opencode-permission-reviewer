@@ -1,3 +1,4 @@
+import { PANEL_KEYS } from "../modules/config/models/panel-keys.ts";
 import type { Section } from "./permissions-menu-sections.ts";
 
 // biome-ignore lint/nursery/useExplicitType: `as const satisfies` keeps the literal ids that SectionId derives from
@@ -95,12 +96,12 @@ export const SECTIONS = [
       {
         key: "timeoutMs",
         label: "Review timeout",
-        hint: "how long one reviewer call may take, in ms (5000 to 600000); a longer wait holds the agent",
+        hint: `how long one reviewer call may take, in ms (${PANEL_KEYS.timeoutMs.min} to ${PANEL_KEYS.timeoutMs.max}); a longer wait holds the agent`,
       },
       {
         key: "reviewBudgetMs",
         label: "Review budget",
-        hint: "optional total deadline for a review including hand-offs, in ms (5000 to 900000)",
+        hint: `optional total deadline for a review including hand-offs, in ms (${PANEL_KEYS.reviewBudgetMs.min} to ${PANEL_KEYS.reviewBudgetMs.max})`,
       },
     ],
   },

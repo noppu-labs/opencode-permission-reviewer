@@ -1,6 +1,14 @@
-import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:net";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   CONFIDENCE_FLOORS,
@@ -129,7 +137,11 @@ function endpoints(spec: KeySpec): unknown[] {
     case "number":
       return [spec.min, spec.max];
     case "text":
-      return [spec.shape === "provider/model" ? "acme/model-1" : "value"];
+      return [
+        spec.shape === "provider/model"
+          ? "acme/model-1"
+          : join(tmpdir(), "panel-no-such-dir", "audit.jsonl"),
+      ];
   }
 }
 
@@ -517,7 +529,19 @@ test("the audit path confirms on every set and removal, not only a loosening", (
     { auditPath: "/x/audit.jsonl" },
   );
   expect(unset).toContain("the default location");
+  expect(
+    confirmationOf({ kind: "unset", key: "auditPath" }, {}),
+  ).toBeUndefined();
   expect(confirmationOf(setEdit("debug", true), {})).toBeUndefined();
+});
+
+test("the audit path confirmation names the absolute path the records go to", () => {
+  expect(confirmationOf(setEdit("auditPath", "/x/a/../b.jsonl"), {})).toContain(
+    "go to /x/b.jsonl;",
+  );
+  expect(confirmationOf(setEdit("auditPath", "~/b.jsonl"), {})).toContain(
+    `go to ${join(homedir(), "b.jsonl")};`,
+  );
 });
 
 test("auditPath: whitespace and non-text are refused", () => {
@@ -544,6 +568,95 @@ test("auditPath: an existing device, directory or link is refused; a new path an
   } finally {
     rmSync(directory, { recursive: true });
   }
+});
+
+describe("auditPath is checked where the writer will open it", () => {
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), "audit-home-"));
+    writeFileSync(join(home, "real.jsonl"), "");
+    symlinkSync(join(home, "real.jsonl"), join(home, "link"));
+    symlinkSync(join(home, "nowhere"), join(home, "dangling"));
+    mkdirSync(join(home, "dir"));
+    if (process.platform !== "win32") {
+      execFileSync("mkfifo", [join(home, "fifo")], { timeout: 5000 });
+    }
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  /** The runtime caches the home directory at start, so a `~/` path is checked
+   *  in a child process started with HOME set to the temp directory. */
+  function problems(values: string[]): (string | null)[] {
+    const script = `
+      import { validatePanelEdit } from ${JSON.stringify(join(process.cwd(), "src/modules/config/services/panel-settings.ts"))};
+      const out = ${JSON.stringify(values)}.map((value) =>
+        validatePanelEdit({ kind: "set", key: "auditPath", value }) ?? null);
+      console.log(JSON.stringify(out));
+    `;
+    const text = execFileSync(process.execPath, ["-e", script], {
+      env: { ...process.env, HOME: home },
+      timeout: 20_000,
+      encoding: "utf8",
+    });
+    return JSON.parse(text.trim().split("\n").at(-1) ?? "[]");
+  }
+  const problem = (value: string): string | undefined =>
+    validatePanelEdit(setEdit("auditPath", value));
+
+  test("a ~/ path is resolved before it is checked", () => {
+    const [link, dir, real, fresh, fifo, dangling] = problems([
+      "~/link",
+      "~/dir",
+      "~/real.jsonl",
+      "~/new.jsonl",
+      "~/fifo",
+      "~/dangling",
+    ]);
+    expect(link).toContain("not a regular file");
+    expect(dir).toContain("not a regular file");
+    expect(real).toBeNull();
+    expect(fresh).toBeNull();
+    expect(dangling).toContain("not a regular file");
+    if (process.platform !== "win32")
+      expect(fifo).toContain("not a regular file");
+  });
+
+  test("the home directory itself and relative paths are refused", () => {
+    expect(problem("~")).toContain("absolute");
+    expect(problem("audit.jsonl")).toContain("absolute");
+    expect(problem("./audit.jsonl")).toContain("absolute");
+  });
+
+  test("a trailing slash and dot-dot segments are not a way around the check", () => {
+    expect(problem(`${home}/real.jsonl/`)).toContain("slash");
+    expect(problem(`${home}/dir/../link`)).toContain("not a regular file");
+    expect(problem(`${home}/missing/../dir`)).toContain("not a regular file");
+  });
+
+  test("a parent that is a file cannot be checked and is refused", () => {
+    expect(problem(`${home}/real.jsonl/x`)).toContain("cannot be checked");
+  });
+
+  test("a pipe, a socket and a dangling link are refused", async () => {
+    if (process.platform !== "win32") {
+      expect(problem(join(home, "fifo"))).toContain("not a regular file");
+      const socket = join(home, "s.sock");
+      const server = createServer();
+      await new Promise<void>((done) => server.listen(socket, done));
+      try {
+        expect(problem(socket)).toContain("not a regular file");
+      } finally {
+        await new Promise<void>((done) => server.close(() => done()));
+      }
+    }
+    expect(problem(join(home, "dangling"))).toContain("not a regular file");
+  });
+
+  test("a link is named as a link", () => {
+    expect(problem(join(home, "link"))).toContain("a link");
+  });
 });
 
 test("the status decoder does not look at the file system", () => {

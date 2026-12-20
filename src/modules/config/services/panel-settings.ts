@@ -120,8 +120,12 @@ export function validatePanelEdit(edit: PanelEdit): string | undefined {
   }
   const problem = valueProblem(edit.key, spec, edit.value);
   if (problem !== undefined) return problem;
-  if (spec.kind === "text" && spec.shape === "file-path") {
-    const unusable = filePathProblem(edit.key, String(edit.value));
+  if (
+    spec.kind === "text" &&
+    spec.shape === "file-path" &&
+    typeof edit.value === "string"
+  ) {
+    const unusable = filePathProblem(edit.key, edit.value);
     if (unusable !== undefined) return unusable;
   }
   const resolved = resolvePanelSettings(nest(spec.path, edit.value))[edit.key];

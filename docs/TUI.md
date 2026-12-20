@@ -142,9 +142,12 @@ Permission reviewer
   menu shows the loader's warning and asks `Save anyway?`; declining writes nothing.
   **Settings › Audit and debug** edits `audit`, the optional `auditPath`, `askDecisions`,
   `retainReviewSessions` and `debug`. Turning `audit` off asks first. Setting or removing
-  `auditPath` always asks, naming where records will go and that the current file stops receiving
-  them, and a path that already exists and is not a regular file is refused before that. A path that
-  does not exist is accepted; the menu does not check its directory. `debug` writes verbose logs to
+  `auditPath` asks when it changes the file, naming the absolute path records will go to and that
+  the current file stops receiving them. A path must be absolute or start with `~/`; a relative one
+  is refused, because it would resolve against the directory OpenCode runs in. A path that already
+  exists and is not a regular file (a device, a directory, a pipe, a link) is refused before that,
+  as is one that cannot be checked. A path that does not exist is accepted; the menu does not check
+  its directory. `debug` writes verbose logs to
   the stderr of the OpenCode process.
 - These settings are read once when OpenCode starts. Saving ends with the toast "Saved to the
   global file. Applies when OpenCode restarts, unless a project or inline setting decides it." A

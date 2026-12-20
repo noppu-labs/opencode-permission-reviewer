@@ -64,6 +64,30 @@ describe("the timing section", () => {
     expect(t.panelWrites).toEqual([]);
   });
 
+  test("the timeout asks about the floor warning too", async () => {
+    const t = prompted("timing", "timeoutMs", "100000", {
+      ...withDefaults(),
+      warnings: [FLOOR],
+      confirms: [false],
+    });
+    await t.run();
+    expect(t.confirmCalls).toHaveLength(1);
+    expect(t.previews).toEqual([
+      { kind: "set", key: "timeoutMs", value: 100000 },
+    ]);
+    expect(t.panelWrites).toEqual([]);
+  });
+
+  test("a preview that fails does not stop the save", async () => {
+    const t = prompted("timing", "reviewBudgetMs", "300000", {
+      ...withDefaults(),
+      panelPreview: { ok: false, message: "could not preview" },
+    });
+    await t.run();
+    expect(t.confirmCalls).toEqual([]);
+    expect(t.panelWrites).toHaveLength(1);
+  });
+
   test("an edit that adds no warning asks nothing", async () => {
     const t = prompted("timing", "reviewBudgetMs", "300000", withDefaults());
     await t.run();
@@ -80,6 +104,7 @@ describe("the timing section", () => {
     expect(options(t.selectCalls[2])).toEqual(["Change…", "Use the default"]);
     expect(t.confirmCalls).toEqual([]);
     expect(t.panelWrites).toEqual([{ kind: "unset", key: "reviewBudgetMs" }]);
+    expect(t.previews).toEqual([]);
   });
 });
 
@@ -186,6 +211,24 @@ describe("the audit and debug section", () => {
     expect(t.confirmCalls).toEqual([]);
     expect(t.panelWrites).toEqual([]);
     expect(t.toasts[0]?.variant).toBe("warning");
+  });
+
+  test("choosing the default location when none is set says so and writes nothing", async () => {
+    const t = harness({
+      ...withDefaults(),
+      selects: ["section:audit", "auditPath", "unset"],
+    });
+    await t.run();
+    expect(t.confirmCalls).toEqual([]);
+    expect(t.panelWrites).toEqual([]);
+  });
+
+  test("a relative path is refused and nothing is asked or written", async () => {
+    const t = prompted("audit", "auditPath", "audit.jsonl", withDefaults());
+    await t.run();
+    expect(t.confirmCalls).toEqual([]);
+    expect(t.panelWrites).toEqual([]);
+    expect(t.toasts[0]?.message).toContain("absolute");
   });
 
   for (const [name, path] of [

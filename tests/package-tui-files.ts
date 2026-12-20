@@ -62,6 +62,8 @@ export const TUI_SHIP_FILES: readonly string[] = [
   "dist/tui/modules/config/services/trusted-degradation.ts",
   "dist/tui/modules/config/services/jsonc.ts",
   "dist/tui/utils/descriptor-io.ts",
+  "dist/tui/utils/errno.ts",
+  "dist/tui/utils/expand-home.ts",
   "dist/tui/utils/is-record.ts",
   "dist/tui/utils/text-units.ts",
   "dist/tui/modules/status/models/ui-protocol.ts",

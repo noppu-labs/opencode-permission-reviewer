@@ -78,6 +78,8 @@ const paths = [
   "modules/config/services/trusted-degradation.ts",
   "modules/config/services/jsonc.ts",
   "utils/descriptor-io.ts",
+  "utils/errno.ts",
+  "utils/expand-home.ts",
   "utils/is-record.ts",
   "utils/text-units.ts",
   "modules/status/models/ui-protocol.ts",

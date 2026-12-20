@@ -124,10 +124,12 @@ that read and the write. Changing `model`, `variant` or the escalation reviewer 
 because there is no reliable way to order models by strength. The server runs these
 settings as loaded at startup, so a saved change applies after OpenCode restarts.
 
-Setting or removing `auditPath` also asks first, because the records move and the file they were
-going to stops receiving them. A path that already exists and is not a regular file (a device, a
-directory, a pipe, a link) is refused, so the audit cannot be pointed at a place that discards it.
-A path that does not exist yet is accepted; the menu does not check that its directory exists.
+Changing `auditPath` also asks first, naming the absolute path, because the records move and the
+file they were going to stops receiving them. The path must be absolute or start with `~/`. It is
+checked where the audit writer will open it: a path that already exists and is not a regular file
+(a device, a directory, a pipe, a link), or that cannot be checked, is refused. A path that does not
+exist yet is accepted; the menu does not check that its directory exists, and it does not stop a
+path inside a project that the agent can edit.
 
 ### Emergency brake settings
 
