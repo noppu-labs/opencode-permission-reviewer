@@ -6,6 +6,7 @@ import {
   systemOneProviderIssue,
   systemOneProviderWarnings,
 } from "../src/modules/config/models/system-one-provider-config.ts";
+import { LIQUID_KEY } from "./fixtures/synthetic-secrets.ts";
 
 describe("normalizeSystemOneBaseURL", () => {
   test.each([
@@ -120,6 +121,26 @@ describe("systemOneProviderIssue", () => {
     expect(systemOneProviderIssue({ providerID: "a", apiKeyEnv: 3 })).toMatch(
       /environment variable/,
     );
+  });
+
+  test("an apiKeyEnv shaped like a built-in key is refused without echoing it", () => {
+    const issue = systemOneProviderIssue({
+      providerID: "a",
+      apiKeyEnv: LIQUID_KEY,
+    });
+    expect(issue).toMatch(/looks like an API key/);
+    expect(issue).not.toContain(LIQUID_KEY);
+  });
+
+  test("an apiKeyEnv name may be lowercase and up to 128 characters", () => {
+    for (const apiKeyEnv of ["gateway_key", "A".repeat(128)])
+      expect(
+        systemOneProviderIssue({ providerID: "a", apiKeyEnv }),
+      ).toBeUndefined();
+    const long = "A".repeat(129);
+    const issue = systemOneProviderIssue({ providerID: "a", apiKeyEnv: long });
+    expect(issue).toMatch(/at most 128 characters/);
+    expect(issue).not.toContain(long);
   });
 });
 

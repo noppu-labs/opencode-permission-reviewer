@@ -14,6 +14,7 @@ export const SYSTEM_ONE_PROVIDER_KEYS = [
 
 const PROVIDER_ID = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const MAX_ENV_NAME_LENGTH = 128;
 // `URL` keeps the brackets in an IPv6 hostname.
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
   "localhost",
@@ -70,6 +71,23 @@ const baseURLIssue = (
     ? undefined
     : "systemOneProvider.baseURL must be an https URL, or an http URL to localhost or with allowInsecureHTTP, without credentials, query or fragment";
 
+/** Never echoes the value: a key pasted in place of a name must not be shown. */
+const apiKeyEnvIssue = (apiKeyEnv: unknown): string | undefined => {
+  if (apiKeyEnv === undefined) return;
+  if (
+    typeof apiKeyEnv !== "string" ||
+    apiKeyEnv.length > MAX_ENV_NAME_LENGTH ||
+    !ENV_NAME.test(apiKeyEnv)
+  )
+    return `systemOneProvider.apiKeyEnv must be the name of an environment variable, at most ${MAX_ENV_NAME_LENGTH} characters`;
+  if (
+    Object.values(SYSTEM_ONE_PROVIDERS).some((provider) =>
+      provider.keyShape?.pattern.test(apiKeyEnv),
+    )
+  )
+    return "systemOneProvider.apiKeyEnv looks like an API key, not the name of an environment variable";
+};
+
 export const systemOneProviderIssue = (value: unknown): string | undefined => {
   if (!isRecord(value)) return "systemOneProvider must be an object";
   for (const key of Object.keys(value))
@@ -80,11 +98,8 @@ export const systemOneProviderIssue = (value: unknown): string | undefined => {
     return "systemOneProvider.providerID must be a string of letters, digits, '.', '_' and '-', not starting with '.'";
   if (allowInsecureHTTP !== undefined && typeof allowInsecureHTTP !== "boolean")
     return "systemOneProvider.allowInsecureHTTP must be a boolean";
-  if (
-    apiKeyEnv !== undefined &&
-    (typeof apiKeyEnv !== "string" || !ENV_NAME.test(apiKeyEnv))
-  )
-    return "systemOneProvider.apiKeyEnv must be the name of an environment variable";
+  const keyEnvIssue = apiKeyEnvIssue(apiKeyEnv);
+  if (keyEnvIssue !== undefined) return keyEnvIssue;
   return (
     modelIDsIssue(value.modelIDs) ??
     baseURLIssue(value.baseURL, allowInsecureHTTP === true)
