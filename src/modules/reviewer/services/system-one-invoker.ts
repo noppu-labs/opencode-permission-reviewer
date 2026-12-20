@@ -17,6 +17,11 @@ import {
 import type { ProviderCredentialResolver } from "../ports.ts";
 import type { SystemOneState } from "./review.ts";
 import {
+  boundedSignal,
+  hostCredentials,
+  requestFailure,
+} from "./system-one-bound.ts";
+import {
   type Fetch,
   genericEndpoint,
   withoutRedirects,
@@ -91,12 +96,6 @@ async function ask(
   return data;
 }
 
-const boundedSignal = (
-  config: ReviewerConfig,
-  signal: AbortSignal,
-): AbortSignal =>
-  AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)]);
-
 /** The generic provider: its endpoint and key are chosen on each call, after
  *  the host lookup when the trusted file leaves either one unset. */
 function genericInvoker(
@@ -112,7 +111,10 @@ function genericInvoker(
     const bounded = boundedSignal(config, signal);
     const host = explicit
       ? undefined
-      : await resolveCredentials?.(generic.providerID, bounded);
+      : await hostCredentials(config, resolveCredentials, generic.providerID, {
+          bounded,
+          signal,
+        });
     const endpoint = genericEndpoint({
       generic,
       host,
@@ -127,7 +129,10 @@ function genericInvoker(
     try {
       return await ask(client, config, modelID, state, bounded);
     } catch (error) {
-      throw withoutKey(error, endpoint.apiKey);
+      throw withoutKey(
+        requestFailure(error, config, bounded, signal),
+        endpoint.apiKey,
+      );
     }
   };
 }
@@ -173,16 +178,11 @@ export function createSystemOneInvoker(
     fetchImpl,
   );
   return async (state: SystemOneState, signal: AbortSignal) => {
+    const bounded = boundedSignal(config, signal);
     try {
-      return await ask(
-        client,
-        config,
-        modelID,
-        state,
-        boundedSignal(config, signal),
-      );
+      return await ask(client, config, modelID, state, bounded);
     } catch (error) {
-      throw withoutKey(error, apiKey);
+      throw withoutKey(requestFailure(error, config, bounded, signal), apiKey);
     }
   };
 }

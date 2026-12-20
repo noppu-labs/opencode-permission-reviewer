@@ -54,6 +54,18 @@ const resolveBaseURL = (
   return normalized;
 };
 
+const missingKey = (
+  generic: SystemOneProviderConfig,
+  label: string,
+  hostLookup: boolean,
+): string => {
+  if (generic.apiKeyEnv !== undefined)
+    return `Missing credentials for ${label}: the variable named by systemOneProvider.apiKeyEnv (${generic.apiKeyEnv}) is not set in the OpenCode server's environment`;
+  if (hostLookup)
+    return `Missing credentials for ${label}: systemOneProvider "${generic.providerID}" has no API key the reviewer can read; set systemOneProvider.apiKeyEnv, because keys added with /connect may not be visible to plugins`;
+  return `Missing credentials for ${label}: set systemOneProvider.apiKeyEnv to the name of an environment variable that holds the key`;
+};
+
 export const genericEndpoint = (input: {
   generic: SystemOneProviderConfig;
   host?: ProviderCredentials | undefined;
@@ -65,11 +77,7 @@ export const genericEndpoint = (input: {
   const baseURL = resolveBaseURL(generic, host, label, hostLookup);
   const apiKey = resolveKey(generic, host);
   if (apiKey === undefined)
-    throw new Error(
-      generic.apiKeyEnv === undefined
-        ? `Missing credentials for ${label}: set systemOneProvider.apiKeyEnv to the name of an environment variable that holds the key`
-        : `Missing credentials for ${label}: the variable named by systemOneProvider.apiKeyEnv (${generic.apiKeyEnv}) is not set in the OpenCode server's environment`,
-    );
+    throw new Error(missingKey(generic, label, hostLookup));
   return { baseURL, apiKey };
 };
 
