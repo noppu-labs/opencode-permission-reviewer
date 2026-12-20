@@ -45,8 +45,9 @@ export interface ReviewEnvelope {
     reviewerMs?: number;
     replyMs?: number;
   };
-  /** False when a material part of the action under review (e.g. an elided
-   *  command segment) never reached the rendered evidence. Blocking: the
+  /** False when a material part of the action under review (an elided command
+   *  segment, or text that secret redaction hid) never reached the rendered
+   *  evidence. Blocking: the
    *  coordinator must not auto-approve an action the reviewer could not see
    *  in full, whatever confidence the model reports. */
   actionEvidenceComplete?: boolean;

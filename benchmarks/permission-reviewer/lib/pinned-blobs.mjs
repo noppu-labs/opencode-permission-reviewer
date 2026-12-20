@@ -40,7 +40,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/message-summary.ts":
     "28531fd9a79158418fd0ca90f5c9a9daf705c6af",
   "src/modules/context/services/pending-permission.ts":
-    "55d1a6384e0219f6fc89b6b0a8ff431601ff8c3d",
+    "7ec5f0c833e32d869220e8018763f342e6c62866",
   "src/modules/context/services/synthetic-parts.ts":
     "d57f10540a5b243a4da49f3dc72deb71d307d322",
   "src/modules/config/services/config.ts":
@@ -126,10 +126,10 @@ export const PINNED_BLOBS = {
     "30c8898cdc53a467422f0e0341a466ffff6246a5",
   "src/modules/analysis/walk/gnu-long-option-tables.ts":
     "1f476b7a4e329b0096eaaf07ee6079ea4be280ec",
-  "src/utils/redact.ts": "5e5653b2726a7852a85b23c3409bd5b3764cbaf8",
+  "src/utils/redact.ts": "d6bf30cd1270edd6e6b3b24dca38e40d3d2e4600",
   "src/utils/evidence-json.ts": "45381827aad167ddace54a518d637a2d4d916e60",
   "src/utils/redaction-hides-part.ts":
-    "ab6fa36aea1f5b332f1fe15e235790b1b5a7ad14",
+    "9842693ecf4cf54720af723dfca49798c54c9a77",
   "src/modules/analysis/capability/command-parser.ts":
     "f3b0d5f1aa67b655bbb3f6c277df7664e63d5ce8",
   "src/modules/analysis/capability/bash-analyzer.ts":

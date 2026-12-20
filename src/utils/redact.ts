@@ -33,8 +33,8 @@ export const PEM_BLOCK: RegExp =
 export const PEM_HEADER: RegExp =
   /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/;
 // What a key looks like within 256 characters of its header: a run of 24 or
-// more base64 characters that holds a digit and a capital letter, wherever it
-// sits on its line (after a line number, a `# `, a quote or an escaped `\n`),
+// more base64 characters that holds a digit and a capital letter in its first
+// 64 characters, wherever it sits on its line (after a line number, a `# `, a quote or an escaped `\n`),
 // or an encrypted-PEM or armor header field. A command that only names the
 // header, such as a secret scan, has words, flags and short paths there.
 const PEM_KEY_START: string = String.raw`[\s\S]{0,256}?(?:(?=[A-Za-z0-9+/]{24})(?=[A-Za-z+/]{0,63}[0-9])(?=[a-z0-9+/]{0,63}[A-Z])|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):)`;

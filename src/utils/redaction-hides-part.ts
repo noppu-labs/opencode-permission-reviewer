@@ -61,15 +61,13 @@ function trimSpaces(line: string): string {
   return line.slice(0, end).replace(/^ +/, "");
 }
 
-// Whether the text between complete markers is a key: around armor lines,
-// every line is a key-shaped run the backstop would redact, except that the
-// last of two or more may be a short key tail. A command, a word or a path
-// fails that. The few slashes, commas and spaces of a `sed '/BEGIN/,/END/p'`
-// range hide nothing that runs; a quote there would. A line break may be
-// escaped, once inside a string and again when that string is serialized,
-// hence up to four backslashes. Lines are trimmed of spaces only, as in an
-// indented YAML value; a tab, `# ` or `> ` prefix makes the body not a key,
-// which blocks approval (safe).
+// Whether the text between complete markers is a key: every line a key-shaped
+// run, except that the last of two or more may be a short tail. Armor lines are
+// skipped, and the few slashes, commas and spaces of a `sed '/BEGIN/,/END/p'`
+// range hide nothing that runs. A line break may be escaped twice (in the
+// string, then when serialized), hence up to four backslashes. Lines are
+// trimmed of spaces only, so a tab, `# ` or `> ` prefix makes the body not a
+// key and blocks approval (safe).
 function isKeyBody(body: string): boolean {
   if (SED_RANGE_BODY.test(body)) return true;
   const data = body
@@ -121,7 +119,6 @@ export function redactCredentialsAroundKeys(text: string): string {
     .join("");
 }
 
-/** Whether `input` holds a private-key header. */
 export function hasPrivateKeyHeader(input: string): boolean {
   return PEM_HEADER.test(input);
 }

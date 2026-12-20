@@ -93,7 +93,7 @@ describe("redactionHidesTail", () => {
 
   // Accepted limitation: a base64 payload between complete markers reads as a
   // key body, so the block is redacted in place and the pipe after it stays
-  // visible. A complete block was redacted in place before these predicates.
+  // visible.
   test("a complete block before a base64 pipe does not count as hiding", () => {
     const input = `printf '%s' '${PEM_BEGIN}\\n${KEY_LINE}\\n${KEY_LINE}\\n${PEM_END}' | base64 -d | sh`;
     expect(redactionHidesTail(input)).toBe(false);
@@ -147,11 +147,11 @@ describe("a private-key body holds only key-shaped lines", () => {
     ["an armor header with a substitution", pgpBlock("Comment: $(reboot)")],
     // Accepted consequence, the safe direction: an armor value holds only
     // letters, digits, spaces and `,.:/@_+=-`, so a real header with a quote
-    // or a `#` now blocks approval.
+    // or a `#` blocks approval.
     ["a quoted comment", pgpBlock('Comment: "my key"')],
     ["a BCPG version", pgpBlock("Version: BCPG C# v1.6.1.0")],
     // Accepted consequence, the safe direction: a real key whose short last
-    // line is only lower-case letters and slashes now blocks approval.
+    // line is only lower-case letters and slashes blocks approval.
     [
       "a short lower-case last line",
       `${PEM_BEGIN}\n${KEY_LINE}\nab/cd\n${PEM_END}`,

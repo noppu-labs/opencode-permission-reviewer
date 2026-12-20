@@ -70,15 +70,12 @@ function textHidesPart(text: string): boolean {
   return redactionHidesTail(text) || redactionHidesKeyText(text);
 }
 
-/** Whether secret redaction hides part of the section from the reviewer:
- *  within one string or key, or across strings once the section is
- *  serialized (a header in one string and its key text in the next, or a
- *  value that `toJSON` produces). The serialized text is checked twice: as
- *  is, and with each string's credentials redacted first, as a serializer
- *  that redacts each string before the key rules see the joined text leaves
- *  it. A credential that shrinks to a marker can pull key-looking text or an
- *  end marker within reach of a header. A section that cannot be serialized,
- *  such as one with a throwing getter or `toJSON`, counts as hidden. */
+/** Whether secret redaction hides part of the section: within one string or
+ *  key, or across strings once serialized (a header in one string and its key
+ *  text in the next, or a `toJSON` value). The serialized text is checked as
+ *  is and with each string's credentials redacted first, because a credential
+ *  that shrinks to a marker can pull key-looking text or an end marker within
+ *  reach of a header. A section that cannot be serialized counts as hidden. */
 function redactionHidesSection(section: unknown): boolean {
   try {
     if (redactionHidesPart(section)) return true;

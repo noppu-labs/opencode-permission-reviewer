@@ -129,7 +129,6 @@ describe("credentials redacted before the key rules", () => {
   });
 });
 
-// A body hidden by a marker can change how the visible tail parses.
 describe("a hidden quote or line break before the visible tail", () => {
   test.each([
     `echo '${BEGIN}'${END}; echo RAN-TAIL # '`,
