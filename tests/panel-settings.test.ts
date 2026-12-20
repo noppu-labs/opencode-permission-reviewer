@@ -544,6 +544,19 @@ test("the audit path confirmation names the absolute path the records go to", ()
   );
 });
 
+test("the audit path does not confirm a value that is already the current one", () => {
+  expect(
+    confirmationOf(setEdit("auditPath", "/x/a/../audit.jsonl"), {
+      auditPath: "/x/audit.jsonl",
+    }),
+  ).toBeUndefined();
+  expect(
+    confirmationOf(setEdit("auditPath", "/x/other.jsonl"), {
+      auditPath: "/x/audit.jsonl",
+    }),
+  ).toContain("go to /x/other.jsonl;");
+});
+
 test("auditPath: whitespace and non-text are refused", () => {
   expect(validatePanelEdit(setEdit("auditPath", "   "))).toContain("non-empty");
   expect(validatePanelEdit(setEdit("auditPath", 3))).toContain("non-empty");

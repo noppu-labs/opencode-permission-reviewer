@@ -77,6 +77,9 @@ function auditPathCopy(
   if (edit.kind === "unset" && file.auditPath === undefined) return undefined;
   const to =
     edit.kind === "set" ? expandHome(edit.value) : "the default location";
+  if (file.auditPath !== undefined && expandHome(file.auditPath) === to) {
+    return undefined;
+  }
   return `Audit records will go to ${to}; the current file stops receiving them.`;
 }
 
