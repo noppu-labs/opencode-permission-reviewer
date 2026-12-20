@@ -13,6 +13,7 @@ const SHORTENED = "shortened to fit the evidence limit";
 // Built by concatenation so secret scanners do not flag this file.
 const GOOGLE_KEY = "AIza" + "SyB1c2D3e4F5g6H7i8J9k0L1m2N3o4P5q6r";
 const TOKEN_VALUE = "abcdefghij" + "1234567890";
+const APP_SOURCE = 'console.log("APPMARK");\n';
 
 let dir = "";
 
@@ -25,6 +26,8 @@ beforeAll(async () => {
   const files: Array<[string, string]> = [
     ["big.sh", `# HEADMARK\n${filler(20_000)}\n`],
     ["small.sh", "echo SMALLMARK\n"],
+    ["big-preload.js", `// PRELOADMARK\n${filler(20_000)}\n`],
+    ["app.js", APP_SOURCE],
     ["multi.sh", `${'é"\\😀'.repeat(6000)}\n`],
     [
       "secret.sh",
@@ -119,6 +122,19 @@ describe("local script evidence budget", () => {
     const text = await evidence("bash secret.sh && bash small.sh", 3500);
     expect(text).toContain("SMALLMARK");
     expect(text).not.toContain(QUOTED_SECRET.slice(0, 6));
+  });
+
+  test("a large preload ahead of a small script leaves the script whole", async () => {
+    const body = json(await evidence("node -r ./big-preload.js app.js", 4000));
+    expect(body.length).toBeLessThanOrEqual(4000);
+    const [preload, app] = JSON.parse(body) as Parsed;
+    expect(String(preload?.path)).toEndWith("/big-preload.js");
+    expect(preload?.status).toBe("truncated");
+    expect(preload?.content).toContain("PRELOADMARK");
+    expect(preload?.content).toContain("<omitted characters=");
+    expect(String(app?.path)).toEndWith("/app.js");
+    expect(app?.status).toBe("included");
+    expect(app?.content).toBe(APP_SOURCE);
   });
 
   test("many scripts with metadata alone over the budget keep the first and the last", async () => {
