@@ -135,11 +135,17 @@ export function tooLong(path: string): boolean {
   );
 }
 
+function withoutTrailingSlashes(path: string): string {
+  let end = path.length;
+  while (end > 0 && path[end - 1] === "/") end--;
+  return path.slice(0, end);
+}
+
 export function statedPaths(word: string, bases: readonly string[]): string[] {
   const expanded = expandStart(word);
   return isAbsolute(expanded)
     ? [expanded]
-    : bases.map((base) => `${base.replace(/\/+$/, "")}/${expanded}`);
+    : bases.map((base) => `${withoutTrailingSlashes(base)}/${expanded}`);
 }
 
 /** The physical forms of `path`: resolved lexically first, and as written

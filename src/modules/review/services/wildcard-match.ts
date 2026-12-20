@@ -26,13 +26,15 @@ function bracketEnd(pattern: string, open: number): number {
  *  lists, as is a `[` with no `]` after it. */
 function tokens(pattern: string): Token[] {
   const found: Token[] = [];
-  for (let i = 0; i < pattern.length; i++) {
+  let i = 0;
+  while (i < pattern.length) {
     const char = pattern[i] as string;
     if (char === "[") {
       found.push(ANY);
       i = Math.max(i, bracketEnd(pattern, i));
     } else if (char === "*") found.push(STAR);
     else found.push(char === "?" ? ANY : char);
+    i++;
   }
   return found;
 }

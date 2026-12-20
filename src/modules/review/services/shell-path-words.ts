@@ -79,7 +79,8 @@ function wordsAt(
     word = "";
     open = 0;
   };
-  for (let i = 0; i < text.length; i++) {
+  let i = 0;
+  while (i < text.length) {
     const char = text[i] as string;
     const group = groupAt(text, i, ends);
     const kept = globGroups ? inGlobGroup(char, word, open) : -1;
@@ -92,6 +93,7 @@ function wordsAt(
       open = kept;
     } else if (WORD_SPLIT.test(char)) flush();
     else word += char;
+    i++;
   }
   flush();
   return withBodies(words, bodies, depth, globGroups);

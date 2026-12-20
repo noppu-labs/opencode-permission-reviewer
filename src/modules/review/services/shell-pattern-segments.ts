@@ -138,6 +138,9 @@ export function leadReaches(word: string, directory: string): boolean {
   if (tailReaches(rest, want, advance(CLOSED, first))) return true;
   const up = rest.lastIndexOf("..");
   if (up === -1) return false;
-  const state = [first, ...rest.slice(0, up + 1)].reduce(advance, CLOSED);
+  const state = [first, ...rest.slice(0, up + 1)].reduce(
+    (current, segment) => advance(current, segment),
+    CLOSED,
+  );
   return tailReaches(rest.slice(up + 1), want, state);
 }
