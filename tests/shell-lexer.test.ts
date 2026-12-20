@@ -459,6 +459,42 @@ describe("shell lexer", () => {
   }, 30_000);
 });
 
+describe("a line break after an operator", () => {
+  const preceded = (command: string): Array<string | undefined> =>
+    lexSegments(command).map((segment) => segment.precededBy);
+
+  test.each(["&&", "||", "|", "|&"])("keeps %s as the separator", (op) => {
+    expect(preceded(`first ${op}\n  second`)).toEqual([undefined, op]);
+  });
+
+  test("still separates plain lines with a semicolon", () => {
+    expect(preceded("first\nsecond")).toEqual([undefined, ";"]);
+  });
+
+  test("a line break after a closed command still separates", () => {
+    expect(preceded("a && b\nc")).toEqual([undefined, "&&", ";"]);
+  });
+
+  test("blank lines and comment lines after the operator are skipped", () => {
+    expect(lexSegments("a &&\n\nb")).toHaveLength(2);
+    expect(preceded("a &&\n\nb")).toEqual([undefined, "&&"]);
+    expect(preceded("a &&\n# note\nb")).toEqual([undefined, "&&"]);
+    expect(preceded("a ||\n  # note\n\n  b")).toEqual([undefined, "||"]);
+  });
+
+  test("a trailing operator with nothing after it adds no segment", () => {
+    const segments = lexSegments("a &&\n");
+    expect(segments).toHaveLength(1);
+    expect(segments[0]?.endedBy).toBe("&&");
+    expect(lexSegments("a |\n\n")).toHaveLength(1);
+  });
+
+  test("a background marker or semicolon before a line break still separates", () => {
+    expect(preceded("a &\nb")).toEqual([undefined, ";"]);
+    expect(preceded("a ;\nb")).toEqual([undefined, ";"]);
+  });
+});
+
 describe("watch runs its joined operands as a shell command string", () => {
   test.each([
     ["watch 'ls -la'", [["ls", "-la"]]],

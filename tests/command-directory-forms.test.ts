@@ -55,14 +55,10 @@ describe("forms the tracker does not model are never certain", () => {
     "echo ${CDPATH:=/} >/dev/null; cd etc && rm foo",
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a literal shell parameter expansion in the command under test, not a template
     ': "${CDPATH:=/}"; cd etc && rm foo',
-    "if cd /etc; then true ||\nexit\nfi; rm foo",
     "g() { :; }; f() { g; }; g() { cd /etc; }; f && rm foo",
     "g() { :; }; f() { g; }; f; g() { cd /etc; }; f && rm foo",
     "for ((i=0;i<1;i++)) do cd /etc; done; rm foo",
     "if cd /x; then cat <<E\nelse\nE\nrm foo; fi",
-    "true ||\ncd /etc && rm foo",
-    "a |\ncd /etc && rm foo",
-    "if true ||\ncd /etc; then rm foo; fi",
     "cat <<E\nit's\nE\n. ./lib.sh && echo \\' && rm foo",
     "cat <<E\nit's\nE\ncmd=cd; $cmd /etc && echo \\' && rm foo",
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a literal shell parameter expansion in the command under test, not a template
@@ -113,6 +109,19 @@ describe("a line break after & ends a background list", () => {
     expect(dirs(`${list}\nrm foo`).at(-1)).toStrictEqual(
       dirs(`${list} rm foo`).at(-1),
     );
+  });
+});
+
+describe("a line break after an operator keeps the list together", () => {
+  // The tracker answers either directory for each of these. That is conservative: bash may
+  // skip the `cd`, or run it in a pipeline's subshell, and then stays in /w.
+  test.each([
+    ["true ||\ncd /etc && rm foo", 2],
+    ["a |\ncd /etc && rm foo", 2],
+    ["if true ||\ncd /etc; then rm foo; fi", 2],
+    ["if cd /etc; then true ||\nexit\nfi; rm foo", 4],
+  ] as const)("%p", (command, index) => {
+    expect(shape(dirs(command)[index])).toStrictEqual(either("/w", "/etc"));
   });
 });
 

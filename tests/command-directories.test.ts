@@ -33,6 +33,30 @@ describe("trackCommandDirectories", () => {
     });
   });
 
+  test("a line break after && keeps the list together", () => {
+    expect(dirs("cd /etc &&\n rm foo")[1]).toStrictEqual({
+      kind: "certain",
+      directory: "/etc",
+    });
+    expect(dirs("cd /etc &&\n\n# note\n rm foo")[1]).toStrictEqual({
+      kind: "certain",
+      directory: "/etc",
+    });
+  });
+
+  test("a line break after || keeps the old directory", () => {
+    expect(dirs("cd /etc ||\n rm foo")[1]).toStrictEqual({
+      kind: "certain",
+      directory: "/w",
+    });
+  });
+
+  test("a line break after a closed list still ends it", () => {
+    expect(shape(rmFoo("cd /etc && true\nrm foo"))).toStrictEqual(
+      either("/w", "/etc"),
+    );
+  });
+
   test("|| keeps the old directory", () => {
     expect(dirs("cd /etc || rm foo")[1]).toStrictEqual({
       kind: "certain",

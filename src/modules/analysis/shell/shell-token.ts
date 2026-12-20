@@ -30,8 +30,9 @@ export interface ShellToken {
 export interface ShellSegment {
   tokens: ShellToken[];
   /** Separator that terminated this segment (`;`, `|`, `||`, `&`, `&&`, `(`,
-   *  `)`). Newlines and carriage returns are reported as `;`. Absent for the
-   *  final segment when the command does not end with a separator. A segment
+   *  `)`). A newline is reported as `;`, except right after `&&`, `||`, `|` or
+   *  `|&`, where it is no separator. Absent for the final segment when the
+   *  command does not end with a separator. A segment
    *  with no tokens and `endedBy` `(` or `)` is a paren marker: it exists so
    *  grouping events are never lost, and carries no command of its own. */
   endedBy?: string;
@@ -39,7 +40,8 @@ export interface ShellSegment {
    *  separators whose (empty) segment was dropped: in `( a ) | b`, segment
    *  `b` ended up after a dropped empty segment, so its separator lineage is
    *  `)` and then `|`, and `precededBy` reports `|`. Absent for the first
-   *  segment. */
+   *  segment. A line break after `&&`, `||`, `|` or `|&` is skipped, so the segment
+   *  after it reports that operator, not `;`. */
   precededBy?: string;
 }
 
