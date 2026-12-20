@@ -187,19 +187,26 @@ describe("ssh evidence records and result shape", () => {
     });
   });
 
-  test("missing stdin files each add a denial, joined in command order", async () => {
+  test("a missing stdin file is denied, and a later pipeline's missing file is reported", async () => {
+    // The first pipeline is an earlier command that may create m2.py, so
+    // only m1.py is denied; m2.py's record still reports it missing.
     const first = join(directory, "m1.py");
     const second = join(directory, "m2.py");
     const result = await enrich(
       `cat ${first} | ssh h 'bash -'; cat ${second} | ssh h 'bash -'`,
     );
     expect(result.preflightDenial).toBe(
-      `The file sent over stdin does not exist after a second check: ${first}. Create it and retry the command. The file sent over stdin does not exist after a second check: ${second}. Create it and retry the command.`,
+      `The file sent over stdin does not exist after a second check: ${first}. Create it and retry the command.`,
     );
     expect(result.audit.map((entry) => entry.stdinSource)).toEqual([
       first,
       second,
     ]);
+    expect(result.audit.map((entry) => entry.stdinStatus)).toEqual([
+      "unavailable",
+      "unavailable",
+    ]);
+    expect(result.audit[1]?.stdinReason).toMatch(/ENOENT|no such file/i);
   });
 
   test("the serialized records are cut at maxChars with a marker", async () => {

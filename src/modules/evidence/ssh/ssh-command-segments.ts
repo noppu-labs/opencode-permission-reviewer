@@ -71,15 +71,18 @@ function remoteCommand(tokens: ReadonlyArray<string>): string {
   return remoteTokens.join(" ");
 }
 
+/** The one file a `cat` command reads. None when it also reads its own
+ *  stdin (`-`) or the path starts with `~`, which the shell expands. */
 export function catSource(tokens: ReadonlyArray<string>): string | undefined {
   const [head] = tokens;
   if (tokens.length < 2 || head === undefined || basename(head) !== "cat")
     return;
+  if (tokens.includes("-")) return;
   const positional = tokens
     .slice(1)
     .filter((value) => value !== "--" && !value.startsWith("-"));
   const [source] = positional;
   if (positional.length !== 1 || source === undefined) return;
-  if (UNRESOLVED_EXPANSION.test(source)) return;
+  if (UNRESOLVED_EXPANSION.test(source) || source.startsWith("~")) return;
   return source;
 }
