@@ -1,4 +1,5 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
+import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import type { SshAuditSummary } from "../ssh/ssh-evidence.ts";
 
 /**
@@ -24,6 +25,8 @@ export interface EvidenceScope {
 
 export interface EvidenceProviderInput extends EvidenceScope {
   request: PermissionRequest;
+  /** Where the shell command starts; absent means `directory`. `directory` stays the approved root. */
+  start?: StartDirectory;
 }
 
 /**

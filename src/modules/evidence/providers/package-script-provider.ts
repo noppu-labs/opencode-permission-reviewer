@@ -13,6 +13,7 @@ export class PackageScriptEvidenceProvider implements EvidenceProvider {
       input.directory,
       input.worktree,
       input.maxChars,
+      input.start,
     );
     return { kind: "local_script", text: result.text };
   }
