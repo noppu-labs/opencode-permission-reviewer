@@ -171,13 +171,13 @@ describe("generic System One provider routing and warnings", () => {
     ]);
   });
 
-  test("a model the fixed table claims gets the inactive warning", () => {
+  test("a model the fixed table claims gets the built-in-priority warning", () => {
     const config = resolveConfig({
       model: "opencode/jev-1",
       systemOneProvider: { providerID: "opencode", modelIDs: ["other"] },
     });
     expect(config.configWarnings).toEqual([
-      'systemOneProvider is inactive: config.model "opencode/jev-1" is not a System One model on provider "opencode"',
+      'systemOneProvider is inactive: config.model "opencode/jev-1" is served by a built-in System One provider, which takes priority',
     ]);
   });
 
@@ -202,7 +202,7 @@ describe("trusted degradation judges escalationReviewer against the trusted prov
       },
     });
     expect(config.configDegraded).toEqual([
-      "inline config escalationReviewer is invalid and was ignored",
+      'inline config escalationReviewer is a System One model on systemOneProvider "omniroute" and was ignored',
     ]);
   });
 
@@ -213,10 +213,10 @@ describe("trusted degradation judges escalationReviewer against the trusted prov
       printConfigWarnings: false,
     });
     expect(config.configDegraded).toEqual([
-      "global config escalationReviewer is invalid and was ignored",
+      'global config escalationReviewer is a System One model on systemOneProvider "omniroute" and was ignored',
     ]);
     expect(warnings).toEqual([
-      "permission-reviewer: global config escalationReviewer is invalid and was ignored; automatic approval stays disabled until it is fixed",
+      'permission-reviewer: global config escalationReviewer is a System One model on systemOneProvider "omniroute" and was ignored; automatic approval stays disabled until it is fixed',
     ]);
   });
 

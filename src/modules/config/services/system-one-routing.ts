@@ -1,4 +1,7 @@
-import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import type {
+  ReviewerConfig,
+  SystemOneProviderConfig,
+} from "../../../kernel/reviewer-config.ts";
 import { systemOneProviderWarnings } from "../models/system-one-provider-config.ts";
 import {
   isSystemOneReviewerModel,
@@ -75,17 +78,27 @@ export function systemOneModelWarnings(config: ReviewerConfig): string[] {
   return warning === undefined ? [] : [warning];
 }
 
-/** The provider's own warnings, then whether it is inert. A System One model
- *  is never the escalation reviewer, so only `model` is checked. */
+function inactiveProviderWarning(
+  model: string,
+  provider: SystemOneProviderConfig,
+): string | undefined {
+  if (systemOneProviderFor(model, provider)?.provider.generic === true) return;
+  const cause =
+    systemOneProviderFor(model) === undefined
+      ? `is not a System One model on provider "${provider.providerID}"`
+      : "is served by a built-in System One provider, which takes priority";
+  return `systemOneProvider is inactive: config.model "${model}" ${cause}`;
+}
+
+/** The provider's own warnings, then whether it is inert. */
 function systemOneProviderConfigWarnings(config: ReviewerConfig): string[] {
   const provider = config.systemOneProvider;
   if (provider === undefined) return [];
-  const warnings = systemOneProviderWarnings(provider);
-  if (systemOneProviderFor(config.model, provider)?.provider.generic !== true)
-    warnings.push(
-      `systemOneProvider is inactive: config.model "${config.model}" is not a System One model on provider "${provider.providerID}"`,
-    );
-  return warnings;
+  const inactive = inactiveProviderWarning(config.model, provider);
+  return [
+    ...systemOneProviderWarnings(provider),
+    ...(inactive === undefined ? [] : [inactive]),
+  ];
 }
 
 const PREVIEW_CHARS = 80;

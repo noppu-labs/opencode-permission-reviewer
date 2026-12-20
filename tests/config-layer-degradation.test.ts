@@ -174,7 +174,7 @@ describe("an invalid systemOneProvider degrades the config", () => {
       },
     });
     expect(withoutIDs.configDegraded).toEqual([
-      "global config escalationReviewer is invalid and was ignored",
+      'global config escalationReviewer is a System One model on systemOneProvider "omniroute" and was ignored',
     ]);
     expect(withoutIDs.escalationReviewer).toBeUndefined();
     const withIDs = loadConfig({

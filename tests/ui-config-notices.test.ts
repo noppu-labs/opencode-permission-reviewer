@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { resolveConfig } from "../src/modules/config/services/config.ts";
 import { systemOneRoutingWarnings } from "../src/modules/config/services/system-one-routing.ts";
 import {
   ConfigNotices,
@@ -103,6 +104,23 @@ describe("sidebar line", () => {
       expect(sidebarLine([warning], [])?.text).not.toBe(
         `⚠ reviewer: ${warning}`,
       );
+  });
+
+  test("every systemOneProvider warning has a short label", () => {
+    const { configWarnings = [] } = resolveConfig({
+      model: LUNA,
+      systemOneProvider: {
+        providerID: "omniroute",
+        apiKeyEnv: "OPENROUTER_API_KEY",
+      },
+    });
+    expect(
+      configWarnings.map((warning) => sidebarLine([warning], [])?.text),
+    ).toEqual([
+      "⚠ reviewer: systemOneProvider covers every model",
+      "⚠ reviewer: systemOneProvider uses a built-in key",
+      "⚠ reviewer: systemOneProvider inactive",
+    ]);
   });
 
   test("a healthy config shows no line", () => {

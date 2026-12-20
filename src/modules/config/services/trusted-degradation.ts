@@ -21,10 +21,17 @@ function invalidEscalationReviewer(
   layer: "global" | "inline",
   systemOneProvider: SystemOneProviderConfig | undefined,
 ): string[] {
-  return raw.escalationReviewer !== undefined &&
-    !isValidEscalationReviewer(raw.escalationReviewer, systemOneProvider)
-    ? [`${layer} config escalationReviewer is invalid and was ignored`]
-    : [];
+  const reviewer = raw.escalationReviewer;
+  if (
+    reviewer === undefined ||
+    isValidEscalationReviewer(reviewer, systemOneProvider)
+  )
+    return [];
+  return systemOneProvider !== undefined && isValidEscalationReviewer(reviewer)
+    ? [
+        `${layer} config escalationReviewer is a System One model on systemOneProvider "${systemOneProvider.providerID}" and was ignored`,
+      ]
+    : [`${layer} config escalationReviewer is invalid and was ignored`];
 }
 
 function invalidSystemOneProvider(
