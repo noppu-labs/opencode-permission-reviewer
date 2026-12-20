@@ -48,17 +48,9 @@ export async function stateRecord(
     branch: parsed.branch,
     plannedCommands: planned.commands,
     commitRequested: planned.commit,
-    // Before the file lists, so a cut at the size limit never hides a destination.
+    // Before the file lists, so a cut at the size limit never hides a
+    // destination or a target.
     ...remotes,
-    plannedAdd: boundedList(planned.plannedAdd),
-    preexistingStaged: boundedList(parsed.staged),
-    ...mergeIndexRecord(mergeHead),
-    ...(parsed.unmerged.length > 0
-      ? { unmerged: boundedList(parsed.unmerged) }
-      : {}),
-    ...(rewrite === undefined ? {} : { rewrite }),
-    unstaged: boundedList(parsed.unstaged),
-    untracked: boundedList(parsed.untracked),
     discardTargets: boundedList(planned.discardTargets),
     removeTargets: boundedList(planned.removeTargets),
     unresolvedPlannedPaths: boundedList(
@@ -68,6 +60,15 @@ export async function stateRecord(
         ...planned.removeTargets,
       ]),
     ),
+    plannedAdd: boundedList(planned.plannedAdd),
+    preexistingStaged: boundedList(parsed.staged),
+    ...mergeIndexRecord(mergeHead),
+    ...(parsed.unmerged.length > 0
+      ? { unmerged: boundedList(parsed.unmerged) }
+      : {}),
+    ...(rewrite === undefined ? {} : { rewrite }),
+    unstaged: boundedList(parsed.unstaged),
+    untracked: boundedList(parsed.untracked),
     ...numstatRecord(targetDiff),
     // After the target evidence, so a long submodule list cut at the size
     // limit never hides it.

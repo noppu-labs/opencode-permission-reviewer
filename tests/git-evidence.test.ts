@@ -594,4 +594,16 @@ console.log((await enrichGitEvidence(${JSON.stringify(input)}, process.cwd(), 80
     expect(result.text).toContain("https://local.example.invalid/project.git");
     expect(result.text).toContain("git_enrichment_truncated");
   }, 30_000);
+
+  test("a long file list cannot cut off the discard targets", async () => {
+    const directory = await repository();
+    await Promise.all(
+      Array.from({ length: 300 }, (_, index) =>
+        writeFile(join(directory, `untracked-${index}.txt`), "u\n"),
+      ),
+    );
+    const result = await enrich(directory, "git restore -- keep.txt", 1500);
+    expect(result.text).toContain('"keep.txt"');
+    expect(result.text).toContain("git_enrichment_truncated");
+  }, 30_000);
 });
