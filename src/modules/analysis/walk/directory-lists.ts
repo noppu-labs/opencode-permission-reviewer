@@ -9,12 +9,22 @@ export interface Outcome {
   readonly fail: Where;
 }
 
+/** The operator before a segment. A line break after `&` is lexed as `;`, and the `&` survives
+ *  only as the previous segment's `endedBy`: the list before it still ran in the background. */
+export function listOperator(
+  preceding: string | undefined,
+  previousEnd: string | undefined,
+): string | undefined {
+  return preceding === ";" && previousEnd === "&" ? "&" : preceding;
+}
+
 export function same(where: Where): Outcome {
   return { succ: where, fail: where };
 }
 
 export class AndOrList {
-  /** Where the list started; a list run with `&` leaves the shell here. */
+  /** Where the list started; a list run with `&` leaves the shell here, joined with where the
+   *  list ended. */
   private entry: Where;
   private ok: Where | undefined;
   private bad: Where | undefined;
@@ -45,8 +55,9 @@ export class AndOrList {
     if (element === undefined) return run;
     this.element = undefined;
     if (op === "|" || op === "|&") {
-      // Every element of a pipeline starts where the first one did. Each runs in a subshell, so
-      // a cd in one moves no other; joining what it did covers the last element under lastpipe.
+      // Each element runs in a subshell, so a cd in one moves no other. The next element still
+      // starts from the union of the start and what earlier elements did, which covers the last
+      // element running in the current shell under lastpipe.
       const start = this.pipeState ?? this.elementRun ?? run;
       this.pipeState = space.join(
         space.join(start, element.succ),

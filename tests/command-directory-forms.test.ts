@@ -84,7 +84,30 @@ describe("forms the tracker does not model are never certain", () => {
     "x=CDPAT; : $(( ${x}H = 1 )); cd etc && rm foo",
     "X=$(true) set -P; cd /etc/.. && rm foo",
     '[[ x == "]]" && cd ]] && rm foo',
+    "cd /etc || exit 1 &\nrm foo",
+    "{ cd /etc || exit 1; } &\n\nrm foo",
+    "if true; then cd /etc || exit; fi &\nrm foo",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a literal shell parameter expansion in the command under test, not a template
+    "echo ${x:-true && cd /etc && ls x} && rm foo",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a literal shell parameter expansion in the command under test, not a template
+    "echo ${a}}${b:-true && cd /etc} && rm foo",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a literal shell parameter expansion in the command under test, not a template
+    "cd /etc || echo ${x:-true && exit 0 && true}; rm foo",
+    "echo `true && cd /etc && ls x` && rm foo",
   ])("%p", expectRmFooNotCertain);
+});
+
+describe("a line break after & ends a background list", () => {
+  test.each([
+    "cd x || exit 1 &",
+    "{ cd x || exit 1; } &",
+    "if cd x; then :; else exit; fi &",
+    "cd x && make &",
+  ])("%p", (list) => {
+    expect(dirs(`${list}\nrm foo`).at(-1)).toStrictEqual(
+      dirs(`${list} rm foo`).at(-1),
+    );
+  });
 });
 
 describe("common commands keep their directories", () => {
@@ -119,6 +142,16 @@ describe("common commands keep their directories", () => {
 
   test("a quote in a here-document body with no cd anywhere", () => {
     expect(dirs("cat <<E\nit's\nE\nrm foo").at(-1)?.kind).toBe("certain");
+  });
+
+  test("a closed expansion or command substitution keeps the directory", () => {
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a literal shell parameter expansion in the command under test, not a template
+    expect(dirs("echo ${x:-${y}} && cd app && make")[2]).toStrictEqual(
+      certain("/w/app"),
+    );
+    expect(dirs("echo `pwd` && cd app && make")[2]).toStrictEqual(
+      certain("/w/app"),
+    );
   });
 
   test("the command holding a here-document keeps its directory", () => {

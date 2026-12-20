@@ -1,6 +1,7 @@
 // The directory each segment of one command runs in: certain, one of a few candidates, or unknown.
 //
-// A certain answer must never be wrong, so the answers come from these steps in this order:
+// A certain answer must never be wrong, so the answers come from these steps (the start check (f)
+// runs first and the scan (e) after the walk):
 //  (a) A lexical gate (directory-gate.ts): with no word anywhere that can move the shell (cd,
 //      pushd, popd, eval, source, `.`, exec, trap, alias, enable, mapfile, readarray, fc, or an
 //      expanded command word), every segment runs in the start directory. That is the fast path.
@@ -11,7 +12,8 @@
 //      subshell ends with the subshell.
 //  (d) Keywords that do not match the constructs around them make every segment unknown.
 //  (e) A scan independent of the walk (directory-scan.ts) makes every segment from the first
-//      here-document, variable cd reads, computed name or disguised keyword on unknown.
+//      here-document, variable cd reads, computed name, disguised keyword or split expansion on
+//      unknown.
 //  (f) The start directory must be absolute and canonical (no symbolic link in it or above it);
 //      the analysis does no filesystem access and takes it as given. A relative start is unknown.
 

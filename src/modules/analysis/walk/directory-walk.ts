@@ -19,7 +19,12 @@ import {
 import type { Segment, SegmentRun } from "./directory-frame-stack.ts";
 import { applyLoopRanges, type Frame } from "./directory-frames.ts";
 import { KeywordWalk } from "./directory-keywords.ts";
-import { type Outcome, same, sameWhere } from "./directory-lists.ts";
+import {
+  listOperator,
+  type Outcome,
+  same,
+  sameWhere,
+} from "./directory-lists.ts";
 import { NOWHERE, type Where } from "./directory-tracker.ts";
 
 /** The operators a line break may follow without ending the list. */
@@ -42,7 +47,11 @@ export class DirectoryWalk extends KeywordWalk {
     this.continued =
       segment.preceding === ";" &&
       CONTINUING.has(segments[index - 1]?.endedBy ?? "");
-    this.run = this.list.operator(this.space, segment.preceding, this.run);
+    this.run = this.list.operator(
+      this.space,
+      listOperator(segment.preceding, segments[index - 1]?.endedBy),
+      this.run,
+    );
     const continuation =
       segment.preceding === ")" ? this.continuation : undefined;
     this.continuation = undefined;
@@ -158,11 +167,12 @@ export class DirectoryWalk extends KeywordWalk {
     if (word === "cd" || word === "pushd" || word === "popd") {
       this.changed();
       const target = this.space.target(word, head.args, run);
-      // After `!`, bash 3.2 runs `time` as the external program, and the cd in a child.
+      // `time` may run as the external program (bash 3.2 does after `!`), and the cd then in a
+      // child: keep both directories.
       if (head.timed) return same(this.space.join(run, target));
       return { succ: target, fail: run };
     }
-    // After `!`, bash 3.2 runs `time` as the external program, so `exit` does not exit.
+    // `time` may run as the external program (bash 3.2 does after `!`), so `exit` may not exit.
     if (word === "exit")
       return !head.timed && this.exits(head.args) ? same(NOWHERE) : same(run);
     if (evaluates(word, head.args)) this.poisonNow();
