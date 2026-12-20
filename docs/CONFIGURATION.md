@@ -155,15 +155,20 @@ falls back to the default.
 ### Generic System One provider
 
 `systemOneProvider` marks one provider you run yourself, such as an LLM gateway, as a System One
-provider. It is accepted and validated in this version, and `doctor` shows it. Requests to it
-arrive in a following change and are refused until then.
+provider. Requests to it are enabled. In this version the URL comes from `baseURL` and the key from
+the environment variable `apiKeyEnv` names; reading them from the global OpenCode provider config
+arrives in a following change. `doctor` shows the setting.
+
+In this version set both `baseURL` and `apiKeyEnv`. Without either, every System One call fails.
+The failure follows `riskPolicy.onReviewerFailure`, or with `systemOneEscalation: "reasoning-first"`
+goes to the reasoning reviewer.
 
 | Field               | Type     | Required | Validation                                                                                                                                                                        |
 | ------------------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `providerID`        | string   | yes      | Letters, digits, `.`, `_` and `-` only (no `/`), not starting with `.`                                                                                                            |
 | `modelIDs`          | string[] | no       | Non-empty array of non-empty strings without surrounding spaces; duplicates are dropped                                                                                           |
-| `baseURL`           | string   | no       | `https`, or `http` to `localhost`, `127.0.0.1` or `[::1]`, or `http` with `allowInsecureHTTP`; no credentials, query or fragment; a trailing `/v1` or `/v1/systemone` is stripped |
-| `apiKeyEnv`         | string   | no       | An environment variable name (`[A-Za-z_][A-Za-z0-9_]*`, at most 128 characters); the name only, never a key. A value shaped like a built-in provider's key is refused             |
+| `baseURL`           | string   | yes      | `https`, or `http` to `localhost`, `127.0.0.1` or `[::1]`, or `http` with `allowInsecureHTTP`; no credentials, query or fragment; a trailing `/v1` or `/v1/systemone` is stripped |
+| `apiKeyEnv`         | string   | yes      | An environment variable name (`[A-Za-z_][A-Za-z0-9_]*`, at most 128 characters); the name only, never a key. A value shaped like a built-in provider's key is refused             |
 | `allowInsecureHTTP` | boolean  | no       | Default `false`                                                                                                                                                                   |
 
 ```jsonc
@@ -183,6 +188,18 @@ arrive in a following change and are refused until then.
   and untrusted inline options cannot add or change `systemOneProvider`.
 - Without `modelIDs`, every model on the provider is treated as a System One decision model. A
   config warning says so.
+- The URL comes from `baseURL`. The key comes from the environment variable `apiKeyEnv` names, read
+  in the OpenCode server's environment. When `apiKeyEnv` is set it is the only source: an empty or
+  missing variable fails with "Missing credentials" and nothing else is tried. A built-in
+  provider's key variable is never sent to a generic endpoint unless `apiKeyEnv` names it.
+- Requests never follow redirects. A redirect answer is an error ("System One endpoint answered with
+  a redirect; redirects are not followed"), and the redirect target is never requested.
+- Plain `http:` to a host other than `localhost`, `127.0.0.1` or `[::1]` is refused unless
+  `allowInsecureHTTP` is set.
+- The key never appears in error text. A value shorter than 8 characters is taken as a placeholder
+  for a server without authentication and is not redacted.
+- The response model must be the configured model or that id with a date suffix
+  (`<id>-YYYYMMDD`); any other model is rejected.
 - With `modelIDs`, only those models are System One models. Other models on the same provider stay
   usable as an `escalationReviewer`. The built-in providers keep priority over `systemOneProvider`.
 - An invalid value in a trusted layer is ignored and degrades the run: automatic approval stays off

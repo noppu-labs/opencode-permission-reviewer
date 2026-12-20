@@ -371,9 +371,28 @@ List the System One models in `modelIDs`; without it, every model on the provide
 System One decision model. Other models on that provider stay usable as `escalationReviewer`. The
 built-in providers above keep priority. The setting is read from the global file only, and the
 fields are listed under
-[Generic System One provider](CONFIGURATION.md#generic-system-one-provider). The setting is
-accepted and validated in this version; requests to it arrive in a following change and are
-refused until then.
+[Generic System One provider](CONFIGURATION.md#generic-system-one-provider). Requests to it are
+enabled: the URL comes from `baseURL` and the key from the variable `apiKeyEnv` names. Reading them
+from the global OpenCode provider config arrives in a following change.
+
+For a gateway that serves a System One model next to other models, list only the System One model
+in `modelIDs` and use another model on the same provider as the escalation reviewer:
+
+```jsonc
+{
+  "model": "my-gateway/system-one",
+  "escalationReviewer": {
+    "model": "my-gateway/reasoning-model",
+    "variant": "medium",
+  },
+  "systemOneProvider": {
+    "providerID": "my-gateway",
+    "modelIDs": ["system-one"],
+    "baseURL": "https://llm-gateway.example.com",
+    "apiKeyEnv": "MY_GATEWAY_API_KEY",
+  },
+}
+```
 
 ## Reviewer models without structured-output support
 

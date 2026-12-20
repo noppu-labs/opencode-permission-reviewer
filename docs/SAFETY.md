@@ -46,6 +46,11 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   project config or untrusted inline options cannot add or change it, and an invalid trusted value
   degrades the run. Trusting the endpoint is your responsibility; see
   [Generic System One provider](CONFIGURATION.md#generic-system-one-provider).
+- Requests to a generic System One endpoint never follow redirects: a redirect is an error and the
+  redirect target is never requested. Plain `http:` to a non-loopback host is refused unless
+  `allowInsecureHTTP` is set. The key comes from the variable `apiKeyEnv` names, is never taken from
+  a built-in provider's variable unless `apiKeyEnv` names it, and never appears in error text
+  (a value under 8 characters is treated as a placeholder and is not redacted).
 - Invalid, low-confidence, or inconsistent output never becomes an approval, and neither do
   reviewer errors or timeouts.
 - A degraded trusted config (see [Degraded config](CONFIGURATION.md#degraded-config)), or evidence

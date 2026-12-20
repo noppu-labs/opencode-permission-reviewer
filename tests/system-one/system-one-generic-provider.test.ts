@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import type { ReviewExecutionResult } from "../../src/kernel/review-result.ts";
+import type { ReviewerConfig } from "../../src/kernel/reviewer-config.ts";
 import { genericSystemOneProvider } from "../../src/modules/config/models/system-one-providers.ts";
 import { resolveConfig } from "../../src/modules/config/services/config.ts";
 import {
@@ -7,10 +9,31 @@ import {
   systemOneProviderFor,
 } from "../../src/modules/config/services/reviewer-model.ts";
 import { resolveSystemOneRouting } from "../../src/modules/config/services/system-one-routing.ts";
+import { ReviewAttempt } from "../../src/modules/review/services/review-attempt.ts";
+import type {
+  ProviderCredentialResolver,
+  ProviderCredentials,
+  ReviewOptions,
+} from "../../src/modules/reviewer/ports.ts";
+import { SystemOneReviewerBackend } from "../../src/modules/reviewer/services/backend.ts";
 import { parseSystemOneReview } from "../../src/modules/reviewer/services/review.ts";
+import {
+  genericEndpoint,
+  resolveConfigReference,
+} from "../../src/modules/reviewer/services/system-one-endpoint.ts";
+import { createSystemOneInvoker } from "../../src/modules/reviewer/services/system-one-invoker.ts";
 import { loadLayers } from "../config-layer-fixtures.ts";
-import { LIQUID_KEY } from "../fixtures/synthetic-secrets.ts";
-import { response } from "./system-one-fixtures.ts";
+import {
+  LIQUID_KEY,
+  SK_CREDENTIAL,
+  SK_CREDENTIAL_LONG,
+} from "../fixtures/synthetic-secrets.ts";
+import {
+  envelope,
+  response,
+  reviewOnce,
+  systemOneResponse,
+} from "./system-one-fixtures.ts";
 
 const generic = { providerID: "omniroute", modelIDs: ["decision-1"] };
 
@@ -258,5 +281,403 @@ describe("trusted degradation judges escalationReviewer against the trusted prov
     });
     expect(config.configDegraded).toBeUndefined();
     expect(config.escalationReviewer?.model).toBe("omniroute/chat-big");
+  });
+});
+
+describe("generic System One endpoint and key choice", () => {
+  const label = "omniroute/decision-1";
+  const KEY = SK_CREDENTIAL;
+  const HOST_KEY = SK_CREDENTIAL_LONG;
+  const VAR = "SYNTHETIC_P6_ENDPOINT_KEY";
+  const saved = process.env[VAR];
+  afterEach(() => {
+    if (saved === undefined) delete process.env[VAR];
+    else process.env[VAR] = saved;
+  });
+  const messageOf = (run: () => unknown): string => {
+    try {
+      run();
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+    return "";
+  };
+
+  test("explicit apiKeyEnv and baseURL need no host lookup", () => {
+    process.env[VAR] = ` ${KEY} `;
+    expect(
+      genericEndpoint({
+        generic: {
+          providerID: "o",
+          apiKeyEnv: VAR,
+          baseURL: "https://gw.example.com",
+        },
+        label,
+      }),
+    ).toEqual({ baseURL: "https://gw.example.com", apiKey: KEY });
+  });
+
+  test("host baseURL http://10.0.0.5 is refused without allowInsecureHTTP", () => {
+    expect(() =>
+      genericEndpoint({
+        generic: { providerID: "o" },
+        host: { apiKey: HOST_KEY, baseURL: "http://10.0.0.5/v1" },
+        label,
+      }),
+    ).toThrow(/Invalid base URL for omniroute\/decision-1/);
+  });
+
+  test("host baseURL http://10.0.0.5 is accepted with allowInsecureHTTP", () => {
+    expect(
+      genericEndpoint({
+        generic: { providerID: "o", allowInsecureHTTP: true },
+        host: { apiKey: HOST_KEY, baseURL: "http://10.0.0.5/v1" },
+        label,
+      }),
+    ).toEqual({ baseURL: "http://10.0.0.5", apiKey: HOST_KEY });
+  });
+
+  test("{env:NAME} resolves from the environment; {file:x} and mixed text do not", () => {
+    process.env[VAR] = ` ${KEY} `;
+    expect(resolveConfigReference(` {env:${VAR}} `)).toBe(KEY);
+    expect(resolveConfigReference("{file:/tmp/k}")).toBeUndefined();
+    expect(resolveConfigReference(`pre-{env:${VAR}}`)).toBeUndefined();
+    expect(resolveConfigReference(`{env:${VAR}}-post`)).toBeUndefined();
+    expect(resolveConfigReference("  plain  ")).toBe("plain");
+    expect(resolveConfigReference(undefined)).toBeUndefined();
+    delete process.env[VAR];
+    expect(resolveConfigReference(`{env:${VAR}}`)).toBeUndefined();
+    process.env[VAR] = "  ";
+    expect(resolveConfigReference(`{env:${VAR}}`)).toBeUndefined();
+  });
+
+  test("a host {env:NAME} key and baseURL resolve through the environment", () => {
+    process.env[VAR] = KEY;
+    expect(
+      genericEndpoint({
+        generic: { providerID: "o" },
+        host: { apiKey: `{env:${VAR}}`, baseURL: "https://gw.example.com/v1" },
+        label,
+      }),
+    ).toEqual({ baseURL: "https://gw.example.com", apiKey: KEY });
+  });
+
+  test("error text names the setting and never the key", () => {
+    process.env[VAR] = KEY;
+    const missingURL = messageOf(() =>
+      genericEndpoint({
+        generic: { providerID: "o", apiKeyEnv: VAR },
+        host: { apiKey: HOST_KEY },
+        label,
+      }),
+    );
+    expect(missingURL).toMatch(/Missing base URL for omniroute\/decision-1/);
+    expect(missingURL).toContain("systemOneProvider.baseURL");
+    expect(missingURL).not.toContain("OpenCode config");
+    const afterLookup = messageOf(() =>
+      genericEndpoint({
+        generic: { providerID: "o", apiKeyEnv: VAR },
+        label,
+        hostLookup: true,
+      }),
+    );
+    expect(afterLookup).toContain("global OpenCode config");
+    const badURL = messageOf(() =>
+      genericEndpoint({
+        generic: { providerID: "o", apiKeyEnv: VAR },
+        host: { baseURL: "http://10.0.0.5" },
+        label,
+      }),
+    );
+    expect(badURL).toContain("systemOneProvider.allowInsecureHTTP");
+    delete process.env[VAR];
+    const noKey = messageOf(() =>
+      genericEndpoint({
+        generic: {
+          providerID: "o",
+          apiKeyEnv: VAR,
+          baseURL: "https://gw.example.com",
+        },
+        label,
+      }),
+    );
+    expect(noKey).toMatch(/Missing credentials for omniroute\/decision-1/);
+    expect(noKey).toContain("systemOneProvider.apiKeyEnv");
+    expect(noKey).toContain(VAR);
+    const noKeyUnset = messageOf(() =>
+      genericEndpoint({
+        generic: { providerID: "o", baseURL: "https://gw.example.com" },
+        label,
+      }),
+    );
+    expect(noKeyUnset).toContain("systemOneProvider.apiKeyEnv");
+    for (const text of [missingURL, badURL, noKey, noKeyUnset]) {
+      expect(text).not.toContain(KEY);
+      expect(text).not.toContain(HOST_KEY);
+    }
+  });
+
+  test("an apiKeyEnv value wins over the host key", () => {
+    process.env[VAR] = KEY;
+    expect(
+      genericEndpoint({
+        generic: {
+          providerID: "o",
+          apiKeyEnv: VAR,
+          baseURL: "https://gw.example.com",
+        },
+        host: { apiKey: HOST_KEY },
+        label,
+      }).apiKey,
+    ).toBe(KEY);
+  });
+
+  test("an apiKeyEnv that is set but empty or missing fails with Missing credentials and does not use the host key", () => {
+    const run = (): string =>
+      messageOf(() =>
+        genericEndpoint({
+          generic: {
+            providerID: "o",
+            apiKeyEnv: VAR,
+            baseURL: "https://gw.example.com",
+          },
+          host: { apiKey: HOST_KEY },
+          label,
+        }),
+      );
+    delete process.env[VAR];
+    expect(run()).toMatch(/Missing credentials/);
+    process.env[VAR] = "   ";
+    const empty = run();
+    expect(empty).toMatch(/Missing credentials/);
+    expect(empty).not.toContain(HOST_KEY);
+  });
+
+  test("the host key is used only when apiKeyEnv is unset", () => {
+    expect(
+      genericEndpoint({
+        generic: { providerID: "o", baseURL: "https://gw.example.com" },
+        host: { apiKey: ` ${HOST_KEY} ` },
+        label,
+      }).apiKey,
+    ).toBe(HOST_KEY);
+  });
+});
+
+describe("generic System One requests through the backend and the host lookup", () => {
+  const HOST_KEY = SK_CREDENTIAL_LONG;
+  const OTHER_KEY = SK_CREDENTIAL;
+  const VAR = "SYNTHETIC_P6_GATEWAY_KEY";
+  const saved = { key: process.env[VAR], fetch: globalThis.fetch };
+  afterEach(() => {
+    globalThis.fetch = saved.fetch;
+    if (saved.key === undefined) delete process.env[VAR];
+    else process.env[VAR] = saved.key;
+  });
+  const state = {
+    trustedPolicy: { reviewer: "policy", tenant: "tenant" },
+    untrustedEvidence: "evidence",
+  };
+  const signal = new AbortController().signal;
+  type Call = { url: string; authorization: string | null };
+  const recorder = (): {
+    calls: Call[];
+    fetchImpl: (
+      url: string | URL | Request,
+      init?: RequestInit,
+    ) => Promise<Response>;
+  } => {
+    const calls: Call[] = [];
+    return {
+      calls,
+      fetchImpl: async (
+        url: string | URL | Request,
+        init?: RequestInit,
+      ): Promise<Response> => {
+        calls.push({
+          url: String(url),
+          authorization: new Headers(init?.headers).get("authorization"),
+        });
+        return systemOneResponse("decision-1-20261201");
+      },
+    };
+  };
+  const resolverSpy = (
+    credentials: ProviderCredentials | undefined,
+  ): {
+    resolve: ProviderCredentialResolver;
+    calls: Array<{ providerID: string; signal: AbortSignal }>;
+  } => {
+    const calls: Array<{ providerID: string; signal: AbortSignal }> = [];
+    return {
+      calls,
+      resolve: async (
+        providerID: string,
+        lookupSignal: AbortSignal,
+      ): Promise<ProviderCredentials | undefined> => {
+        calls.push({ providerID, signal: lookupSignal });
+        return credentials;
+      },
+    };
+  };
+  const hostOnly = (): ReviewerConfig =>
+    resolveConfig({
+      model: "omniroute/decision-1",
+      systemOneProvider: generic,
+    });
+
+  test("review's options.resolveCredentials reaches the invoker and wins over the constructor's", async () => {
+    const { calls, fetchImpl } = recorder();
+    globalThis.fetch = fetchImpl as unknown as typeof fetch;
+    const fromConstructor = resolverSpy({
+      apiKey: OTHER_KEY,
+      baseURL: "https://constructor.example.com",
+    });
+    const fromOptions = resolverSpy({
+      apiKey: HOST_KEY,
+      baseURL: "https://options.example.com/v1",
+    });
+    const backend = new SystemOneReviewerBackend(
+      hostOnly(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      fromConstructor.resolve,
+    );
+    const options: ReviewOptions = { resolveCredentials: fromOptions.resolve };
+    const attempt = new ReviewAttempt("generation", 60_000);
+    let result: ReviewExecutionResult;
+    try {
+      result = await backend.review(
+        envelope(),
+        attempt,
+        undefined,
+        undefined,
+        options,
+      );
+    } finally {
+      attempt.close("finished");
+    }
+    expect(result.decisionSource).toBe("system-one-reviewer");
+    expect(fromOptions.calls.map((c) => c.providerID)).toEqual(["omniroute"]);
+    expect(fromConstructor.calls).toHaveLength(0);
+    expect(calls).toEqual([
+      {
+        url: "https://options.example.com/v1/systemone",
+        authorization: `Bearer ${HOST_KEY}`,
+      },
+    ]);
+
+    calls.length = 0;
+    expect((await reviewOnce(backend)).decisionSource).toBe(
+      "system-one-reviewer",
+    );
+    expect(fromConstructor.calls).toHaveLength(1);
+    expect(calls).toEqual([
+      {
+        url: "https://constructor.example.com/v1/systemone",
+        authorization: `Bearer ${OTHER_KEY}`,
+      },
+    ]);
+  });
+
+  test("a dated response model is accepted and a different model is not (parseSystemOneReview)", async () => {
+    const config = hostOnly();
+    expect(
+      parseSystemOneReview(
+        await systemOneResponse("decision-1-20261201").json(),
+        config,
+      ),
+    ).toBeDefined();
+    expect(
+      parseSystemOneReview(
+        await systemOneResponse("other-model").json(),
+        config,
+      ),
+    ).toBeUndefined();
+  });
+
+  test("the host lookup supplies key and base URL when the file sets neither, and is not called when both are set", async () => {
+    const host = resolverSpy({
+      apiKey: HOST_KEY,
+      baseURL: "https://host.example.com/v1",
+    });
+    const neither = recorder();
+    await createSystemOneInvoker(
+      hostOnly(),
+      neither.fetchImpl,
+      host.resolve,
+    )(state, signal);
+    expect(host.calls.map((c) => c.providerID)).toEqual(["omniroute"]);
+    expect(host.calls[0]?.signal).toBeInstanceOf(AbortSignal);
+    expect(neither.calls).toEqual([
+      {
+        url: "https://host.example.com/v1/systemone",
+        authorization: `Bearer ${HOST_KEY}`,
+      },
+    ]);
+
+    process.env[VAR] = OTHER_KEY;
+    const both = recorder();
+    const unused = resolverSpy({ apiKey: HOST_KEY });
+    await createSystemOneInvoker(
+      resolveConfig({
+        model: "omniroute/decision-1",
+        systemOneProvider: {
+          ...generic,
+          apiKeyEnv: VAR,
+          baseURL: "https://gw.example.com",
+        },
+      }),
+      both.fetchImpl,
+      unused.resolve,
+    )(state, signal);
+    expect(unused.calls).toHaveLength(0);
+    expect(both.calls).toEqual([
+      {
+        url: "https://gw.example.com/v1/systemone",
+        authorization: `Bearer ${OTHER_KEY}`,
+      },
+    ]);
+  });
+
+  test("with only one of baseURL and apiKeyEnv set, the host lookup runs and the file's value wins", async () => {
+    process.env[VAR] = OTHER_KEY;
+    const host = resolverSpy({
+      apiKey: HOST_KEY,
+      baseURL: "https://host.example.com",
+    });
+    const keyOnly = recorder();
+    await createSystemOneInvoker(
+      resolveConfig({
+        model: "omniroute/decision-1",
+        systemOneProvider: { ...generic, apiKeyEnv: VAR },
+      }),
+      keyOnly.fetchImpl,
+      host.resolve,
+    )(state, signal);
+    expect(keyOnly.calls).toEqual([
+      {
+        url: "https://host.example.com/v1/systemone",
+        authorization: `Bearer ${OTHER_KEY}`,
+      },
+    ]);
+    const urlOnly = recorder();
+    await createSystemOneInvoker(
+      resolveConfig({
+        model: "omniroute/decision-1",
+        systemOneProvider: { ...generic, baseURL: "https://gw.example.com" },
+      }),
+      urlOnly.fetchImpl,
+      host.resolve,
+    )(state, signal);
+    expect(urlOnly.calls).toEqual([
+      {
+        url: "https://gw.example.com/v1/systemone",
+        authorization: `Bearer ${HOST_KEY}`,
+      },
+    ]);
+    expect(host.calls).toHaveLength(2);
   });
 });

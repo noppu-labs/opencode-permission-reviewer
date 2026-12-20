@@ -14,7 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keep today's values (0.3, 0.5, 0.7); a project config can raise them but not lower them.
 - `systemOneProvider` (`providerID`, `modelIDs`, `baseURL`, `apiKeyEnv`, `allowInsecureHTTP`) is
   validated and matched against reviewer models. It is read only from the global config file; a
-  project config cannot add or change it. Requests to it are enabled in a following change.
+  project config cannot add or change it.
+- Requests to the generic System One provider are enabled, with `baseURL` and `apiKeyEnv` from the
+  global config file.
 
 ### Changed
 
@@ -45,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the three gates, so its value changes once after upgrading.
 - Liquid AI and Baseten System One models may answer with a release-date suffix. OpenRouter accepts
   later Liquid families (`liquid/d2…`).
+- Requests to a generic endpoint never follow redirects, refuse plain HTTP to a non-loopback host
+  unless `allowInsecureHTTP` is set, and keep the key out of error text.
 
 ### Fixed
 
