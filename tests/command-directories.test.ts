@@ -158,6 +158,16 @@ describe("trackCommandDirectories across shell constructs", () => {
     expect(dirs("cd $HOME/x && rm foo")[1]?.kind).toBe("unknown");
   });
 
+  test("a quoted or escaped tilde is a directory named ~", () => {
+    for (const command of ['cd "~" && rm foo', "cd \\~ && rm foo"])
+      expect(dirs(command)[1]).toStrictEqual(certain("/w/~"));
+    for (const command of ["cd '~/x' && rm foo", 'cd ~"/x" && rm foo'])
+      expect(dirs(command)[1]).toStrictEqual(certain("/w/~/x"));
+    expect(dirs('cd ~/"x y" && rm foo')[1]).toStrictEqual(
+      certain(resolve(homedir(), "x y")),
+    );
+  });
+
   test("a home directory set in the command makes ~ unknown", () => {
     expect(dirs("HOME=/etc; cd ~ && rm foo")[2]?.kind).toBe("unknown");
   });

@@ -57,7 +57,8 @@ export function trackCommandDirectories(
     return segments.map(() => ({ kind: "certain", directory: start }));
   const space = new DirectorySpace(start);
   const walk = new DirectoryWalk(space, space.at(start));
-  for (const index of segments.keys()) walk.visit(segments, index);
+  const walked = segments.map(literalTildes);
+  for (const index of walked.keys()) walk.visit(walked, index);
   walk.finish();
   if (walk.mismatch)
     return segments.map(() => ({ kind: "unknown", reason: STRUCTURE }));
@@ -93,6 +94,17 @@ function flagged(segment: DirectorySegment): boolean {
   return (
     typeof segment.heredoc === "boolean" &&
     typeof segment.redirected === "boolean" &&
-    typeof segment.disguisedKeyword === "boolean"
+    typeof segment.disguisedKeyword === "boolean" &&
+    typeof segment.splitExpansion === "boolean" &&
+    typeof segment.quotedTilde === "boolean"
   );
+}
+
+// A quoted `~` is a name: `./~` makes the walk resolve it as one.
+function literalTildes(segment: DirectorySegment): DirectorySegment {
+  if (!segment.quotedTilde) return segment;
+  const tokens = segment.tokens.map((token) =>
+    token.startsWith("~") ? `./${token}` : token,
+  );
+  return { ...segment, tokens };
 }

@@ -334,7 +334,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/heredoc/heredoc-string-bodies.ts":
     "d9f59e88cb2e70259a7a819c603943c66dd190ab",
   "src/modules/analysis/walk/command-segments.ts":
-    "ddec94e1fe21591315089af078ad40ad0a251f36",
+    "86a623060892e81ad6d3908c29da7b56462e843e",
   "src/modules/analysis/shell/shell-substitution-arithmetic.ts":
     "c999a306376d875de0baac214c79edcd844602de",
   "src/modules/analysis/shell/shell-substitution-expansion.ts":

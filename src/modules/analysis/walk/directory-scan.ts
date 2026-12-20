@@ -55,7 +55,7 @@ export function unknownFrom(
     ),
     computedAssignment(segments),
     segments.findIndex((segment) => segment.disguisedKeyword),
-    segments.findIndex((segment) => segment.tokens.some(opensSplitExpansion)),
+    segments.findIndex((segment) => segment.splitExpansion),
   ];
   const reasons = [
     HEREDOC,
@@ -81,17 +81,6 @@ function hiddenByHeredoc(segments: ReadonlyArray<ScannedSegment>): number {
     segment.tokens.some((token) => token.includes("\n")),
   );
   return glued < 0 ? heredoc + 1 : Math.min(heredoc + 1, glued);
-}
-
-// The lexer does not read `${…}` or backquotes as one word, so an operator inside one splits it
-// into segments and its text is walked as commands: a token with an unclosed `${` or an odd
-// number of backquotes starts such a split.
-function opensSplitExpansion(token: string): boolean {
-  let depth = 0;
-  for (let index = 0; index < token.length; index += 1)
-    if (token.startsWith("${", index)) depth += 1;
-    else if (token[index] === "}" && depth > 0) depth -= 1;
-  return depth > 0 || (token.split("`").length - 1) % 2 === 1;
 }
 
 // A variable assigned under a computed name may be CDPATH or HOME. A command split by `(` and

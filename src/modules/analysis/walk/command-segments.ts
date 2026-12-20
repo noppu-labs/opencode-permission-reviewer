@@ -7,6 +7,7 @@ import { normalizeShellRedirections } from "../shell/shell-redirections.ts";
 import { lexSegments } from "../shell/shell-scanner.ts";
 import type { ShellSegment, ShellToken } from "../shell/shell-token.ts";
 import { ASSIGNMENT } from "../shell/shell-wrapper-options.ts";
+import { hasQuotedTilde, splitsExpansion } from "./segment-quoting.ts";
 
 /** Segments flattened to plain token values plus the separators around each
  *  segment. This is the shared surface evidence consumers (SSH, Git, local
@@ -31,6 +32,12 @@ export interface DirectorySegment extends CommandSegment {
    *  assignment or a `command`/`builtin` prefix: the shell reads it as an ordinary word, not
    *  as the keyword its value spells. */
   disguisedKeyword: boolean;
+  /** A `${` or backquote is not closed within the segment, or is closed in other quoting: the
+   *  lexer split an expansion, and segments after it may be text inside it. */
+  splitExpansion: boolean;
+  /** A word starts with a `~` the shell does not expand because it or the rest of its tilde
+   *  prefix is quoted or escaped (`"~"`, `\~`): a `cd` to it names a directory called `~`. */
+  quotedTilde: boolean;
 }
 
 const HEREDOC_OPERATOR = /^\d*<<[-<]?$/;
@@ -79,6 +86,8 @@ export function directorySegment(segment: ShellSegment): DirectorySegment {
     ),
     redirected: redirections.length > 0,
     disguisedKeyword: disguisesKeyword(segment.tokens, normalized.tokens),
+    splitExpansion: splitsExpansion(segment.tokens),
+    quotedTilde: hasQuotedTilde(normalized.tokens),
   };
 }
 

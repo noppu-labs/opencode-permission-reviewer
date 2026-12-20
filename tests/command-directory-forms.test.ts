@@ -94,6 +94,12 @@ describe("forms the tracker does not model are never certain", () => {
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a literal shell parameter expansion in the command under test, not a template
     "cd /etc || echo ${x:-true && exit 0 && true}; rm foo",
     "echo `true && cd /etc && ls x` && rm foo",
+    "echo '`'`true && cd /etc && echo x`'`' && rm foo",
+    "echo \\``true && cd /etc && echo x`\\` && rm foo",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a literal shell parameter expansion in the command under test, not a template
+    "echo ${x:-\\} && cd /etc && echo y} && rm foo",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a literal shell parameter expansion in the command under test, not a template
+    'echo ${x:-"}" && cd /etc && echo y} && rm foo',
   ])("%p", expectRmFooNotCertain);
 });
 
@@ -152,6 +158,17 @@ describe("common commands keep their directories", () => {
     expect(dirs("echo `pwd` && cd app && make")[2]).toStrictEqual(
       certain("/w/app"),
     );
+    expect(
+      dirs("cd app && TAG=`git describe --tags` && make")[2],
+    ).toStrictEqual(certain("/w/app"));
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a literal shell parameter expansion in the command under test, not a template
+    expect(dirs("echo ${x:-a b} && cd app && make")[2]).toStrictEqual(
+      certain("/w/app"),
+    );
+    expect(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a literal shell parameter expansion in the command under test, not a template
+      dirs('echo "${x:-"a" && cd d && echo "b"}" && make')[1],
+    ).toStrictEqual(certain("/w"));
   });
 
   test("the command holding a here-document keeps its directory", () => {
@@ -445,6 +462,10 @@ describe("the segment builder", () => {
       heredoc: true,
       redirected: true,
     });
+    expect(directorySegments('echo `a && cd "~"')).toMatchObject([
+      { splitExpansion: true, quotedTilde: false },
+      { splitExpansion: false, quotedTilde: true },
+    ]);
   });
 });
 
