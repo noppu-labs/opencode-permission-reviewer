@@ -3,35 +3,46 @@
 import { realpath, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
-import { isRecord } from "../../../utils/is-record.ts";
+import { asObjectLike } from "../../../utils/is-record.ts";
 import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 
 const UNUSABLE_REASON = "the shell workdir is not an existing directory";
 
-/** The `workdir` a request states, `undefined` when it states none (absent or blank), and `null` when the value is not a usable string. */
-function workdirValue(request: PermissionRequest): string | null | undefined {
-  const input = request.metadata.toolInput;
-  if (!isRecord(input)) return undefined;
-  const workdir = input.workdir;
-  if (workdir === undefined) return undefined;
-  if (typeof workdir !== "string" || workdir.includes("\0")) return null;
-  return workdir.trim() === "" ? undefined : workdir;
+type StatedWorkdir =
+  | { kind: "none" }
+  | { kind: "invalid" }
+  | { kind: "path"; path: string };
+
+/**
+ * What the request states: `toolInput.workdir` first, then `metadata.workdir` (the two places the
+ * protected-config check also reads). Absent or blank is none; a value that is not a string, or
+ * contains NUL, is invalid.
+ */
+function stated(request: PermissionRequest): StatedWorkdir {
+  const fromInput = asObjectLike(request.metadata.toolInput)?.workdir;
+  const workdir =
+    fromInput === undefined ? request.metadata.workdir : fromInput;
+  if (workdir === undefined) return { kind: "none" };
+  if (typeof workdir !== "string" || workdir.includes("\0"))
+    return { kind: "invalid" };
+  return workdir.trim() === ""
+    ? { kind: "none" }
+    : { kind: "path", path: workdir };
 }
 
 /**
  * The stated workdir resolved lexically against `directory`, with no I/O: `directory` when the
- * request states none, `undefined` for a value that is not a usable string. Only
- * `toolInput.workdir` is read; `metadata.workdir` is deliberately ignored (the V1 host never
- * sends it).
+ * request states none, `undefined` for a value that is not a usable string.
  */
 export function statedShellWorkdir(
   request: PermissionRequest,
   directory: string,
 ): string | undefined {
-  const workdir = workdirValue(request);
-  if (workdir === undefined) return directory;
-  if (workdir === null) return undefined;
-  return resolve(directory, workdir);
+  const workdir = stated(request);
+  if (workdir.kind === "none") return directory;
+  return workdir.kind === "invalid"
+    ? undefined
+    : resolve(directory, workdir.path);
 }
 
 /**
@@ -46,11 +57,11 @@ export async function shellWorkdir(
   request: PermissionRequest,
   directory: string,
 ): Promise<string | undefined> {
-  if (workdirValue(request) === undefined) return directory;
-  const resolved = statedShellWorkdir(request, directory);
-  if (resolved === undefined) return undefined;
+  const workdir = stated(request);
+  if (workdir.kind === "none") return directory;
+  if (workdir.kind === "invalid") return undefined;
   try {
-    const real = await realpath(resolved);
+    const real = await realpath(resolve(directory, workdir.path));
     return (await stat(real)).isDirectory() ? real : undefined;
   } catch {
     return undefined;
@@ -67,3 +78,7 @@ export async function startDirectoryFor(
     ? { directory: undefined, reason: UNUSABLE_REASON }
     : { directory: start };
 }
+
+/** The reason an unusable start carries, for a start that could not be computed in time. */
+export const WORKDIR_LOOKUP_TIMEOUT_REASON =
+  "the shell workdir lookup did not finish in time";

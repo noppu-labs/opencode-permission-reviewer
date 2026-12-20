@@ -71,11 +71,29 @@ describe("statedShellWorkdir", () => {
     expect(statedShellWorkdir(request(), "/dir")).toBe("/dir");
   });
 
-  test("metadata.workdir is ignored", () => {
+  test("metadata.workdir is the fallback when toolInput states none", () => {
     const pending = request({
       metadata: { command: "x", workdir: "elsewhere" },
     });
-    expect(statedShellWorkdir(pending, "/dir")).toBe("/dir");
+    expect(statedShellWorkdir(pending, "/dir")).toBe("/dir/elsewhere");
+    const blank = request({
+      metadata: { command: "x", workdir: "elsewhere", toolInput: {} },
+    });
+    expect(statedShellWorkdir(blank, "/dir")).toBe("/dir/elsewhere");
+  });
+
+  test("toolInput.workdir wins over metadata.workdir, even when invalid", () => {
+    const both = (input: unknown): PermissionRequest =>
+      request({
+        metadata: {
+          command: "x",
+          workdir: "meta",
+          toolInput: { workdir: input },
+        },
+      });
+    expect(statedShellWorkdir(both("tool"), "/dir")).toBe("/dir/tool");
+    expect(statedShellWorkdir(both(null), "/dir")).toBeUndefined();
+    expect(statedShellWorkdir(both(7), "/dir")).toBeUndefined();
   });
 });
 

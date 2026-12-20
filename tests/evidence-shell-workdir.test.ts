@@ -14,13 +14,24 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import type { PermissionRequest } from "../src/kernel/permission-request.ts";
 import type { StartDirectory } from "../src/modules/analysis/walk/command-directories.ts";
+import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
+import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import {
+  assembleEvidence,
+  defaultEvidenceProviders,
+} from "../src/modules/context/services/evidence-assembler.ts";
 import { startDirectoryFor } from "../src/modules/evidence/files/shell-workdir.ts";
 import { enrichGitEvidence } from "../src/modules/evidence/git/git-evidence.ts";
 import { enrichLocalScriptEvidence } from "../src/modules/evidence/local-script/local-script-evidence.ts";
 import { enrichPackageScriptEvidence } from "../src/modules/evidence/package-script/package-script-evidence.ts";
+import { GitEvidenceProvider } from "../src/modules/evidence/providers/git-provider.ts";
+import { LocalScriptEvidenceProvider } from "../src/modules/evidence/providers/local-script-provider.ts";
+import { PackageScriptEvidenceProvider } from "../src/modules/evidence/providers/package-script-provider.ts";
+import { SshEvidenceProvider } from "../src/modules/evidence/providers/ssh-provider.ts";
 import { enrichSshEvidence } from "../src/modules/evidence/ssh/ssh-evidence.ts";
 import { collectVerifiedSshScript } from "../src/modules/evidence/ssh/verified-script-evidence.ts";
 import { ScriptAnalysisRegistry } from "../src/modules/evidence/ssh/verified-ssh-script.ts";
+import { reader } from "./evidence-assembly-fakes.ts";
 import { request } from "./helpers.ts";
 
 const execFileAsync = promisify(execFile);
@@ -330,5 +341,202 @@ describe("verified ssh script", () => {
     const result = await collect(verified("echo OUT_SENTINEL\n"), start);
     expect(result.status).toBe("unavailable");
     expect(result.text).not.toContain("OUT_SENTINEL");
+  });
+});
+
+describe("an enricher called without start reads the stated workdir", () => {
+  test("local script", async () => {
+    const { text } = await enrichLocalScriptEvidence(
+      req("bash z.sh", "sub"),
+      fx.dir,
+      fx.dir,
+      8000,
+    );
+    expect(text).toContain("SUB_SENTINEL");
+    expect(text).not.toContain("ROOT_SENTINEL");
+  });
+
+  test("ssh", async () => {
+    const result = await enrichSshEvidence(
+      req("cat q.py | ssh host python3", "sub"),
+      fx.dir,
+      fx.dir,
+      8000,
+    );
+    expect(result.preflightDenial).toBeUndefined();
+    expect(result.text).toContain("SUB_Q");
+  });
+
+  test("git", async () => {
+    const { text } = await enrichGitEvidence(
+      req("git commit -m x", "sub"),
+      fx.dir,
+      8000,
+      fx.dir,
+    );
+    expect(text).toContain("sub-branch");
+    expect(text).not.toContain("root-branch");
+  });
+
+  test("package script", async () => {
+    await writeFile(
+      join(fx.dir, "sub", "package.json"),
+      JSON.stringify({ scripts: { t: "echo SUBPKG" } }),
+    );
+    const { text } = await enrichPackageScriptEvidence(
+      req("npm run t", "sub"),
+      fx.dir,
+      fx.dir,
+      8000,
+    );
+    expect(text).toContain("echo SUBPKG");
+  });
+
+  test("an unusable workdir never reads the session directory", async () => {
+    const local = await enrichLocalScriptEvidence(
+      req("bash z.sh", "nope"),
+      fx.dir,
+      fx.dir,
+      8000,
+    );
+    expect(local.text).not.toContain("ROOT_SENTINEL");
+    const ssh = await enrichSshEvidence(
+      req("cat p.py | ssh host python3", "nope"),
+      fx.dir,
+      fx.dir,
+      8000,
+    );
+    expect(ssh.text).not.toContain("ROOT_P");
+    const gitResult = await enrichGitEvidence(
+      req("git commit -m x", "nope"),
+      fx.dir,
+      8000,
+      fx.dir,
+    );
+    expect(gitResult.text).not.toContain("root-branch");
+  });
+});
+
+describe("assembled evidence passes the start to every provider", () => {
+  function assembled(
+    command: string,
+    workdir: string,
+  ): Promise<ReviewEnvelope> {
+    return assembleEvidence(req(command, workdir), defaultEvidenceProviders(), {
+      reader: reader({}, []),
+      directory: fx.dir,
+      worktree: fx.dir,
+      config: DEFAULT_CONFIG,
+    });
+  }
+
+  test("ssh stdin file", async () => {
+    const stated = await assembled("cat q.py | ssh host python3", "sub");
+    expect(stated.enrichment).toContain("SUB_Q");
+    const unusable = await assembled("cat p.py | ssh host python3", "nope");
+    expect(unusable.enrichment).not.toContain("ROOT_P");
+    expect(unusable.sshAudit?.[0]?.stdinStatus).toBe("unavailable");
+  });
+
+  test("git state", async () => {
+    const stated = await assembled("git commit -m x", "sub");
+    expect(stated.enrichment).toContain("sub-branch");
+    expect(stated.enrichment).not.toContain("root-branch");
+    const unusable = await assembled("git commit -m x", "nope");
+    expect(unusable.enrichment).not.toContain("root-branch");
+    expect(unusable.enrichment).toContain("unavailable");
+  });
+
+  test("package script", async () => {
+    await writeFile(
+      join(fx.dir, "sub", "package.json"),
+      JSON.stringify({ scripts: { t: "echo SUBPKG" } }),
+    );
+    const stated = await assembled("npm run t", "sub");
+    expect(stated.enrichment).toContain("echo SUBPKG");
+    expect(stated.enrichment).not.toContain("echo ROOT");
+    const unusable = await assembled("npm run t", "nope");
+    expect(unusable.enrichment).not.toContain("echo ROOT");
+  });
+});
+
+describe("each provider forwards input.start", () => {
+  // The request states no workdir, so only a forwarded start can move evidence off the session directory.
+  const scope = (): {
+    directory: string;
+    worktree: string;
+    maxChars: number;
+  } => ({
+    directory: fx.dir,
+    worktree: fx.dir,
+    maxChars: 8000,
+  });
+
+  test("local script", async () => {
+    const fragment = await new LocalScriptEvidenceProvider().collect({
+      ...scope(),
+      request: req("bash z.sh"),
+      start: { directory: join(fx.dir, "sub") },
+    });
+    expect(fragment.text).toContain("SUB_SENTINEL");
+  });
+
+  test("ssh", async () => {
+    const fragment = await new SshEvidenceProvider().collect({
+      ...scope(),
+      request: req("cat q.py | ssh host python3"),
+      start: { directory: join(fx.dir, "sub") },
+    });
+    expect(fragment.text).toContain("SUB_Q");
+  });
+
+  test("git", async () => {
+    const fragment = await new GitEvidenceProvider().collect({
+      ...scope(),
+      request: req("git commit -m x"),
+      start: { directory: join(fx.dir, "sub") },
+    });
+    expect(fragment.text).toContain("sub-branch");
+  });
+
+  test("package script", async () => {
+    await writeFile(
+      join(fx.dir, "sub", "package.json"),
+      JSON.stringify({ scripts: { t: "echo SUBPKG" } }),
+    );
+    const fragment = await new PackageScriptEvidenceProvider().collect({
+      ...scope(),
+      request: req("npm run t"),
+      start: { directory: join(fx.dir, "sub") },
+    });
+    expect(fragment.text).toContain("echo SUBPKG");
+  });
+
+  test("an unresolved start is honoured, not recomputed from the request", async () => {
+    const start = { directory: undefined, reason: "lookup timed out" };
+    const local = await new LocalScriptEvidenceProvider().collect({
+      ...scope(),
+      request: req("bash z.sh"),
+      start,
+    });
+    expect(local.text).not.toContain("ROOT_SENTINEL");
+    const gitFragment = await new GitEvidenceProvider().collect({
+      ...scope(),
+      request: req("git commit -m x"),
+      start,
+    });
+    expect(gitFragment.text).not.toContain("root-branch");
+    const ssh = await new SshEvidenceProvider().collect({
+      ...scope(),
+      request: req("cat p.py | ssh host python3"),
+      start,
+    });
+    expect(ssh.text).not.toContain("ROOT_P");
+    const pkg = await new PackageScriptEvidenceProvider().collect({
+      ...scope(),
+      request: req("npm run t"),
+      start,
+    });
+    expect(pkg.text).not.toContain("echo ROOT");
   });
 });

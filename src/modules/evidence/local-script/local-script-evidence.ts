@@ -6,6 +6,7 @@ import { executedScripts } from "../../analysis/walk/interpreter-script-target.t
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import { includeEvidenceFile } from "../files/evidence-file-reader.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
+import { startDirectoryFor } from "../files/shell-workdir.ts";
 import { startSegments } from "../files/start-segments.ts";
 import { localExecutableCommand } from "../providers/local-command.ts";
 import { sourceCommand } from "../providers/source-command.ts";
@@ -101,17 +102,20 @@ function scriptEvidence(
 
 /** `rootDirectory` is the approved evidence root, which can sit above
  *  `directory` (package-script expansion passes the session directory).
- *  `start` is where the command starts; omitted means `directory`. */
+ *  `start` is where the command starts; omitted, it is derived from the request's stated workdir. */
 export async function enrichLocalScriptEvidence(
   request: PermissionRequest,
   directory: string,
   worktree: string,
   maxChars: number,
   rootDirectory: string = directory,
-  start: StartDirectory = { directory },
+  start?: StartDirectory,
 ): Promise<LocalScriptEnrichmentResult> {
   if (request.permission !== "bash") return { text: "" };
-  const segments = startSegments(sourceCommand(request), start);
+  const segments = startSegments(
+    sourceCommand(request),
+    start ?? (await startDirectoryFor(request, directory)),
+  );
   const records: Array<Record<string, unknown>> = [];
   const seen = new Set<string>();
 

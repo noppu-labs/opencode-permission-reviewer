@@ -1,7 +1,11 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
-import { startDirectoryFor } from "../../evidence/files/shell-workdir.ts";
+import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
+import {
+  startDirectoryFor,
+  WORKDIR_LOOKUP_TIMEOUT_REASON,
+} from "../../evidence/files/shell-workdir.ts";
 import { GitEvidenceProvider } from "../../evidence/providers/git-provider.ts";
 import { LocalScriptEvidenceProvider } from "../../evidence/providers/local-script-provider.ts";
 import { PackageScriptEvidenceProvider } from "../../evidence/providers/package-script-provider.ts";
@@ -66,7 +70,15 @@ export async function assembleEvidence(
     intentMessages,
   );
   // Where the shell command starts, computed once for the verified script and every provider.
-  const start = await startDirectoryFor(request, ctx.directory);
+  const start = await withTimeout(
+    startDirectoryFor(request, ctx.directory),
+    Math.min(ctx.config.timeoutMs, 20_000),
+  ).catch(
+    (): StartDirectory => ({
+      directory: undefined,
+      reason: WORKDIR_LOOKUP_TIMEOUT_REASON,
+    }),
+  );
   const verifiedCommand = parseVerifiedSshScriptCommand(request);
   const verifiedScript = verifiedCommand
     ? await collectVerifiedScript(verifiedCommand, request, actor, ctx, start)
