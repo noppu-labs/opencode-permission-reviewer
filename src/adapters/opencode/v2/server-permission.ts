@@ -7,6 +7,7 @@ import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { ReviewAuditRecord } from "../../../modules/audit/models/audit-record.ts";
 import { reviewBudgetMs } from "../../../modules/config/services/config.ts";
 import { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
+import { reviewConfig, reviewConfigHash } from "./review-config.ts";
 import type { AuditScope } from "./server-audit.ts";
 import { runReview } from "./server-review-run.ts";
 import type { PendingReview } from "./server-state.ts";
@@ -68,11 +69,18 @@ function startReview(
   server: ServerRuntime,
   input: PermissionEvaluation,
 ): Promise<void> {
-  const budget = reviewBudgetMs(server.config);
+  const config = reviewConfig(server);
+  const budget = reviewBudgetMs(config);
   const attempt = new ReviewAttempt(server.generation, budget);
   const pending: PendingReview = { attempt, sessionID: input.sessionID };
   server.requests.set(attempt.id, pending);
-  const work = runReview(server, { input, attempt, budget }).finally(() => {
+  const work = runReview(server, {
+    input,
+    attempt,
+    budget,
+    config,
+    configHash: reviewConfigHash(config),
+  }).finally(() => {
     attempt.close("cancelled");
     server.requests.delete(attempt.id);
   });

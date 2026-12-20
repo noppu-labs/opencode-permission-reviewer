@@ -11,7 +11,7 @@ import type { ReviewRun, ServerState } from "./server-state.ts";
 
 export type AuditScope = Pick<
   ServerState,
-  "ctx" | "config" | "generation" | "directory" | "effectiveConfigHash"
+  "ctx" | "config" | "generation" | "directory"
 >;
 
 function reviewerFields(
@@ -95,8 +95,8 @@ export function reviewAuditRecord(
     promptVersion: REVIEWER_PROMPT_VERSION,
     reviewerModel: result.reviewerModel ?? scope.config.model,
     ...reviewerFields(result),
-    effectiveConfigHash: scope.effectiveConfigHash,
-    ...configWarningsField(scope.config),
+    effectiveConfigHash: run.configHash,
+    ...configWarningsField(run.config),
     ...fingerprintField(run),
     reviewID: attempt.id,
     requestID: attempt.id,

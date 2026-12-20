@@ -1,8 +1,11 @@
 import { satisfies } from "semver";
+import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { createBrakeSettingsSource } from "../../../modules/config/services/brake-settings-source.ts";
+import { createLiveSettingsSource } from "../../../modules/config/services/live-settings-source.ts";
 import {
   globalConfigPath,
   loadResolvedConfig,
+  projectConfigPath,
 } from "../../../modules/config/services/loader.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
 import { SUPPORTED_V2_RANGE } from "../host-guard.ts";
@@ -24,6 +27,17 @@ export async function setup(ctx: Context): Promise<() => Promise<void>> {
     connect: resolveV2Host,
     createBackend: createV2ReviewerBackend,
     brakeSettings: () => createBrakeSettingsSource(globalConfigPath()),
+    liveSettings: (context: Context, config: ReviewerConfig) => {
+      const { directory } = context.location;
+      return createLiveSettingsSource(
+        () =>
+          loadResolvedConfig(context.options, directory, "unknown", {
+            printConfigWarnings: false,
+          }),
+        [globalConfigPath(), projectConfigPath(directory)],
+        config,
+      );
+    },
   });
 }
 

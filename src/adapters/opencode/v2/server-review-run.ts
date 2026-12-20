@@ -41,7 +41,7 @@ function beginReview(
 }
 
 function failureSafeEscalation(
-  server: ServerRuntime,
+  run: ReviewRun,
   error: unknown,
 ): ReviewExecutionResult {
   return applyEscalationDisposition(
@@ -50,7 +50,7 @@ function failureSafeEscalation(
       reason: formatFailureReason("permission review hook", error),
       decisionSource: "failure-safe",
     },
-    server.config,
+    run.config,
     "general",
   );
 }
@@ -96,15 +96,12 @@ export async function runReview(
     result = await attempt.wait(
       evaluateReview(
         permission.request,
-        {
-          ...server.config,
-          emergencyBrake: server.brakeSettings.current(),
-        },
+        run.config,
         reviewPorts(server, run, permission, client),
       ),
     );
   } catch (error) {
-    result = failureSafeEscalation(server, error);
+    result = failureSafeEscalation(run, error);
   }
   finishReview(server, run, result);
 }
