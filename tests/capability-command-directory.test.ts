@@ -456,25 +456,27 @@ describe("a git mutation writes where git runs", () => {
     ).toBe(true);
   });
 
-  test.each([
-    "git init /etc/repo",
-    "git -C /tmp init /etc/repo",
-    "git init --separate-git-dir=/etc/repo.git repo",
-    "git clone https://example.com/r.git /etc/repo",
-    "git worktree add /etc/tree",
-  ])("%s writes the directory it names", (command) => {
-    expectExternal(command);
-  });
+  const NAMED_DIRECTORY = {
+    "writes the directory it names": expectExternal,
+    "names a directory that may be anywhere": expectEitherSide,
+  } as const;
+  const NAMES = "writes the directory it names";
+  const ANYWHERE = "names a directory that may be anywhere";
 
   test.each([
-    "git init $X/repo",
-    "git worktree add ~builder/tree",
-    'git clone https://example.com/r.git "$(echo /srv)/repo"',
-    "git init /home/user/[p]roject/x",
-    "cd /tmp && git init /home/user/[p]roject/x",
-    "git -C /tmp init /home/user/[p]roject/x",
-  ])("%s names a directory that may be anywhere", (command) => {
-    expectEitherSide(command);
+    ["git init /etc/repo", NAMES],
+    ["git -C /tmp init /etc/repo", NAMES],
+    ["git init --separate-git-dir=/etc/repo.git repo", NAMES],
+    ["git clone https://example.com/r.git /etc/repo", NAMES],
+    ["git worktree add /etc/tree", NAMES],
+    ["git init $X/repo", ANYWHERE],
+    ["git worktree add ~builder/tree", ANYWHERE],
+    ['git clone https://example.com/r.git "$(echo /srv)/repo"', ANYWHERE],
+    ["git init /home/user/[p]roject/x", ANYWHERE],
+    ["cd /tmp && git init /home/user/[p]roject/x", ANYWHERE],
+    ["git -C /tmp init /home/user/[p]roject/x", ANYWHERE],
+  ] as const)("%s %s", (command, outcome) => {
+    NAMED_DIRECTORY[outcome](command);
   });
 
   test("git init names a directory under the one it runs in", () => {
