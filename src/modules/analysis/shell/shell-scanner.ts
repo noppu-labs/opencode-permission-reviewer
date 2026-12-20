@@ -57,7 +57,22 @@ function gluesToRedirection(lex: LexState, c: string): boolean {
   return (last === ">" || last === "<") && !lastCharIsQuoted(lex);
 }
 
+// After one of these, the shell reads the next line as part of the same list.
+const CONTINUING_OPERATORS = new Set(["&&", "||", "|", "|&"]);
+
 function lexSeparator(lex: LexState, c: string): void {
+  // A line break right after a list or pipe operator is not a separator of
+  // its own: the operator still joins the commands on either side.
+  if (
+    c === "\n" &&
+    !lex.hasToken &&
+    lex.tokens.length === 0 &&
+    lex.lastSeparator !== undefined &&
+    CONTINUING_OPERATORS.has(lex.lastSeparator)
+  ) {
+    lex.index += 1;
+    return;
+  }
   // Capture the operator identity (including doubled `||`/`&&` and the
   // two-character `|&` and `;&`) so evidence consumers can reason about
   // how segments relate.

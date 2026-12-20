@@ -281,6 +281,25 @@ describe("SSH evidence enrichment", () => {
     });
   });
 
+  test("reads source piped across a line break after the pipe", async () => {
+    const directory = await fixture();
+    const script = join(directory, "diagnose.py");
+    await writeFile(script, 'print("read-only diagnostic")\n');
+    for (const op of ["|", "|&"]) {
+      const command = `cat ${script} ${op}\n  ssh host 'python -'`;
+      const result = await enrichSshEvidence(
+        request({ patterns: [command], metadata: { command } }),
+        directory,
+        directory,
+        24_000,
+      );
+      expect(result.audit[0]).toMatchObject({
+        stdinSource: script,
+        stdinStatus: "included",
+      });
+    }
+  });
+
   test("marks absent, oversized, binary, and credential-bearing stdin conservatively", async () => {
     const directory = await fixture();
     const oversized = join(directory, "large.py");

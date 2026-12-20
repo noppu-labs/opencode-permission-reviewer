@@ -65,6 +65,19 @@ describe("fitting an action to a width", () => {
     ]);
   });
 
+  test("segments a command with a line break after an operator", () => {
+    const status = createServerUiStatus(
+      request({ metadata: { command: "cd src &&\n ls" } }),
+      "reviewing",
+      { model: "fixture/reviewer", variant: "max", timeoutMs: 10_000 },
+    );
+    expect(status.action).toBe("$ cd src && ⏎ ls");
+    expect(status.actionSegments).toEqual([
+      { text: "$ cd src", separator: "&&" },
+      { text: "ls" },
+    ]);
+  });
+
   test("shows a fitting command the server segmented exactly as its action", () => {
     const status = createServerUiStatus(
       request({

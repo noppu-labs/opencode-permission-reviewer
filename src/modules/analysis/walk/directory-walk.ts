@@ -27,13 +27,13 @@ import {
 } from "./directory-lists.ts";
 import { NOWHERE, type Where } from "./directory-tracker.ts";
 
-/** The operators a line break may follow without ending the list. */
+/** The operators that may be followed directly by a `;` segment (`a &&;b`). */
 const CONTINUING: ReadonlySet<string> = new Set(["&&", "||", "|", "|&"]);
 
 export class DirectoryWalk extends KeywordWalk {
   /** Whether the segment being read has a redirection, which can fail. */
   private redirected = false;
-  /** Whether a line break the lexer read as `;` followed `&&`, `||` or `|`. */
+  /** Whether this segment follows an operator directly followed by `;`. */
   private continued = false;
   /** The `()` segment of a function header, which opens no subshell. */
   private marker = -1;
@@ -71,8 +71,7 @@ export class DirectoryWalk extends KeywordWalk {
       return;
     }
     const run = this.segmentBody(segment, continuation, segments[index + 1]);
-    // The lexer read a line break after `&&`, `||` or `|` as `;`: the list after it is not
-    // the one the shell runs.
+    // An operator directly followed by `;` (`a &&;b`) is not a list the walk models.
     if (this.continued) this.poisonNow(UNMODELLED);
     if (definesFunction(segment, segments[index + 1])) this.marker = index + 1;
     else this.grouping(segment, run);

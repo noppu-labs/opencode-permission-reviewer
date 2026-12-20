@@ -173,6 +173,11 @@ describe("action segments", () => {
       [{ text: "(a | b)", separator: "&&" }, { text: "c" }],
     ],
     [
+      "blank and comment lines after an operator in a group",
+      "(a &&\n\n # note\n b) | c",
+      [{ text: "(a && b)", separator: "|" }, { text: "c" }],
+    ],
+    [
       "a heredoc delimiter as typed",
       'cat << "EOF" > out.txt\nhello\nEOF',
       [{ text: 'cat << "EOF" > out.txt', heredocLines: 1 }],

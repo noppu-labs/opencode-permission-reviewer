@@ -65,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Evidence that follows a `cd` now sees the directory through `pushd`, conditions, loops, braces
   and pipelines, and `cd ~` resolves to the home directory. Commands whose directory cannot be
   known from the command text are shown with an unknown directory instead of a guessed one.
+- A line break after `&&`, `||` or `|` now keeps the operator, so evidence and the status display
+  follow the command on the next line.
 
 ## [3.9.3] - 2026-12-19
 

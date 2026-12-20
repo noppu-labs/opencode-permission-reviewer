@@ -182,7 +182,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-lexer-tables.ts":
     "28ef360f747c597e1468eae4227eb6552bb61256",
   "src/modules/analysis/shell/shell-token.ts":
-    "f3bf94abd5cad440aa52cac8063fe768f215c873",
+    "14fe9ec0b1a43a031101e1be2fb57381df17e096",
   "src/modules/analysis/shell/shell-redirections.ts":
     "709ab988ade7f92c1b302ea6baa11abfced9123a",
   "src/modules/analysis/shell/shell-redirection-operators.ts":
@@ -192,7 +192,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-quote-scan.ts":
     "bd183f9cb0de8fd2179daa6b7dfdc3aa6458a2fd",
   "src/modules/analysis/shell/shell-scanner.ts":
-    "76f037e46c2a8cefbb09f9e80576c863d3594373",
+    "f42c65cb6242eba0e0e5fff1ada0c8aabd9934e1",
   "src/modules/analysis/shell/shell-substitution.ts":
     "dbf8dbfdb821ac5168cf7ea7ff289b6fa2691bf7",
   "src/modules/analysis/shell/shell-substitution-end.ts":
