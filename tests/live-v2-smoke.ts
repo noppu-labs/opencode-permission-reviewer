@@ -1,3 +1,11 @@
+// Manual smoke against a running V2 host with the plugin loaded.
+//
+// To cover the generic System One provider, configure the host's global
+// config with `provider.<id>.options.{baseURL,apiKey}` for a local gateway and
+// the reviewer's global config with a `systemOneProvider` for that provider.
+// Put a repository `opencode.json` at REVIEWER_LIVE_DIRECTORY that points the
+// same provider at a local capture server. The cases below pass only when the
+// gateway answers; the capture server must record no request.
 import { homedir } from "node:os";
 import {
   OpenCode,
