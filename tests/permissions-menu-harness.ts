@@ -2,6 +2,11 @@ import {
   DEFAULT_EMERGENCY_BRAKE,
   type EmergencyBrakeSettings,
 } from "../src/kernel/emergency-brake-settings.ts";
+import type {
+  PanelEdit,
+  PanelKey,
+  PanelSettings,
+} from "../src/modules/config/models/panel-keys.ts";
 import type { BrakeSettingsEdit } from "../src/modules/config/services/brake-settings-file.ts";
 import {
   openPermissionsMenu,
@@ -9,6 +14,11 @@ import {
 } from "../src/ui/permissions-menu.ts";
 
 type Read = ReturnType<PermissionsMenuDeps["read"]>;
+
+const PANEL: PanelSettings = {
+  enforcementMode: "observe",
+  escalationMode: "manual",
+};
 
 export interface Script {
   selects?: unknown[];
@@ -19,6 +29,14 @@ export interface Script {
   file?: Read;
   /** What a write answers; the file's settings after the edit by default. */
   writeResult?: Awaited<ReturnType<PermissionsMenuDeps["write"]>>;
+  /** Successive panel settings the server reports; the last one repeats. */
+  panel?: Array<PanelSettings | undefined>;
+  /** The panel settings in the file. */
+  panelFile?: ReturnType<PermissionsMenuDeps["readPanel"]>;
+  /** What a panel write answers; the file's settings with the edit by default. */
+  panelWriteResult?: Awaited<ReturnType<PermissionsMenuDeps["writePanel"]>>;
+  /** Which keys reload live; none by default. */
+  live?: readonly PanelKey[];
 }
 
 export function settings(
@@ -48,6 +66,7 @@ export interface Harness {
   promptCalls: unknown[];
   toasts: Array<{ variant: string; message: string }>;
   writes: BrakeSettingsEdit[];
+  panelWrites: PanelEdit[];
   waits: number[];
   readonly serverCalls: number;
   readonly reads: number;
@@ -68,6 +87,8 @@ export function harness(script: Script = {}): Harness {
   const toasts: Array<{ variant: string; message: string }> = [];
   const writes: BrakeSettingsEdit[] = [];
   const waits: number[] = [];
+  const panelWrites: PanelEdit[] = [];
+  const panel = [...(script.panel ?? [])];
   let serverCalls = 0;
   let reads = 0;
   const deps = {
@@ -96,6 +117,26 @@ export function harness(script: Script = {}): Harness {
       writes.push(edit);
       return script.writeResult ?? { ok: true, settings: settings() };
     },
+    readPanel: () => script.panelFile ?? { status: "ok", settings: PANEL },
+    writePanel: async (edit: PanelEdit) => {
+      panelWrites.push(edit);
+      const stored =
+        script.panelFile?.status === "error"
+          ? PANEL
+          : (script.panelFile?.settings ?? PANEL);
+      return (
+        script.panelWriteResult ?? {
+          ok: true,
+          settings:
+            edit.kind === "set"
+              ? { ...stored, [edit.key]: edit.value }
+              : stored,
+        }
+      );
+    },
+    panelSettings: async () => (panel.length > 1 ? panel.shift() : panel[0]),
+    reloadOf: (key: PanelKey) =>
+      script.live?.includes(key) === true ? "live" : "restart",
     serverSettings: async () => {
       serverCalls++;
       return server.length > 1 ? server.shift() : server[0];
@@ -111,6 +152,7 @@ export function harness(script: Script = {}): Harness {
     promptCalls,
     toasts,
     writes,
+    panelWrites,
     waits,
     get serverCalls(): number {
       return serverCalls;

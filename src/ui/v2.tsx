@@ -56,17 +56,19 @@ export async function setupTuiV2(ctx: Context): Promise<() => void> {
         {
           id: "permission-reviewer.permissions",
           title: "Permission reviewer",
-          description: "Emergency brake rules and trusted hosts",
+          description: "Emergency brake, trusted hosts and safety modes",
           group: "Permission reviewer",
           palette: true,
           slash: { name: "permission-reviewer" },
           run: async () => {
-            const file = await import("./permissions-menu.ts");
-            await file.openPermissionsMenu(
-              file.hostPermissionsDeps({
+            const menu = await import("./permissions-menu.ts");
+            const deps = await import("./permissions-menu-deps.ts");
+            await menu.openPermissionsMenu(
+              deps.hostPermissionsDeps({
                 dialog: ctx.ui.dialog,
                 toast: ctx.ui.toast,
                 serverSettings: () => feed.brakeSettings(),
+                panelSettings: () => feed.panelSettings(),
               }),
             );
           },
