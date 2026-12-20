@@ -86,7 +86,7 @@ It catches all of these:
 - `busybox rm -rf /`
 
 It also reads the command that follows `if`, `elif`, `while`, `until`, `coproc`, `function name {`
-and `time`, at any nesting depth.
+and `time`, including nested conditions.
 
 A live root glob (`rm -rf /*`) and redirections onto real block devices (`> /dev/sda`,
 `tee /dev/sda`) count as root destruction.
