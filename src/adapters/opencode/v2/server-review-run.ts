@@ -62,6 +62,7 @@ export async function runReview(
   const { input, attempt } = run;
   let result: ReviewExecutionResult;
   try {
+    if (run.setupError !== undefined) throw run.setupError;
     const permission = beginReview(server, run);
     await publishStatus(
       server,

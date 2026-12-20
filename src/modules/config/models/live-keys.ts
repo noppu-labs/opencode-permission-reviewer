@@ -1,24 +1,17 @@
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 
-export type LiveKey = Extract<
-  keyof ReviewerConfig,
-  | "enforcementMode"
-  | "escalationMode"
-  | "reviewBudgetMs"
-  | "debug"
-  | "configDegraded"
->;
-
 /** The config keys that take effect at the next review when the config file
  *  changes. Every other key is built into long-lived objects at startup and
  *  applies when OpenCode restarts. */
-export const LIVE_KEYS: readonly LiveKey[] = [
+// biome-ignore lint/nursery/useExplicitType: `as const satisfies` keeps the literal keys LiveKey derives from
+export const LIVE_KEYS = [
   "enforcementMode",
-  "escalationMode",
   "reviewBudgetMs",
   "debug",
   "configDegraded",
-];
+] as const satisfies readonly (keyof ReviewerConfig)[];
+
+export type LiveKey = (typeof LIVE_KEYS)[number];
 
 /** Every live key is present; an absent value is `undefined`, so a merge
  *  overrides the startup value instead of keeping it. */
@@ -29,11 +22,21 @@ export type LiveSettings = {
 export function liveSettingsOf(config: ReviewerConfig): LiveSettings {
   return {
     enforcementMode: config.enforcementMode,
-    escalationMode: config.escalationMode,
     reviewBudgetMs: config.reviewBudgetMs,
     debug: config.debug,
     configDegraded: config.configDegraded,
   };
+}
+
+/** Whether a value a file sets for `key` is one the loader honors; the loader
+ *  replaces any other with a default. */
+export function isValidLiveValue(key: LiveKey, value: unknown): boolean {
+  if (key === "enforcementMode")
+    return value === "enforce" || value === "observe";
+  if (key === "debug") return typeof value === "boolean";
+  if (key === "reviewBudgetMs")
+    return typeof value === "number" && Number.isFinite(value);
+  return true;
 }
 
 /** The one merge of live values into a config: a value is assigned and an
@@ -46,7 +49,6 @@ export function applyLive(
   const merged: ReviewerConfig = {
     ...base,
     enforcementMode: live.enforcementMode,
-    escalationMode: live.escalationMode,
     debug: live.debug,
   };
   if (live.reviewBudgetMs === undefined) delete merged.reviewBudgetMs;

@@ -28,8 +28,8 @@ export interface ServerServices {
   connect: typeof resolveV2Host;
   createBackend(context: Context, config: Config): V2ReviewBackend;
   brakeSettings(): BrakeSettingsSource;
-  /** The live settings of the config files, starting from `config`. */
-  liveSettings(context: Context, config: Config): LiveSettingsSource;
+  /** Called before the startup load, so the watched files are keyed first. */
+  liveSettings(context: Context, startup: () => Config): LiveSettingsSource;
 }
 
 export interface PendingReview {
@@ -43,9 +43,10 @@ export interface ReviewRun {
   readonly input: PermissionEvaluation;
   readonly attempt: ReviewAttempt;
   readonly budget: number;
-  /** The config this review runs under, read once when it starts. */
   readonly config: ReviewerConfig;
   readonly configHash: string;
+  /** Set when the review config could not be built; the review then fails safe. */
+  readonly setupError?: unknown;
   actionSnapshot?: string;
   normalized?: NormalizedReviewRequest;
   envelope?: ReviewEnvelope;
@@ -84,6 +85,7 @@ export function createServerState(
   services: ServerServices,
 ): ServerState {
   const directory = ctx.location.directory;
+  const liveSettings = services.liveSettings(ctx, () => config);
   const config = services.loadConfig(ctx.options, directory, "unknown");
   const systemOneReviewer = isSystemOneReviewerModel(
     config.model,
@@ -103,7 +105,7 @@ export function createServerState(
     config,
     systemOneReviewer,
     brakeSettings: services.brakeSettings(),
-    liveSettings: services.liveSettings(ctx, config),
+    liveSettings,
     generation,
     identity,
     backend,

@@ -39,22 +39,33 @@ function write(path: string, text: string): void {
   utimesSync(path, new Date(Date.now() + tick), new Date(Date.now() + tick));
 }
 
-function load(): ReviewerConfig {
-  loads++;
+function loadStartup(): ReviewerConfig {
   return loadResolvedConfig({}, directory, "unknown", {
     printConfigWarnings: false,
   });
 }
 
-function source(): LiveSettingsSource {
-  return createLiveSettingsSource(
-    load,
-    [globalConfigPath(), projectConfigPath(directory)],
-    loadResolvedConfig({}, directory, "unknown", {
-      printConfigWarnings: false,
-    }),
-  );
+function load(): ReviewerConfig {
+  loads++;
+  return loadStartup();
 }
+
+/** Created before the startup load, as the server does. */
+function source(): LiveSettingsSource {
+  let startup: ReviewerConfig | undefined;
+  const live = createLiveSettingsSource(
+    load,
+    [
+      { label: "global", path: globalConfigPath() },
+      { label: "project", path: projectConfigPath(directory) },
+    ],
+    () => startup ?? loadStartup(),
+  );
+  startup = loadStartup();
+  return live;
+}
+
+const DEGRADED_FILE = ["global config file is malformed and was ignored"];
 
 let previousWarn: typeof console.warn;
 
@@ -79,7 +90,6 @@ afterEach(() => {
 test("LIVE_KEYS lists only the keys the server layer reads itself", () => {
   expect([...LIVE_KEYS]).toEqual([
     "enforcementMode",
-    "escalationMode",
     "reviewBudgetMs",
     "debug",
     "configDegraded",
@@ -94,9 +104,17 @@ test("the first current() is the startup values and an unchanged file does not r
   expect(loads).toBe(0);
 });
 
+test("an edit between creating the source and the first current() is not missed", () => {
+  write(globalPath, '{ "enforcementMode": "observe" }');
+  const live = source();
+  write(globalPath, '{ "enforcementMode": "enforce" }');
+  expect(live.current().enforcementMode).toBe("enforce");
+});
+
 test("a changed global setting is seen on the next current() and reloads once", () => {
   write(globalPath, '{ "enforcementMode": "observe", "debug": false }');
   const live = source();
+  live.current();
   write(globalPath, '{ "enforcementMode": "enforce", "debug": true }');
   expect(live.current()).toMatchObject({
     enforcementMode: "enforce",
@@ -106,21 +124,14 @@ test("a changed global setting is seen on the next current() and reloads once", 
   expect(loads).toBe(1);
 });
 
-test("a project escalationMode deny survives a global change to manual", () => {
-  write(globalPath, '{ "escalationMode": "deny" }');
-  write(projectPath, '{ "escalationMode": "deny" }');
+test("a project layer cannot change a live setting", () => {
+  write(globalPath, '{ "enforcementMode": "observe" }');
   const live = source();
-  expect(live.current().escalationMode).toBe("deny");
-  write(globalPath, '{ "escalationMode": "manual" }');
-  expect(live.current().escalationMode).toBe("deny");
-  expect(loads).toBe(1);
-});
-
-test("a project change is seen as well", () => {
-  write(globalPath, '{ "escalationMode": "manual" }');
-  const live = source();
-  write(projectPath, '{ "escalationMode": "deny" }');
-  expect(live.current().escalationMode).toBe("deny");
+  write(projectPath, '{ "enforcementMode": "enforce", "debug": true }');
+  expect(live.current()).toMatchObject({
+    enforcementMode: "observe",
+    debug: false,
+  });
 });
 
 test("an unset reviewBudgetMs comes back as undefined, not the startup value", () => {
@@ -140,80 +151,130 @@ test("only live keys appear, never a restart key", () => {
   expect(Object.keys(live.current()).sort()).toEqual([...LIVE_KEYS].sort());
 });
 
-test("a malformed global file keeps enforce and deny, sets configDegraded, and the next valid write clears it", () => {
+test("a malformed global file keeps the last good values, sets configDegraded, and the next valid write clears it", () => {
   write(
     globalPath,
-    '{ "enforcementMode": "enforce", "escalationMode": "deny", "reviewBudgetMs": 300000 }',
+    '{ "enforcementMode": "enforce", "reviewBudgetMs": 300000, "debug": true }',
   );
   const live = source();
   expect(live.current().configDegraded).toBeUndefined();
   write(globalPath, '{ "enforcementMode": "enforce", ');
   const broken = live.current();
-  expect(broken.enforcementMode).toBe("enforce");
-  expect(broken.escalationMode).toBe("deny");
-  expect(broken.reviewBudgetMs).toBe(300000);
-  expect(broken.configDegraded).toEqual([
-    "global config file is malformed and was ignored",
-  ]);
-  write(
-    globalPath,
-    '{ "enforcementMode": "observe", "escalationMode": "manual" }',
-  );
+  expect(broken).toMatchObject({
+    enforcementMode: "enforce",
+    reviewBudgetMs: 300000,
+    debug: true,
+  });
+  expect(broken.configDegraded).toEqual(expect.arrayContaining(DEGRADED_FILE));
+  write(globalPath, '{ "enforcementMode": "observe" }');
   const fixed = live.current();
   expect(fixed.enforcementMode).toBe("observe");
-  expect(fixed.escalationMode).toBe("manual");
   expect(fixed.configDegraded).toBeUndefined();
   expect("configDegraded" in fixed).toBe(true);
 });
 
 test("an unreadable global file is fail-static as well", () => {
-  write(
-    globalPath,
-    '{ "enforcementMode": "enforce", "escalationMode": "deny" }',
-  );
+  write(globalPath, '{ "enforcementMode": "enforce" }');
   const live = source();
   rmSync(globalPath);
   mkdirSync(globalPath);
   const broken = live.current();
   expect(broken.enforcementMode).toBe("enforce");
-  expect(broken.escalationMode).toBe("deny");
-  expect(broken.configDegraded).toEqual([
-    "global config file exists but could not be read",
-  ]);
+  expect(broken.configDegraded).toEqual(
+    expect.arrayContaining(["global config file exists but could not be read"]),
+  );
 });
 
 test("two malformed edits in a row keep the last good values", () => {
-  write(globalPath, '{ "escalationMode": "deny" }');
+  write(globalPath, '{ "enforcementMode": "enforce" }');
   const live = source();
   write(globalPath, "{ nope");
   live.current();
   write(globalPath, "{ still nope");
-  expect(live.current().escalationMode).toBe("deny");
+  expect(live.current().enforcementMode).toBe("enforce");
 });
 
-test("a deleted global file returns to the defaults without degrading", () => {
-  write(globalPath, '{ "escalationMode": "deny" }');
+test("a global file deleted after it was read keeps the last good values and degrades until a file returns", () => {
+  write(globalPath, '{ "enforcementMode": "enforce", "debug": true }');
   const live = source();
   rmSync(globalPath);
-  expect(live.current()).toMatchObject({ escalationMode: "manual" });
+  const gone = live.current();
+  expect(gone).toMatchObject({ enforcementMode: "enforce", debug: true });
+  expect(gone.configDegraded?.[0]).toContain("global config file");
+  write(globalPath, '{ "enforcementMode": "observe" }');
+  const back = live.current();
+  expect(back.enforcementMode).toBe("observe");
+  expect(back.configDegraded).toBeUndefined();
+});
+
+test("files that were absent at startup and stay absent or turn up valid use the loaded values without degrading", () => {
+  const live = source();
+  write(projectPath, "{}");
+  write(globalPath, '{ "enforcementMode": "enforce" }');
+  const next = live.current();
+  expect(next.enforcementMode).toBe("enforce");
+  expect(next.configDegraded).toBeUndefined();
+});
+
+test("an emptied global file is a valid file and returns to the defaults", () => {
+  write(globalPath, '{ "enforcementMode": "enforce" }');
+  const live = source();
+  write(globalPath, "{}");
+  expect(live.current().enforcementMode).toBe("observe");
   expect(live.current().configDegraded).toBeUndefined();
 });
 
-test("a loader that throws keeps the last good values and degrades", () => {
-  write(globalPath, '{ "escalationMode": "deny" }');
-  const startup = loadResolvedConfig({}, directory, "unknown", {
-    printConfigWarnings: false,
+test("a project file that turns malformed or is deleted keeps the last good values and degrades", () => {
+  write(globalPath, '{ "enforcementMode": "observe" }');
+  write(projectPath, "{}");
+  const live = source();
+  write(globalPath, '{ "enforcementMode": "enforce" }');
+  write(projectPath, '{ "escalationMode": ');
+  const broken = live.current();
+  expect(broken.enforcementMode).toBe("observe");
+  expect(broken.configDegraded?.join(" ")).toContain("project config file");
+  rmSync(projectPath);
+  const gone = live.current();
+  expect(gone.enforcementMode).toBe("observe");
+  expect(gone.configDegraded?.join(" ")).toContain("project config file");
+  write(projectPath, "{}");
+  const back = live.current();
+  expect(back.enforcementMode).toBe("enforce");
+  expect(back.configDegraded).toBeUndefined();
+});
+
+test("an invalid value in the global file keeps that key's last good value", () => {
+  write(
+    globalPath,
+    '{ "enforcementMode": "enforce", "debug": true, "reviewBudgetMs": 300000 }',
+  );
+  const live = source();
+  write(
+    globalPath,
+    '{ "enforcementMode": "enfrce", "debug": "yes", "reviewBudgetMs": "soon" }',
+  );
+  const next = live.current();
+  expect(next).toMatchObject({
+    enforcementMode: "enforce",
+    debug: true,
+    reviewBudgetMs: 300000,
   });
+  expect(next.configDegraded?.join(" ")).toContain("enforcementMode");
+});
+
+test("a loader that throws keeps the last good values and degrades", () => {
+  write(globalPath, '{ "enforcementMode": "enforce" }');
+  const startup = loadStartup();
   const live = createLiveSettingsSource(
     () => {
       throw new Error("boom");
     },
-    [globalPath],
-    startup,
+    [{ label: "global", path: globalPath }],
+    () => startup,
   );
-  write(globalPath, '{ "escalationMode": "manual" }');
+  write(globalPath, '{ "enforcementMode": "observe" }');
   const next = live.current();
-  expect(next.escalationMode).toBe("deny");
+  expect(next.enforcementMode).toBe("enforce");
   expect(next.configDegraded).toEqual(["config could not be reloaded"]);
 });
 

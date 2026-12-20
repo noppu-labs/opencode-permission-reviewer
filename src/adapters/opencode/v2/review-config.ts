@@ -1,6 +1,4 @@
-// The config one V2 review runs under: the startup config with the live
-// settings and the current emergency brake applied, read once when the review
-// starts, and its hash.
+// The config one V2 review runs under, and its hash.
 import { createHash } from "node:crypto";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { applyLive } from "../../../modules/config/models/live-keys.ts";

@@ -14,17 +14,6 @@ const MODE_FIELDS = [
   ["escalationMode", ["manual", "deny"]],
 ] as const;
 
-const GLOBAL_MALFORMED = "global config file is malformed and was ignored";
-const GLOBAL_UNREADABLE = "global config file exists but could not be read";
-
-/** True when `degraded` says the global file itself could not be used, so the
- *  config was resolved without it. */
-export function globalLayerUnusable(degraded: readonly string[]): boolean {
-  return degraded.some(
-    (entry) => entry === GLOBAL_MALFORMED || entry === GLOBAL_UNREADABLE,
-  );
-}
-
 /** `systemOneProvider` is the one the merged trusted layers resolve to, so a
  *  reviewer is judged against the provider the final config will have. */
 function invalidEscalationReviewer(
@@ -92,8 +81,10 @@ export function globalLayerDegradation(
   layer: ConfigLayer,
   systemOneProvider?: SystemOneProviderConfig,
 ): string[] {
-  if (layer.status === "malformed") return [GLOBAL_MALFORMED];
-  if (layer.status === "read-error") return [GLOBAL_UNREADABLE];
+  if (layer.status === "malformed")
+    return ["global config file is malformed and was ignored"];
+  if (layer.status === "read-error")
+    return ["global config file exists but could not be read"];
   if (layer.status !== "ok") return [];
   const degraded = warnUntilFixed(
     invalidEscalationReviewer(layer.raw, "global", systemOneProvider),

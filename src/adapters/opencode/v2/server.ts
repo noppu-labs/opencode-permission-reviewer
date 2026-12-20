@@ -27,15 +27,18 @@ export async function setup(ctx: Context): Promise<() => Promise<void>> {
     connect: resolveV2Host,
     createBackend: createV2ReviewerBackend,
     brakeSettings: () => createBrakeSettingsSource(globalConfigPath()),
-    liveSettings: (context: Context, config: ReviewerConfig) => {
+    liveSettings: (context: Context, startup: () => ReviewerConfig) => {
       const { directory } = context.location;
       return createLiveSettingsSource(
         () =>
           loadResolvedConfig(context.options, directory, "unknown", {
             printConfigWarnings: false,
           }),
-        [globalConfigPath(), projectConfigPath(directory)],
-        config,
+        [
+          { label: "global", path: globalConfigPath() },
+          { label: "project", path: projectConfigPath(directory) },
+        ],
+        startup,
       );
     },
   });

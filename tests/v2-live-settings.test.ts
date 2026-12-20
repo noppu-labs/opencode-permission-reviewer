@@ -4,7 +4,6 @@ import {
   reviewConfigHash,
 } from "../src/adapters/opencode/v2/review-config.ts";
 import { DEFAULT_EMERGENCY_BRAKE } from "../src/kernel/emergency-brake-settings.ts";
-import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import {
   applyLive,
@@ -22,12 +21,6 @@ import {
 } from "./v2-server-fixture.ts";
 
 const { start, held, release, quietErrors } = lifecycle();
-
-const ESCALATE: ReviewExecutionResult = {
-  kind: "escalate",
-  reason: "Reviewer was unsure",
-  decisionSource: "llm-reviewer",
-};
 
 type LiveChange = Partial<
   Omit<LiveSettings, "reviewBudgetMs" | "configDegraded">
@@ -66,62 +59,76 @@ function editable(startup: Partial<ReviewerConfig>): {
   };
 }
 
-test("an escalationMode changed between two reviews applies to the second", async () => {
-  const live = editable({ escalationMode: "manual" });
-  const harness = await start({ ...live.options, result: ESCALATE });
+const DENY_RULE: Partial<ReviewerConfig> = {
+  policyRules: [
+    {
+      id: "always-deny",
+      source: "global",
+      effect: "deny",
+      reason: "rule says deny",
+      when: { always: true },
+    },
+  ],
+};
+
+test("an enforcementMode changed between two reviews applies to the second", async () => {
+  const live = editable({ enforcementMode: "observe", ...DENY_RULE });
+  const harness = await start(live.options);
   const first = harness.input();
   await harness.evaluate(first);
-  expect(first.effect).toBe("ask");
-  live.set({ escalationMode: "deny" });
+  expect(first.effect).toBe("allow");
+  live.set({ enforcementMode: "enforce" });
   const second = harness.input();
   await harness.evaluate(second);
   expect(second.effect).toBe("deny");
 });
 
 test("a review in flight keeps its config when the file changes mid-review", async () => {
-  const live = editable({ escalationMode: "deny" });
-  const harness = await start({
-    ...live.options,
-    result: ESCALATE,
-    delay: held(),
+  const live = editable({
+    configDegraded: ["global config file is malformed and was ignored"],
   });
+  const harness = await start({ ...live.options, delay: held() });
   const input = harness.input();
   const work = harness.evaluate(input);
   await harness.started(1);
-  live.set({ escalationMode: "manual" });
+  live.set({ configDegraded: undefined });
   release();
   await work;
-  expect(input.effect).toBe("deny");
+  expect(input.effect).toBe("ask");
   const next = harness.input();
   await harness.evaluate(next);
-  expect(next.effect).toBe("ask");
+  expect(next.effect).toBe("allow");
   const [first, second] = await auditRecords(harness, 2);
   expect(first?.effectiveConfigHash).not.toBe(second?.effectiveConfigHash);
 });
 
-test("a failure after the file changed escalates under the review's own mode", async () => {
+test("a failure to read the live settings fails the review safe instead of rejecting the hook", async () => {
   quietErrors();
-  const live = editable({ escalationMode: "deny" });
   const harness = await start({
-    ...live.options,
-    delay: held(),
-    fail: new Error("backend failed"),
+    config: { escalationMode: "deny" },
+    liveSettings: {
+      current: (): LiveSettings => {
+        throw new Error("live settings unreadable");
+      },
+    },
   });
   const input = harness.input();
-  const work = harness.evaluate(input);
-  await harness.started(1);
-  live.set({ escalationMode: "manual" });
-  release();
-  await work;
+  await harness.evaluate(input);
   expect(input.effect).toBe("deny");
+  expect(harness.reviews()).toBe(0);
+  const [record] = await auditRecords(harness, 1);
+  expect(record).toMatchObject({
+    outcome: "deny",
+    decisionSource: "failure-safe",
+  });
 });
 
 test("the audit hash is the same for two reviews of one config and differs after a change", async () => {
-  const live = editable({ escalationMode: "manual" });
-  const harness = await start({ ...live.options, result: ESCALATE });
+  const live = editable({ enforcementMode: "observe" });
+  const harness = await start(live.options);
   await harness.evaluate(harness.input());
   await harness.evaluate(harness.input());
-  live.set({ escalationMode: "deny" });
+  live.set({ enforcementMode: "enforce" });
   await harness.evaluate(harness.input());
   const hashes = (await auditRecords(harness, 3)).map(
     (record) => record.effectiveConfigHash,
@@ -204,21 +211,21 @@ test("a debug switched on between reviews logs a failed status publication", asy
 });
 
 test("a config reached by a live edit hashes equal to the same config loaded at startup", () => {
-  const startup = resolveConfig({ escalationMode: "manual" });
+  const startup = resolveConfig({ enforcementMode: "observe" });
   const edited = reviewConfig({
     config: startup,
     brakeSettings: { current: () => DEFAULT_EMERGENCY_BRAKE },
     liveSettings: {
       current: () => ({
         ...liveSettingsOf(startup),
-        escalationMode: "deny",
+        enforcementMode: "enforce",
         reviewBudgetMs: 90_000,
         debug: true,
       }),
     },
   });
   const loaded = resolveConfig({
-    escalationMode: "deny",
+    enforcementMode: "enforce",
     reviewBudgetMs: 90_000,
     debug: true,
   });

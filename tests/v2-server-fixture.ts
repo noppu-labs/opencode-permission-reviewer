@@ -152,8 +152,10 @@ export async function fixture(
         reviewBudgetMs: options.budget ?? 5000,
         ...options.config,
       }),
-    liveSettings: (_context: unknown, startup: ReviewerConfig) =>
-      options.liveSettings ?? { current: () => liveSettingsOf(startup) },
+    liveSettings: (_context: unknown, startup: () => ReviewerConfig) =>
+      options.liveSettings ?? {
+        current: () => liveSettingsOf(startup()),
+      },
     brakeSettings: () =>
       options.brakeSettings ?? { current: () => DEFAULT_EMERGENCY_BRAKE },
     connect: async () => {

@@ -254,8 +254,8 @@ test("v2 permission review hook failure denies with phase and cause", async () =
         reviewBudgetMs: 5000,
       }),
     brakeSettings: () => ({ current: () => DEFAULT_EMERGENCY_BRAKE }),
-    liveSettings: (_context: unknown, startup: ReviewerConfig) => ({
-      current: () => liveSettingsOf(startup),
+    liveSettings: (_context: unknown, startup: () => ReviewerConfig) => ({
+      current: () => liveSettingsOf(startup()),
     }),
     connect: async () => client,
     createBackend: () => ({
