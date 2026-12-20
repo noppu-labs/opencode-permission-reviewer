@@ -58,7 +58,7 @@ export const PINNED_BLOBS = {
   "src/modules/policy/config-rule-condition.ts":
     "715b0c26ea736ec7c3a2c49196ec36e9d22ec51f",
   "src/modules/config/services/system-one-routing.ts":
-    "2d9e803e482673095d4cfb9b7fecca5dd99fc08a",
+    "ff8edee9ed07a153f350f2d79be2348d9240801e",
   "src/modules/config/services/reviewer-model.ts":
     "3f1c8b768dd02e6c0a1a322db00475e6348ade06",
   "src/modules/config/models/system-one-provider-config.ts":
