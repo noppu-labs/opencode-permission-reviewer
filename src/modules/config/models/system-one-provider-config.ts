@@ -1,6 +1,7 @@
 // The trusted `systemOneProvider` setting: shape, base-URL rule and warnings.
 // Reads no environment variable: `apiKeyEnv` is a name, never resolved here.
 import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
+import { isRecord } from "../../../utils/is-record.ts";
 import { SYSTEM_ONE_PROVIDERS } from "./system-one-providers.ts";
 
 export const SYSTEM_ONE_PROVIDER_KEYS = [
@@ -49,16 +50,15 @@ export const normalizeSystemOneBaseURL = (
   return `${url.origin}${path}`;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const modelIDsIssue = (modelIDs: unknown): string | undefined =>
   modelIDs === undefined ||
   (Array.isArray(modelIDs) &&
     modelIDs.length > 0 &&
-    modelIDs.every((id) => typeof id === "string" && id !== ""))
+    modelIDs.every(
+      (id) => typeof id === "string" && id !== "" && id.trim() === id,
+    ))
     ? undefined
-    : "systemOneProvider.modelIDs must be a non-empty array of non-empty strings";
+    : "systemOneProvider.modelIDs must be a non-empty array of non-empty strings without surrounding spaces";
 
 const baseURLIssue = (
   baseURL: unknown,

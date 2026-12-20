@@ -85,6 +85,10 @@ describe("systemOneProviderIssue", () => {
     expect(systemOneProviderIssue({ providerID: "a", modelIDs: "m" })).toMatch(
       /modelIDs/,
     );
+    for (const id of [" ", "m ", " m"])
+      expect(
+        systemOneProviderIssue({ providerID: "a", modelIDs: [id] }),
+      ).toMatch(/modelIDs/);
     expect(
       systemOneProviderIssue({ providerID: "a", allowInsecureHTTP: "yes" }),
     ).toMatch(/boolean/);
