@@ -256,6 +256,10 @@ describe("ssh stdin signal for versioned interpreters", () => {
     ["cat p.py | ssh h 'python3.12 -'", true],
     ["cat p.py | ssh h 'node22 -'", true],
     ["cat p.py | ssh h 'ruby3.2 -'", true],
+    ["cat p.sh | ssh h 'dash -'", true],
+    ["cat p.sh | ssh h 'ksh -'", true],
+    ["cat p.sh | ssh h 'ash -'", true],
+    ["cat p.py | ssh h 'pypy3 -'", true],
     ["cat p.py | ssh h 'cat > run.sh'", false],
   ])("%s", async (command, executesStdin) => {
     expect((await enrich(command)).text).toContain(

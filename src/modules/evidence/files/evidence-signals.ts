@@ -11,7 +11,7 @@ export function commandSignals(
     productionHint: /\bprod(?:uction)?\b/i.test(remoteCommand),
     executesStdin:
       hasStdin &&
-      /\b(?:(?:python|node|ruby|perl)[\d.]*t?|bash|sh|zsh)\s+-$/.test(
+      /\b(?:(?:python|pypy|node|ruby|perl)[\d.]*t?|bash|sh|zsh|dash|ksh|ash)\s+-$/.test(
         remoteCommand,
       ),
     secretReadHint:
