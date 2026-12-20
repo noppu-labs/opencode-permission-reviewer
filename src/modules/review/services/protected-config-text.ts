@@ -1,22 +1,22 @@
 import { resolve } from "node:path";
 import {
-  MAX_PHYSICAL_LENGTH,
   patternReaches,
   reachesTarget,
   statedPaths,
-  within,
+  tooLong,
 } from "./protected-config-reach.ts";
 import { pathWords } from "./shell-path-words.ts";
+import { within } from "./shell-pattern-segments.ts";
 
 const MAX_PATH_WORDS = 2000;
 const MAX_TEXT_LENGTH = 131072;
 
-const fits = (path: string): boolean => path.length <= MAX_PHYSICAL_LENGTH;
+const fits = (path: string): boolean => !tooLong(path);
 
 /** Whether `text`, read as one path, reaches a target. Joined to each base
- *  under which it fits the length resolved on disk, it gets the full word
- *  check; every form, however long, is also resolved lexically and matched
- *  by pattern. */
+ *  under which it fits the length and `..` steps resolved on disk, it gets
+ *  the full word check; every form, however long, is also resolved
+ *  lexically and matched by pattern. */
 function wholeReaches(
   text: string,
   bases: readonly string[],

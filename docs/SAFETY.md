@@ -259,9 +259,10 @@ escaped blank kept in it, and cut at each `:`, as in a mount argument. A leading
 each base directory: the session directory, the worktree, and the stated `workdir` from the
 metadata or the tool input, a relative `workdir` taken from the session directory. The whole
 string is checked as one path too. Joined to each base under which it stays within 4096
-characters, or as it is when absolute and within that length, it gets every check below. Every
-form of it, however long, is also resolved lexically, without following links, and matched by the
-target and pattern rules. A string too long to check as one path is not routed for its length.
+characters and 64 `..` steps, or as it is when absolute and within those limits, it gets every
+check below. Every form of it, however long, is also resolved lexically, without following links,
+and matched by the target and pattern rules. A string too long to check as one path is not routed
+for its length or its `..` steps; its path words are still checked one by one.
 This holds for every permission the rule covers, not only `bash`.
 
 The targets are the global config file, its directory, `~/.config/opencode`, and

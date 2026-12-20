@@ -1,3 +1,4 @@
+import { isAbsolute, relative, sep } from "node:path";
 import { wildcardMatches } from "./wildcard-match.ts";
 
 const PATTERN_CHARS = new Set([
@@ -12,13 +13,34 @@ const PATTERN_CHARS = new Set([
   ")",
   "|",
 ]);
-// Characters after which a segment matches on its literal prefix alone:
-// brace groups, variables, substitutions, and zsh or extglob `(a|b)` groups.
+// A segment holding one of these matches on its literal prefix alone: brace
+// groups, variables, substitutions, and zsh or extglob `(a|b)` groups.
 const PREFIX_ONLY = new Set(["{", "}", "$", "`", "(", ")", "|"]);
 // Extglob operators that open a group with the `(` after them.
 const EXTGLOB_OPERATORS = new Set(["+", "@", "!"]);
 
-export const fold = (value: string): string => value.toLowerCase();
+const fold = (value: string): string => value.toLowerCase();
+
+interface PathApi {
+  relative(from: string, to: string): string;
+  isAbsolute(path: string): boolean;
+  sep: string;
+}
+const NATIVE_PATH: PathApi = { relative, isAbsolute, sep };
+
+/** Case-folded containment of `path` in `directory`, the directory itself
+ *  included. `paths` is the platform's path module unless a test passes
+ *  another. */
+export function within(
+  path: string,
+  directory: string,
+  paths: PathApi = NATIVE_PATH,
+): boolean {
+  const rel = paths.relative(fold(directory), fold(path));
+  if (rel === "") return true;
+  if (paths.isAbsolute(rel) || rel === "..") return false;
+  return !rel.startsWith(`..${paths.sep}`);
+}
 
 /** Brace groups, `$(` and backtick pairs still open. A group that holds a
  *  `/` is cut by the path split, so its later pieces arrive as segments of

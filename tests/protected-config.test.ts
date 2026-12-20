@@ -446,6 +446,18 @@ describe("shell patterns, against the real-home GLOBAL", () => {
     expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
   });
 
+  test("many relative arguments with `..` steps are not routed", () => {
+    const command = `git add ${Array(70).fill("../../pkg/src/a.ts").join(" ")}`;
+    expect(
+      touchesProtectedConfig(bashRequest(command), GLOBAL, ["/srv/p/q"]),
+    ).toBe(false);
+  });
+
+  test("one path word with more than 64 `..` steps is routed", () => {
+    const command = `echo x > /tmp${"/a/..".repeat(65)}/b`;
+    expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
+  });
+
   test("a config path at the end of a command just under the cap is routed", () => {
     const command = `${Array(1990).fill("a/b").join(" ")} ~/.c*/opencode/x`;
     expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);

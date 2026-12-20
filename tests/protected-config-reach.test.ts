@@ -8,18 +8,18 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, win32 } from "node:path";
 import {
   expandStart,
   patternReaches,
   physicalPath,
   reachesTarget,
-  within,
 } from "../src/modules/review/services/protected-config-reach.ts";
 import {
   joinContinuedLines,
   pathWords,
 } from "../src/modules/review/services/shell-path-words.ts";
+import { within } from "../src/modules/review/services/shell-pattern-segments.ts";
 
 const DIR = "/h/.config/opencode";
 
@@ -87,7 +87,26 @@ describe("patternReaches on long wildcard runs", () => {
   });
 });
 
+describe("within on Windows paths", () => {
+  const dir = "c:\\users\\me\\.config\\opencode";
+  test.each([
+    ["c:\\users\\me\\.config\\opencode\\opencode.json", true],
+    ["c:\\users\\me\\.config\\opencode", true],
+    ["c:\\users\\me\\proj\\a.ts", false],
+    ["c:\\windows\\notepad.exe", false],
+    ["d:\\users\\me\\.config\\opencode\\a", false],
+  ])("%s is inside: %p", (path, expected) => {
+    expect(within(path, dir, win32)).toBe(expected);
+  });
+});
+
 describe("within", () => {
+  test("a child named `..\\x` on POSIX is inside", () => {
+    expect(within("/h/.config/opencode/..\\x", "/h/.config/opencode")).toBe(
+      true,
+    );
+  });
+
   test("holds for the directory itself and a child", () => {
     expect(within("/h/.config/opencode", "/h/.config/opencode")).toBe(true);
     expect(within("/h/.config/opencode/a/b", "/h/.config/opencode")).toBe(true);

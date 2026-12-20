@@ -1,21 +1,18 @@
 import { readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-} from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fold, leadReaches, segmentsReach } from "./shell-pattern-segments.ts";
+import {
+  leadReaches,
+  segmentsReach,
+  within,
+} from "./shell-pattern-segments.ts";
 
 const PARENT_STEP = /\/\.\.(?=\/|$)/;
 const PARENT_STEPS = /\/\.\.(?=\/|$)/g;
 const MAX_LINKS = 8;
 /** Longest path resolved on disk; a longer path word counts as reaching. */
-export const MAX_PHYSICAL_LENGTH = 4096;
+const MAX_PHYSICAL_LENGTH = 4096;
 const MAX_PARENT_STEPS = 64;
 
 /** Whether a shell word, which may hold glob characters, brace groups, `$`
@@ -109,13 +106,6 @@ export function physicalPath(path: string): string {
   return linkedPath(path) ?? path;
 }
 
-/** Case-folded containment of `path` in `directory`, the directory itself
- *  included. */
-export function within(path: string, directory: string): boolean {
-  const rel = relative(fold(directory), fold(path));
-  return rel === "" || !(isAbsolute(rel) || /^\.\.(\/|$)/.test(rel));
-}
-
 function configHome(): string {
   const value = process.env.XDG_CONFIG_HOME;
   return value && isAbsolute(value) ? value : join(homedir(), ".config");
@@ -136,7 +126,9 @@ export function expandStart(value: string): string {
     );
 }
 
-function tooLong(path: string): boolean {
+/** Whether `path` is too long, or has too many `..` steps, to resolve on
+ *  disk. */
+export function tooLong(path: string): boolean {
   return (
     path.length > MAX_PHYSICAL_LENGTH ||
     (path.match(PARENT_STEPS)?.length ?? 0) > MAX_PARENT_STEPS

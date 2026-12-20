@@ -3,9 +3,10 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
-import { physicalPath, within } from "./protected-config-reach.ts";
+import { physicalPath } from "./protected-config-reach.ts";
 import { textReaches } from "./protected-config-text.ts";
 import { joinContinuedLines } from "./shell-path-words.ts";
+import { within } from "./shell-pattern-segments.ts";
 
 export const PROTECTED_CONFIG_REASON =
   "This request touches the permission reviewer's global config, which controls the emergency brake. Only you can approve it.";
