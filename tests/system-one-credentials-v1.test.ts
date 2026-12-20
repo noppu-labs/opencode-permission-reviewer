@@ -158,11 +158,6 @@ test("ignores empty and non-string values; a host failure resolves undefined", a
     }),
   });
   expect(await resolverFor(empty)("omniroute", signal)).toBeUndefined();
-  const failing = fakeClient({
-    providers: () => Promise.reject(new Error("boom")),
-    get: () => Promise.reject(new Error("boom")),
-  });
-  expect(await resolverFor(failing)("omniroute", signal)).toBeUndefined();
   expect(
     await createV1ProviderCredentialResolver({
       client: {} as OpenCodeClientLike,
@@ -184,14 +179,68 @@ test("config.get reads only an own provider entry", async () => {
   expect(await resolverFor(client)("omniroute", signal)).toBeUndefined();
 });
 
-test("a call the host never settles is bounded by timeoutMs", async () => {
+test("a host failure is thrown with a key-free message, never read as no credentials", async () => {
+  const failing = fakeClient({
+    providers: () => Promise.reject(new Error(`boom ${KEY}`)),
+    get: () => Promise.reject(new Error(`boom ${KEY}`)),
+  });
+  const failure = await resolverFor(failing)("omniroute", signal).then(
+    () => undefined,
+    (error: unknown) => error as Error,
+  );
+  expect(failure?.message).toBe("System One host lookup failed: Error");
+  expect(failure?.message).not.toContain(KEY);
+  const onlyList = fakeClient({
+    providers: () => Promise.reject(new Error("boom")),
+    get: () => ({ data: {} }),
+  });
+  await expect(resolverFor(onlyList)("omniroute", signal)).rejects.toThrow(
+    "System One host lookup failed",
+  );
+  const errorAnswer = fakeClient({
+    providers: () => ({ error: { message: KEY } }),
+    get: () => ({ error: "x" }),
+  });
+  const answered = await resolverFor(errorAnswer)("omniroute", signal).then(
+    () => undefined,
+    (error: unknown) => error as Error,
+  );
+  expect(answered?.message).toContain("System One host lookup failed");
+  expect(answered?.message).not.toContain(KEY);
+});
+
+test("a call the host never settles fails as timed out", async () => {
   const hang = (): Promise<never> => new Promise(() => {});
   const client = fakeClient({ providers: hang, get: hang });
   const started = performance.now();
-  expect(
-    await resolverFor(client, "/iso", 50)("omniroute", signal),
-  ).toBeUndefined();
+  await expect(
+    resolverFor(client, "/iso", 50)("omniroute", signal),
+  ).rejects.toThrow("timed out after 50 ms");
   expect(performance.now() - started).toBeLessThan(1000);
+});
+
+test("a cancelled review keeps its own reason and makes no host call", async () => {
+  const seen: unknown[] = [];
+  const client = fakeClient({
+    providers: answer(seen, {}),
+    get: answer(seen, {}),
+  });
+  const controller = new AbortController();
+  controller.abort(new Error("Review cancelled"));
+  await expect(
+    resolverFor(client)("omniroute", controller.signal),
+  ).rejects.toThrow("Review cancelled");
+  expect(seen).toHaveLength(0);
+});
+
+test("an array where the provider map belongs is ignored", async () => {
+  const client = fakeClient({
+    providers: () => ({ data: { providers: [] } }),
+    get: () => ({
+      data: { provider: [{ options: { apiKey: KEY } }] },
+    }),
+  });
+  expect(await resolverFor(client)("omniroute", signal)).toBeUndefined();
 });
 
 test("a repository config in the project directory cannot supply credentials", async () => {
