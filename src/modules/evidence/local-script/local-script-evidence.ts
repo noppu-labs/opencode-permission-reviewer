@@ -1,6 +1,7 @@
 import { basename, resolve } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
-import { scriptPath } from "../../analysis/walk/interpreter-script-target.ts";
+import { interpreterFamily } from "../../analysis/walk/executable-family.ts";
+import { executedScripts } from "../../analysis/walk/interpreter-script-target.ts";
 import {
   type ShellCommandSegmentWithDirectory,
   shellCommandSegmentsWithDirectory,
@@ -17,7 +18,6 @@ export interface LocalScriptEnrichmentResult {
 
 const INTERPRETERS = new Set([
   "python",
-  "python3",
   "node",
   "bun",
   "deno",
@@ -25,6 +25,9 @@ const INTERPRETERS = new Set([
   "bash",
   "sh",
   "zsh",
+  "dash",
+  "ksh",
+  "ash",
   "ruby",
   "perl",
 ]);
@@ -34,18 +37,16 @@ interface InterpreterScript {
   path: string;
 }
 
-function interpreterScript(tokens: string[]): InterpreterScript | undefined {
+function interpreterScripts(tokens: string[]): InterpreterScript[] {
   const command = localExecutableCommand(tokens)?.tokens;
   const executable = command?.[0];
-  if (
-    command === undefined ||
-    executable === undefined ||
-    !INTERPRETERS.has(basename(executable))
-  )
-    return;
-  const interpreter = basename(executable);
-  const path = scriptPath(command, 0, interpreter);
-  return path ? { interpreter, path } : undefined;
+  if (command === undefined || executable === undefined) return [];
+  const interpreter = interpreterFamily(basename(executable));
+  if (!INTERPRETERS.has(interpreter)) return [];
+  return executedScripts(command, 0, interpreter).map((path) => ({
+    interpreter,
+    path,
+  }));
 }
 
 // A relative script after an unresolved cd has no known location.
@@ -76,6 +77,29 @@ function unlocatedEvidence(
   };
 }
 
+interface EvidenceScope {
+  directory: string;
+  rootDirectory: string;
+  worktree: string;
+  maxChars: number;
+}
+
+function scriptEvidence(
+  script: InterpreterScript,
+  segment: ShellCommandSegmentWithDirectory,
+  scope: EvidenceScope,
+): Promise<FileEvidence> {
+  if (unlocated(segment, script.path))
+    return Promise.resolve(unlocatedEvidence(script.path, segment));
+  return includeEvidenceFile(
+    script.path,
+    segment.directory ?? scope.directory,
+    scope.rootDirectory,
+    scope.worktree,
+    scope.maxChars,
+  );
+}
+
 /** `rootDirectory` is the approved evidence root, which can sit above
  *  `directory` (package-script expansion passes the session directory). */
 export async function enrichLocalScriptEvidence(
@@ -94,22 +118,19 @@ export async function enrichLocalScriptEvidence(
   const seen = new Set<string>();
 
   for (const segment of segments) {
-    const script = interpreterScript(segment.tokens);
-    if (script === undefined) continue;
-    const key = scriptKey(script, segment, directory);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const file = unlocated(segment, script.path)
-      ? unlocatedEvidence(script.path, segment)
-      : // biome-ignore lint/performance/noAwaitInLoops: kept sequential on the evidence trust path: the segment count comes from the reviewed command, so one script evidence file is open at a time (includeEvidenceFile closes its handle and retries a missing file once after 100 ms); records are appended in command order
-        await includeEvidenceFile(
-          script.path,
-          segment.directory ?? directory,
-          rootDirectory,
-          worktree,
-          maxChars,
-        );
-    records.push(recordFor(script.interpreter, file.path, file));
+    for (const script of interpreterScripts(segment.tokens)) {
+      const key = scriptKey(script, segment, directory);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      // biome-ignore lint/performance/noAwaitInLoops: kept sequential on the evidence trust path: the script count comes from the reviewed command, so one script evidence file is open at a time (includeEvidenceFile closes its handle and retries a missing file once after 100 ms); records are appended in command order
+      const file = await scriptEvidence(script, segment, {
+        directory,
+        rootDirectory,
+        worktree,
+        maxChars,
+      });
+      records.push(recordFor(script.interpreter, file.path, file));
+    }
   }
 
   return { text: localScriptText(records, maxChars) };
