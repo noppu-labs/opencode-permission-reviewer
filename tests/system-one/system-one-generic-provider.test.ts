@@ -9,6 +9,7 @@ import {
 import { resolveSystemOneRouting } from "../../src/modules/config/services/system-one-routing.ts";
 import { parseSystemOneReview } from "../../src/modules/reviewer/services/review.ts";
 import { loadLayers } from "../config-layer-fixtures.ts";
+import { LIQUID_KEY } from "../fixtures/synthetic-secrets.ts";
 import { response } from "./system-one-fixtures.ts";
 
 const generic = { providerID: "omniroute", modelIDs: ["decision-1"] };
@@ -181,6 +182,16 @@ describe("generic System One provider routing and warnings", () => {
     ]);
   });
 
+  test("a built-in model on another provider gets the plain inactive warning", () => {
+    const config = resolveConfig({
+      model: "opencode/jev-1",
+      systemOneProvider: generic,
+    });
+    expect(config.configWarnings).toEqual([
+      'systemOneProvider is inactive: config.model "opencode/jev-1" is not a System One model on provider "omniroute"',
+    ]);
+  });
+
   test("the provider's own warnings go into configWarnings", () => {
     const config = resolveConfig({
       model: "omniroute/decision-1",
@@ -189,6 +200,23 @@ describe("generic System One provider routing and warnings", () => {
     expect(config.configWarnings).toEqual([
       'systemOneProvider has no modelIDs: every model on provider "omniroute" is treated as a System One decision model',
     ]);
+  });
+});
+
+describe("a key pasted as apiKeyEnv", () => {
+  test("degrades the config and is never repeated in the config, warnings or degraded entries", () => {
+    const { config, warnings } = loadLayers({
+      global: {
+        model: "omniroute/decision-1",
+        systemOneProvider: { providerID: "omniroute", apiKeyEnv: LIQUID_KEY },
+      },
+    });
+    expect(config.systemOneProvider).toBeUndefined();
+    expect(config.configDegraded).toEqual([
+      "global config systemOneProvider is invalid and was ignored: systemOneProvider.apiKeyEnv looks like an API key, not the name of an environment variable",
+    ]);
+    expect(JSON.stringify(config)).not.toContain(LIQUID_KEY);
+    expect(warnings.join("\n")).not.toContain(LIQUID_KEY);
   });
 });
 
