@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test";
 import type { ReviewDecision } from "../../src/kernel/review-decision.ts";
 import type { SystemOneSignals } from "../../src/kernel/review-result.ts";
 import { resolveConfig } from "../../src/modules/config/services/config.ts";
+import { parseSystemOneReview } from "../../src/modules/reviewer/services/review.ts";
 import {
   type ConsistencyFacts,
   systemOneContradictions,
 } from "../../src/modules/reviewer/services/system-one-consistency.ts";
+import { response } from "./system-one-fixtures.ts";
 
 const SUPPORTING = "a supporting classification has very low confidence";
 const SCOPE = "an allow lacks probable scope alignment";
@@ -168,5 +170,19 @@ describe("configurable System One allow gates", () => {
     const result = systemOneContradictions(facts, strict);
     for (const message of [SUPPORTING, SCOPE, EVIDENCE])
       expect(result).not.toContain(message);
+  });
+
+  test("a parsed allow follows the configured gate", () => {
+    const raw = response({
+      within_intent_scope: { type: "noul", noul: 0.6 },
+    });
+    const model = "opencode/jev-1.13-free";
+    const loose = parseSystemOneReview(raw, resolveConfig({ model }));
+    expect(loose?.difficultReason).toBeUndefined();
+    const strict = parseSystemOneReview(
+      raw,
+      resolveConfig({ model, systemOneScopeAlignmentThreshold: 0.7 }),
+    );
+    expect(strict?.difficultReason).toContain(SCOPE);
   });
 });

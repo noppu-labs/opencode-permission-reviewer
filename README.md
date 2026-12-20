@@ -129,10 +129,13 @@ startup. Then ask the agent to run something safe, such as `printf hello`; it sh
 normally. A denied action returns a short reason the agent can act on.
 
 Every `ask` costs one reviewer call, so model spend grows with how much your policy asks. A
-lower reasoning `variant` or a higher `confidenceThreshold` reduces it. With a System One reviewer,
-`systemOneSupportingConfidenceThreshold` (default `0.3`), `systemOneScopeAlignmentThreshold`
-(default `0.5`) and `systemOneIncompleteEvidenceConfidenceThreshold` (default `0.7`) set the gates
-for an automatic allow; a project config can raise them but not lower them.
+lower reasoning `variant` or a higher `confidenceThreshold` reduces it.
+
+With a System One reviewer, `systemOneSupportingConfidenceThreshold` (default `0.3`),
+`systemOneScopeAlignmentThreshold` (default `0.5`) and
+`systemOneIncompleteEvidenceConfidenceThreshold` (default `0.7`) set the gates for an automatic
+allow. Raising a gate sends more allows on for review, so it adds prompts and escalation calls. A
+project config can raise the gates but not lower them.
 
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md) covers TUI registration, V2 server connections,
 every option, the trust rules between global and project config, unattended (fail-closed) mode,
