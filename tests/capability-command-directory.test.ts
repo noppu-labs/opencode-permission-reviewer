@@ -150,10 +150,10 @@ describe("write scope follows the command's directory", () => {
   });
 
   test.each([
-    "cd /etc && { cd /tmp; true; } > passwd",
-    "cd /etc && for f in a; do cd /tmp; done > hosts",
-    "cd /etc && if cd /tmp; then :; fi > hosts",
-    "cd /etc && ( cd /tmp ) > hosts",
+    "cd /etc && { cd /tmp; true; } > out",
+    "cd /etc && for f in a; do cd /tmp; done > out",
+    "cd /etc && if cd /tmp; then :; fi > out",
+    "cd /etc && ( cd /tmp ) > out",
     "cd /etc && cd /tmp > log",
   ])("a redirection opens where the command starts: %s", (command) => {
     expect(writeScope(command).external).toBe(true);
@@ -164,9 +164,12 @@ describe("write scope follows the command's directory", () => {
     'cd /etc && echo "$(rm foo)"',
     'cd /etc && echo "`rm foo`"',
     'cd /etc && { echo "$(rm foo)"; }',
-  ])("a command substitution does not hide the directory: %s", (command) => {
-    expect(writeScope(command).external).toBe(true);
-  });
+  ])(
+    "a command substitution runs in its command's directory: %s",
+    (command) => {
+      expect(writeScope(command).external).toBe(true);
+    },
+  );
 
   test("a cd inside a command substitution leaves the shell where it was", () => {
     const scope = writeScope('echo "$(cd /etc)"; rm foo');
@@ -215,9 +218,11 @@ describe("directory owners line up with the parsed segments", () => {
     "for f in a b; do cd $f; done > out; if true; then rm x; fi",
   ])("%s", (command) => {
     const parsed = parseCommand(command);
-    const segments = defined(parsed.directorySegments);
-    const owners = defined(parsed.effectiveOwners);
-    const segmentOwners = defined(parsed.segmentOwners);
+    const {
+      directorySegments: segments,
+      effectiveOwners: owners,
+      segmentOwners,
+    } = defined(parsed.directories);
     expect(trackCommandDirectories(segments, DIR)).toHaveLength(
       segments.length,
     );
@@ -236,14 +241,18 @@ describe("directory segments keep the lexer's flags", () => {
     ["for f in a; do cd /tmp; done > f", "redirected"],
     ['cd /etc || "}" true', "disguisedKeyword"],
   ] as const)("the last segment of %s is %s", (command, flag) => {
-    const segments = defined(parseCommand(command).directorySegments);
+    const segments = defined(
+      parseCommand(command).directories,
+    ).directorySegments;
     expect(segments.at(-1)?.[flag]).toBe(true);
   });
 
   test("a segment a command substitution adds is not one of them", () => {
     const parsed = parseCommand('cd "$(echo /etc)" && rm foo');
     expect(
-      defined(parsed.directorySegments).map((segment) => segment.tokens),
+      defined(parsed.directories).directorySegments.map(
+        (segment) => segment.tokens,
+      ),
     ).toEqual([
       ["cd", "$(echo /etc)"],
       ["rm", "foo"],
@@ -282,7 +291,7 @@ describe("a target that starts with an expansion keeps the session-root reading"
 });
 
 describe("a heredoc output target is matched only to the heredoc's own command", () => {
-  test("a padded command before the heredoc does not hide where it writes", () => {
+  test("a long command before a heredoc keeps the heredoc's directory", () => {
     const filler = Array.from({ length: 20000 }, (_, i) => `a${i}`).join(" ");
     const scope = writeScope(
       `echo hi > out.txt; cd /srv && echo ${filler}; cat > out.txt <<'X'\nx\nX`,
@@ -363,6 +372,144 @@ describe("a relative target from an unknown directory", () => {
       const scope = writeScope(command);
       expect(scope.workspace).toBe(true);
       expect(scope.external).toBe(true);
+    },
+  );
+});
+
+describe("a git mutation writes where git runs", () => {
+  test("git -C to a directory outside the workspace writes outside it and may write the workspace repository", () => {
+    const assessment = assess("git -C /etc add foo");
+    expect(assessment.writeEffects.externalWrite.value).toBe(true);
+    expect(assessment.writeEffects.workspaceWrite.value).toBe(true);
+    expect(assessment.git.possible.value).toBe(true);
+  });
+
+  test.each([
+    ["git -C sub add foo", "workspace"],
+    ["git -C sub -C .. add foo", "workspace"],
+    ["git add foo", "workspace"],
+  ] as const)("%s writes in the %s only", (command, scope) => {
+    const written = writeScope(command);
+    expect(written[scope]).toBe(true);
+    for (const other of ["workspace", "temporary", "external"] as const)
+      if (other !== scope) expect(written[other]).not.toBe(true);
+  });
+
+  // The directory may be a linked worktree whose repository lives in the workspace.
+  test.each([
+    ["git -C /tmp/x commit -m m", "temporary"],
+    ["cd /tmp && git -C sub add foo", "temporary"],
+    ["git -C /etc -C /tmp/x add foo", "temporary"],
+    ["cd /etc && git add foo", "external"],
+    ["git -C /etc -C sub add foo", "external"],
+    ["cd /tmp && git -C /etc commit -m m", "external"],
+    ["git -C /tmp/lw add f", "temporary"],
+    ["cd /tmp/lw && git commit -m m", "temporary"],
+    ["git -C /srv/lw tag v1", "external"],
+  ] as const)(
+    "%s writes in the %s and may write the workspace repository",
+    (command, scope) => {
+      const written = writeScope(command);
+      expect(written[scope]).toBe(true);
+      expect(written.workspace).toBe(true);
+      for (const other of ["temporary", "external"] as const)
+        if (other !== scope) expect(written[other]).not.toBe(true);
+    },
+  );
+
+  test.each([
+    "git -C $X add foo",
+    "git -C ~/repo add foo",
+    "git -C ~builder add foo",
+    "git --git-dir=/etc/repo.git add foo",
+    "git --work-tree=/etc add foo",
+    "git -c core.worktree=/etc add foo",
+    "GIT_DIR=/etc/repo.git git add foo",
+    "GIT_WORK_TREE=/etc git add foo",
+    "GIT_INDEX_FILE=/etc/index git add foo",
+    "env GIT_DIR=/etc/repo.git git add foo",
+    "export GIT_WORK_TREE=/etc; git add foo",
+    "cd /tmp && GIT_DIR=/etc/repo.git git commit -m m",
+    "cd /etc; git add foo",
+    "sh -c 'cd /etc && git add foo'",
+    "env -C /etc git add foo",
+    "git -C /home/use[r]/project add foo",
+    "git -C /srv -C ../home/use[r]/project add foo",
+  ])("%s rules out neither the workspace nor outside it", (command) => {
+    const scope = writeScope(command);
+    expect(scope.workspace).toBe(true);
+    expect(scope.external).toBe(true);
+  });
+
+  test("git in a command string that moves into the workspace may write there", () => {
+    expect(
+      writeScope(`cd /tmp && sh -c 'cd ${DIR}/sub && git add foo'`).workspace,
+    ).toBe(true);
+  });
+
+  test.each([
+    "git init /etc/repo",
+    "git -C /tmp init /etc/repo",
+    "git init --separate-git-dir=/etc/repo.git repo",
+    "git clone https://example.com/r.git /etc/repo",
+    "git worktree add /etc/tree",
+  ])("%s writes the directory it names", (command) => {
+    expect(writeScope(command).external).toBe(true);
+  });
+
+  test.each([
+    "git init $X/repo",
+    "git worktree add ~builder/tree",
+    'git clone https://example.com/r.git "$(echo /srv)/repo"',
+    "git init /home/user/[p]roject/x",
+    "cd /tmp && git init /home/user/[p]roject/x",
+    "git -C /tmp init /home/user/[p]roject/x",
+  ])("%s names a directory that may be anywhere", (command) => {
+    const scope = writeScope(command);
+    expect(scope.workspace).toBe(true);
+    expect(scope.external).toBe(true);
+  });
+
+  test("git init names a directory under the one it runs in", () => {
+    const scope = writeScope("cd /tmp && git init repo");
+    expect(scope.temporary).toBe(true);
+    expect(scope.workspace).toBe(true);
+    expect(scope.external).not.toBe(true);
+  });
+
+  test("git push still writes outside the workspace", () => {
+    expect(writeScope("git push")).toStrictEqual({
+      workspace: "unknown",
+      temporary: "unknown",
+      external: true,
+    });
+  });
+
+  test.each(["git -C /etc status", "cd /etc && git log", "git -C $X diff"])(
+    "read-only %s records no write",
+    (command) => {
+      expect(writeScope(command)).toStrictEqual({
+        workspace: "unknown",
+        temporary: "unknown",
+        external: "unknown",
+      });
+    },
+  );
+});
+
+describe("commands without modelled write targets", () => {
+  // touch and mkdir record no write of their own, as on develop.
+  test.each([
+    ["mkdir -p out && cd /tmp && echo x > f", "temporary"],
+    ["touch a; cd /tmp && echo x > f", "temporary"],
+    ["mkdir out; cd /srv && echo x > f", "external"],
+  ] as const)(
+    "%s records only the write after the cd, in the %s",
+    (command, landed) => {
+      const scope = writeScope(command);
+      expect(scope[landed]).toBe(true);
+      for (const other of ["workspace", "temporary", "external"] as const)
+        if (other !== landed) expect(scope[other]).toBe("unknown");
     },
   );
 });

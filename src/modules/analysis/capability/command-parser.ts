@@ -83,8 +83,10 @@ function parse(rawCommand: string): ParsedCommand {
         ...walked.segments.flatMap((segment) => segment.tokens),
         ...walked.effective.flat(),
       ].some((token) => hasShellDependentWord(token.raw)),
-    ...lineDirectories(lex.segments, walked),
-    ...detachedSegments(walked),
+    directories: {
+      ...lineDirectories(lex.segments, walked),
+      ...detachedSegments(walked),
+    },
     ...(walked.remote.length > 0 && { remoteCommands: walked.remote }),
     ...(walked.stdinCode && { stdinCode: true }),
   };

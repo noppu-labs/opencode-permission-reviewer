@@ -153,9 +153,9 @@ export const PINNED_BLOBS = {
   "src/utils/redaction-hides-part.ts":
     "0ddbff1844abb3a687e989229d0cbcfd24b613fe",
   "src/modules/analysis/capability/command-parser.ts":
-    "945d3e2846e3e8e5b9037f2b149fef8c776499aa",
+    "b5ee8072a69eb9ebeff43a6cb044e3bd18b9164a",
   "src/modules/analysis/capability/bash-analyzer.ts":
-    "4c78388c90fcb7113e957b012f44412aebeff9e7",
+    "5bcc022b90c586548b87c27dd3149c67b8a5e885",
   "src/modules/analysis/capability/bash-command-tables.ts":
     "cd2340a5e08bc3b2828e023f8ce4d5fc385bc496",
   "src/modules/analysis/capability/bash-facts.ts":
@@ -254,15 +254,15 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/sensitive-path-reads.ts":
     "ce931101b619252f9373ef1af89e0a00f1e51cdc",
   "src/modules/analysis/capability/effective-command-classifiers.ts":
-    "0ec592a093fbbbca948a00ec1d4f419365a0a2a0",
+    "11bfc5156962c584c4ed1a6e758915b97bfb6b9f",
   "src/modules/analysis/capability/executable-recognition.ts":
     "c289866b2cb2437bb3a0d876163e815cf203ee9d",
   "src/modules/analysis/capability/execution-classifiers.ts":
-    "2dfd203a0acb3b5fb4dd8aba465a67b586f40221",
+    "f88c15a2d25113c5ce7101e8d8b5cb6f480bdaf4",
   "src/modules/analysis/capability/file-effect-classifiers.ts":
     "51df2ad74769b7d9018867af4fc0ade84be1c80e",
   "src/modules/analysis/capability/network-classifiers.ts":
-    "5a3cf13de16432a487e7282eb8330234f07661f2",
+    "2a4f13b92ffa9c8c02ec8b69dc651c9d432f5ddd",
   "src/modules/analysis/capability/process-classifiers.ts":
     "b578ec0a5ff7535fab34e1fc2a1ca74af454b699",
   "src/modules/analysis/capability/mutation-operands.ts":
@@ -368,7 +368,9 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/command-line-directories.ts":
     "cc97ac5de1618f9a36083faf0245ecfac645364f",
   "src/modules/analysis/capability/command-run-directories.ts":
-    "d8dee93a97f256531ff7fd927696a1ac4f8191d5",
+    "033119a9d32951222b8024fa3bef0d9bc96a51d3",
   "src/modules/analysis/capability/detached-segments.ts":
     "807fface91516e0bc65f332fc62b27de0c822f1b",
+  "src/modules/analysis/capability/git-write-scope.ts":
+    "2ea036bcaa90682d752a044fd58a83b66ff96f9d",
 };

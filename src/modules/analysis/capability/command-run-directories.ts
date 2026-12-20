@@ -35,8 +35,9 @@ export function runDirectories(
   parsed: ParsedCommand,
   start: StartDirectory,
 ): RunDirectories {
+  const map = parsed.directories;
   const tracked = trackCommandDirectories(
-    parsed.directorySegments ?? [],
+    map?.directorySegments ?? [],
     start.directory,
   );
   const orphan = orphanDirectory(parsed, start);
@@ -47,13 +48,12 @@ export function runDirectories(
   const away = detachment(parsed);
   return {
     effective: (index: number) =>
-      away(parsed.effectiveSegments?.[index]) ??
-      at(parsed.effectiveOwners?.[index]),
+      away(map?.effectiveSegments[index]) ?? at(map?.effectiveOwners[index]),
     effectiveRedirection: (index: number, redirection: Redirection) =>
-      away(parsed.effectiveSegments?.[index], redirection) ??
-      at(parsed.effectiveOwners?.[index]),
+      away(map?.effectiveSegments[index], redirection) ??
+      at(map?.effectiveOwners[index]),
     segmentRedirection: (index: number, redirection: Redirection) =>
-      away(index, redirection) ?? at(parsed.segmentOwners?.[index]),
+      away(index, redirection) ?? at(map?.segmentOwners[index]),
     orphan,
   };
 }
@@ -71,7 +71,7 @@ function detachment(parsed: ParsedCommand): Detachment {
   const ownOf = (segment: number): ReadonlySet<Redirection> => {
     let found = own.get(segment);
     if (found === undefined) {
-      const count = parsed.segmentOwnRedirections?.[segment] ?? 0;
+      const count = parsed.directories?.segmentOwnRedirections[segment] ?? 0;
       found = new Set(parsed.segmentRedirections[segment]?.slice(0, count));
       own.set(segment, found);
     }
@@ -79,7 +79,7 @@ function detachment(parsed: ParsedCommand): Detachment {
   };
   return (segment: number | undefined, redirection?: Redirection) => {
     if (segment === undefined) return undefined;
-    const reason = parsed.segmentDetached?.[segment];
+    const reason = parsed.directories?.segmentDetached[segment];
     if (reason === undefined) return undefined;
     if (redirection !== undefined && ownOf(segment).has(redirection))
       return undefined;
@@ -100,7 +100,9 @@ function orphanDirectory(
   if (parsed.analysisTruncated) return { kind: "unknown", reason: TRUNCATED };
   if (mayMoveShell(parsed.segments.map(directorySegment)))
     return { kind: "unknown", reason: MOVED };
-  const away = parsed.segmentDetached?.find((reason) => reason !== undefined);
+  const away = parsed.directories?.segmentDetached.find(
+    (reason) => reason !== undefined,
+  );
   if (away !== undefined) return { kind: "unknown", reason: away };
   return { kind: "certain", directory: resolve(directory) };
 }

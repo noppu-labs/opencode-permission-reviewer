@@ -14,6 +14,7 @@ import {
 } from "./command-run-directories.ts";
 import { classifyEffectiveCommand } from "./effective-command-classifiers.ts";
 import type { CommandContext } from "./execution-classifiers.ts";
+import { namesGitLocation } from "./git-write-scope.ts";
 import type {
   CapabilityAssessment,
   ParsedCommand,
@@ -62,6 +63,7 @@ export function analyzeCapability(
     heredocOutputs: new Set(
       parsed.heredocs.map((h) => h.outputTarget).filter(Boolean) as string[],
     ),
+    gitLocationVariable: namesGitLocation(parsed.segments),
   };
   const where = runDirectories(parsed, options.start ?? { directory });
   classifySegmentHeads(parsed.heads, facts);

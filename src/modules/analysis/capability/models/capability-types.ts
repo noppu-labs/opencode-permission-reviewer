@@ -80,34 +80,42 @@ export interface ParsedCommand {
   /** An interpreter among the commands runs code from a heredoc or
    *  here-string. */
   stdinCode?: boolean;
-  /** The segments of the command's own line, as the working-directory
-   *  tracker reads them: the lexed segments without those a command
-   *  substitution's body adds. Absent means none. */
-  directorySegments?: readonly import("../../walk/command-segments.ts").DirectorySegment[];
-  /** For each of `effective`, the index in `directorySegments` of the
-   *  segment it runs from, or -1 when it has none (a command a heredoc body
-   *  or an ssh's script runs). Absent means -1 for every command. */
-  effectiveOwners?: readonly number[];
-  /** For each of `segmentRedirections`, the same index for the segment that
-   *  carries it. Absent means -1 for every entry. */
-  segmentOwners?: readonly number[];
-  /** For each of `effective`, the index in `segmentRedirections` of the
-   *  walked segment it came from. Absent means none is known, and no
-   *  command leaves its segment's directory behind. */
-  effectiveSegments?: readonly number[];
-  /** For each of `segmentRedirections`, why the commands its segment runs
-   *  may run away from the segment's directory (a wrapper that moves them, a
-   *  remote host, a command string that may change directory), or undefined
-   *  when they run in it. */
-  segmentDetached?: readonly (string | undefined)[];
-  /** For each of `segmentRedirections`, how many of its first entries the
-   *  segment carries itself, outside its command strings: the segment's own
-   *  shell opens those where the segment runs. */
-  segmentOwnRedirections?: readonly number[];
+  /** Where each command and redirection runs. Absent, every command runs
+   *  from no segment of the line and none leaves its segment's directory. */
+  directories?: CommandDirectoryMap;
   /** A word or heredoc delimiter, in the command, a command string or a
    *  substitution, has a `$'…'` escape whose value depends on the shell
    *  (`ansiCShellDependent`). */
   shellDependentQuoting: boolean;
+}
+
+/** Which segment of the command's line each command and redirection runs
+ *  from, and which run away from it. The fields come together: one read
+ *  without the others would narrow where a write may land. */
+export interface CommandDirectoryMap {
+  /** The segments of the command's own line, as the working-directory
+   *  tracker reads them: the lexed segments without those a command
+   *  substitution's body adds. */
+  directorySegments: readonly import("../../walk/command-segments.ts").DirectorySegment[];
+  /** For each of `effective`, the index in `directorySegments` of the
+   *  segment it runs from, or -1 when it has none (a command a heredoc body
+   *  or an ssh's script runs). */
+  effectiveOwners: readonly number[];
+  /** For each of `segmentRedirections`, the same index for the segment that
+   *  carries it. */
+  segmentOwners: readonly number[];
+  /** For each of `effective`, the index in `segmentRedirections` of the
+   *  walked segment it came from. */
+  effectiveSegments: readonly number[];
+  /** For each of `segmentRedirections`, why the commands its segment runs
+   *  may run away from the segment's directory (a wrapper that moves them, a
+   *  remote host, a command string that may change directory), or undefined
+   *  when they run in it. */
+  segmentDetached: readonly (string | undefined)[];
+  /** For each of `segmentRedirections`, how many of its first entries the
+   *  segment carries itself, outside its command strings: the segment's own
+   *  shell opens those where the segment runs. */
+  segmentOwnRedirections: readonly number[];
 }
 
 /** What the action can do, what it appears to do, and analysis confidence. */
