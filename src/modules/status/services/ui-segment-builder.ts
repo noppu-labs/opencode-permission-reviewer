@@ -44,8 +44,9 @@ export class SegmentBuilder {
    *  missing from the source, text between items is more than the shell
    *  skips, or the display would change a separator. */
   private misread = false;
-  /** The lexer joined this segment to the one before it across line breaks
-   *  (`a |` then a new line), so the first word may follow them. */
+  /** This segment follows a continuing operator (`&&`, `||`, `|`), whether or
+   *  not a line break follows it. Only the lexer's rule that skips a line
+   *  break exactly there keeps this from admitting other text. */
   private afterOperatorBreak = false;
 
   /** `source`: the command the segments were lexed from, heredoc bodies

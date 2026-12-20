@@ -2,7 +2,8 @@
  * Minimal shell-aware tokenizer, NOT a full shell interpreter:
  *   - grouping of quotes, `$'…'` included (so separators inside quotes do not
  *     split a token, and `printf "a; sudo rm -rf /"` stays one argument),
- *   - splitting on logical command separators (`;`, `|`, `&`, newlines),
+ *   - splitting on logical command separators (`;`, `|`, `&`, newlines; a
+ *     newline right after `&&`, `||`, `|` or `|&` does not split),
  *   - stripping `#` comments when they begin a token.
  *
  * It deliberately does NOT expand variables, globs, command substitutions,
@@ -143,7 +144,8 @@ function lexUnquoted(lex: LexState, c: string): void {
 
 /**
  * Tokenize `command` into logical segments (one per sub-command separated by
- * `;`, `|`, `&`, or newline) with quote-aware, comment-aware grouping.
+ * `;`, `|`, `&`, or a newline not right after an operator) with quote-aware,
+ * comment-aware grouping.
  * `state` is the scan budget, with no token cap by default. Running out of
  * tokens or substitution characters stops the scan; callers that must not
  * miss tail content use `lexSegmentsBounded` and treat the stop as a

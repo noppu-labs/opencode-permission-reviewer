@@ -113,7 +113,8 @@ describe("a line break after & ends a background list", () => {
 });
 
 describe("a line break after an operator keeps the list together", () => {
-  // Bash gives each of these the answer below: the `cd` may or may not have run.
+  // The tracker answers either directory for each of these. That is conservative: bash may
+  // skip the `cd`, or run it in a pipeline's subshell, and then stays in /w.
   test.each([
     ["true ||\ncd /etc && rm foo", 2],
     ["a |\ncd /etc && rm foo", 2],

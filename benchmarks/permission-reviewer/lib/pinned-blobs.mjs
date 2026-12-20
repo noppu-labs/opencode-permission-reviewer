@@ -192,7 +192,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-quote-scan.ts":
     "bd183f9cb0de8fd2179daa6b7dfdc3aa6458a2fd",
   "src/modules/analysis/shell/shell-scanner.ts":
-    "f42c65cb6242eba0e0e5fff1ada0c8aabd9934e1",
+    "a4110c12637700321b912f998ab9c8817e02f115",
   "src/modules/analysis/shell/shell-substitution.ts":
     "dbf8dbfdb821ac5168cf7ea7ff289b6fa2691bf7",
   "src/modules/analysis/shell/shell-substitution-end.ts":
@@ -344,7 +344,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-script-feeds.ts":
     "c159e9360c355c42a3e6ea4226036a21029bab93",
   "src/modules/analysis/shell/shell-script-feed-input.ts":
-    "7aa9e4aae4b54f55da34a00985713fdd4e05982a",
+    "6e67848b3f532af35f39c86ab7869a36bbeaa3b8",
   "src/modules/analysis/shell/shell-script-readers.ts":
     "6be003b106f5104fe88d8f0c8feb9856c7edb4c8",
   "src/modules/analysis/shell/shell-stdin-source.ts":
