@@ -101,8 +101,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Script evidence follows each interpreter's own options. The value of `bash -o`, `node --title`
   and similar options is no longer taken as the script. Local files loaded with `node -r`,
   `--require` or `--import`, with `bun --preload` or `deno --preload`, and the files given to
-  `node --test` or `tsx --test` or named by `--test-global-setup` are attached. After a version or
-  help flag, or an option such as `bun --cwd` that moves where files resolve, no file is attached.
+  `node --test` or `tsx --test` or named by `--test-global-setup` are attached. After an option
+  such as `bun --cwd` that moves where files resolve, no file is attached.
 - Versioned interpreter names such as `python3.12`, `node22` and `ruby3.2` get script evidence,
   and the ssh stdin hint recognises them, along with `pypy`, `dash`, `ksh` and `ash`. A local script record now names the interpreter family,
   so `python3 x.py` is recorded as `"interpreter": "python"` instead of `"python3"`.

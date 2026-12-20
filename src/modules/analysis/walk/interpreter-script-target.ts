@@ -74,7 +74,7 @@ function optionStep(
 ): ScanStep | undefined {
   if (spec?.shellOptions) return shellStep(token);
   if (stopsBeforeTarget(token, interpreter, spec)) {
-    if (discardsEarlierFiles(token, interpreter, spec)) {
+    if (discardsEarlierFiles(token, spec)) {
       state.preloads = [];
       state.testFiles = [];
     }
@@ -158,7 +158,7 @@ function scanStep(
  * then the script operand (or the `node --test` operands). `interpreter` is a
  * family name; an argument list whose script cannot be told gives only the
  * preloads found before the point where it was lost, and none at all after a
- * version or help flag or a bail option.
+ * bail option.
  */
 export function executedScripts(
   tokens: string[],

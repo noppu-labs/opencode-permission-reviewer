@@ -61,8 +61,8 @@ describe("executedScripts", () => {
     ["deno run --preload ./p.ts x.ts", ["./p.ts", "x.ts"]],
     ["bun --preload ./p.ts --cwd sub x.ts", []],
     ["bun -r ./p.ts --config=b.toml run x.ts", []],
-    ["node -r ./a.js --version", []],
-    ["node --test a.test.js --help", []],
+    ["node -r ./pre.js --help", ["./pre.js"]],
+    ["node --test a.test.js --help", ["a.test.js"]],
     ["node -r ./pre.js -e 1", ["./pre.js"]],
     ["tsx --test a.test.ts b.test.ts", ["a.test.ts", "b.test.ts"]],
   ])("%s", (line, expected) => {

@@ -73,17 +73,14 @@ export function stopsBeforeTarget(
   );
 }
 
-/** A stop after which no file found so far is known to run from where it was
- *  read: a version or help flag runs nothing, and a bail option such as
- *  `bun --cwd` moves where the runtime resolves it. */
+/** A bail option such as `bun --cwd` moves where the runtime resolves the
+ *  files found before it, so none of them is known to be the file that runs. */
 export function discardsEarlierFiles(
   token: string,
-  interpreter: string,
   spec: InterpreterSpec | undefined,
 ): boolean {
   return (
-    isInformationFlag(token, interpreter) ||
-    (spec?.bailOptions !== undefined && matchesOption(token, spec.bailOptions))
+    spec?.bailOptions !== undefined && matchesOption(token, spec.bailOptions)
   );
 }
 
