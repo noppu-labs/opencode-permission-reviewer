@@ -10,7 +10,10 @@ import { plannedActions } from "../src/modules/evidence/git/git-command-plan.ts"
 import { enrichGitEvidence } from "../src/modules/evidence/git/git-evidence.ts";
 import { verifiedInspection } from "../src/modules/evidence/git/git-inspection-gate.ts";
 import { stateRecord } from "../src/modules/evidence/git/git-state-record.ts";
+import { isolateGlobalGitConfig } from "./git-remote-fixtures.ts";
 import { request } from "./helpers.ts";
+
+isolateGlobalGitConfig();
 
 const exec = promisify(execFile);
 const directories: string[] = [];
@@ -60,6 +63,7 @@ async function submoduleFixture(
   );
   await git(main, "commit", "-m", "add submodule");
   const clone = join(main, "sub");
+  const probe = `touch '${marker}'; cat`;
   // The filter config is set after the commands above that touch the
   // submodule, so building the fixture never runs it.
   if (options.advanceSubmodule) {
@@ -68,14 +72,14 @@ async function submoduleFixture(
     await writeFile(join(clone, "g.txt"), "more\n");
     await git(clone, "add", "g.txt");
     await git(clone, "commit", "-m", "advance");
-    await git(clone, "config", "filter.probe.clean", `touch ${marker}; cat`);
+    await git(clone, "config", "filter.probe.clean", probe);
   } else if (options.removeDirectory) {
     await rm(clone, { recursive: true, force: true });
   } else if (options.deinit) {
-    await git(clone, "config", "filter.probe.clean", `touch ${marker}; cat`);
+    await git(clone, "config", "filter.probe.clean", probe);
     await git(main, "submodule", "deinit", "-f", "sub");
   } else {
-    await git(clone, "config", "filter.probe.clean", `touch ${marker}; cat`);
+    await git(clone, "config", "filter.probe.clean", probe);
     await writeFile(join(clone, "f.txt"), "bbbb\n");
     await utimes(join(clone, "f.txt"), new Date(0), new Date(0));
   }
@@ -152,6 +156,26 @@ test("a submodule at a different commit is still reported as modified", async ()
   expect(inspection.status.unstaged).toContain("sub");
 }, 30_000);
 
+async function snapshotFor(
+  main: string,
+  command: string,
+): Promise<Record<string, unknown>> {
+  const { text } = await enrichGitEvidence(
+    request({ metadata: { command }, patterns: [command] }),
+    main,
+    24000,
+    main,
+  );
+  return JSON.parse(text.split("\n").slice(1).join("\n"));
+}
+
+async function addSubdirectory(main: string): Promise<void> {
+  await mkdir(join(main, "d"));
+  await writeFile(join(main, "d", "inner.txt"), "inner\n");
+  await git(main, "add", "d/inner.txt");
+  await git(main, "commit", "-m", "subdirectory");
+}
+
 async function expectAvailable(main: string, command: string): Promise<void> {
   const { text } = await enrichGitEvidence(
     request({ metadata: { command }, patterns: [command] }),
@@ -207,18 +231,55 @@ test("the record has no submodule field in a repository without submodules", asy
 
 test("the submodule list is read from the repository root when the command runs in a subdirectory", async () => {
   const { main, marker } = await submoduleFixture();
-  await mkdir(join(main, "d"));
-  await writeFile(join(main, "d", "inner.txt"), "inner\n");
-  await git(main, "add", "d/inner.txt");
-  await git(main, "commit", "-m", "subdirectory");
-  const command = "git -C d add -A";
-  const { text } = await enrichGitEvidence(
-    request({ metadata: { command }, patterns: [command] }),
-    main,
-    24000,
-    main,
-  );
-  const snapshot = JSON.parse(text.split("\n").slice(1).join("\n"));
-  expect(snapshot.submodulesNotInspected.values).toEqual(["sub"]);
+  await addSubdirectory(main);
+  const snapshot = await snapshotFor(main, "git -C d add -A");
+  expect(snapshot.submodulesNotInspected).toEqual({
+    values: ["sub"],
+    omitted: 0,
+  });
   expect(existsSync(marker)).toBe(false);
+}, 30_000);
+
+test("the submodule list does not depend on pathspec settings in the environment", async () => {
+  const { main } = await submoduleFixture();
+  await addSubdirectory(main);
+  const saved = process.env.GIT_LITERAL_PATHSPECS;
+  process.env.GIT_LITERAL_PATHSPECS = "1";
+  try {
+    const snapshot = await snapshotFor(main, "git -C d add -A");
+    expect(snapshot.submodulesNotInspected).toEqual({
+      values: ["sub"],
+      omitted: 0,
+    });
+  } finally {
+    if (saved === undefined) delete process.env.GIT_LITERAL_PATHSPECS;
+    else process.env.GIT_LITERAL_PATHSPECS = saved;
+  }
+}, 30_000);
+
+test("a discard or remove target that covers a submodule marks it as not inspected", async () => {
+  // The submodule's worktree has an uncommitted edit that the snapshot does
+  // not look at, so the target's diff alone would read as nothing to lose.
+  const { main, marker } = await submoduleFixture();
+  await addSubdirectory(main);
+  for (const command of [
+    "git rm -rf sub",
+    "git restore -- .",
+    "git checkout -- ./sub/",
+    "git -C d restore -- ../sub",
+  ]) {
+    const snapshot = await snapshotFor(main, command);
+    expect(snapshot.affectedSubmodulesNotInspected).toEqual({
+      values: ["sub"],
+      omitted: 0,
+    });
+  }
+  expect(existsSync(marker)).toBe(false);
+}, 60_000);
+
+test("a target outside every submodule gets no submodule marker", async () => {
+  const { main } = await submoduleFixture();
+  const snapshot = await snapshotFor(main, "git restore -- README");
+  expect(snapshot.status).toBe("available");
+  expect(snapshot).not.toHaveProperty("affectedSubmodulesNotInspected");
 }, 30_000);

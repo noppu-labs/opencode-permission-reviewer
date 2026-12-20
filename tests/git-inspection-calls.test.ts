@@ -47,7 +47,9 @@ const SCAN = "config -z --get-regexp ^(filter|diff)\\.";
 const TOPLEVEL = "rev-parse --show-toplevel";
 const STATUS =
   "status --porcelain=v1 --branch --untracked-files=normal --ignore-submodules=dirty";
-const LS_FILES = "ls-files --stage -z --full-name -- :/";
+const LS_FILES = "ls-files --stage -z";
+const TARGET_LS_FILES =
+  "ls-files --stage -z --full-name -- staged.txt gone.txt";
 const INSPECTION_ENV = {
   GIT_OPTIONAL_LOCKS: "0",
   GIT_TERMINAL_PROMPT: "0",
@@ -196,6 +198,7 @@ const FULL_RESPONSES: Record<string, string> = {
   "diff --numstat --no-ext-diff --ignore-submodules=dirty -- staged.txt gone.txt":
     "1\t0\tstaged.txt\n",
   [LS_FILES]: "100644 aaa 0\tstaged.txt\u0000160000 bbb 0\tvendor/lib\0",
+  [TARGET_LS_FILES]: "100644 aaa 0\tstaged.txt\0",
 };
 
 describe("git inspection calls", () => {
@@ -216,6 +219,7 @@ describe("git inspection calls", () => {
           TOPLEVEL,
           STATUS,
           LS_FILES,
+          TARGET_LS_FILES,
           "rev-parse --verify --quiet MERGE_HEAD",
           "rev-parse --verify --end-of-options main^{commit}",
           `rev-list --count ${BASE}..HEAD`,
@@ -256,7 +260,6 @@ describe("git inspection calls", () => {
       "rewrite",
       "unstaged",
       "untracked",
-      "submodulesNotInspected",
       "discardTargets",
       "removeTargets",
       "remoteTargets",
@@ -265,6 +268,7 @@ describe("git inspection calls", () => {
       "configuredRemotes",
       "unresolvedPlannedPaths",
       "affectedTargetNumstat",
+      "submodulesNotInspected",
     ]);
     const list = (values: string[]): { values: string[]; omitted: number } => ({
       values,
@@ -476,6 +480,36 @@ describe("git inspection calls", () => {
     ]);
     expect(record(failed.text).submodulesNotInspected).toBe(
       `<unavailable: fatal: synthetic failure of ${LS_FILES}>`,
+    );
+  }, 30_000);
+
+  test("a submodule that a discard or remove target covers is marked as not inspected", async () => {
+    const { text } = await inspect("git restore -- sub", {
+      [STATUS]: "## main\n",
+      [LS_FILES]: "100644 a 0\tf.txt\u0000160000 b 0\tsub\0",
+      "ls-files --stage -z --full-name -- sub": "160000 b 0\tsub\0",
+      "diff --numstat --no-ext-diff --ignore-submodules=dirty -- sub": "",
+    });
+    expect(record(text)).toMatchObject({
+      affectedTargetNumstat: "<no unstaged diff>",
+      affectedSubmodulesNotInspected: { values: ["sub"], omitted: 0 },
+      submodulesNotInspected: { values: ["sub"], omitted: 0 },
+    });
+  }, 30_000);
+
+  test("a failed target listing marks the affected submodules unavailable", async () => {
+    const targets = "ls-files --stage -z --full-name -- sub";
+    const { text } = await inspect(
+      "git restore -- sub",
+      {
+        [STATUS]: "## main\n",
+        [LS_FILES]: "160000 b 0\tsub\0",
+        "diff --numstat --no-ext-diff --ignore-submodules=dirty -- sub": "",
+      },
+      [targets],
+    );
+    expect(record(text).affectedSubmodulesNotInspected).toBe(
+      `<unavailable: fatal: synthetic failure of ${targets}>`,
     );
   }, 30_000);
 

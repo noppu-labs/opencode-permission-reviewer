@@ -6,6 +6,7 @@ import type { Inspection } from "./git-inspection-gate.ts";
 import { remoteRecord } from "./git-remote-evidence.ts";
 import { rewriteEvidence } from "./git-rewrite-evidence.ts";
 import { runGit } from "./git-run.ts";
+import { submoduleRecord } from "./git-submodule-record.ts";
 
 function unresolved(values: string[]): string[] {
   return values.filter((value) => UNRESOLVED_EXPANSION.test(value));
@@ -18,7 +19,8 @@ export async function stateRecord(
   inspection: Extract<Inspection, { ok: true }>,
 ): Promise<Record<string, unknown>> {
   const { gitDirectory, neutralization, status: parsed } = inspection;
-  const [mergeHead, rewrite, indexEntries] = await Promise.all([
+  const targets = affectedTargets(planned);
+  const [mergeHead, rewrite, submodules] = await Promise.all([
     planned.commands.some((cmd) => ["add", "commit", "merge"].includes(cmd))
       ? runGit(
           gitDirectory,
@@ -27,21 +29,17 @@ export async function stateRecord(
         )
       : undefined,
     rewriteEvidence(gitDirectory, planned, neutralization),
-    // Reads the index only: no worktree access and no conversion filters. The
-    // pathspec and --full-name make the listing cover the whole repository
-    // with root-relative paths, whatever directory the command runs in. It
-    // lists every indexed file, so it gets a larger output cap.
-    runGit(
+    submoduleRecord(
+      inspection.repositoryRoot,
       gitDirectory,
-      ["ls-files", "--stage", "-z", "--full-name", "--", ":/"],
+      targets,
       neutralization,
-      { maxBuffer: INDEX_LISTING_MAX_BUFFER },
     ),
   ]);
   const remotes = await remoteRecord(gitDirectory, planned, neutralization);
   const targetDiff = await affectedTargetDiff(
     gitDirectory,
-    planned,
+    targets,
     neutralization,
   );
   return {
@@ -59,7 +57,6 @@ export async function stateRecord(
     ...(rewrite === undefined ? {} : { rewrite }),
     unstaged: boundedList(parsed.unstaged),
     untracked: boundedList(parsed.untracked),
-    ...submoduleRecord(indexEntries),
     discardTargets: boundedList(planned.discardTargets),
     removeTargets: boundedList(planned.removeTargets),
     ...remotes,
@@ -71,6 +68,9 @@ export async function stateRecord(
       ]),
     ),
     ...numstatRecord(targetDiff),
+    // After the target evidence, so a long submodule list cut at the size
+    // limit never hides it.
+    ...submodules,
   };
 }
 
@@ -86,14 +86,17 @@ function mergeIndexRecord(
     : {};
 }
 
-function affectedTargetDiff(
-  gitDirectory: string,
-  planned: PlannedGitActions,
-  neutralization: string[],
-): Promise<GitRun> | undefined {
-  const affectedTargets = [
+function affectedTargets(planned: PlannedGitActions): string[] {
+  return [
     ...new Set([...planned.discardTargets, ...planned.removeTargets]),
   ].filter((value) => !UNRESOLVED_EXPANSION.test(value));
+}
+
+function affectedTargetDiff(
+  gitDirectory: string,
+  affectedTargets: string[],
+  neutralization: string[],
+): Promise<GitRun> | undefined {
   return affectedTargets.length === 0
     ? undefined
     : runGit(
@@ -118,23 +121,4 @@ function numstatRecord(targetDiff: GitRun | undefined): Record<string, string> {
           targetDiff.stdout.slice(0, 8_000) || "<no unstaged diff>",
       }
     : { affectedTargetNumstat: `<unavailable: ${targetDiff.reason}>` };
-}
-
-const GITLINK_MODE = "160000";
-const INDEX_LISTING_MAX_BUFFER = 16 * 1024 * 1024;
-
-function submoduleRecord(indexEntries: GitRun): Record<string, unknown> {
-  if (!indexEntries.ok)
-    return {
-      submodulesNotInspected: `<unavailable: ${indexEntries.reason}>`,
-    };
-  const paths = new Set<string>();
-  for (const entry of indexEntries.stdout.split("\0")) {
-    const tab = entry.indexOf("\t");
-    if (tab !== -1 && entry.startsWith(`${GITLINK_MODE} `))
-      paths.add(entry.slice(tab + 1));
-  }
-  return paths.size === 0
-    ? {}
-    : { submodulesNotInspected: boundedList([...paths]) };
 }
