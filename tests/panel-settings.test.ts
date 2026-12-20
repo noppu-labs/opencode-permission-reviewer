@@ -431,3 +431,26 @@ test("newWarnings returns only what the edit adds", () => {
   expect(added[0]).toContain("systemOneDenialReview");
   expect(newWarnings(after, after)).toEqual([]);
 });
+
+const setEdit = (key: PanelKey, value: unknown): PanelEdit =>
+  unchecked({ kind: "set", key, value });
+
+test("systemOneEscalation standard to reasoning-first loosens, the reverse does not", () => {
+  const edit = (value: string): PanelEdit =>
+    setEdit("systemOneEscalation", value);
+  expect(
+    looseningOf(edit("reasoning-first"), { systemOneEscalation: "standard" }),
+  ).toContain("escalation reviewer first");
+  expect(
+    looseningOf(edit("standard"), { systemOneEscalation: "reasoning-first" }),
+  ).toBeUndefined();
+});
+
+test("a model with an empty provider or model part is refused for both model keys", () => {
+  for (const key of ["model", "escalationReviewerModel"] as const) {
+    for (const bad of ["a/", "/b", "a//", "nope"]) {
+      expect(validatePanelEdit(setEdit(key, bad))).toContain("provider/model");
+    }
+    expect(validatePanelEdit(setEdit(key, "acme/m-1"))).toBeUndefined();
+  }
+});

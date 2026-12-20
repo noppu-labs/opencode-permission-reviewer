@@ -38,7 +38,6 @@ export interface Script {
   panelFiles?: Array<ReturnType<PermissionsMenuDeps["readPanel"]>>;
   /** What a panel write answers; the file's settings with the edit by default. */
   panelWriteResult?: Awaited<ReturnType<PermissionsMenuDeps["writePanel"]>>;
-  /** The warnings a panel write reports. */
   warnings?: string[];
   /** Which keys reload live; none by default. */
   live?: readonly PanelKey[];
@@ -152,11 +151,6 @@ export function harness(script: Script = {}): Harness {
         }
       );
     },
-    previewPanel: async () => ({
-      ok: true as const,
-      settings: PANEL,
-      warnings: script.warnings ?? [],
-    }),
     panelSettings: async () => (panel.length > 1 ? panel.shift() : panel[0]),
     reloadOf: (key: PanelKey) =>
       script.live?.includes(key) === true ? "live" : "restart",

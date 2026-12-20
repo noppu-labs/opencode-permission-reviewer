@@ -4,6 +4,7 @@ import {
   type KeySpec,
   type NonEmptyPath,
   PANEL_KEYS,
+  type PanelChoice,
   type PanelEdit,
   type PanelKey,
   type PanelSettings,
@@ -78,11 +79,10 @@ export function resolvePanelSettings(
   return panelSettingsOf(resolveConfig(raw));
 }
 
-/** The edit for `key` and what the user chose, or the message that refuses it:
- *  a value the table does not allow, or one the loader would not keep. */
+/** The edit, or the message that refuses it (not allowed by the table, or dropped by the loader). */
 export function editOf<K extends PanelKey>(
   key: K,
-  choice: { kind: "set"; value: unknown } | { kind: "unset" },
+  choice: PanelChoice,
 ): PanelEdit | string {
   if (choice.kind === "unset") {
     const unset: PanelEdit = { kind: "unset", key };
@@ -100,7 +100,6 @@ export function editOf<K extends PanelKey>(
 export const CHANGED =
   "the settings file changed while saving; open the section again and retry";
 
-/** The file no longer holds the value the caller based its edit on. */
 export function changedSince(
   raw: Record<string, unknown>,
   edit: PanelEdit,

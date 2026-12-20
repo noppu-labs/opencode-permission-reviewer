@@ -133,8 +133,8 @@ Permission reviewer
   and timeout; the menu says so first), System One escalation and System One denial review.
   **Settings › Thresholds** edits `confidenceThreshold` and the five System One thresholds. Text
   and numbers are typed in a prompt: a number must be a plain decimal such as `0.85`, and a value
-  outside the bounds is refused with the bounds. Lowering a threshold or turning denial review on
-  asks first, naming the old and new value. If the saved change makes a setting inactive, such as
+  outside the bounds is refused with the bounds. Lowering a threshold, turning denial review on or moving System One escalation to
+  `reasoning-first` asks first, naming the old and new value. If the saved change makes a setting inactive, such as
   denial review with a reviewer model that is not a System One model, a warning toast says why.
 - These settings are read once when OpenCode starts. Saving ends with the toast "Saved to the
   global file. Applies when OpenCode restarts, unless a project or inline setting decides it." A

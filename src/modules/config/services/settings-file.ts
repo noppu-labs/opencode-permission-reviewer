@@ -5,7 +5,6 @@ import {
   type PanelEdit,
   type PanelSettings,
 } from "../models/panel-keys.ts";
-import { resolveSystemOneProvider } from "../models/system-one-provider-config.ts";
 import { parseJsoncStrict } from "./jsonc.ts";
 import { readConfigText } from "./layer-read.ts";
 import {
@@ -77,7 +76,7 @@ interface Loaded {
   raw: Record<string, unknown>;
 }
 
-function load(path: string, key: PanelEdit["key"]): Loaded | string {
+function load(path: string, edit: PanelEdit): Loaded | string {
   const read = readConfigText(path);
   if (read.status === "error") return read.message;
   const exists = read.status === "ok";
@@ -88,12 +87,11 @@ function load(path: string, key: PanelEdit["key"]): Loaded | string {
   } catch (error) {
     return notJsonc(path, error);
   }
-  const problem = containerProblem(raw, PANEL_KEYS[key].path);
+  const problem = containerProblem(raw, editPath(edit));
   return problem === undefined ? { exists, text, raw } : `${path}: ${problem}`;
 }
 
-/** Where an edit writes: the key's own path, or for an unset the wider path
- *  the key says to remove. */
+/** An unset removes `unsetPath` when the key has one. */
 function editPath(edit: PanelEdit): readonly string[] {
   const spec: KeySpec = PANEL_KEYS[edit.key];
   return edit.kind === "unset" ? (spec.unsetPath ?? spec.path) : spec.path;
@@ -102,8 +100,9 @@ function editPath(edit: PanelEdit): readonly string[] {
 /** Whether the stored value is already exactly what the edit asks for. A
  *  stored value that is invalid but resolves to the same setting is not. */
 function isNoop(raw: Record<string, unknown>, edit: PanelEdit): boolean {
-  const stored = valueAt(raw, PANEL_KEYS[edit.key].path);
-  return edit.kind === "set" ? stored === edit.value : stored === undefined;
+  return edit.kind === "set"
+    ? valueAt(raw, PANEL_KEYS[edit.key].path) === edit.value
+    : valueAt(raw, editPath(edit)) === undefined;
 }
 
 function refusedWith(message: string): PanelWriteResult {
@@ -117,10 +116,9 @@ function problemAfter(
   edit: PanelEdit,
 ): string | undefined {
   const settings = resolvePanelSettings(edited);
-  const stored = valueAt(edited, PANEL_KEYS[edit.key].path);
   if (
     edit.kind === "unset"
-      ? stored !== undefined
+      ? valueAt(edited, editPath(edit)) !== undefined
       : settings[edit.key] !== edit.value
   ) {
     return edit.key === "escalationReviewerModel"
@@ -130,10 +128,7 @@ function problemAfter(
   if (
     edit.key === "escalationReviewerModel" &&
     edit.kind === "set" &&
-    !isValidEscalationReviewer(
-      edited.escalationReviewer,
-      resolveSystemOneProvider(edited.systemOneProvider),
-    )
+    !isValidEscalationReviewer(edited.escalationReviewer)
   ) {
     return "escalationReviewer in the file has a field the loader would reject (variant, outputFormat or timeoutMs); fix it first";
   }
@@ -151,7 +146,7 @@ async function apply(
   try {
     // Loaded first so nothing is awaited between reading the file and replacing it.
     const change = await loadChange();
-    const loaded = load(path, edit.key);
+    const loaded = load(path, edit);
     if (typeof loaded === "string") return refusedWith(loaded);
     const { exists, text, raw } = loaded;
     if (changedSince(raw, edit, expected)) {

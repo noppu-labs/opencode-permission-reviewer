@@ -13,6 +13,8 @@ const LOOSENING_COPY: Readonly<Partial<Record<PanelKey, string>>> = {
     "Observe mode audits policy decisions but never enforces policy rules or actor gates.",
   escalationMode:
     "Escalations will wait for you instead of being denied, so an unattended session can stall on a prompt.",
+  systemOneEscalation:
+    "System One escalations will go to the escalation reviewer first, which can allow them instead of asking you.",
   systemOneDenialReview:
     "Uncertain System One denials will be sent to the escalation reviewer, which can allow them.",
   confidenceThreshold:

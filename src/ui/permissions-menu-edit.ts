@@ -1,6 +1,7 @@
 import {
   type KeySpec,
   PANEL_KEYS,
+  type PanelChoice,
   type PanelEdit,
   type PanelKey,
   type PanelSettings,
@@ -17,19 +18,15 @@ import {
   valueText,
 } from "./permissions-menu-sections.ts";
 
-type Choice =
-  | { kind: "set"; value: string | number | boolean }
-  | { kind: "unset" };
-
 async function pickEnum(
   deps: PanelMenuDeps,
   spec: RowSpec,
   options: readonly string[],
-  stored: unknown,
+  stored: PanelSettings[PanelKey],
 ): Promise<string | undefined> {
   return deps.dialog.select<string>({
     title: spec.label,
-    current: valueText(stored as string | undefined),
+    current: valueText(stored),
     options: options.map((option) => ({ title: option, value: option })),
   });
 }
@@ -37,7 +34,7 @@ async function pickEnum(
 async function pickBool(
   deps: PanelMenuDeps,
   spec: RowSpec,
-  stored: unknown,
+  stored: PanelSettings[PanelKey],
 ): Promise<boolean | undefined> {
   const chosen = await deps.dialog.select<"on" | "off">({
     title: spec.label,
@@ -50,7 +47,6 @@ async function pickBool(
   return chosen === undefined ? undefined : chosen === "on";
 }
 
-/** For a key that may be absent and is set: change it or remove it. */
 async function changeOrRemove(
   deps: PanelMenuDeps,
   spec: RowSpec,
@@ -83,7 +79,7 @@ async function pick(
   spec: RowSpec,
   keySpec: KeySpec,
   file: PanelSettings,
-): Promise<Choice | undefined> {
+): Promise<PanelChoice | undefined> {
   const stored = file[spec.key];
   if (keySpec.optional === true && stored !== undefined) {
     const action = await changeOrRemove(deps, spec);

@@ -474,3 +474,21 @@ test("a threshold is written as a number", async () => {
   expect(result.ok).toBe(true);
   expect(stored().confidenceThreshold).toBe(0.85);
 });
+
+describe("removing the escalation reviewer", () => {
+  const remove: PanelEdit = { kind: "unset", key: "escalationReviewerModel" };
+
+  test("removes a malformed escalationReviewer instead of refusing it", async () => {
+    writeFileSync(path, '{ "escalationReviewer": "a/b", "debug": true }\n');
+    const result = await writeSetting(path, remove);
+    expect(result.ok).toBe(true);
+    expect(stored()).toEqual({ debug: true });
+  });
+
+  test("removes an escalationReviewer that has no model", async () => {
+    writeFileSync(path, '{ "escalationReviewer": { "variant": "high" } }\n');
+    const result = await writeSetting(path, remove);
+    expect(result.ok).toBe(true);
+    expect(stored()).toEqual({});
+  });
+});

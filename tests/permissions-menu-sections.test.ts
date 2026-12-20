@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { CONFIDENCE_FLOORS } from "../src/modules/config/models/config-knobs.ts";
 import type { PanelSettings } from "../src/modules/config/models/panel-keys.ts";
 import { resolvePanelSettings } from "../src/modules/config/services/panel-settings.ts";
 import {
@@ -688,4 +689,57 @@ describe("the thresholds section", () => {
     expect(t.promptCalls[0]).toMatchObject({ value: "0.5" });
     expect(t.panelWrites).toEqual([]);
   });
+});
+
+describe("review fixes", () => {
+  test("lowering any of the six thresholds asks first, naming the old and new value", async () => {
+    const defaults = resolvePanelSettings({});
+    for (const [name, [min]] of Object.entries(CONFIDENCE_FLOORS)) {
+      const key = name as keyof typeof CONFIDENCE_FLOORS;
+      const from = defaults[key];
+      const t = prompted("thresholds", key, String(min), {
+        ...withDefaults(),
+        confirms: [true],
+      });
+      await t.run();
+      expect(t.confirmCalls).toHaveLength(1);
+      expect(t.confirmCalls[0]?.message).toContain(`from ${from} to ${min}`);
+      expect(t.panelWrites).toEqual([{ kind: "set", key, value: min }]);
+    }
+  });
+
+  test("System One escalation standard to reasoning-first asks first", async () => {
+    const t = pickRowIn("reviewer", "systemOneEscalation", "reasoning-first", {
+      ...withDefaults(),
+      confirms: [false],
+    });
+    await t.run();
+    expect(t.confirmCalls[0]?.message).toContain(
+      "go to the escalation reviewer first",
+    );
+    expect(t.panelWrites).toEqual([]);
+  });
+
+  test("System One escalation reasoning-first to standard does not ask", async () => {
+    const t = pickRowIn("reviewer", "systemOneEscalation", "standard", {
+      ...withDefaults({ systemOneEscalation: "reasoning-first" }),
+    });
+    await t.run();
+    expect(t.confirmCalls).toEqual([]);
+    expect(t.panelWrites).toHaveLength(1);
+  });
+
+  for (const [key, row] of [
+    ["model", "model"],
+    ["escalationReviewerModel", "escalationReviewerModel"],
+  ] as const) {
+    for (const bad of ["a/", "/b", "a//"]) {
+      test(`${key} ${bad} is refused and nothing is written`, async () => {
+        const t = prompted("reviewer", row, bad, withDefaults());
+        await t.run();
+        expect(t.panelWrites).toEqual([]);
+        expect(t.toasts[0]?.message).toContain("provider/model");
+      });
+    }
+  }
 });

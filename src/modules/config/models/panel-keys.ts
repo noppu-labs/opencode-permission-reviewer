@@ -55,12 +55,9 @@ export type PanelKey =
 /** A threshold: bounds from the loader's own table, lowering loosens it. */
 function threshold<K extends keyof typeof CONFIDENCE_FLOORS>(
   key: K,
-): {
+): Extract<KeySpec, { kind: "int" | "number" }> & {
   readonly kind: "number";
   readonly path: readonly [K];
-  readonly reload: "restart";
-  readonly min: number;
-  readonly max: number;
   readonly loosen: "lower";
 } {
   const [min, max] = CONFIDENCE_FLOORS[key];
@@ -110,6 +107,7 @@ export const PANEL_KEYS = {
     path: ["systemOneEscalation"],
     reload: "restart",
     options: ["standard", "reasoning-first"],
+    loosen: [["standard", "reasoning-first"]],
   },
   systemOneDenialReview: {
     kind: "bool",
@@ -150,6 +148,9 @@ export type PanelValueOf<K extends PanelKey> = ValueOfSpec<
 
 /** The panel values, a key being absent when it has no value. */
 export type PanelSettings = { readonly [K in PanelKey]?: PanelValueOf<K> };
+
+/** What the user chose for a key: a value (not yet checked) or removal. */
+export type PanelChoice = { kind: "set"; value: unknown } | { kind: "unset" };
 
 export type PanelEdit = {
   [K in PanelKey]:
