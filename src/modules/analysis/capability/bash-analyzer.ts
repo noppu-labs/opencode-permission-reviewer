@@ -75,12 +75,17 @@ export function analyzeCapability(
   });
   classifyScriptFeeds(parsed, facts);
   classifyCredentialReads(parsed, facts);
-  recordRedirectionWrites(parsed.redirections, facts, context, where.effective);
+  recordRedirectionWrites(
+    parsed.redirections,
+    facts,
+    context,
+    where.effectiveRedirection,
+  );
   recordRedirectionWrites(
     parsed.segmentRedirections,
     facts,
     context,
-    where.segment,
+    where.segmentRedirection,
   );
   recordHeredocWrites(parsed, facts, { ...context, where: where.orphan });
   resolveActionClass(facts);
@@ -99,18 +104,18 @@ function classifyScriptFeeds(
   if (parsed.stdinCode === true) facts.createsAdHocCode = true;
 }
 
-/** Entry `index` of `redirections` is classified from `whereOf(index)`. */
+/** Redirection `r` of entry `index` is classified from `whereOf(index, r)`. */
 function recordRedirectionWrites(
   redirections: readonly (readonly Redirection[])[],
   facts: CapabilityFacts,
   roots: AnalysisRoots,
-  whereOf: RunDirectories["effective"],
+  whereOf: RunDirectories["segmentRedirection"],
 ): void {
   redirections.forEach((segRedirects, index) => {
     if (!hasWriteRedirect(segRedirects)) return;
-    const from = { ...roots, where: whereOf(index) };
     for (const r of segRedirects) {
-      if (redirectionWritesPath(r)) recordWrite(facts, r.target, from);
+      if (redirectionWritesPath(r))
+        recordWrite(facts, r.target, { ...roots, where: whereOf(index, r) });
     }
   });
 }

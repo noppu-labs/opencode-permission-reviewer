@@ -298,3 +298,71 @@ describe("a heredoc output target is matched only to the heredoc's own command",
     expect(scope.external).toBe(true);
   });
 });
+
+describe("a wrapper's directory option before its split string", () => {
+  test.each([
+    "env -C /etc -S 'rm foo'",
+    "env --chdir=/etc --split-string='rm foo'",
+    "env -C /etc -S 'sh -c \"rm foo\"'",
+  ])("%s may write outside the workspace", (command) => {
+    expect(writeScope(command).external).toBe(true);
+  });
+
+  test("a split string run in the workspace may write there", () => {
+    expect(
+      writeScope(`cd /tmp && env -C ${DIR}/sub -S 'rm foo'`).workspace,
+    ).toBe(true);
+  });
+});
+
+describe("a bash that reads a startup file", () => {
+  test.each([
+    "BASH_ENV=./start.sh bash -c 'rm foo'",
+    "cd /tmp && BASH_ENV=./start.sh bash -c 'rm foo'",
+    "env BASH_ENV=./start.sh bash -c 'rm foo'",
+    "export BASH_ENV=./start.sh; bash -c 'rm foo'",
+    "declare -x BASH_ENV=./start.sh; bash -c 'rm foo'",
+    "BASH_ENV=./start.sh; export BASH_ENV; bash -c 'rm foo'",
+    "cd /tmp && export BASH_ENV=./start.sh; bash -c 'echo x > foo'",
+    "BASH_ENV=./start.sh bash <<< 'rm foo'",
+    "bash -l -c 'rm foo'",
+    "bash --login -c 'rm foo'",
+    "bash -i -c 'rm foo'",
+    "bash -lc 'rm foo'",
+    "cd /tmp && bash -ic 'rm foo'",
+  ])("%s rules out neither the workspace nor outside it", (command) => {
+    const scope = writeScope(command);
+    expect(scope.workspace).toBe(true);
+    expect(scope.external).toBe(true);
+  });
+
+  test.each([
+    "BASH_ENV=./start.sh sh -c 'rm foo'",
+    "bash -ec 'rm foo'",
+    "bash -euxo pipefail -c 'rm foo'",
+  ])("%s keeps the start directory", (command) => {
+    expect(writeScope(command)).toStrictEqual({
+      workspace: true,
+      temporary: "unknown",
+      external: "unknown",
+    });
+  });
+});
+
+describe("a command string the analysis stops short in", () => {
+  test("its commands may run anywhere", () => {
+    const deep = "timeout 1 ".repeat(40);
+    expect(writeScope(`sh -c 'rm foo; ${deep}rm bar'`).external).toBe(true);
+  });
+});
+
+describe("a relative target from an unknown directory", () => {
+  test.each(['cd "$D" && rm ../x', "sh -c 'cd /etc; rm ../x'"])(
+    "%s may land in the workspace or outside it",
+    (command) => {
+      const scope = writeScope(command);
+      expect(scope.workspace).toBe(true);
+      expect(scope.external).toBe(true);
+    },
+  );
+});

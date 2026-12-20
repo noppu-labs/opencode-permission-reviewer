@@ -153,9 +153,9 @@ export const PINNED_BLOBS = {
   "src/utils/redaction-hides-part.ts":
     "0ddbff1844abb3a687e989229d0cbcfd24b613fe",
   "src/modules/analysis/capability/command-parser.ts":
-    "eb25c7884bc02159d2dc5893c6147d62e851bc4b",
+    "945d3e2846e3e8e5b9037f2b149fef8c776499aa",
   "src/modules/analysis/capability/bash-analyzer.ts":
-    "d9da8b75de05ac4bdabe58c7e512e6cd8d5a5f42",
+    "4c78388c90fcb7113e957b012f44412aebeff9e7",
   "src/modules/analysis/capability/bash-command-tables.ts":
     "cd2340a5e08bc3b2828e023f8ce4d5fc385bc496",
   "src/modules/analysis/capability/bash-facts.ts":
@@ -244,7 +244,7 @@ export const PINNED_BLOBS = {
   "src/modules/reviewer/services/system-one-results.ts":
     "5b83675ff9e26453bbd32633bb9c27b58e108315",
   "src/modules/analysis/capability/capability-facts.ts":
-    "f424af191a2db07e9d38a49446d86524fee48347",
+    "0608cefae93445004f89355fc147347420b7b346",
   "src/modules/analysis/capability/capability-report.ts":
     "af5c6ddf1ee9e541ec9a83f60805f6d5514d4c81",
   "src/modules/analysis/capability/segment-heads.ts":
@@ -368,5 +368,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/command-line-directories.ts":
     "cc97ac5de1618f9a36083faf0245ecfac645364f",
   "src/modules/analysis/capability/command-run-directories.ts":
-    "8dcd0bf5da4b61c9291b5094d10cb35ecd94e4f4",
+    "d8dee93a97f256531ff7fd927696a1ac4f8191d5",
+  "src/modules/analysis/capability/detached-segments.ts":
+    "807fface91516e0bc65f332fc62b27de0c822f1b",
 };

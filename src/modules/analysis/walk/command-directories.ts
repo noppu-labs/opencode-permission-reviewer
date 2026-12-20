@@ -18,6 +18,7 @@
 //      the analysis does no filesystem access and takes it as given. A relative start is unknown.
 
 import { isAbsolute, resolve } from "node:path";
+import { shellBasename } from "../shell/shell-lexer.ts";
 import type { DirectorySegment } from "./command-segments.ts";
 import { mayMoveShell } from "./directory-gate.ts";
 import { unknownFrom } from "./directory-scan.ts";
@@ -114,4 +115,72 @@ function literalTildes(segment: DirectorySegment): DirectorySegment {
     token.startsWith("~") ? `./${token}` : token,
   );
   return { ...segment, tokens };
+}
+
+interface DirectoryOptions {
+  short: string;
+  long: readonly string[];
+}
+
+const ALWAYS_ELSEWHERE = [
+  "ssh",
+  "chroot",
+  "docker",
+  "podman",
+  "kubectl",
+  "nsenter",
+  "systemd-run",
+  "su",
+  "runuser",
+  "pkexec",
+];
+
+/** The options that move a wrapper's command away from the shell's directory: short option
+ *  letters, alone, clustered or with the value attached, and long options, also as a prefix
+ *  (`--ch=/x`) or with `=value`. `"always"`: the command runs elsewhere whatever the options say,
+ *  on a remote host, in a container or another root, or as another user's login (pkexec is
+ *  read this way, the stricter reading). Among these,
+ *  systemd-run, nsenter, docker and podman would also move it with `--working-directory`, `--root`
+ *  or `-w`. */
+const DIRECTORY_OPTIONS: ReadonlyMap<string, DirectoryOptions | "always"> =
+  new Map<string, DirectoryOptions | "always">([
+    ...ALWAYS_ELSEWHERE.map((wrapper) => [wrapper, "always"] as const),
+    ["sudo", { short: "DiR", long: ["--chdir", "--login", "--chroot"] }],
+    ["doas", { short: "Di", long: ["--chdir", "--login"] }],
+    ["env", { short: "C", long: ["--chdir"] }],
+    ["unshare", { short: "Rw", long: ["--root", "--wd"] }],
+    ["run0", { short: "D", long: ["--chdir"] }],
+  ]);
+
+/** Whether `word` names a wrapper of `DIRECTORY_OPTIONS`, whose options may move what it
+ *  runs. */
+export function isDirectoryWrapper(word: string): boolean {
+  return DIRECTORY_OPTIONS.has(shellBasename(word));
+}
+
+/** Whether the tokens before a peeled command name a wrapper that runs it somewhere other than
+ *  the shell's directory (see `DIRECTORY_OPTIONS`). Any other wrapper (`nice`, `time`,
+ *  `timeout`, `nohup`, plain `sudo`) leaves it alone. An option word is read after its wrapper
+ *  whatever comes between, which may read a value as an option: the stricter answer. */
+export function prefixChangesDirectory(prefix: ReadonlyArray<string>): boolean {
+  const wrappers = new Set<DirectoryOptions>();
+  for (const word of prefix) {
+    const options = DIRECTORY_OPTIONS.get(shellBasename(word));
+    if (options === "always") return true;
+    if (options !== undefined) wrappers.add(options);
+    else if ([...wrappers].some((wrapper) => movesWith(word, wrapper)))
+      return true;
+  }
+  return false;
+}
+
+function movesWith(word: string, { short, long }: DirectoryOptions): boolean {
+  if (word.startsWith("--")) {
+    const name = word.split("=", 1)[0] ?? word;
+    return name.length > 2 && long.some((option) => option.startsWith(name));
+  }
+  return (
+    /^-[A-Za-z]/.test(word) &&
+    [...short].some((letter) => word.slice(1).includes(letter))
+  );
 }

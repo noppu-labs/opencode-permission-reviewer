@@ -26,10 +26,11 @@ describe("analyzeCapability segment heads", () => {
     ],
     ["FOO=1", "unknown/low | unknown | "],
     ["then", "unknown/low | unknown | "],
-    // The peeled remote `rm x` also counts as a local deletion.
+    // The peeled remote `rm x` also counts as a local deletion, a write whose
+    // directory is unknown: both workspace and external.
     [
       "ssh a ls; ssh b rm x",
-      "remote-operation/high | remote-operation | writeEffects.workspaceWrite,writeEffects.deletion,process.childProcesses,remote.enabled,remote.mutationHint",
+      "remote-operation/high | remote-operation | writeEffects.workspaceWrite,writeEffects.externalWrite,writeEffects.deletion,process.childProcesses,remote.enabled,remote.mutationHint",
     ],
   ])("%s", (command, expected) => {
     expect(capabilityProfile(command)).toBe(expected);

@@ -105,8 +105,11 @@ export function recordWrite(
   if (EXPANDED_LEAD.test(target))
     recordPath(facts, classifyPath(target, directory, worktree));
   const candidates = directoryCandidates(where);
+  // From an unknown directory a relative target may land anywhere, the workspace among the
+  // places (`../x` from a directory inside it).
   if (candidates.length === 0) {
     recordPath(facts, classifyPath(target, directory, worktree));
+    facts.workspaceWrite = true;
     facts.externalWrite = true;
   }
   for (const from of candidates)

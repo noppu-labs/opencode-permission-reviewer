@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import {
   directoryCandidates,
+  prefixChangesDirectory,
   trackCommandDirectories,
 } from "../src/modules/analysis/walk/command-directories.ts";
 import { directorySegments } from "../src/modules/analysis/walk/command-segments.ts";
@@ -480,5 +481,72 @@ describe("trackCommandDirectories across shell constructs", () => {
     expect(last?.kind === "uncertain" && last.candidates.length).toBe(8);
     const eight = `${Array.from({ length: 8 }, (_, index) => `cd /d${index + 1};`).join(" ")} rm foo`;
     expect(dirs(eight).at(-1)?.kind).toBe("unknown");
+  });
+});
+
+describe("prefixChangesDirectory", () => {
+  test.each([
+    [["sudo", "-D", "/etc"]],
+    [["sudo", "-D/etc"]],
+    [["sudo", "--chdir", "/etc"]],
+    [["sudo", "--chdir=/etc"]],
+    [["sudo", "-i"]],
+    [["sudo", "-iu", "builder"]],
+    [["sudo", "--login"]],
+    [["/usr/bin/sudo", "-u", "builder", "-D", "/etc"]],
+    [["doas", "-D", "/etc"]],
+    [["doas", "-i"]],
+    [["doas", "--login"]],
+    [["doas", "--chdir=/etc"]],
+    [["env", "-C", "/etc"]],
+    [["env", "-C/etc"]],
+    [["env", "-iC", "/etc"]],
+    [["env", "--chdir", "/etc"]],
+    [["env", "--chdir=/etc"]],
+    [["env", "--ch=/etc"]],
+    [["nice", "env", "-C", "/etc"]],
+    [["ssh", "h"]],
+    [["chroot", "/r"]],
+    [["docker", "run", "img"]],
+    [["podman", "exec", "box"]],
+    [["kubectl", "exec", "pod", "--"]],
+    [["nsenter", "-t", "1"]],
+    [["nsenter", "--root=/r"]],
+    [["docker", "run", "-w", "/srv", "img"]],
+    [["podman", "run", "-w", "/srv", "img"]],
+    [["systemd-run", "--working-directory=/srv"]],
+    [["su", "-c"]],
+    [["runuser", "-u", "builder", "--"]],
+    [["unshare", "--wd=/etc"]],
+    [["unshare", "-w", "/etc"]],
+    [["unshare", "--root=/r"]],
+    [["unshare", "-R", "/r"]],
+    [["run0", "--chdir=/etc"]],
+    [["run0", "-D", "/etc"]],
+    [["pkexec"]],
+    [["pkexec", "--user", "builder"]],
+  ])("%j changes the directory", (prefix) => {
+    expect(prefixChangesDirectory(prefix)).toBe(true);
+  });
+
+  test.each([
+    [[]],
+    [["sudo"]],
+    [["sudo", "-u", "builder"]],
+    [["sudo", "-E"]],
+    [["doas", "-u", "builder"]],
+    [["nice"]],
+    [["nice", "-n", "5"]],
+    [["time"]],
+    [["time", "-p"]],
+    [["timeout", "5"]],
+    [["nohup"]],
+    [["env"]],
+    [["env", "-i", "FOO=1"]],
+    [["sh", "-c"]],
+    [["unshare", "-m"]],
+    [["run0", "-u", "builder"]],
+  ])("%j keeps the directory", (prefix) => {
+    expect(prefixChangesDirectory(prefix)).toBe(false);
   });
 });

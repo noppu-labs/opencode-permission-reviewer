@@ -8,7 +8,7 @@ import {
 } from "../walk/command-directories.ts";
 import { directorySegment } from "../walk/command-segments.ts";
 import { mayMoveShell } from "../walk/directory-gate.ts";
-import type { ParsedCommand } from "./models/capability-types.ts";
+import type { ParsedCommand, Redirection } from "./models/capability-types.ts";
 
 const UNRESOLVED = "working directory is unresolved";
 const TRUNCATED =
@@ -19,8 +19,13 @@ const MOVED =
 export interface RunDirectories {
   /** Where effective command `index` runs. */
   effective(index: number): CommandDirectory;
-  /** Where the segment that carries `segmentRedirections[index]` runs. */
-  segment(index: number): CommandDirectory;
+  /** Where `redirection` of effective command `index` is opened. */
+  effectiveRedirection(
+    index: number,
+    redirection: Redirection,
+  ): CommandDirectory;
+  /** Where `redirection` of `segmentRedirections[index]` is opened. */
+  segmentRedirection(index: number, redirection: Redirection): CommandDirectory;
   /** Where a command or target with no segment of the command's line runs:
    *  the start directory when nothing anywhere may change directory. */
   readonly orphan: CommandDirectory;
@@ -39,15 +44,52 @@ export function runDirectories(
     if (owner === undefined || owner < 0) return orphan;
     return tracked[owner] ?? { kind: "unknown", reason: UNRESOLVED };
   };
+  const away = detachment(parsed);
   return {
-    effective: (index: number) => at(parsed.effectiveOwners?.[index]),
-    segment: (index: number) => at(parsed.segmentOwners?.[index]),
+    effective: (index: number) =>
+      away(parsed.effectiveSegments?.[index]) ??
+      at(parsed.effectiveOwners?.[index]),
+    effectiveRedirection: (index: number, redirection: Redirection) =>
+      away(parsed.effectiveSegments?.[index], redirection) ??
+      at(parsed.effectiveOwners?.[index]),
+    segmentRedirection: (index: number, redirection: Redirection) =>
+      away(index, redirection) ?? at(parsed.segmentOwners?.[index]),
     orphan,
   };
 }
 
+/** Unknown for what walked segment `segment` runs away from its own
+ *  directory; undefined for what runs in it, its own redirections among
+ *  them. */
+type Detachment = (
+  segment: number | undefined,
+  redirection?: Redirection,
+) => CommandDirectory | undefined;
+
+function detachment(parsed: ParsedCommand): Detachment {
+  const own = new Map<number, ReadonlySet<Redirection>>();
+  const ownOf = (segment: number): ReadonlySet<Redirection> => {
+    let found = own.get(segment);
+    if (found === undefined) {
+      const count = parsed.segmentOwnRedirections?.[segment] ?? 0;
+      found = new Set(parsed.segmentRedirections[segment]?.slice(0, count));
+      own.set(segment, found);
+    }
+    return found;
+  };
+  return (segment: number | undefined, redirection?: Redirection) => {
+    if (segment === undefined) return undefined;
+    const reason = parsed.segmentDetached?.[segment];
+    if (reason === undefined) return undefined;
+    if (redirection !== undefined && ownOf(segment).has(redirection))
+      return undefined;
+    return { kind: "unknown", reason };
+  };
+}
+
 // Every walked segment counts, those of heredoc bodies, ssh scripts and command strings among
-// them, and a walk that stopped short may have missed one.
+// them, and a walk that stopped short may have missed one. A segment whose commands run away
+// from its directory may feed a heredoc body to a shell there.
 function orphanDirectory(
   parsed: ParsedCommand,
   start: StartDirectory,
@@ -58,5 +100,7 @@ function orphanDirectory(
   if (parsed.analysisTruncated) return { kind: "unknown", reason: TRUNCATED };
   if (mayMoveShell(parsed.segments.map(directorySegment)))
     return { kind: "unknown", reason: MOVED };
+  const away = parsed.segmentDetached?.find((reason) => reason !== undefined);
+  if (away !== undefined) return { kind: "unknown", reason: away };
   return { kind: "certain", directory: resolve(directory) };
 }

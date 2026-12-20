@@ -91,6 +91,19 @@ export interface ParsedCommand {
   /** For each of `segmentRedirections`, the same index for the segment that
    *  carries it. Absent means -1 for every entry. */
   segmentOwners?: readonly number[];
+  /** For each of `effective`, the index in `segmentRedirections` of the
+   *  walked segment it came from. Absent means none is known, and no
+   *  command leaves its segment's directory behind. */
+  effectiveSegments?: readonly number[];
+  /** For each of `segmentRedirections`, why the commands its segment runs
+   *  may run away from the segment's directory (a wrapper that moves them, a
+   *  remote host, a command string that may change directory), or undefined
+   *  when they run in it. */
+  segmentDetached?: readonly (string | undefined)[];
+  /** For each of `segmentRedirections`, how many of its first entries the
+   *  segment carries itself, outside its command strings: the segment's own
+   *  shell opens those where the segment runs. */
+  segmentOwnRedirections?: readonly number[];
   /** A word or heredoc delimiter, in the command, a command string or a
    *  substitution, has a `$'…'` escape whose value depends on the shell
    *  (`ansiCShellDependent`). */

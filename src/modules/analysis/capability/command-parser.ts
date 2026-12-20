@@ -3,6 +3,7 @@ import type { ShellToken } from "../shell/shell-token.ts";
 import { walkBodyCommands } from "./body-command-walk.ts";
 import { lineDirectories } from "./command-line-directories.ts";
 import { newWalked, walkSegments } from "./command-walk.ts";
+import { detachedSegments } from "./detached-segments.ts";
 import { extractHeredocs } from "./heredoc/heredoc-extractor.ts";
 import { withScanBudget } from "./heredoc/heredoc-scan-budget.ts";
 import { hasShellDependentWord } from "./heredoc/shell-dependent-word.ts";
@@ -83,6 +84,7 @@ function parse(rawCommand: string): ParsedCommand {
         ...walked.effective.flat(),
       ].some((token) => hasShellDependentWord(token.raw)),
     ...lineDirectories(lex.segments, walked),
+    ...detachedSegments(walked),
     ...(walked.remote.length > 0 && { remoteCommands: walked.remote }),
     ...(walked.stdinCode && { stdinCode: true }),
   };
