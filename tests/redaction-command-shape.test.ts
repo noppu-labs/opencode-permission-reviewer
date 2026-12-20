@@ -131,3 +131,64 @@ describe("commands with redacted secrets that stay approvable", () => {
     expect(result.actionEvidenceComplete).toBe(true);
   });
 });
+
+describe("a command the gate cannot read to its end", () => {
+  const HEADERS = [
+    "PRIVATE KEY",
+    "RSA PRIVATE KEY",
+    "OPENSSH PRIVATE KEY",
+    "EC PRIVATE KEY",
+  ];
+  const BODIES: Record<string, (name: string) => string[]> = {
+    path: (name: string) => [
+      `-----BEGIN ${name}-----`,
+      PATH_LINE,
+      `-----END ${name}-----`,
+    ],
+    tail: (name: string) => [
+      `-----BEGIN ${name}-----`,
+      KEY_LINE,
+      "/tmp/a1",
+      `-----END ${name}-----`,
+    ],
+    function: (name: string) => [
+      `-----BEGIN ${name}-----`,
+      NAME_LINE,
+      `-----END ${name}-----`,
+    ],
+  };
+  test.each(
+    HEADERS.flatMap((name: string) =>
+      Object.keys(BODIES).map((body) => [name, body]),
+    ),
+  )("a CRLF heredoc fed to a shell blocks approval (%s, %s)", (name, body) => {
+    const lines = BODIES[body]?.(name) ?? [];
+    const result = bash(["sh <<'EOF'", ...lines, "EOF"].join("\r\n"));
+    expect(result.redactionHidesAction).toBe(true);
+    expect(result.actionEvidenceComplete).toBe(false);
+  });
+
+  test.each([
+    ["an unterminated heredoc", `cat <<EOF\n${BEGIN}\n${KEY_LINE}\n${END}`],
+    [
+      "an unclosed double quote",
+      `echo "${BEGIN}\n${KEY_LINE}\n${END}\nrm -rf ~/work`,
+    ],
+    ["an unclosed single quote", `printf '%s' '${BEGIN}\n${KEY_LINE}\n${END}`],
+  ])("%s with a redacted key blocks approval", (_name, command) => {
+    expect(bash(command).redactionHidesAction).toBe(true);
+  });
+
+  test("a real key in an LF heredoc that is closed stays approvable", () => {
+    const result = bash(
+      `cat > key.pem <<'EOF'\n${BEGIN}\n${KEY_LINE}\n${KEY_LINE}\n${END}\nEOF\nchmod 600 key.pem && echo "done"`,
+    );
+    expect(result.text).toContain("[REDACTED:pem]");
+    expect(result.redactionHidesAction).toBe(false);
+    expect(result.actionEvidenceComplete).toBe(true);
+  });
+
+  test("an unclosed quote with nothing redacted is left alone", () => {
+    expect(bash(`echo "unfinished ${VALUE}`).redactionHidesAction).toBe(false);
+  });
+});

@@ -1,6 +1,8 @@
 // Whether secret redaction changed how the pending shell command parses, so the reviewer reads a different command than the one that runs.
 
 import { parseCommand } from "../../analysis/capability/command-parser.ts";
+import { doubleQuoteEnd } from "../../analysis/capability/heredoc/delimited-substitution-end.ts";
+import { extractHeredocs } from "../../analysis/capability/heredoc/heredoc-extractor.ts";
 
 const MARKER = "[REDACTED:";
 
@@ -10,7 +12,52 @@ const MARKER = "[REDACTED:";
 // redirection with it drops a separator, a redirection or the command after
 // it. Arguments, quoted text and heredoc bodies read as data are not part of
 // the shape, so a key or token redacted there leaves it unchanged.
+// The index after the `'` that closes an ANSI-C `$'…'` string, or -1.
+function ansiQuoteEnd(text: string, start: number): number {
+  let at = start;
+  while (at < text.length && text.charAt(at) !== "'")
+    at += text.charAt(at) === "\\" ? 2 : 1;
+  return at < text.length ? at + 1 : -1;
+}
+
+// The index after the quote that opens at `index` closes, or -1.
+function quoteEnd(text: string, index: number): number {
+  if (text.charAt(index) === '"') return doubleQuoteEnd(text, index + 1);
+  if (text.charAt(index - 1) === "$") return ansiQuoteEnd(text, index + 1);
+  const close = text.indexOf("'", index + 1);
+  return close < 0 ? -1 : close + 1;
+}
+
+// The index after the construct at `at`: an escape, a comment, a quote, or
+// one character. -1 when a quote opens there and never closes.
+function stepPast(text: string, at: number): number {
+  const c = text.charAt(at);
+  if (c === "\\") return at + 2;
+  if (c === "'" || c === '"') return quoteEnd(text, at);
+  if (c === "#" && /^$|[\s;&|()]/.test(text.charAt(at - 1))) {
+    const end = text.indexOf("\n", at);
+    return end < 0 ? text.length : end;
+  }
+  return at + 1;
+}
+
+// Whether a quote outside comments never closes. The text has its heredoc
+// bodies removed, so a quote inside one does not count.
+function hasUnclosedQuote(text: string): boolean {
+  for (let at = 0; at < text.length; ) {
+    at = stepPast(text, at);
+    if (at < 0) return true;
+  }
+  return false;
+}
+
+// A heredoc that never closes (a CRLF delimiter line is not its delimiter)
+// or an unclosed quote: the parser then reads data where the shell may run
+// commands, so the command counts as changed.
 function commandShape(command: string): string {
+  const heredocs = extractHeredocs(command);
+  if (heredocs.unterminated || hasUnclosedQuote(heredocs.sanitizedCommand))
+    throw new Error("command not readable to its end");
   const parsed = parseCommand(command);
   if (parsed.analysisTruncated) throw new Error("command analysis truncated");
   return JSON.stringify([
