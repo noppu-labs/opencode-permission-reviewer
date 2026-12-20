@@ -223,7 +223,7 @@ missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
   until it is fixed (see [Degraded config](#degraded-config)).
 - `doctor` prints one `system one:` line with the provider ID, the model IDs (or `all`), the base
   URL's origin only, and the name of the key variable, then a `system one: key from ...` line that
-  says `apiKeyEnv <NAME>` or `host provider settings, read at review time`. It never prints a key or
+  says `apiKeyEnv` or `host provider settings (read at review time)`. It never prints a key or
   the URL's path, and it does not query the host.
 
 ## Emergency brake

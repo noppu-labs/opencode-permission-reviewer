@@ -8,8 +8,6 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import type { Plugin } from "@opencode/plugin";
 import type { V2HostApi } from "../src/adapters/opencode/v2/host-api.ts";
 import { createInProcessHost } from "../src/adapters/opencode/v2/in-process-host.ts";
 import {
@@ -22,8 +20,10 @@ import type {
   openReviewerLocation,
   ReviewerLocation,
 } from "../src/adapters/opencode/v2/v2-review-location.ts";
-
-type Context = Parameters<Plugin.Plugin["setup"]>[0];
+import {
+  activatingHost,
+  type Context,
+} from "./system-one/v2-activating-host.ts";
 
 const KEY: string = ["synthetic", "k", "123456789"].join("-");
 const signal: AbortSignal = new AbortController().signal;
@@ -386,59 +386,14 @@ test("the in-process host asks the isolated context for the provider", async () 
   }
 });
 
-function bootstrapContext(directory: string): Context {
-  return {
-    location: { directory },
-    mcp: {
-      transform: async (
-        callback: (editor: {
-          list(): [string, unknown][];
-          remove(name: string): void;
-        }) => void,
-      ) => {
-        callback({ list: () => [], remove: (_name: string) => {} });
-        return async (): Promise<void> => {};
-      },
-    },
-  } as unknown as Context;
-}
-
 test("with a temp base the real activation opens under it, and nothing is created under the home directory", async () => {
   const homeBase = join(homedir(), DEFAULT_REVIEWER_BASE.replace(/^~\/?/, ""));
   const listing = (): string[] | undefined =>
     existsSync(homeBase) ? readdirSync(homeBase).sort() : undefined;
   const homeBefore = listing();
-  let activated = false;
-  const directories: string[] = [];
-  const client = {
-    mcp: { list: async () => ({ data: [] }) },
-    provider: {
-      get: async (input: { location?: { directory?: string } }) =>
-        answer(input.location?.directory ?? "", { apiKey: KEY }),
-    },
-    plugin: {
-      list: async (input?: { location?: { directory?: string } }) => {
-        const directory = input?.location?.directory ?? "";
-        directories.push(directory);
-        if (!activated) {
-          activated = true;
-          const module = await import(
-            pathToFileURL(join(directory, "index.js")).href
-          );
-          await module.default.setup(bootstrapContext(directory));
-        }
-        return {
-          location: { directory },
-          data: [
-            {
-              source: { type: "local", path: join(directory, "index.js") },
-              state: { status: "active" },
-            },
-          ],
-        };
-      },
-    },
-  } as unknown as V2HostApi;
+  const { client, directories } = activatingHost((input) =>
+    answer(input.location?.directory ?? "", { apiKey: KEY }),
+  );
   const credentials = createV2ProviderCredentials({ locationBase: base });
   expect(await credentials.resolver(client)("p", signal)).toEqual({
     apiKey: KEY,

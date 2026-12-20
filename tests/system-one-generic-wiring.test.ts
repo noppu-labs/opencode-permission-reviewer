@@ -17,8 +17,6 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import type { Plugin } from "@opencode/plugin";
 import type { RuntimeContext } from "../src/adapters/opencode/types.ts";
 import { createV1ReviewerBackend } from "../src/adapters/opencode/v1/backend-factory.ts";
 import { V1ReviewerBackend } from "../src/adapters/opencode/v1/reviewer-backend.ts";
@@ -36,6 +34,10 @@ import {
   envelope,
   systemOneResponse,
 } from "./system-one/system-one-fixtures.ts";
+import {
+  activatingHost,
+  type Context,
+} from "./system-one/v2-activating-host.ts";
 
 const KEY: string = SK_CREDENTIAL_LONG;
 const PROVIDER = { providerID: "omniroute", modelIDs: ["decision-1"] };
@@ -201,67 +203,19 @@ describe("V1 wiring", () => {
   });
 });
 
-type Context = Parameters<Plugin.Plugin["setup"]>[0];
-
-function bootstrapContext(directory: string): Context {
-  return {
-    location: { directory },
-    mcp: {
-      transform: async (
-        callback: (editor: {
-          list(): [string, unknown][];
-          remove(name: string): void;
-        }) => void,
-      ) => {
-        callback({ list: () => [], remove: (_name: string) => {} });
-        return async (): Promise<void> => {};
-      },
-    },
-  } as unknown as Context;
-}
-
 function v2Client(): {
   client: V2HostApi;
   directories: string[];
   providerCalls: unknown[];
 } {
-  const directories: string[] = [];
   const providerCalls: unknown[] = [];
-  let activated = false;
-  const client = {
-    mcp: { list: async () => ({ data: [] }) },
-    provider: {
-      get: async (input: { location?: { directory?: string } }) => {
-        providerCalls.push(input);
-        return {
-          location: { directory: input.location?.directory ?? "" },
-          data: { settings: { apiKey: KEY, baseURL: `${gateway}/v1` } },
-        };
-      },
-    },
-    plugin: {
-      list: async (input?: { location?: { directory?: string } }) => {
-        const directory = input?.location?.directory ?? "";
-        directories.push(directory);
-        if (!activated) {
-          activated = true;
-          const module = await import(
-            pathToFileURL(join(directory, "index.js")).href
-          );
-          await module.default.setup(bootstrapContext(directory));
-        }
-        return {
-          location: { directory },
-          data: [
-            {
-              source: { type: "local", path: join(directory, "index.js") },
-              state: { status: "active" },
-            },
-          ],
-        };
-      },
-    },
-  } as unknown as V2HostApi;
+  const { client, directories } = activatingHost((input) => {
+    providerCalls.push(input);
+    return {
+      location: { directory: input.location?.directory ?? "" },
+      data: { settings: { apiKey: KEY, baseURL: `${gateway}/v1` } },
+    };
+  });
   return { client, directories, providerCalls };
 }
 

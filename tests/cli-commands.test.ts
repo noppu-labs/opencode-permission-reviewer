@@ -102,9 +102,7 @@ describe("doctor", () => {
         expect(human.stderr).toContain(
           "  system one: omniroute  models: decision-1  base URL: https://gw.example.com  key env: SYNTHETIC_DOCTOR_KEY",
         );
-        expect(human.stderr).toContain(
-          "  system one: key from apiKeyEnv SYNTHETIC_DOCTOR_KEY",
-        );
+        expect(human.stderr).toContain("  system one: key from apiKeyEnv\n");
         for (const out of [
           json.stdout,
           json.stderr,
@@ -139,7 +137,7 @@ describe("doctor", () => {
           "  system one: omniroute  models: all  base URL: host provider config  key env: host provider config",
         );
         expect(human.stderr).toContain(
-          "  system one: key from host provider settings, read at review time",
+          "  system one: key from host provider settings (read at review time)",
         );
         expect(human.stderr).not.toContain("key from none");
       } finally {

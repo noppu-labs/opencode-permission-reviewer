@@ -86,8 +86,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A System One request that runs past the reviewer timeout now fails with "timed out after N ms"
-  instead of a generic abort message.
 - Reviewer evidence is redacted before it is serialized, so a credential inside a quoted string in a
   script, SSH, package-script, git or pending-action section is replaced with a marker instead of
   surviving with escaped quotes.
@@ -138,6 +136,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Versioned interpreter names such as `python3.12`, `node22` and `ruby3.2` get script evidence,
   and the ssh stdin hint recognises them, along with `pypy`, `dash`, `ksh` and `ash`. A local script record now names the interpreter family,
   so `python3 x.py` is recorded as `"interpreter": "python"` instead of `"python3"`.
+- A System One request that runs past the reviewer timeout now fails with "timed out after N ms"
+  instead of a generic abort message.
 
 ## [3.9.3] - 2026-12-19
 
