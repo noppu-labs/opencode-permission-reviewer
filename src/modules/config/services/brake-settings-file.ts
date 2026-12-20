@@ -1,6 +1,3 @@
-import { randomBytes } from "node:crypto";
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import {
   type BrakeRule,
   DEFAULT_EMERGENCY_BRAKE,
@@ -9,7 +6,6 @@ import {
 import { isRecord } from "../../../utils/is-record.ts";
 import { resolveEmergencyBrake } from "../models/config-emergency-brake.ts";
 import {
-  type Change,
   editedText,
   isNoop,
   normalizedEdit,
@@ -17,6 +13,13 @@ import {
 } from "./brake-settings-edit.ts";
 import { parseJsoncStrict } from "./jsonc.ts";
 import { readConfigText } from "./layer-read.ts";
+import {
+  configText,
+  EMPTY_OBJECT,
+  errorMessage,
+  loadChange,
+  replaceFile,
+} from "./settings-file-io.ts";
 
 export type BrakeSettingsEdit =
   | { kind: "enabled"; value: boolean }
@@ -31,16 +34,6 @@ type ReadResult =
 type WriteResult =
   | { ok: true; settings: EmergencyBrakeSettings }
   | { ok: false; message: string };
-
-const EMPTY_OBJECT = "{}";
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function configText(text: string): string {
-  return text.trim() === "" ? EMPTY_OBJECT : text;
-}
 
 /** The brake settings stored in the global config at `path`; a missing file
  *  gives the defaults. Synchronous and free of npm imports so the TUI can
@@ -62,20 +55,6 @@ export function readBrakeSettingsFile(path: string): ReadResult {
       status: "error",
       message: `${path} is not valid JSONC (${errorMessage(error)})`,
     };
-  }
-}
-
-/** Write `text` to `path` through a fresh exclusive temp file in the same
- *  directory, then rename it over the target. */
-function replaceFile(path: string, text: string, create: boolean): void {
-  if (create) mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const temp = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
-  try {
-    writeFileSync(temp, text, { encoding: "utf8", flag: "wx", mode: 0o600 });
-    renameSync(temp, path);
-  } catch (error) {
-    rmSync(temp, { force: true });
-    throw error;
   }
 }
 
@@ -117,21 +96,6 @@ function loadConfig(path: string): LoadedConfig | string {
   return problem === undefined
     ? { exists, text, brake }
     : `${path}: ${problem}`;
-}
-
-async function loadChange(): Promise<Change> {
-  const { applyEdits, modify } = await import("jsonc-parser");
-  return (
-    source: string,
-    location: (string | number)[],
-    value: unknown,
-  ): string =>
-    applyEdits(
-      source,
-      modify(source, location, value, {
-        formattingOptions: { insertSpaces: true, tabSize: 2 },
-      }),
-    );
 }
 
 async function applyEdit(

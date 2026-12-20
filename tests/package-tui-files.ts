@@ -40,6 +40,7 @@ export const TUI_SHIP_FILES: readonly string[] = [
   "dist/tui/modules/config/services/layer-read.ts",
   "dist/tui/modules/config/services/brake-settings-file.ts",
   "dist/tui/modules/config/services/brake-settings-edit.ts",
+  "dist/tui/modules/config/services/settings-file-io.ts",
   "dist/tui/modules/config/services/trust-boundary.ts",
   "dist/tui/modules/config/services/trust-boundary-keys.ts",
   "dist/tui/modules/config/services/risk-policy-clamp.ts",
