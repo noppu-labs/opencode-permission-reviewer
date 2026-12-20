@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { resolvePanelSettings } from "../src/modules/config/services/panel-settings.ts";
 import { createReviewFeed } from "../src/ui/review-feed.ts";
 
 type Feed = ReturnType<typeof createReviewFeed>;
@@ -22,13 +23,20 @@ function feedWith(
 }
 
 test("panelSettings returns the settings the server reports", async () => {
-  const feed = feedWith(async () => ({
-    settings: { enforcementMode: "enforce", escalationMode: "deny" },
-  }));
-  expect(await feed.panelSettings()).toEqual({
+  const reported = {
+    ...resolvePanelSettings({}),
     enforcementMode: "enforce",
     escalationMode: "deny",
-  });
+  } as const;
+  const feed = feedWith(async () => ({ settings: reported }));
+  expect(await feed.panelSettings()).toEqual(reported);
+});
+
+test("panelSettings is undefined for a status that reports only some of the settings", async () => {
+  const feed = feedWith(async () => ({
+    settings: { enforcementMode: "enforce" },
+  }));
+  expect(await feed.panelSettings()).toBeUndefined();
 });
 
 test("panelSettings is undefined when the server predates the field", async () => {

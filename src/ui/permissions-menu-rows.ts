@@ -4,7 +4,7 @@ import {
   type BrakeRule,
   type EmergencyBrakeSettings,
 } from "../kernel/emergency-brake-settings.ts";
-import type { SectionId } from "./permissions-menu-sections.ts";
+import type { SectionId } from "./permissions-menu-section-list.ts";
 
 type Context = Parameters<Plugin.Definition["setup"]>[0];
 

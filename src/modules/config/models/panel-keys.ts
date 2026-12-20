@@ -1,3 +1,5 @@
+import { CONFIDENCE_FLOORS } from "./config-knobs.ts";
+
 /** The settings the panel can edit, one entry per key. The options and bounds
  *  are written out here; `validatePanelEdit` checks every value against the
  *  loader as well, and tests compare the two, so a value the loader would
@@ -13,6 +15,8 @@ interface BaseSpec {
   readonly reload: Reload;
   /** The key may be absent from the file (and removed again). */
   readonly optional?: boolean;
+  /** What `unset` removes, when that is more than the key itself. */
+  readonly unsetPath?: NonEmptyPath;
 }
 
 export type KeySpec = BaseSpec &
@@ -30,10 +34,45 @@ export type KeySpec = BaseSpec &
         readonly max: number;
         readonly loosen?: "lower";
       }
-    | { readonly kind: "text" }
+    | { readonly kind: "text"; readonly shape?: "provider/model" }
   );
 
-export type PanelKey = "enforcementMode" | "escalationMode";
+export type PanelKey =
+  | "enforcementMode"
+  | "escalationMode"
+  | "model"
+  | "variant"
+  | "escalationReviewerModel"
+  | "systemOneEscalation"
+  | "systemOneDenialReview"
+  | "confidenceThreshold"
+  | "systemOneConfidenceThreshold"
+  | "systemOneReasoningThreshold"
+  | "systemOneSupportingConfidenceThreshold"
+  | "systemOneScopeAlignmentThreshold"
+  | "systemOneIncompleteEvidenceConfidenceThreshold";
+
+/** A threshold: bounds from the loader's own table, lowering loosens it. */
+function threshold<K extends keyof typeof CONFIDENCE_FLOORS>(
+  key: K,
+): {
+  readonly kind: "number";
+  readonly path: readonly [K];
+  readonly reload: "restart";
+  readonly min: number;
+  readonly max: number;
+  readonly loosen: "lower";
+} {
+  const [min, max] = CONFIDENCE_FLOORS[key];
+  return {
+    kind: "number",
+    path: [key],
+    reload: "restart",
+    min,
+    max,
+    loosen: "lower",
+  };
+}
 
 // biome-ignore lint/nursery/useExplicitType: `as const satisfies` keeps the literal options that PanelValueOf derives from; an annotation would widen them
 export const PANEL_KEYS = {
@@ -51,6 +90,45 @@ export const PANEL_KEYS = {
     options: ["manual", "deny"],
     loosen: [["deny", "manual"]],
   },
+  model: {
+    kind: "text",
+    path: ["model"],
+    reload: "restart",
+    shape: "provider/model",
+  },
+  variant: { kind: "text", path: ["variant"], reload: "restart" },
+  escalationReviewerModel: {
+    kind: "text",
+    path: ["escalationReviewer", "model"],
+    reload: "restart",
+    shape: "provider/model",
+    optional: true,
+    unsetPath: ["escalationReviewer"],
+  },
+  systemOneEscalation: {
+    kind: "enum",
+    path: ["systemOneEscalation"],
+    reload: "restart",
+    options: ["standard", "reasoning-first"],
+  },
+  systemOneDenialReview: {
+    kind: "bool",
+    path: ["systemOneDenialReview"],
+    reload: "restart",
+    loosen: "off-to-on",
+  },
+  confidenceThreshold: threshold("confidenceThreshold"),
+  systemOneConfidenceThreshold: threshold("systemOneConfidenceThreshold"),
+  systemOneReasoningThreshold: threshold("systemOneReasoningThreshold"),
+  systemOneSupportingConfidenceThreshold: threshold(
+    "systemOneSupportingConfidenceThreshold",
+  ),
+  systemOneScopeAlignmentThreshold: threshold(
+    "systemOneScopeAlignmentThreshold",
+  ),
+  systemOneIncompleteEvidenceConfidenceThreshold: threshold(
+    "systemOneIncompleteEvidenceConfidenceThreshold",
+  ),
 } as const satisfies { readonly [K in PanelKey]: KeySpec };
 
 type ValueOfSpec<S> = S extends {

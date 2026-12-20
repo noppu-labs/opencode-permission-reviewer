@@ -128,6 +128,14 @@ Permission reviewer
   when you confirm, and the write is refused if the file changed between that read and the write.
   Anything else writes at once. Choosing the value already stored changes nothing and says so. A
   value the loader would not keep is refused with a message and nothing is written.
+- **Settings › Reviewer** edits the reviewer model and variant, the optional escalation reviewer
+  model (change it, or remove the whole `escalationReviewer` entry, which also drops its variant
+  and timeout; the menu says so first), System One escalation and System One denial review.
+  **Settings › Thresholds** edits `confidenceThreshold` and the five System One thresholds. Text
+  and numbers are typed in a prompt: a number must be a plain decimal such as `0.85`, and a value
+  outside the bounds is refused with the bounds. Lowering a threshold or turning denial review on
+  asks first, naming the old and new value. If the saved change makes a setting inactive, such as
+  denial review with a reviewer model that is not a System One model, a warning toast says why.
 - These settings are read once when OpenCode starts. Saving ends with the toast "Saved to the
   global file. Applies when OpenCode restarts, unless a project or inline setting decides it." A
   project config or an inline option can decide the value, and the menu cannot always tell.

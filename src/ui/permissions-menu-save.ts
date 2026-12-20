@@ -5,6 +5,7 @@ import type {
 } from "../modules/config/models/panel-keys.ts";
 import { samePanelValue } from "../modules/config/services/panel-settings.ts";
 import type {
+  previewSetting,
   readSettingsFile,
   writeSetting,
 } from "../modules/config/services/settings-file.ts";
@@ -23,6 +24,8 @@ export interface PanelMenuDeps extends WaitDeps {
     edit: PanelEdit,
     expected?: PanelSettings,
   ): ReturnType<typeof writeSetting>;
+  /** What `writePanel` would answer, without writing. */
+  previewPanel(edit: PanelEdit): ReturnType<typeof previewSetting>;
   /** The settings the running reviewer server reports, when it answers. */
   panelSettings(): Promise<PanelSettings | undefined>;
   /** Whether the running server picks the key up without restarting. */
@@ -114,5 +117,8 @@ export async function savePanel(
           ? "Saved to the global file."
           : `Saved to the global file. ${RESTART_NOTE}`,
     });
+  }
+  for (const message of result.warnings) {
+    deps.toast({ variant: "warning", message });
   }
 }

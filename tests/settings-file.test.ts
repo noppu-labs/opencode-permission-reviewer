@@ -13,8 +13,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { PanelEdit } from "../src/modules/config/models/panel-keys.ts";
 import { writeBrakeSettings } from "../src/modules/config/services/brake-settings-file.ts";
 import { parseJsoncStrict } from "../src/modules/config/services/jsonc.ts";
+import { resolvePanelSettings } from "../src/modules/config/services/panel-settings.ts";
 import {
   containerProblem,
   previewSetting,
@@ -33,6 +35,7 @@ function snapshot(target: string): { info: Stats; text: string } {
     closeSync(fd);
   }
 }
+const DEFAULTS = resolvePanelSettings({});
 
 let directory: string;
 let path: string;
@@ -57,7 +60,8 @@ test("sets enforcementMode and keeps comments and other keys", async () => {
   const result = await writeSetting(path, ENFORCE);
   expect(result).toEqual({
     ok: true,
-    settings: { enforcementMode: "enforce", escalationMode: "manual" },
+    settings: { ...DEFAULTS, enforcementMode: "enforce" },
+    warnings: [],
   });
   const text = readFileSync(path, "utf8");
   expect(text).toContain("// keep me");
@@ -240,7 +244,8 @@ test("previewSetting never touches the file", async () => {
   const preview = await previewSetting(path, ENFORCE);
   expect(preview).toEqual({
     ok: true,
-    settings: { enforcementMode: "enforce", escalationMode: "manual" },
+    settings: { ...DEFAULTS, enforcementMode: "enforce" },
+    warnings: [],
   });
   expect(readdirSync(directory)).toEqual([]);
   writeFileSync(path, "{}\n");
@@ -255,7 +260,7 @@ test("previewSetting never touches the file", async () => {
 test("readSettingsFile of a missing file gives the loader defaults", () => {
   expect(readSettingsFile(path)).toEqual({
     status: "missing",
-    settings: { enforcementMode: "observe", escalationMode: "manual" },
+    settings: DEFAULTS,
   });
 });
 
@@ -263,7 +268,7 @@ test("readSettingsFile reads stored values and reports invalid JSONC", () => {
   writeFileSync(path, '{ "enforcementMode": "enforce", // c\n}\n');
   expect(readSettingsFile(path)).toEqual({
     status: "ok",
-    settings: { enforcementMode: "enforce", escalationMode: "manual" },
+    settings: { ...DEFAULTS, enforcementMode: "enforce" },
   });
   writeFileSync(path, "{ bad");
   const read = readSettingsFile(path);
@@ -330,4 +335,142 @@ describe("a write based on an earlier read", () => {
     writeFileSync(path, '{ "enforcementMode": "enforce" }\n');
     expect((await writeSetting(path, OBSERVE_EDIT)).ok).toBe(true);
   });
+});
+
+const reviewer = (value: string): PanelEdit => ({
+  kind: "set",
+  key: "escalationReviewerModel",
+  value,
+});
+
+const stored = (): Record<string, unknown> =>
+  parseJsoncStrict(readFileSync(path, "utf8"));
+
+test("setting the escalation model keeps the object's other fields", async () => {
+  writeFileSync(
+    path,
+    '{\n  "escalationReviewer": { "model": "a/b", "variant": "high", "timeoutMs": 30000 },\n}\n',
+  );
+  const result = await writeSetting(path, reviewer("c/d"));
+  expect(result.ok).toBe(true);
+  expect(stored().escalationReviewer).toEqual({
+    model: "c/d",
+    variant: "high",
+    timeoutMs: 30000,
+  });
+});
+
+test("a missing escalation reviewer is created as just the model", async () => {
+  writeFileSync(path, '{ "audit": true }\n');
+  expect((await writeSetting(path, reviewer("c/d"))).ok).toBe(true);
+  expect(stored()).toEqual({
+    audit: true,
+    escalationReviewer: { model: "c/d" },
+  });
+});
+
+test("an escalationReviewer that is a string is reported and not overwritten", async () => {
+  const original = '{ "escalationReviewer": "a/b" }\n';
+  writeFileSync(path, original);
+  const result = await writeSetting(path, reviewer("c/d"));
+  expect(result.ok).toBe(false);
+  if (!result.ok) {
+    expect(result.message).toContain("escalationReviewer is not an object");
+    expect(result.message).toContain(path);
+  }
+  expect(readFileSync(path, "utf8")).toBe(original);
+});
+
+test("unsetting the escalation model removes the whole object and keeps other keys", async () => {
+  writeFileSync(
+    path,
+    '{\n  // keep\n  "audit": true,\n  "escalationReviewer": { "model": "a/b", "variant": "high" },\n}\n',
+  );
+  const result = await writeSetting(path, {
+    kind: "unset",
+    key: "escalationReviewerModel",
+  });
+  expect(result.ok).toBe(true);
+  expect(stored()).toEqual({ audit: true });
+  expect(readFileSync(path, "utf8")).toContain("// keep");
+  if (result.ok)
+    expect(result.settings.escalationReviewerModel).toBeUndefined();
+});
+
+test("unsetting an escalation model that is not set leaves the file alone", async () => {
+  writeFileSync(path, '{ "audit": true }\n');
+  const before = snapshot(path);
+  await Bun.sleep(15);
+  const result = await writeSetting(path, {
+    kind: "unset",
+    key: "escalationReviewerModel",
+  });
+  expect(result.ok).toBe(true);
+  expect(snapshot(path).info.mtimeMs).toBe(before.info.mtimeMs);
+});
+
+test("a model that is a System One model on the file's own provider is refused with that reason", async () => {
+  const original = '{ "systemOneProvider": { "providerID": "acme" } }\n';
+  writeFileSync(path, original);
+  const result = await writeSetting(path, reviewer("acme/anything"));
+  expect(result.ok).toBe(false);
+  if (!result.ok) expect(result.message).toContain("systemOneProvider");
+  expect(readFileSync(path, "utf8")).toBe(original);
+});
+
+test("an escalationReviewer with a field the loader rejects is not edited", async () => {
+  const original =
+    '{ "escalationReviewer": { "model": "a/b", "variant": "" } }\n';
+  writeFileSync(path, original);
+  const result = await writeSetting(path, reviewer("c/d"));
+  expect(result.ok).toBe(false);
+  if (!result.ok) expect(result.message).toContain("fix it first");
+  expect(readFileSync(path, "utf8")).toBe(original);
+});
+
+test("setting the reviewer model and variant writes them", async () => {
+  writeFileSync(path, "{}\n");
+  await writeSetting(path, { kind: "set", key: "model", value: "acme/m-1" });
+  await writeSetting(path, { kind: "set", key: "variant", value: "high" });
+  expect(stored()).toEqual({ model: "acme/m-1", variant: "high" });
+});
+
+test("turning denial review on without a System One model warns with the loader's text", async () => {
+  writeFileSync(path, "{}\n");
+  const result = await writeSetting(path, {
+    kind: "set",
+    key: "systemOneDenialReview",
+    value: true,
+  });
+  expect(result.ok).toBe(true);
+  if (result.ok) {
+    expect(result.warnings).toEqual([
+      "systemOneDenialReview is inactive: the reviewer model is not a System One model",
+    ]);
+  }
+});
+
+test("only warnings new after the edit are returned", async () => {
+  writeFileSync(path, '{ "systemOneEscalation": "reasoning-first" }\n');
+  const result = await previewSetting(path, {
+    kind: "set",
+    key: "systemOneDenialReview",
+    value: true,
+  });
+  expect(result.ok).toBe(true);
+  if (result.ok) {
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain("systemOneDenialReview");
+  }
+});
+
+test("a threshold is written as a number", async () => {
+  writeFileSync(path, "{}\n");
+  const result = await writeSetting(path, {
+    kind: "set",
+    key: "confidenceThreshold",
+    value: 0.85,
+  });
+  expect(result.ok).toBe(true);
+  expect(stored().confidenceThreshold).toBe(0.85);
 });

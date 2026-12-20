@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setGlobalConfigPathForTests } from "../src/modules/config/services/loader.ts";
+import { resolvePanelSettings } from "../src/modules/config/services/panel-settings.ts";
 import { createUiStatus } from "../src/modules/status/models/ui-protocol.ts";
 import { defined, request } from "./helpers.ts";
 import { resolveReviewTheme, setupTuiV2, testRender } from "./tui-loader.ts";
@@ -401,6 +402,8 @@ test("/permission-reviewer shows the settings the server reports", async () => {
       "Credential export  off · brake off",
       "Trusted hosts  1 · a.example.com",
       "Safety modes ›",
+      "Reviewer ›",
+      "Thresholds ›",
     ]);
   } finally {
     dispose();
@@ -432,7 +435,7 @@ test("/permission-reviewer passes the status settings to the settings rows", asy
   const fixture = permissionsHost({
     status: {
       emergencyBrake: { enabled: true },
-      settings: { enforcementMode: "enforce", escalationMode: "manual" },
+      settings: { ...resolvePanelSettings({}), enforcementMode: "enforce" },
     },
     answers: ["section:safety"],
   });

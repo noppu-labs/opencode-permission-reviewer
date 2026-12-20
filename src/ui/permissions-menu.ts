@@ -26,7 +26,7 @@ import {
   pollServer,
   STALE_SERVER,
 } from "./permissions-menu-save.ts";
-import { SECTIONS } from "./permissions-menu-sections.ts";
+import { SECTIONS } from "./permissions-menu-section-list.ts";
 
 export interface PermissionsMenuDeps extends PanelMenuDeps {
   read(): ReturnType<typeof readBrakeSettingsFile>;
