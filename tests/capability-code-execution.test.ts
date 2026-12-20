@@ -142,6 +142,27 @@ describe("code execution forms", () => {
   });
 
   test.each([
+    "cat $(dirname $0)/x.txt",
+    "ls $(pwd)/src",
+    "cd $(git rev-parse --show-toplevel)/src && ls",
+    "echo $(date) ./out.txt",
+    "diff <(sort a) ./b",
+    "x=$(date) ./y",
+    "bash -c 'cat $(dirname $0)/x.txt'",
+  ])(
+    "%s: the rest of a word after a substitution is not a program",
+    (command) => {
+      expect(executes(assess(command))).not.toBe(true);
+    },
+  );
+
+  test("a program after a substitution closes and a separator still runs", () => {
+    expect(executes(assess("echo $(date); ./x.sh"))).toBe(true);
+    expect(executes(assess("echo $(date) && ./x.sh"))).toBe(true);
+    expect(executes(assess("case x in a) ./x.sh;; esac"))).toBe(true);
+  });
+
+  test.each([
     "--chdir=/etc",
     "core.hooksPath=/dev/null",
     "watch -x 'rm -rf /'",

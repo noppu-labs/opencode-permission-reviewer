@@ -17,6 +17,9 @@ export interface CommandContext extends AnalysisRoots {
   /** A word in the command names a variable that moves where git writes
    *  (`namesGitLocation`). */
   gitLocationVariable: boolean;
+  /** The command is the rest of a word after a substitution, which the lexer
+   *  split out of it (`$(pwd)/src`), not a command of its own. */
+  afterSubstitution?: boolean;
 }
 
 const CHILD_PROCESS_INTERPRETERS = [

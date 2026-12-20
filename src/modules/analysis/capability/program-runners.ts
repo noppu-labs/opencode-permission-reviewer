@@ -65,7 +65,8 @@ export function classifyPathRun(
   context: CommandContext,
 ): void {
   const head = cmd[0];
-  if (head === undefined || !isProgramPath(head.value)) return;
+  if (head === undefined || context.afterSubstitution === true) return;
+  if (!isProgramPath(head.value)) return;
   if (isKnownExecutable(base)) return;
   facts.executesCode = true;
   if (mayBeInWorkspace(namedPath(head), context))
