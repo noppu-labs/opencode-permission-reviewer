@@ -229,7 +229,7 @@ describe("adding and editing", () => {
     expect(t.providerWrites).toEqual([]);
   });
 
-  test("the write is based on the settings read when saving", async () => {
+  test("the write is guarded by the stored provider the preview read", async () => {
     const t = inProviders(["modelIDs"], {
       ...withProvider(ACME),
       prompts: ["x"],
@@ -250,9 +250,7 @@ describe("saving", () => {
       prompts: ["x"],
     });
     await t.run();
-    expect(t.providerExpected).toEqual([
-      { ...DEFAULTS, systemOneProvider: ACME },
-    ]);
+    expect(t.providerExpected).toEqual([{ value: "stored-as-previewed" }]);
   });
 
   test("a refusal because the file changed is shown as an error", async () => {

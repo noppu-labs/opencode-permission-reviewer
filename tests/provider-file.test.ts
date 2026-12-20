@@ -334,16 +334,49 @@ describe("a stored provider the loader ignores", () => {
 describe("a write based on an earlier read", () => {
   test("is refused when the provider changed since", async () => {
     await writeProvider(path, ADD);
-    const read = readSettingsFile(path);
-    if (read.status !== "ok") throw new Error("read failed");
+    const preview = await previewProvider(path, set("modelIDs", ["x"]));
     await writeProvider(path, set("modelIDs", ["other"]));
     const result = await writeProvider(
       path,
       set("modelIDs", ["x"]),
-      read.settings,
+      preview.ok ? preview.stored : undefined,
     );
     expect(result.ok).toBe(false);
     expect((provider() as { modelIDs: string[] }).modelIDs).toEqual(["other"]);
+  });
+
+  test("is refused when a provider the loader ignores was replaced by another", async () => {
+    writeFileSync(
+      path,
+      '{ "systemOneProvider": { "providerID": "acme", "modelIDs": ["a b "] } }\n',
+    );
+    const preview = await previewProvider(path, { kind: "remove" });
+    writeFileSync(
+      path,
+      '{ "systemOneProvider": { "providerID": "acme", "modelIDs": ["c d "] } }\n',
+    );
+    const result = await writeProvider(
+      path,
+      { kind: "remove" },
+      preview.ok ? preview.stored : undefined,
+    );
+    expect(result.ok).toBe(false);
+    expect(provider()).toBeDefined();
+  });
+
+  test("goes through when the stored provider is unchanged, even an ignored one", async () => {
+    writeFileSync(
+      path,
+      '{ "systemOneProvider": { "providerID": "acme", "modelIDs": ["a b "] } }\n',
+    );
+    const preview = await previewProvider(path, { kind: "remove" });
+    const result = await writeProvider(
+      path,
+      { kind: "remove" },
+      preview.ok ? preview.stored : undefined,
+    );
+    expect(result.ok).toBe(true);
+    expect(stored()).toEqual({});
   });
 });
 

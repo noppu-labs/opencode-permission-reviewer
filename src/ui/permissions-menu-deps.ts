@@ -21,6 +21,7 @@ import {
   readSettingsFile,
   writeSetting,
 } from "../modules/config/services/settings-file.ts";
+import type { StoredProvider } from "../modules/config/services/settings-file-io.ts";
 import type { PermissionsMenuDeps } from "./permissions-menu.ts";
 
 type Context = Parameters<Plugin.Definition["setup"]>[0];
@@ -46,7 +47,7 @@ export function hostPermissionsDeps(
       writeSetting(path, edit, expected),
     previewPanel: (edit: PanelEdit) => previewSetting(path, edit),
     previewProvider: (edit: ProviderEdit) => previewProvider(path, edit),
-    writeProvider: (edit: ProviderEdit, expected?: PanelSettings) =>
+    writeProvider: (edit: ProviderEdit, expected?: StoredProvider) =>
       writeProvider(path, edit, expected),
     reloadOf: (key: PanelKey) => PANEL_KEYS[key].reload,
     read: () => readBrakeSettingsFile(path),

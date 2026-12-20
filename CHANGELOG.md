@@ -44,8 +44,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a new host for a base URL that has a key variable ask first. A provider that would leave the
   escalation reviewer unusable is refused. A stored provider the loader ignores is shown with the
   reason and can be removed.
-- Requests to the generic System One provider are enabled, with `baseURL` and `apiKeyEnv` from the
-  global config file.
 
 ### Changed
 

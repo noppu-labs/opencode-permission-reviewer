@@ -24,6 +24,11 @@ export type PanelRead =
     }
   | { status: "error"; message: string };
 
+/** The raw stored provider, wrapped so that "absent" is a value too. */
+export interface StoredProvider {
+  readonly value: unknown;
+}
+
 /** `warnings` are the config warnings the edit adds; ones the file already
  *  had are left out. */
 export type PanelWriteResult =
@@ -35,6 +40,9 @@ export type PanelWriteResult =
       unchanged?: true;
       /** What the user should confirm before this edit is saved. */
       confirmations?: string[];
+      /** The `systemOneProvider` value in the file as this result read it (raw,
+       *  valid or not); pass it back as `expected` to guard a later write. */
+      stored?: StoredProvider;
     }
   | { ok: false; message: string };
 

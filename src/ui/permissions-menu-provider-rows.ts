@@ -34,8 +34,7 @@ function shown(
   return value ?? fallback;
 }
 
-/** `Label  value`, with `· file: value` when the stored value is not the one
- *  the server is running, or a note that the running value is not known. */
+/** `Label  value`, with `· file: value` when it differs from the running one. */
 function title(
   label: string,
   field: ProviderField,

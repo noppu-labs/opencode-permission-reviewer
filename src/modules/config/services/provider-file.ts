@@ -1,4 +1,3 @@
-import type { PanelSettings } from "../models/panel-keys.ts";
 import { resolveSystemOneProvider } from "../models/system-one-provider-config.ts";
 import { resolveConfig } from "./config.ts";
 import { parseJsoncStrict } from "./jsonc.ts";
@@ -20,7 +19,10 @@ import {
   loadChange,
   type PanelWriteResult,
   replaceFile,
+  type StoredProvider,
 } from "./settings-file-io.ts";
+
+const ROOT = "systemOneProvider";
 
 function refused(message: string): PanelWriteResult {
   return { ok: false, message };
@@ -38,7 +40,7 @@ async function apply(
   path: string,
   edit: ProviderEdit,
   commit: boolean,
-  expected?: PanelSettings,
+  expected?: StoredProvider,
 ): Promise<PanelWriteResult> {
   try {
     // Loaded first so nothing is awaited between reading the file and replacing it.
@@ -48,13 +50,7 @@ async function apply(
     const exists = read.status === "ok";
     const text = exists ? configText(read.text) : EMPTY_OBJECT;
     const raw = parseProvider(path, text);
-    if (
-      expected !== undefined &&
-      !sameValue(
-        resolvePanelSettings(raw).systemOneProvider,
-        expected.systemOneProvider,
-      )
-    ) {
+    if (expected !== undefined && !sameValue(raw[ROOT], expected.value)) {
       return refused(CHANGED);
     }
     const plan = planProviderEdit(raw, edit);
@@ -65,6 +61,7 @@ async function apply(
         settings: resolvePanelSettings(raw),
         warnings: [],
         confirmations: [],
+        stored: { value: raw[ROOT] },
         unchanged: true,
       };
     }
@@ -87,6 +84,7 @@ async function apply(
       settings: resolvePanelSettings(after),
       warnings: newWarnings(raw, after),
       confirmations: plan.confirmations,
+      stored: { value: raw[ROOT] },
     };
   } catch (error) {
     return refused(errorMessage(error));
@@ -101,7 +99,7 @@ async function apply(
 export function writeProvider(
   path: string,
   edit: ProviderEdit,
-  expected?: PanelSettings,
+  expected?: StoredProvider,
 ): Promise<PanelWriteResult> {
   return apply(path, edit, true, expected);
 }

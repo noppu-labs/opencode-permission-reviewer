@@ -10,6 +10,7 @@ import type {
 import type { BrakeSettingsEdit } from "../src/modules/config/services/brake-settings-file.ts";
 import { resolvePanelSettings } from "../src/modules/config/services/panel-settings.ts";
 import type { ProviderEdit } from "../src/modules/config/services/provider-edit.ts";
+import type { StoredProvider } from "../src/modules/config/services/settings-file-io.ts";
 import {
   openPermissionsMenu,
   type PermissionsMenuDeps,
@@ -86,7 +87,7 @@ export interface Harness {
   /** The edits `previewPanel` was asked about. */
   previews: PanelEdit[];
   providerWrites: ProviderEdit[];
-  providerExpected: Array<PanelSettings | undefined>;
+  providerExpected: Array<StoredProvider | undefined>;
   /** The settings each panel write was based on. */
   panelExpected: Array<PanelSettings | undefined>;
   waits: number[];
@@ -112,7 +113,7 @@ export function harness(script: Script = {}): Harness {
   const panelWrites: PanelEdit[] = [];
   const previews: PanelEdit[] = [];
   const providerWrites: ProviderEdit[] = [];
-  const providerExpected: Array<PanelSettings | undefined> = [];
+  const providerExpected: Array<StoredProvider | undefined> = [];
   const panelExpected: Array<PanelSettings | undefined> = [];
   const panel = [
     ...(script.panel ??
@@ -186,8 +187,9 @@ export function harness(script: Script = {}): Harness {
         settings: PANEL,
         warnings: script.warnings ?? [],
         confirmations: script.providerConfirmations ?? [],
+        stored: { value: "stored-as-previewed" },
       },
-    writeProvider: async (edit: ProviderEdit, expected?: PanelSettings) => {
+    writeProvider: async (edit: ProviderEdit, expected?: StoredProvider) => {
       providerWrites.push(edit);
       providerExpected.push(expected);
       script.beforeProviderWrite?.();

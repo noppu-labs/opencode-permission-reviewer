@@ -1,4 +1,5 @@
 import type { ProviderEdit } from "../modules/config/services/provider-edit.ts";
+import type { StoredProvider } from "../modules/config/services/settings-file-io.ts";
 import type { PanelMenuDeps } from "./permissions-menu-save.ts";
 
 /** Splits a comma-separated list: trimmed, empty items dropped, repeats removed. */
@@ -20,7 +21,11 @@ const RESTART = "Applies when OpenCode restarts.";
 async function questions(
   deps: PanelMenuDeps,
   edit: ProviderEdit,
-): Promise<{ refused: string } | { unchanged: true } | { asks: string[] }> {
+): Promise<
+  | { refused: string }
+  | { unchanged: true }
+  | { asks: string[]; stored: StoredProvider | undefined }
+> {
   const preview = await deps.previewProvider(edit);
   if (!preview.ok) return { refused: preview.message };
   if (preview.unchanged === true) return { unchanged: true };
@@ -28,7 +33,10 @@ async function questions(
     preview.warnings.length === 0
       ? []
       : [`${preview.warnings.join(" ")} Save anyway?`];
-  return { asks: [...(preview.confirmations ?? []), ...warned] };
+  return {
+    asks: [...(preview.confirmations ?? []), ...warned],
+    stored: preview.stored,
+  };
 }
 
 /** Checks `edit`, asks what needs asking, then writes it. The write is refused
@@ -38,14 +46,6 @@ export async function saveProvider(
   edit: ProviderEdit,
   label: string,
 ): Promise<void> {
-  const fresh = deps.readPanel();
-  if (fresh.status === "error") {
-    deps.toast({
-      variant: "error",
-      message: `Could not read the settings: ${fresh.message}`,
-    });
-    return;
-  }
   const plan = await questions(deps, edit);
   if ("refused" in plan) {
     deps.toast({ variant: "warning", message: plan.refused });
@@ -66,7 +66,7 @@ export async function saveProvider(
     });
     if (confirmed !== true) return;
   }
-  const result = await deps.writeProvider(edit, fresh.settings);
+  const result = await deps.writeProvider(edit, plan.stored);
   deps.toast(
     result.ok
       ? { variant: "success", message: `Saved to the global file. ${RESTART}` }
