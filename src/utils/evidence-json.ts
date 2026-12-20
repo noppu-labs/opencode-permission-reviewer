@@ -12,11 +12,13 @@
  * output. A key split across several strings (header in one, body in the next,
  * end marker in a third) is only recognisable as one block in the joined text,
  * and redacting the lone header on its own would hide it from that pass.
- * Object keys are covered by the same whole-text pass.
  *
- * `map` runs first on every value, including the root, so a caller can turn
- * values JSON cannot represent (bigint, circular references) into strings that
- * are then redacted like any other string.
+ * Object keys are not redacted per key. The whole-text pass sees them only
+ * after serialization, with their quotes escaped, so a quoted credential in a
+ * key is not caught.
+ *
+ * `map` runs first on every value, including the root, so bigint and circular
+ * values become strings that are redacted like any other.
  */
 import { redactSecrets } from "./redact.ts";
 
@@ -25,13 +27,28 @@ import { redactSecrets } from "./redact.ts";
 const KEY_MARKER =
   /(-----(?:BEGIN|END) (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----)/;
 
-/** Redact the text between private-key markers, leaving the markers verbatim.
- *  Odd entries of the split are the markers. Redacting each segment on its own
- *  means no rule can consume a marker, so the whole-text pass still sees it. */
+// A credential value wrapped onto later lines: runs of 16+ base64-like
+// characters with upper, lower and digit after a line break or tab. Serialized
+// first, the escaped break was part of the value and the whole run was
+// redacted; in the raw string the break ends the match, and the whole-text
+// pass will not extend a value that already reads as a marker.
+const WRAPPED_VALUE =
+  /(\[REDACTED:credential\])(?:[\t\n\v\f\r]+(?=[A-Za-z0-9+/=_-]*[0-9])(?=[A-Za-z0-9+/=_-]*[a-z])(?=[A-Za-z0-9+/=_-]*[A-Z])[A-Za-z0-9+/=_-]{16,}(?=\s|["'`]|$))+/g;
+
+function redactSegment(part: string): string {
+  const redacted = redactSecrets(part);
+  // Extend only markers this pass made, never one already in the input.
+  return part.includes("[REDACTED:")
+    ? redacted
+    : redacted.replace(WRAPPED_VALUE, "$1");
+}
+
+/** Redact around private-key markers, not through them, so the whole-text
+ *  pass still sees each marker. */
 function redactAroundKeyMarkers(text: string): string {
   return text
     .split(KEY_MARKER)
-    .map((part, index) => (index % 2 === 1 ? part : redactSecrets(part)))
+    .map((part, index) => (index % 2 === 1 ? part : redactSegment(part)))
     .join("");
 }
 

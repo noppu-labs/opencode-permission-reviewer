@@ -129,3 +129,60 @@ describe("private keys split across several strings", () => {
     expect(out).toContain("\\u00010\\u0001b");
   });
 });
+
+describe("a credential value wrapped onto later lines", () => {
+  // Built by concatenation so secret scanners do not flag the fixture.
+  const FIRST = "FILLER" + "FILLER";
+  const NEXT = "zq9Xv7Lm3K" + "p0Rt5W";
+  const LAST = "QUJDREVGR0hJSktM" + "TU5PUFFSU1RVVldYWVo=";
+
+  for (const [name, separator] of [
+    ["a newline", "\n"],
+    ["CRLF", "\r\n"],
+    ["a tab", "\t"],
+    ["a blank line", "\n\n"],
+  ] as const) {
+    test(`the continuation after ${name} is redacted with the value`, () => {
+      const out = evidenceJson({ s: `API_TOKEN=${FIRST}${separator}${NEXT}` });
+      expect(out).not.toContain(FIRST);
+      expect(out).not.toContain(NEXT);
+      expect(out).toContain("[REDACTED:credential]");
+    });
+  }
+
+  test("every wrapped line is redacted", () => {
+    const out = evidenceJson({
+      s: `SSH_PRIVATE_KEY=${FIRST}\n${NEXT}\n${LAST}\nls -la`,
+    });
+    expect(out).not.toContain(NEXT);
+    expect(out).not.toContain(LAST);
+    expect(out).toContain("ls -la");
+  });
+
+  for (const after of ["echo done", "/usr/local/bin/run-nightly-job", "ok"]) {
+    test(`ordinary text after the line break stays visible: ${after}`, () => {
+      const out = evidenceJson({ s: `password=${FIRST}\n${after}` });
+      expect(out).not.toContain(FIRST);
+      expect(out).toContain(after);
+    });
+  }
+
+  test("a marker already in the input is not extended", () => {
+    const input = `API_TOKEN=[REDACTED:credential]\n${NEXT}`;
+    expect(evidenceJson({ s: input })).toContain(NEXT);
+  });
+
+  test("long inputs after a value finish in linear time", () => {
+    const start = performance.now();
+    evidenceJson({ s: `API_TOKEN=${FIRST}${"\n".repeat(50_000)}x` });
+    evidenceJson({ s: `API_TOKEN=${FIRST}\n${"aB3".repeat(30_000)};` });
+    evidenceJson({ s: `API_TOKEN=${FIRST}\n${"a".repeat(40)}`.repeat(2_000) });
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
+
+  test("redacting twice changes nothing", () => {
+    const once = evidenceJson({ s: `API_TOKEN=${FIRST}\n${NEXT}\necho done` });
+    expect(redactSecrets(once)).toBe(once);
+    expect(evidenceJson(JSON.parse(once))).toBe(once);
+  });
+});
