@@ -6,6 +6,7 @@ import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import type { MessageWithParts } from "../src/modules/context/models/message.ts";
 import type { ContextReader } from "../src/modules/context/ports.ts";
 import { assembleEvidence } from "../src/modules/context/services/evidence-assembler.ts";
+import { pendingPermissionSection } from "../src/modules/context/services/pending-permission.ts";
 import {
   buildEvidence,
   buildIntentHistory,
@@ -382,4 +383,28 @@ test("compact transcript keeps attachments and distinct outputs while deduplicat
   ).toBe(1);
   expect(text).toContain("call_2");
   expect(text).toContain("A distinct result");
+});
+
+test("the pending section shows promoted shell code once and keeps other input", () => {
+  const code = "printf one-of-a-kind-marker";
+  const { text } = pendingPermissionSection(
+    request({
+      patterns: [code],
+      metadata: { command: code, toolInput: { code, language: "bash" } },
+    }),
+    DEFAULT_CONFIG,
+  );
+  expect(text.split(code).length - 1).toBe(1);
+  expect(text).toContain('"language"');
+  const other = pendingPermissionSection(
+    request({
+      patterns: [code],
+      metadata: {
+        command: code,
+        toolInput: { code: "different-code-marker", language: "bash" },
+      },
+    }),
+    DEFAULT_CONFIG,
+  );
+  expect(other.text).toContain("different-code-marker");
 });

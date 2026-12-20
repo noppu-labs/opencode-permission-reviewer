@@ -40,7 +40,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/message-summary.ts":
     "28531fd9a79158418fd0ca90f5c9a9daf705c6af",
   "src/modules/context/services/pending-permission.ts":
-    "7aab56ca2ca4ad32af7058dc9d5e61011e3b286e",
+    "bb26e9b789cc46b12fb28ab5c65ce04ce38e28d5",
   "src/modules/context/services/redaction-command-shape.ts":
     "8c6b152d58b10b2c67fbbd4be74a2c34b0b88a29",
   "src/modules/context/services/synthetic-parts.ts":
