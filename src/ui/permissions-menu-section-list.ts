@@ -88,6 +88,54 @@ export const SECTIONS = [
       },
     ],
   },
+  {
+    id: "timing",
+    title: "Timing",
+    rows: [
+      {
+        key: "timeoutMs",
+        label: "Review timeout",
+        hint: "how long one reviewer call may take, in ms (5000 to 600000); a longer wait holds the agent",
+      },
+      {
+        key: "reviewBudgetMs",
+        label: "Review budget",
+        hint: "optional total deadline for a review including hand-offs, in ms (5000 to 900000)",
+      },
+    ],
+  },
+  {
+    id: "audit",
+    title: "Audit and debug",
+    rows: [
+      {
+        key: "audit",
+        label: "Audit",
+        hint: "record every review decision in the audit file",
+      },
+      {
+        key: "auditPath",
+        label: "Audit file",
+        hint: "optional path for the audit file; the default location is used when it is not set",
+        unsetLabel: "Use the default location",
+      },
+      {
+        key: "askDecisions",
+        label: "Ask decisions",
+        hint: "show the reviewer what you answered in agent ask dialogs, as evidence of what you authorized",
+      },
+      {
+        key: "retainReviewSessions",
+        label: "Keep review sessions",
+        hint: "keep the reviewer's child sessions after a review (for debugging)",
+      },
+      {
+        key: "debug",
+        label: "Debug logging",
+        hint: "verbose logs on the OpenCode process's stderr",
+      },
+    ],
+  },
 ] as const satisfies readonly Section[];
 
 export type SectionId = (typeof SECTIONS)[number]["id"];

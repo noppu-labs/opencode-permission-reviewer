@@ -38,6 +38,7 @@ const paths = [
   "ui/permissions-menu-deps.ts",
   "ui/permissions-menu-edit.ts",
   "ui/permissions-menu-input.ts",
+  "ui/permissions-menu-preview.ts",
   "ui/permissions-menu-save.ts",
   "ui/permissions-menu-sections.ts",
   "ui/permissions-menu-section-list.ts",

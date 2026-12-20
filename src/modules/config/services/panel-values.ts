@@ -1,3 +1,4 @@
+import { lstatSync } from "node:fs";
 import type { KeySpec } from "../models/panel-keys.ts";
 
 function describeBounds(spec: KeySpec & { kind: "int" | "number" }): string {
@@ -57,5 +58,18 @@ export function valueProblem(
       return numberProblem(key, spec, value);
     case "text":
       return textProblem(key, spec, value);
+  }
+}
+
+/** Why `path` cannot be an audit file: it already exists and is not a regular
+ *  file (a device, a directory, a pipe, a link). A path that does not exist is
+ *  fine; whether its directory exists is left to the audit writer. */
+export function filePathProblem(key: string, path: string): string | undefined {
+  try {
+    return lstatSync(path).isFile()
+      ? undefined
+      : `${key} ${path} exists and is not a regular file`;
+  } catch {
+    return undefined;
   }
 }

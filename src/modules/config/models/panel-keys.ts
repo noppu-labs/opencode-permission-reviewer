@@ -1,4 +1,8 @@
-import { CONFIDENCE_FLOORS } from "./config-knobs.ts";
+import {
+  CONFIDENCE_FLOORS,
+  REVIEW_BUDGET_BOUNDS,
+  REVIEW_TIMEOUT,
+} from "./config-knobs.ts";
 
 /** The settings the panel can edit, one entry per key. The options and bounds
  *  are written out here; `validatePanelEdit` checks every value against the
@@ -17,6 +21,8 @@ interface BaseSpec {
   readonly optional?: boolean;
   /** What `unset` removes, when that is more than the key itself. */
   readonly unsetPath?: NonEmptyPath;
+  /** A change can add config warnings the editor shows before saving. */
+  readonly warnsBeforeSaving?: boolean;
 }
 
 export type KeySpec = BaseSpec &
@@ -34,7 +40,7 @@ export type KeySpec = BaseSpec &
         readonly max: number;
         readonly loosen?: "lower";
       }
-    | { readonly kind: "text"; readonly shape?: "provider/model" }
+    | { readonly kind: "text"; readonly shape?: "provider/model" | "file-path" }
   );
 
 export type PanelKey =
@@ -50,7 +56,14 @@ export type PanelKey =
   | "systemOneReasoningThreshold"
   | "systemOneSupportingConfidenceThreshold"
   | "systemOneScopeAlignmentThreshold"
-  | "systemOneIncompleteEvidenceConfidenceThreshold";
+  | "systemOneIncompleteEvidenceConfidenceThreshold"
+  | "timeoutMs"
+  | "reviewBudgetMs"
+  | "audit"
+  | "auditPath"
+  | "askDecisions"
+  | "retainReviewSessions"
+  | "debug";
 
 /** A threshold: bounds from the loader's own table, lowering loosens it. */
 function threshold<K extends keyof typeof CONFIDENCE_FLOORS>(
@@ -127,6 +140,43 @@ export const PANEL_KEYS = {
   systemOneIncompleteEvidenceConfidenceThreshold: threshold(
     "systemOneIncompleteEvidenceConfidenceThreshold",
   ),
+  timeoutMs: {
+    kind: "int",
+    path: ["timeoutMs"],
+    reload: "restart",
+    min: REVIEW_TIMEOUT.timeoutMs[0],
+    max: REVIEW_TIMEOUT.timeoutMs[1],
+    warnsBeforeSaving: true,
+  },
+  reviewBudgetMs: {
+    kind: "int",
+    path: ["reviewBudgetMs"],
+    reload: "restart",
+    min: REVIEW_BUDGET_BOUNDS[0],
+    max: REVIEW_BUDGET_BOUNDS[1],
+    optional: true,
+    warnsBeforeSaving: true,
+  },
+  audit: {
+    kind: "bool",
+    path: ["audit"],
+    reload: "restart",
+    loosen: "on-to-off",
+  },
+  auditPath: {
+    kind: "text",
+    path: ["auditPath"],
+    reload: "restart",
+    shape: "file-path",
+    optional: true,
+  },
+  askDecisions: { kind: "bool", path: ["askDecisions"], reload: "restart" },
+  retainReviewSessions: {
+    kind: "bool",
+    path: ["retainReviewSessions"],
+    reload: "restart",
+  },
+  debug: { kind: "bool", path: ["debug"], reload: "restart" },
 } as const satisfies { readonly [K in PanelKey]: KeySpec };
 
 type ValueOfSpec<S> = S extends {

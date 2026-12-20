@@ -50,7 +50,7 @@ export const PINNED_BLOBS = {
   "src/modules/config/models/config-fields.ts":
     "fc5d43ec9c4c4607d5553af79b11006c956592da",
   "src/modules/config/models/config-knobs.ts":
-    "073599b287735e66e80c8e0261a3cbf2a33027ff",
+    "0878a5f291feb430e96c26599911071f99f127c8",
   "src/modules/config/models/config-policy-rules.ts":
     "226b2c0af8361e7dd49d3dc170a0dd8b95c9ede7",
   "src/modules/config/models/config-risk-policy.ts":

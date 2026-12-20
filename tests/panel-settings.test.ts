@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { CONFIDENCE_FLOORS } from "../src/modules/config/models/config-knobs.ts";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  CONFIDENCE_FLOORS,
+  REVIEW_BUDGET_BOUNDS,
+  REVIEW_TIMEOUT,
+} from "../src/modules/config/models/config-knobs.ts";
 import {
   type KeySpec,
   PANEL_KEYS,
@@ -8,7 +15,10 @@ import {
   type PanelSettings,
 } from "../src/modules/config/models/panel-keys.ts";
 import { resolveConfig } from "../src/modules/config/services/config.ts";
-import { looseningOf } from "../src/modules/config/services/panel-loosening.ts";
+import {
+  confirmationOf,
+  looseningOf,
+} from "../src/modules/config/services/panel-loosening.ts";
 import {
   decodePanelSettings,
   newWarnings,
@@ -190,6 +200,11 @@ const DEFAULTS: PanelSettings = {
   systemOneSupportingConfidenceThreshold: 0.3,
   systemOneScopeAlignmentThreshold: 0.5,
   systemOneIncompleteEvidenceConfidenceThreshold: 0.7,
+  timeoutMs: 120000,
+  audit: true,
+  askDecisions: true,
+  retainReviewSessions: false,
+  debug: false,
 };
 
 test("panelSettingsOf fills the loader defaults, leaving optional keys absent", () => {
@@ -452,5 +467,105 @@ test("a model with an empty provider or model part is refused for both model key
       expect(validatePanelEdit(setEdit(key, bad))).toContain("provider/model");
     }
     expect(validatePanelEdit(setEdit(key, "acme/m-1"))).toBeUndefined();
+  }
+});
+
+test("timeoutMs below the loader's floor is refused with the bound", () => {
+  expect(validatePanelEdit(setEdit("timeoutMs", 4999))).toContain("5000");
+  expect(validatePanelEdit(setEdit("timeoutMs", 5000))).toBeUndefined();
+  expect(validatePanelEdit(setEdit("timeoutMs", 600_001))).toContain("600000");
+});
+
+test("the timing bounds come from the loader's own tables", () => {
+  expect(PANEL_KEYS.timeoutMs).toMatchObject({
+    min: REVIEW_TIMEOUT.timeoutMs[0],
+    max: REVIEW_TIMEOUT.timeoutMs[1],
+  });
+  expect(REVIEW_BUDGET_BOUNDS).toEqual([5_000, 900_000]);
+  expect(PANEL_KEYS.reviewBudgetMs).toMatchObject({
+    min: 5_000,
+    max: 900_000,
+    optional: true,
+  });
+  expect(resolveConfig({ reviewBudgetMs: 1 }).reviewBudgetMs).toBe(5_000);
+  expect(resolveConfig({ reviewBudgetMs: 10 ** 9 }).reviewBudgetMs).toBe(
+    900_000,
+  );
+});
+
+test("an unset budget is absent from the resolved settings", () => {
+  expect(resolvePanelSettings({}).reviewBudgetMs).toBeUndefined();
+  expect(resolvePanelSettings({ reviewBudgetMs: 70000 }).reviewBudgetMs).toBe(
+    70000,
+  );
+});
+
+test("audit going off loosens, going on does not", () => {
+  expect(looseningOf(setEdit("audit", false), { audit: true })).toContain(
+    "no longer be recorded",
+  );
+  expect(looseningOf(setEdit("audit", true), { audit: false })).toBeUndefined();
+});
+
+test("the audit path confirms on every set and removal, not only a loosening", () => {
+  const set = confirmationOf(setEdit("auditPath", "/x/audit.jsonl"), {});
+  expect(set).toBe(
+    "Audit records will go to /x/audit.jsonl; the current file stops receiving them.",
+  );
+  const unset = confirmationOf(
+    { kind: "unset", key: "auditPath" },
+    { auditPath: "/x/audit.jsonl" },
+  );
+  expect(unset).toContain("the default location");
+  expect(confirmationOf(setEdit("debug", true), {})).toBeUndefined();
+});
+
+test("auditPath: whitespace and non-text are refused", () => {
+  expect(validatePanelEdit(setEdit("auditPath", "   "))).toContain("non-empty");
+  expect(validatePanelEdit(setEdit("auditPath", 3))).toContain("non-empty");
+});
+
+test("auditPath: an existing device, directory or link is refused; a new path and a regular file are not", () => {
+  const directory = mkdtempSync(join(tmpdir(), "audit-path-"));
+  try {
+    const file = join(directory, "audit.jsonl");
+    writeFileSync(file, "");
+    const link = join(directory, "link.jsonl");
+    symlinkSync(file, link);
+    for (const refused of ["/dev/null", directory, link]) {
+      expect(validatePanelEdit(setEdit("auditPath", refused))).toContain(
+        "not a regular file",
+      );
+    }
+    expect(validatePanelEdit(setEdit("auditPath", file))).toBeUndefined();
+    expect(
+      validatePanelEdit(setEdit("auditPath", join(directory, "new.jsonl"))),
+    ).toBeUndefined();
+  } finally {
+    rmSync(directory, { recursive: true });
+  }
+});
+
+test("the status decoder does not look at the file system", () => {
+  const settings = { ...DEFAULTS, auditPath: "/dev/null" };
+  expect(decodePanelSettings(settings)).toEqual(settings);
+});
+
+test("the menu sections and the table name the same keys, none under a refused root", async () => {
+  const { SECTIONS } = await import(
+    "../src/ui/permissions-menu-section-list.ts"
+  );
+  const { TRUST_BOUNDARY_KEYS } = await import(
+    "../src/modules/config/services/trust-boundary-keys.ts"
+  );
+  const rows = SECTIONS.flatMap((section) =>
+    section.rows.map((row) => row.key),
+  );
+  expect([...rows].sort()).toEqual([...KEYS].sort());
+  expect(new Set(rows).size).toBe(rows.length);
+  for (const key of KEYS) {
+    const [first] = PANEL_KEYS[key].path;
+    expect(TRUST_BOUNDARY_KEYS.has(first)).toBe(true);
+    expect(["policyRules", "actorProfiles", "riskPolicy"]).not.toContain(first);
   }
 });

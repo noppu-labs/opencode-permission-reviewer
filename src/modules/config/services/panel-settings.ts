@@ -11,7 +11,7 @@ import {
   type PanelValueOf,
 } from "../models/panel-keys.ts";
 import { resolveConfig } from "./config.ts";
-import { valueProblem } from "./panel-values.ts";
+import { filePathProblem, valueProblem } from "./panel-values.ts";
 import { isSystemOneReviewerModel } from "./reviewer-model.ts";
 
 const KEYS = Object.keys(PANEL_KEYS) as PanelKey[];
@@ -120,6 +120,10 @@ export function validatePanelEdit(edit: PanelEdit): string | undefined {
   }
   const problem = valueProblem(edit.key, spec, edit.value);
   if (problem !== undefined) return problem;
+  if (spec.kind === "text" && spec.shape === "file-path") {
+    const unusable = filePathProblem(edit.key, String(edit.value));
+    if (unusable !== undefined) return unusable;
+  }
   const resolved = resolvePanelSettings(nest(spec.path, edit.value))[edit.key];
   return resolved === edit.value ? undefined : droppedMessage(edit);
 }

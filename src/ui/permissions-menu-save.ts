@@ -5,6 +5,7 @@ import type {
 } from "../modules/config/models/panel-keys.ts";
 import { samePanelValue } from "../modules/config/services/panel-settings.ts";
 import type {
+  previewSetting,
   readSettingsFile,
   writeSetting,
 } from "../modules/config/services/settings-file.ts";
@@ -17,6 +18,8 @@ export interface WaitDeps extends MenuUi {
 /** What the menu needs to edit the panel settings. */
 export interface PanelMenuDeps extends WaitDeps {
   readPanel(): ReturnType<typeof readSettingsFile>;
+  /** What `writePanel` would answer, without writing. */
+  previewPanel(edit: PanelEdit): ReturnType<typeof previewSetting>;
   /** `expected` is the file's settings the caller based its confirmation on;
    *  the write is refused if the file no longer holds that value. */
   writePanel(

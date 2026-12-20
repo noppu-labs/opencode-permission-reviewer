@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { CONFIDENCE_FLOORS } from "../src/modules/config/models/config-knobs.ts";
-import type { PanelSettings } from "../src/modules/config/models/panel-keys.ts";
 import { resolvePanelSettings } from "../src/modules/config/services/panel-settings.ts";
 import {
   harness,
-  type Option,
+  options,
+  pickRowIn,
+  prompted,
   type Script,
   sectionedRows,
+  withDefaults,
 } from "./permissions-menu-harness.ts";
 
 const OBSERVE = {
@@ -35,21 +37,20 @@ function pickRow(
   return harness({ ...more, selects: ["section:safety", key, choice] });
 }
 
-const options = (call: { options: Option[] } | undefined): string[] =>
-  (call?.options ?? []).map((option) => option.title);
-
 describe("the safety modes section", () => {
   test("the main menu lists Safety modes under Settings and keeps the brake rows", async () => {
     const t = harness({});
     await t.run();
     const rows = sectionedRows(t.selectCalls[0]?.options ?? []);
     expect(rows.at(0)).toEqual(["Emergency brake", "Enabled  on", "enabled"]);
-    expect(rows.slice(-3)).toEqual([
+    expect(rows.slice(-5)).toEqual([
       ["Settings", "Safety modes ›", "section:safety"],
       ["Settings", "Reviewer ›", "section:reviewer"],
       ["Settings", "Thresholds ›", "section:thresholds"],
+      ["Settings", "Timing ›", "section:timing"],
+      ["Settings", "Audit and debug ›", "section:audit"],
     ]);
-    expect(rows).toHaveLength(8);
+    expect(rows).toHaveLength(10);
   });
 
   test("the section lists its rows with hints and returns to the main menu when dismissed", async () => {
@@ -423,24 +424,6 @@ describe("the safety modes section", () => {
   });
 });
 
-const DEFAULTS = resolvePanelSettings({});
-const withDefaults = (patch: PanelSettings = {}): Script => ({
-  panelFile: { status: "ok", settings: { ...DEFAULTS, ...patch } },
-});
-
-function prompted(
-  section: string,
-  key: string,
-  input: string | undefined,
-  more: Script = {},
-): ReturnType<typeof harness> {
-  return harness({
-    ...more,
-    selects: [`section:${section}`, key],
-    prompts: [input],
-  });
-}
-
 describe("the reviewer section", () => {
   test("lists its rows with the stored values and 'not set' for an absent escalation model", async () => {
     const t = harness({
@@ -576,15 +559,6 @@ describe("the reviewer section", () => {
     expect(t.panelWrites).toHaveLength(1);
   });
 });
-
-function pickRowIn(
-  section: string,
-  key: string,
-  choice: string,
-  more: Script = {},
-): ReturnType<typeof harness> {
-  return harness({ ...more, selects: [`section:${section}`, key, choice] });
-}
 
 describe("the thresholds section", () => {
   test("shows the loader's defaults when unset", async () => {

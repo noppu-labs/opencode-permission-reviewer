@@ -22,6 +22,7 @@ export const TUI_SHIP_FILES: readonly string[] = [
   "dist/tui/ui/permissions-menu-deps.ts",
   "dist/tui/ui/permissions-menu-edit.ts",
   "dist/tui/ui/permissions-menu-input.ts",
+  "dist/tui/ui/permissions-menu-preview.ts",
   "dist/tui/ui/permissions-menu-save.ts",
   "dist/tui/ui/permissions-menu-sections.ts",
   "dist/tui/ui/permissions-menu-section-list.ts",

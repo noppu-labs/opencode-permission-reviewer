@@ -8,6 +8,7 @@ import type {
   PanelSettings,
 } from "../src/modules/config/models/panel-keys.ts";
 import type { BrakeSettingsEdit } from "../src/modules/config/services/brake-settings-file.ts";
+import { resolvePanelSettings } from "../src/modules/config/services/panel-settings.ts";
 import {
   openPermissionsMenu,
   type PermissionsMenuDeps,
@@ -151,6 +152,11 @@ export function harness(script: Script = {}): Harness {
         }
       );
     },
+    previewPanel: async () => ({
+      ok: true as const,
+      settings: PANEL,
+      warnings: script.warnings ?? [],
+    }),
     panelSettings: async () => (panel.length > 1 ? panel.shift() : panel[0]),
     reloadOf: (key: PanelKey) =>
       script.live?.includes(key) === true ? "live" : "restart",
@@ -186,3 +192,33 @@ export const rows = (options: Option[]): unknown[][] =>
 
 export const sectionedRows = (options: Option[]): unknown[][] =>
   options.map((option) => [option.category, option.title, option.value]);
+
+export const options = (call: { options: Option[] } | undefined): string[] =>
+  (call?.options ?? []).map((option) => option.title);
+
+export function pickRowIn(
+  section: string,
+  key: string,
+  choice: string,
+  more: Script = {},
+): ReturnType<typeof harness> {
+  return harness({ ...more, selects: [`section:${section}`, key, choice] });
+}
+
+const DEFAULTS = resolvePanelSettings({});
+export const withDefaults = (patch: PanelSettings = {}): Script => ({
+  panelFile: { status: "ok", settings: { ...DEFAULTS, ...patch } },
+});
+
+export function prompted(
+  section: string,
+  key: string,
+  input: string | undefined,
+  more: Script = {},
+): ReturnType<typeof harness> {
+  return harness({
+    ...more,
+    selects: [`section:${section}`, key],
+    prompts: [input],
+  });
+}

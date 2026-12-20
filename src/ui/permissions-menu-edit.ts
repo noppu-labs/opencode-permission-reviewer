@@ -6,9 +6,10 @@ import {
   type PanelKey,
   type PanelSettings,
 } from "../modules/config/models/panel-keys.ts";
-import { looseningOf } from "../modules/config/services/panel-loosening.ts";
+import { confirmationOf } from "../modules/config/services/panel-loosening.ts";
 import { editOf } from "../modules/config/services/panel-settings.ts";
 import { promptValue } from "./permissions-menu-input.ts";
+import { acceptedWarnings } from "./permissions-menu-preview.ts";
 import { onOff } from "./permissions-menu-rows.ts";
 import { type PanelMenuDeps, savePanel } from "./permissions-menu-save.ts";
 import {
@@ -124,7 +125,7 @@ async function confirmedAgainstFile(
     });
     return undefined;
   }
-  const warning = looseningOf(edit, fresh.settings);
+  const warning = confirmationOf(edit, fresh.settings);
   if (warning === undefined) return fresh.settings;
   const confirmed = await deps.dialog.confirm({
     title: `Change ${spec.label.toLowerCase()}?`,
@@ -156,7 +157,9 @@ async function editPanelRow(
     if (confirmed !== true) return;
   }
   const stored = await confirmedAgainstFile(deps, spec, edit);
-  if (stored === undefined) return;
+  if (stored === undefined || !(await acceptedWarnings(deps, spec, edit))) {
+    return;
+  }
   await savePanel(deps, edit, spec.label.toLowerCase(), running, stored);
 }
 

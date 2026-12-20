@@ -23,6 +23,8 @@ describe("permissions menu rows", () => {
       ["Settings", "Safety modes ›", "section:safety"],
       ["Settings", "Reviewer ›", "section:reviewer"],
       ["Settings", "Thresholds ›", "section:thresholds"],
+      ["Settings", "Timing ›", "section:timing"],
+      ["Settings", "Audit and debug ›", "section:audit"],
     ]);
   });
 
@@ -50,6 +52,8 @@ describe("permissions menu rows", () => {
       ["Settings", "Safety modes ›", "section:safety"],
       ["Settings", "Reviewer ›", "section:reviewer"],
       ["Settings", "Thresholds ›", "section:thresholds"],
+      ["Settings", "Timing ›", "section:timing"],
+      ["Settings", "Audit and debug ›", "section:audit"],
     ]);
   });
 
@@ -58,7 +62,7 @@ describe("permissions menu rows", () => {
       server: [settings({ trustedHosts: ["a.example.com", "b.example.com"] })],
     });
     await t.run();
-    expect(sectionedRows(t.selectCalls[0]?.options ?? []).at(-4)).toEqual([
+    expect(sectionedRows(t.selectCalls[0]?.options ?? []).at(-6)).toEqual([
       "Credential export exceptions",
       "Trusted hosts  2 · a.example.com",
       "hosts",

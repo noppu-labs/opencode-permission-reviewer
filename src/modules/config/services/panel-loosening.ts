@@ -17,6 +17,7 @@ const LOOSENING_COPY: Readonly<Partial<Record<PanelKey, string>>> = {
     "System One escalations will go to the escalation reviewer first, which can allow them instead of asking you.",
   systemOneDenialReview:
     "Uncertain System One denials will be sent to the escalation reviewer, which can allow them.",
+  audit: "Review decisions will no longer be recorded in the audit file.",
   confidenceThreshold:
     "A lower threshold lets the reviewer's allow or deny stand with less confidence, so fewer decisions come to you.",
   systemOneConfidenceThreshold:
@@ -63,4 +64,21 @@ export function looseningOf(
   return loosens(PANEL_KEYS[edit.key], file[edit.key], edit.value)
     ? LOOSENING_COPY[edit.key]
     : undefined;
+}
+
+/** What an edit to `auditPath` changes, asked about on every set or removal:
+ *  the records move, and the file they were going to stops receiving them. */
+function auditPathCopy(edit: PanelEdit): string | undefined {
+  if (edit.key !== "auditPath") return undefined;
+  const to = edit.kind === "set" ? edit.value : "the default location";
+  return `Audit records will go to ${to}; the current file stops receiving them.`;
+}
+
+/** The sentence to confirm before saving `edit`: a loosening, or a move of
+ *  the audit file. */
+export function confirmationOf(
+  edit: PanelEdit,
+  file: PanelSettings,
+): string | undefined {
+  return looseningOf(edit, file) ?? auditPathCopy(edit);
 }
