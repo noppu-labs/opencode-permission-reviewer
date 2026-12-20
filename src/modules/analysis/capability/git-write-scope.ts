@@ -28,7 +28,7 @@ const EXPANDED_OPERAND: CommandDirectory = {
 };
 /** An operand whose value the shell decides beyond the shared expansion
  *  test: `~user`, or a bracket glob. */
-const SHELL_EXPANDED = /^~[^/]|\[/;
+const SHELL_EXPANDED = /(?:^~[^/])|\[/;
 
 /** Subcommands that create or remove the directories their operands name. */
 const NAMES_DIRECTORIES: ReadonlySet<string> = new Set([

@@ -372,9 +372,9 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/detached-segments.ts":
     "807fface91516e0bc65f332fc62b27de0c822f1b",
   "src/modules/analysis/capability/git-write-scope.ts":
-    "2ea036bcaa90682d752a044fd58a83b66ff96f9d",
+    "799233cfefe17791c28388fd803b297ed3962e8e",
   "src/modules/analysis/capability/operand-writes.ts":
-    "2f97ed8d08e4f4890c373d6b52f6813a399784a1",
+    "e64f8baa8411adad5666a14dbe060226d338ab94",
   "src/modules/analysis/capability/option-scan.ts":
     "327d6dd2faf8c9b3d321338b64ac0f5278d7db09",
   "src/modules/analysis/capability/archive-extraction-targets.ts":

@@ -32,6 +32,32 @@ function writeScope(command: string): WriteScope {
   return scopeOf(assess(command));
 }
 
+/** The command may write in the workspace and outside it. */
+function expectEitherSide(command: string): void {
+  const scope = writeScope(command);
+  expect(scope.workspace).toBe(true);
+  expect(scope.external).toBe(true);
+}
+
+/** The command writes outside the workspace. */
+function expectExternal(command: string): void {
+  expect(writeScope(command).external).toBe(true);
+}
+
+/** The workspace write holds; the other two sides are not decided. */
+const WORKSPACE_ONLY: WriteScope = {
+  workspace: true,
+  temporary: "unknown",
+  external: "unknown",
+};
+
+/** No side is decided. */
+const NO_WRITE_RECORDED: WriteScope = {
+  workspace: "unknown",
+  temporary: "unknown",
+  external: "unknown",
+};
+
 describe("write scope follows the command's directory", () => {
   test("a relative write after cd to a directory outside the workspace is external", () => {
     const scope = writeScope("cd /etc && rm foo");
@@ -53,9 +79,7 @@ describe("write scope follows the command's directory", () => {
   });
 
   test("a cd that may fail leaves both directories possible", () => {
-    const scope = writeScope("cd /etc; rm foo");
-    expect(scope.workspace).toBe(true);
-    expect(scope.external).toBe(true);
+    expectEitherSide("cd /etc; rm foo");
   });
 
   test("a command that runs only when cd fails stays where it started", () => {
@@ -87,7 +111,7 @@ describe("write scope follows the command's directory", () => {
     "cd /etc && find . -delete",
     "cd /etc && tee foo",
   ])("%s writes outside the workspace", (command) => {
-    expect(writeScope(command).external).toBe(true);
+    expectExternal(command);
   });
 
   test.each(["cd /etc && rm -- -x", "cd /etc && cp"])(
@@ -139,7 +163,7 @@ describe("write scope follows the command's directory", () => {
   ])(
     "a command a heredoc body runs is unresolved when anything changes directory: %s",
     (command) => {
-      expect(writeScope(command).external).toBe(true);
+      expectExternal(command);
     },
   );
 
@@ -156,7 +180,7 @@ describe("write scope follows the command's directory", () => {
     "cd /etc && ( cd /tmp ) > out",
     "cd /etc && cd /tmp > log",
   ])("a redirection opens where the command starts: %s", (command) => {
-    expect(writeScope(command).external).toBe(true);
+    expectExternal(command);
   });
 
   test.each([
@@ -167,7 +191,7 @@ describe("write scope follows the command's directory", () => {
   ])(
     "a command substitution runs in its command's directory: %s",
     (command) => {
-      expect(writeScope(command).external).toBe(true);
+      expectExternal(command);
     },
   );
 
@@ -293,18 +317,13 @@ describe("a target that starts with an expansion keeps the session-root reading"
 describe("a heredoc output target is matched only to the heredoc's own command", () => {
   test("a long command before a heredoc keeps the heredoc's directory", () => {
     const filler = Array.from({ length: 20000 }, (_, i) => `a${i}`).join(" ");
-    const scope = writeScope(
+    expectExternal(
       `echo hi > out.txt; cd /srv && echo ${filler}; cat > out.txt <<'X'\nx\nX`,
     );
-    expect(scope.external).toBe(true);
   });
 
   test("an earlier write to the same name does not stand in for the heredoc's", () => {
-    const scope = writeScope(
-      "echo hi > out.txt; cd /srv && cat > out.txt <<'X'\nx\nX",
-    );
-    expect(scope.workspace).toBe(true);
-    expect(scope.external).toBe(true);
+    expectEitherSide("echo hi > out.txt; cd /srv && cat > out.txt <<'X'\nx\nX");
   });
 });
 
@@ -314,7 +333,7 @@ describe("a wrapper's directory option before its split string", () => {
     "env --chdir=/etc --split-string='rm foo'",
     "env -C /etc -S 'sh -c \"rm foo\"'",
   ])("%s may write outside the workspace", (command) => {
-    expect(writeScope(command).external).toBe(true);
+    expectExternal(command);
   });
 
   test("a split string run in the workspace may write there", () => {
@@ -340,9 +359,7 @@ describe("a bash that reads a startup file", () => {
     "bash -lc 'rm foo'",
     "cd /tmp && bash -ic 'rm foo'",
   ])("%s rules out neither the workspace nor outside it", (command) => {
-    const scope = writeScope(command);
-    expect(scope.workspace).toBe(true);
-    expect(scope.external).toBe(true);
+    expectEitherSide(command);
   });
 
   test.each([
@@ -350,11 +367,7 @@ describe("a bash that reads a startup file", () => {
     "bash -ec 'rm foo'",
     "bash -euxo pipefail -c 'rm foo'",
   ])("%s keeps the start directory", (command) => {
-    expect(writeScope(command)).toStrictEqual({
-      workspace: true,
-      temporary: "unknown",
-      external: "unknown",
-    });
+    expect(writeScope(command)).toStrictEqual(WORKSPACE_ONLY);
   });
 });
 
@@ -369,9 +382,7 @@ describe("a relative target from an unknown directory", () => {
   test.each(['cd "$D" && rm ../x', "sh -c 'cd /etc; rm ../x'"])(
     "%s may land in the workspace or outside it",
     (command) => {
-      const scope = writeScope(command);
-      expect(scope.workspace).toBe(true);
-      expect(scope.external).toBe(true);
+      expectEitherSide(command);
     },
   );
 });
@@ -436,9 +447,7 @@ describe("a git mutation writes where git runs", () => {
     "git -C /home/use[r]/project add foo",
     "git -C /srv -C ../home/use[r]/project add foo",
   ])("%s rules out neither the workspace nor outside it", (command) => {
-    const scope = writeScope(command);
-    expect(scope.workspace).toBe(true);
-    expect(scope.external).toBe(true);
+    expectEitherSide(command);
   });
 
   test("git in a command string that moves into the workspace may write there", () => {
@@ -454,7 +463,7 @@ describe("a git mutation writes where git runs", () => {
     "git clone https://example.com/r.git /etc/repo",
     "git worktree add /etc/tree",
   ])("%s writes the directory it names", (command) => {
-    expect(writeScope(command).external).toBe(true);
+    expectExternal(command);
   });
 
   test.each([
@@ -465,9 +474,7 @@ describe("a git mutation writes where git runs", () => {
     "cd /tmp && git init /home/user/[p]roject/x",
     "git -C /tmp init /home/user/[p]roject/x",
   ])("%s names a directory that may be anywhere", (command) => {
-    const scope = writeScope(command);
-    expect(scope.workspace).toBe(true);
-    expect(scope.external).toBe(true);
+    expectEitherSide(command);
   });
 
   test("git init names a directory under the one it runs in", () => {
@@ -488,11 +495,7 @@ describe("a git mutation writes where git runs", () => {
   test.each(["git -C /etc status", "cd /etc && git log", "git -C $X diff"])(
     "read-only %s records no write",
     (command) => {
-      expect(writeScope(command)).toStrictEqual({
-        workspace: "unknown",
-        temporary: "unknown",
-        external: "unknown",
-      });
+      expect(writeScope(command)).toStrictEqual(NO_WRITE_RECORDED);
     },
   );
 });
@@ -562,9 +565,7 @@ describe("writers that name their targets as operands or option values", () => {
   test.each(writers)(
     "%s from an unknown directory may write anywhere",
     (command) => {
-      const scope = writeScope(`cd "$D" && ${command}`);
-      expect(scope.workspace).toBe(true);
-      expect(scope.external).toBe(true);
+      expectEitherSide(`cd "$D" && ${command}`);
     },
   );
 
@@ -656,7 +657,7 @@ describe("writers that name their targets as operands or option values", () => {
     "sed -i'/srv/bak/*' s/a/b/ x.txt",
     "perl -pi'/srv/bak/*' -e s/a/b/ x.txt",
   ])("%s writes outside the workspace", (command) => {
-    expect(writeScope(command).external).toBe(true);
+    expectExternal(command);
   });
 
   test.each([
@@ -676,9 +677,7 @@ describe("writers that name their targets as operands or option values", () => {
     'touch "$X"',
     'cd /tmp && touch "$X"',
   ])("%s may write in the workspace or outside it", (command) => {
-    const scope = writeScope(command);
-    expect(scope.workspace).toBe(true);
-    expect(scope.external).toBe(true);
+    expectEitherSide(command);
   });
 
   test.each([
@@ -689,11 +688,7 @@ describe("writers that name their targets as operands or option values", () => {
     "unzip -l a.zip",
     "unzip -t a.zip -d /srv/out",
   ])("%s records no write", (command) => {
-    expect(writeScope(command)).toStrictEqual({
-      workspace: "unknown",
-      temporary: "unknown",
-      external: "unknown",
-    });
+    expect(writeScope(command)).toStrictEqual(NO_WRITE_RECORDED);
   });
 
   test.each(["perl -e 1 /srv/x.txt", "perl -pe s/a/b/ /srv/x.txt"])(

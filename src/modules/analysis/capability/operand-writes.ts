@@ -72,9 +72,10 @@ export function classifyOperandWrites(
  *  directory on the way. */
 function landsAnywhere(path: string): boolean {
   if (/[$`{}]|^~[^/]/.test(path)) return true;
-  return (
-    /[*?[]/.test(path) && /^[/~]|(?:^|\/)\.\.(?:\/|$)|[*?[][^/]*\//.test(path)
-  );
+  if (!/[*?[]/.test(path)) return false;
+  if (path.startsWith("/") || path.startsWith("~")) return true;
+  if (/(?:^|\/)\.\.(?:\/|$)/.test(path)) return true;
+  return /[*?[]/.test(path.slice(0, Math.max(path.lastIndexOf("/"), 0)));
 }
 
 /** The operands as GNU getopt reads them, and every word after the first
