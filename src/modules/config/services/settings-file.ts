@@ -9,9 +9,10 @@ import { resolveSystemOneProvider } from "../models/system-one-provider-config.t
 import { parseJsoncStrict } from "./jsonc.ts";
 import { readConfigText } from "./layer-read.ts";
 import {
+  CHANGED,
+  changedSince,
   newWarnings,
   resolvePanelSettings,
-  samePanelValue,
   validatePanelEdit,
   valueAt,
 } from "./panel-settings.ts";
@@ -139,18 +140,6 @@ function problemAfter(
   return undefined;
 }
 
-/** The file no longer holds the value the caller based its edit on. */
-function changedSince(
-  raw: Record<string, unknown>,
-  edit: PanelEdit,
-  expected: PanelSettings | undefined,
-): boolean {
-  return (
-    expected !== undefined &&
-    !samePanelValue(resolvePanelSettings(raw), expected, edit.key)
-  );
-}
-
 async function apply(
   path: string,
   edit: PanelEdit,
@@ -189,9 +178,6 @@ async function apply(
     return refusedWith(errorMessage(error));
   }
 }
-
-const CHANGED =
-  "the settings file changed while saving; open the section again and retry";
 
 /** Apply one edit to the config file at `path` (the caller passes the global
  *  file), leaving every byte outside the edited value as it was. An edit whose

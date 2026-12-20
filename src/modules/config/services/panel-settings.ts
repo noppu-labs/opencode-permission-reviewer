@@ -97,6 +97,21 @@ export function editOf<K extends PanelKey>(
   return validatePanelEdit(edit) ?? edit;
 }
 
+export const CHANGED =
+  "the settings file changed while saving; open the section again and retry";
+
+/** The file no longer holds the value the caller based its edit on. */
+export function changedSince(
+  raw: Record<string, unknown>,
+  edit: PanelEdit,
+  expected: PanelSettings | undefined,
+): boolean {
+  return (
+    expected !== undefined &&
+    !samePanelValue(resolvePanelSettings(raw), expected, edit.key)
+  );
+}
+
 export function validatePanelEdit(edit: PanelEdit): string | undefined {
   const name: string = edit.key;
   if (!isPanelKey(name)) return `${name} is not a setting the panel edits`;
