@@ -65,13 +65,14 @@ export function loadResolvedConfig(
   for (const layer of [globalLayer, projectLayer]) {
     if (layer.warning !== undefined) console.warn(layer.warning);
   }
-  // Merged as mergeLayers merges the trusted layers.
-  const trustedProvider = resolveSystemOneProvider(
-    {
-      ...globalLayer.raw,
-      ...(inlineTrust === "trusted" ? inlineOptions : {}),
-    }.systemOneProvider,
+  const out = mergeLayers(
+    globalLayer.raw,
+    projectLayer.raw,
+    inlineOptions ?? {},
+    inlineTrust,
   );
+  // Only trusted layers can set it, so this is the provider the config will have.
+  const trustedProvider = resolveSystemOneProvider(out.systemOneProvider);
   const degraded = [
     ...globalLayerDegradation(globalLayer, trustedProvider),
     ...inlineDegradation(inlineOptions, inlineTrust, trustedProvider),
@@ -87,12 +88,6 @@ export function loadResolvedConfig(
       `permission-reviewer: ${invalidProjectRules} policy rule(s) in the project config are invalid and were dropped`,
     );
   }
-  const out = mergeLayers(
-    globalLayer.raw,
-    projectLayer.raw,
-    inlineOptions ?? {},
-    inlineTrust,
-  );
   if (degraded.length > 0) out.configDegraded = degraded;
   const config = resolveConfig(out);
   if (printConfigWarnings) {
