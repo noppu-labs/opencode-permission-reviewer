@@ -12,8 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automatic approval is blocked, with its own audit reason, when secret redaction hides part of the
   pending action from the reviewer: a private key cut off before its end marker, key markers around
   text that is not a key, a private-key header used as a field name, key-like text redacted after a
-  private-key header, or a key split across several values of the action. When the action is also
-  elided or truncated, both reasons are recorded.
+  private-key header, or a key split across several values of the action. For a shell command,
+  auto-approval is also blocked when a redaction covers text in command position or across a command
+  separator. When the action is also elided or truncated, both reasons are recorded.
 
 ### Fixed
 
@@ -22,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   surviving with escaped quotes.
 - A private-key header with no key text after it, as in a secret-scanning grep, is redacted alone,
   so the reviewer sees the rest of the command.
+- Key text more than 256 characters after a private-key header is redacted even when it is wrapped
+  narrower than a full line.
 
 ## [3.9.3] - 2026-12-19
 

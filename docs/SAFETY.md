@@ -43,7 +43,8 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   reviewer errors or timeouts.
 - A degraded trusted config (see [Degraded config](CONFIGURATION.md#degraded-config)), or evidence
   where a material part of the action itself was elided, truncated or hidden by secret redaction, blocks
-  automatic approval regardless of confidence.
+  automatic approval regardless of confidence. For a shell command, a redaction that covers text in
+  command position or across a command separator counts as hidden.
 - Final escalations reach the user or are denied according to `escalationMode`; some V2 host
   failures deny directly.
 - With `systemOneEscalation: "reasoning-first"`, a System One escalation, invalid answer, or failure goes
@@ -275,7 +276,8 @@ request like any other.
   depth and does not guarantee that every possible secret is detected. Redaction runs on each string
   before it is serialized and again on the final evidence text.
   A private-key header redacts only itself unless key text follows within 256 characters. Key-like
-  text after a header is redacted inline, and a complete key block is redacted in place.
+  text after a header, down to 16-character runs that mix upper case, lower case and digits, is
+  redacted inline, and a complete key block is redacted in place.
 - SSH commands and executable stdin receive bounded, untrusted action enrichment. Enrichment never
   makes an approval decision on its own. [Evidence enrichment](HOW-IT-WORKS.md#evidence-enrichment)
   describes what is collected.
