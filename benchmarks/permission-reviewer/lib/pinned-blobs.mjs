@@ -40,7 +40,9 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/message-summary.ts":
     "28531fd9a79158418fd0ca90f5c9a9daf705c6af",
   "src/modules/context/services/pending-permission.ts":
-    "87e366d7e3f9585d324f9b60b4a403f32d5fc8b9",
+    "7aab56ca2ca4ad32af7058dc9d5e61011e3b286e",
+  "src/modules/context/services/redaction-command-shape.ts":
+    "8c6b152d58b10b2c67fbbd4be74a2c34b0b88a29",
   "src/modules/context/services/synthetic-parts.ts":
     "d57f10540a5b243a4da49f3dc72deb71d307d322",
   "src/modules/config/services/config.ts":
@@ -79,7 +81,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/review-engine.ts":
     "a1cb0f0c4479f51950955725ed70d3b4e5c85bab",
   "src/modules/review/services/review-result-gates.ts":
-    "183cce730bdc30be3ab0e7478dbea44acbbb01f3",
+    "d9fef32d812ba90ee99ea570412eddd5fb8fc690",
   "src/modules/review/services/protected-config.ts":
     "2cf17c080c0d1bc695715f078b21d5b68c3d4b42",
   "src/modules/analysis/brake/emergency-brake.ts":
@@ -126,8 +128,10 @@ export const PINNED_BLOBS = {
     "30c8898cdc53a467422f0e0341a466ffff6246a5",
   "src/modules/analysis/walk/gnu-long-option-tables.ts":
     "1f476b7a4e329b0096eaaf07ee6079ea4be280ec",
-  "src/utils/redact.ts": "46b9d6ed1c42f8ea0b99e94d5f75a557481d3588",
+  "src/utils/redact.ts": "4d4f9e3f823f62155da428a93d1d47177f45edde",
   "src/utils/evidence-json.ts": "45381827aad167ddace54a518d637a2d4d916e60",
+  "src/utils/redaction-hides-part.ts":
+    "0ddbff1844abb3a687e989229d0cbcfd24b613fe",
   "src/modules/analysis/capability/command-parser.ts":
     "f3b0d5f1aa67b655bbb3f6c277df7664e63d5ce8",
   "src/modules/analysis/capability/bash-analyzer.ts":

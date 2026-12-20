@@ -43,7 +43,7 @@ async function outcomeOf(harness: ServerFixture, id: string): Promise<Input> {
 const incomplete = {
   effect: "ask" as const,
   message:
-    "Automatic approval is blocked: a material part of the pending action was elided or truncated in the reviewer evidence, so the model judged an incomplete view of the action.",
+    "Automatic approval is blocked: a material part of the pending action was elided, truncated or hidden by secret redaction in the reviewer evidence, so the model judged an incomplete view of the action.",
 };
 
 test("v2 reviews read the exact tool input retained by the tool hooks", async () => {

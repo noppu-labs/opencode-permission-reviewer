@@ -19,36 +19,79 @@
  * The marker is stable (idempotent) thanks to `(?!\[REDACTED)` guards.
  */
 
-const REDACT = (type: string): string => `[REDACTED:${type}]`;
+export const REDACT = (type: string): string => `[REDACTED:${type}]`;
 
 const OPENCODE_SESSION_KEY = /^(?:session[_-]?id|session|sid)$/i;
 const OPENCODE_SESSION_ID =
   /^ses_[0-9a-f]{12}[A-Za-z0-9]{14}(?:[A-Za-z0-9]{6})?$/;
 
+// A whole private-key block, bounded to avoid pathological backtracking. The
+// optional ` BLOCK` arm covers ASCII-armored GPG secret keys
+// (`-----BEGIN PGP PRIVATE KEY BLOCK-----`). The group captures the body.
+export const PEM_BLOCK: RegExp =
+  /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----([\s\S]{0,8192}?)-----END (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/g;
+export const PEM_HEADER: RegExp =
+  /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/;
+// What a key looks like within 256 characters of its header: a run of 24 or
+// more base64 characters that holds a digit and a capital letter in its first
+// 64 characters, wherever it sits on its line (after a line number, a `# `, a quote or an escaped `\n`),
+// or an encrypted-PEM or armor header field. A command that only names the
+// header, such as a secret scan, has words, flags and short paths there.
+const PEM_KEY_START: string = String.raw`[\s\S]{0,256}?(?:(?=[A-Za-z0-9+/]{24})(?=[A-Za-z+/]{0,63}[0-9])(?=[a-z0-9+/]{0,63}[A-Z])|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):)`;
+// A header with key text after it and no end marker: the key runs to the end.
+export const PEM_TRUNCATED: RegExp = new RegExp(
+  `${PEM_HEADER.source}(?=${PEM_KEY_START})[\\s\\S]*`,
+  "g",
+);
+// Every header the two key rules leave in place, for splitting the text.
+export const PEM_HEADERS: RegExp = new RegExp(PEM_HEADER.source, "g");
+// PEM_BLOCK, PEM_TRUNCATED and PEM_HEADERS carry the `g` flag for `replace`
+// and `split`. A predicate that calls `test` or `exec` on one of them must use
+// a non-global copy or reset `lastIndex` first.
+// A base64 run long enough to be a line of key body. Runs are matched whole
+// and the character classes checked afterwards, so the scan stays linear.
+export const BASE64_RUN: RegExp = /[A-Za-z0-9+/]{40,}={0,2}/g;
+// Key text after a header the key rules leave in place: a run of 16 or more,
+// so a body wrapped narrower than a full line counts too. A run under 40 is
+// key-shaped only with upper, lower and a digit (see isKeyShapedRun).
+export const KEY_TEXT_RUN: RegExp = /[A-Za-z0-9+/]{16,}={0,2}/g;
+
+// A run is key-shaped when it mixes upper- and lower-case letters and either
+// holds a digit or is at least 60 characters long: a full line of key body
+// can happen to contain no digit.
+export function isKeyShapedRun(run: string): boolean {
+  if (!/[A-Z]/.test(run) || !/[a-z]/.test(run)) return false;
+  return /[0-9]/.test(run) || run.replace(/=+$/, "").length >= 60;
+}
+
+function redactKeyShapedRuns(text: string): string {
+  return text.replace(KEY_TEXT_RUN, (run) =>
+    isKeyShapedRun(run) ? REDACT("pem") : run,
+  );
+}
+
+type Rule = {
+  re: RegExp;
+  replace: (match: string, groups: string[]) => string;
+};
+
+// Private keys run first, on the whole text.
+export const KEY_RULES: ReadonlyArray<Rule> = [
+  // PEM private key blocks, redacted in place.
+  { re: PEM_BLOCK, replace: () => REDACT("pem") },
+  // Truncated PEM (BEGIN with no matching END within the complete-block
+  // window above, and key text after it): redact from the BEGIN marker to the
+  // end of the string so a long private key whose END was chopped by an
+  // upstream truncation cannot leak its tail. The lookahead scans at most 256
+  // characters and each of its checks at most 64, and the `*` tail is a single
+  // greedy linear scan, so the rule is safe from pathological backtracking.
+  { re: PEM_TRUNCATED, replace: () => REDACT("pem") },
+];
+
 // Order matters: run specific token formats first, then URL userinfo, then
 // auth headers, then generic credential assignments. Each value-level rule
 // carries a `(?!\[REDACTED)` guard so a second pass is a no-op.
-const RULES: ReadonlyArray<{
-  re: RegExp;
-  replace: (match: string, groups: string[]) => string;
-}> = [
-  // PEM private key blocks (bounded to avoid pathological backtracking). The
-  // optional ` BLOCK` arm covers ASCII-armored GPG secret keys
-  // (`-----BEGIN PGP PRIVATE KEY BLOCK-----`), which the simpler alternation
-  // missed because of the trailing ` BLOCK`.
-  {
-    re: /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----[\s\S]{0,8192}?-----END (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/g,
-    replace: () => REDACT("pem"),
-  },
-  // Truncated PEM (BEGIN with no matching END within the complete-block
-  // window above): redact from the BEGIN marker to the end of the string so a
-  // long private key whose END was chopped by an upstream truncation cannot
-  // leak its tail. The `*` quantifier is a single greedy linear scan (no
-  // alternation), so it is safe from pathological backtracking.
-  {
-    re: /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----[\s\S]*/g,
-    replace: () => REDACT("pem"),
-  },
+const RULES: ReadonlyArray<Rule> = [
   // AWS access key ids: long-term (AKIA) and temporary/session (ASIA).
   { re: /\bA(?:KIA|SIA)[0-9A-Z]{16}\b/g, replace: () => REDACT("aws") },
   // GitHub tokens (ghu_ covers user-to-server OAuth tokens).
@@ -142,9 +185,9 @@ const RULES: ReadonlyArray<{
   },
 ];
 
-export function redactSecrets(input: string): string {
+export function applyRules(input: string, rules: ReadonlyArray<Rule>): string {
   let result = input;
-  for (const rule of RULES) {
+  for (const rule of rules) {
     rule.re.lastIndex = 0;
     result = result.replace(rule.re, (match, ...rest) => {
       // rest ends with (offset, string) when a full function is used; keep only
@@ -155,4 +198,27 @@ export function redactSecrets(input: string): string {
     });
   }
   return result;
+}
+
+/** The credential rules alone: every rule but the two key rules, with no
+ *  backstop. */
+export function redactCredentialsOnly(input: string): string {
+  return applyRules(input, RULES);
+}
+
+export function redactSecrets(input: string): string {
+  // A header the key rules leave in place is either only named, as by a
+  // secret scan, or starts a key whose text begins more than 256 characters
+  // later. Each such header becomes a marker on its own and the text around
+  // it stays readable. The text between headers goes through the credential
+  // rules first, so a credential there is redacted whole, and only then
+  // through the backstop: every key-shaped base64 run after a header is
+  // redacted on its own.
+  return applyRules(input, KEY_RULES)
+    .split(PEM_HEADERS)
+    .map((part, index) => {
+      const redacted = applyRules(part, RULES);
+      return index === 0 ? redacted : redactKeyShapedRuns(redacted);
+    })
+    .join(REDACT("pem"));
 }
