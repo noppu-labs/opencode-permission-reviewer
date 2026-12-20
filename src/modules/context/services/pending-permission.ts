@@ -10,6 +10,7 @@ import {
   redactionHidesTail,
 } from "../../../utils/redaction-hides-part.ts";
 import { elideMiddle, stableJson } from "./prompt-budget.ts";
+import { redactionChangesCommandShape } from "./redaction-command-shape.ts";
 
 /** Bound the pending command before serialization, eliding its middle rather
  *  than letting a head-only truncation cut the tail (where trailing
@@ -122,8 +123,14 @@ export function pendingPermissionSection(
     tool: request.tool,
   };
   const text = stableJson(section, config.maxPartChars * 2);
-  const elidedOrTruncated = elided || text.includes('<truncated characters="');
-  const redactionHidesAction = redactionHidesSection(section);
+  // A truncated section is already incomplete and no longer reads as JSON.
+  const truncated = text.includes('<truncated characters="');
+  const elidedOrTruncated = elided || truncated;
+  const redactionHidesAction =
+    redactionHidesSection(section) ||
+    (request.permission === "bash" &&
+      !truncated &&
+      redactionChangesCommandShape(section, text));
   return {
     text,
     actionEvidenceComplete: !elidedOrTruncated && !redactionHidesAction,
