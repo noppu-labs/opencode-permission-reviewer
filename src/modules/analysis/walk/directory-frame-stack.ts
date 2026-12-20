@@ -50,10 +50,10 @@ export class FrameStack {
   /** Set when a `)` closed a group inside a command: what the words after it are. */
   protected continuation: "args" | "head" | undefined;
 
-  constructor(
-    protected readonly space: DirectorySpace,
-    start: Where,
-  ) {
+  protected readonly space: DirectorySpace;
+
+  constructor(space: DirectorySpace, start: Where) {
+    this.space = space;
     this.run = start;
     this.list = new AndOrList(start);
   }

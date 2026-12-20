@@ -338,6 +338,36 @@ any other.
   and project-config `instructions`) are not part of its system prompt. If the isolated directory
   cannot be established, the review cannot auto-approve; it does not run with degraded isolation.
 
+### Where bash writes land
+
+For a `bash` request, the plugin works out the directory each command runs in and classifies
+each write it records as workspace, temporary or external by where the write lands. It follows
+`cd`, `pushd` and `popd` through conditions, loops, functions and subshells, and it treats
+`git -C` the same way. A command's directory is one of three things:
+
+- Known: the write is classified against that directory.
+- One of a few candidates, for example after `if cd /srv; then …; fi` or `cd /srv || true`:
+  every candidate counts, so no kind the write could be is ruled out.
+- Unknown: the write counts as both workspace and external. This covers commands run through
+  another shell or a wrapper that may change directory (`sh -c`, `env -C`, `sudo -D`, `ssh`,
+  containers), shells that read startup files, and directories that come from expansions.
+
+A `git` command that changes a repository outside the workspace also counts as a workspace write,
+since the workspace may be a worktree of that repository.
+
+Limits:
+
+- Only the writes the analysis models are classified: redirections, here-documents, file commands
+  such as `cp`, `mv`, `tee`, `touch`, `mkdir`, `sed -i` and `perl -i`, extraction with `tar` and
+  `unzip`, and git. Other writers, such as `tar -c`, `zip`, `split`, `mktemp`, `trap` handlers or
+  a script's own file access, are not placed by directory.
+- Paths are read as text, so symlinks are not resolved.
+- A `BASH_ENV` or startup file that changes directory without appearing in the command text is
+  not seen.
+- Git settings that move the work tree (`core.worktree`, a `.git` file, `GIT_*` variables set
+  outside the command) and git options that write elsewhere (`archive -o`, `bundle create`,
+  `format-patch -o`) are not followed.
+
 ### Evidence and intent
 
 - Known common credential formats are redacted from reviewer evidence. Redaction is defense in

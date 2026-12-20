@@ -14,6 +14,9 @@ import type { AnalysisRoots, CapabilityFacts } from "./capability-facts.ts";
  *  the command's heredocs write. */
 export interface CommandContext extends AnalysisRoots {
   heredocOutputs: ReadonlySet<string>;
+  /** A word in the command names a variable that moves where git writes
+   *  (`namesGitLocation`). */
+  gitLocationVariable: boolean;
 }
 
 const CHILD_PROCESS_INTERPRETERS = [

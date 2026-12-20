@@ -67,6 +67,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   known from the command text are shown with an unknown directory instead of a guessed one.
 - A line break after `&&`, `||` or `|` now keeps the operator, so evidence and the status display
   follow the command on the next line.
+- Capability facts now place each write the analysis records in the directory its command runs
+  in. Relative writes after `cd`, `pushd`, conditions, loops and functions, and the writes of
+  `git -C`, count as workspace, temporary or external by where they land. When the directory is
+  one of several, none of them is ruled out. When it cannot be known, as for a command run through
+  `sh -c`, `env -C`, `sudo -D`, `ssh` or a login shell, the write counts as both workspace and
+  external.
+- `touch`, `mkdir`, `sed -i`, `perl -i`, `tar` extraction and `unzip` now record their writes.
+  With more writes recorded, some commands report a higher-ranked action class than before, for
+  example `external-write` for `sudo touch /srv/x`, and `policyRules` that match on `actionClass`
+  see the new class.
 
 ## [3.9.3] - 2026-12-19
 

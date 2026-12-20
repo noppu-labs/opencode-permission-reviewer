@@ -40,10 +40,13 @@ export function unknownWhere(reason: string): Where {
  *  (CDPATH, HOME, `set -P`) is made unknown elsewhere (directory-scan.ts, command-heads.ts). */
 export class DirectorySpace {
   private readonly order = new Map<string, number>();
+  private readonly start: string;
 
   /** `start` is the start directory as the caller gives it, taken to be canonical (see
    *  `contains`). */
-  constructor(private readonly start: string) {}
+  constructor(start: string) {
+    this.start = start;
+  }
 
   at(directory: string): Where {
     return this.whereOf([directory], AMBIGUOUS_AFTER_CD);

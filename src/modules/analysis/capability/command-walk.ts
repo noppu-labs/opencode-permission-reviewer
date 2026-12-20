@@ -28,6 +28,11 @@ export interface Walked {
   stdinCode: boolean;
   /** Every command the walks resolve, wrapper or not, in walk order. */
   heads: PeeledHead[];
+  /** For each of `effective`, the index in `parts` of the segment it came
+   *  from. */
+  owners: number[];
+  /** For each of `parts`, the heads its walk added to `heads`. */
+  segmentHeads: PeeledHead[][];
 }
 
 export function newWalked(): Walked {
@@ -41,6 +46,8 @@ export function newWalked(): Walked {
     remote: [],
     stdinCode: false,
     heads: [],
+    owners: [],
+    segmentHeads: [],
   };
 }
 
@@ -54,7 +61,10 @@ export function walkSegments(
   let stopped = false;
   for (const segment of segments) {
     into.segments.push(segment);
+    const part = into.parts.length;
+    const headsBefore = into.heads.length;
     const analysis = analyzeSegmentRedirections(segment, budget, into.heads);
+    into.segmentHeads.push(into.heads.slice(headsBefore));
     into.parts.push({
       segment,
       effective: analysis.commands,
@@ -66,6 +76,7 @@ export function walkSegments(
     stopped = stopped || analysis.truncated;
     for (const [index, cmd] of analysis.commands.entries()) {
       into.effective.push(cmd);
+      into.owners.push(part);
       into.redirections.push(
         elementAt(analysis.redirections, index, "analysis.redirections"),
       );

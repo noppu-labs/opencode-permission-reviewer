@@ -153,9 +153,9 @@ export const PINNED_BLOBS = {
   "src/utils/redaction-hides-part.ts":
     "0ddbff1844abb3a687e989229d0cbcfd24b613fe",
   "src/modules/analysis/capability/command-parser.ts":
-    "f3b0d5f1aa67b655bbb3f6c277df7664e63d5ce8",
+    "b5ee8072a69eb9ebeff43a6cb044e3bd18b9164a",
   "src/modules/analysis/capability/bash-analyzer.ts":
-    "1d8813dcf86953f84ea30a65e894ae1d0eae74b7",
+    "5bcc022b90c586548b87c27dd3149c67b8a5e885",
   "src/modules/analysis/capability/bash-command-tables.ts":
     "cd2340a5e08bc3b2828e023f8ce4d5fc385bc496",
   "src/modules/analysis/capability/bash-facts.ts":
@@ -210,7 +210,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-substitution-frames.ts":
     "821a5ebd99243275446315a17ea58b1e38125537",
   "src/modules/analysis/shell/shell-substitution-lex.ts":
-    "3e5635c51c9603f5deebb7523092540c54f9eb33",
+    "04410dfd07b5fef88109dd945a54f449939c9238",
   "src/modules/analysis/shell/shell-substitution-heredoc.ts":
     "937578f6d5839cda6d8e08f35337a0e7591131be",
   "src/modules/analysis/shell/shell-substitution-pairs.ts":
@@ -244,7 +244,7 @@ export const PINNED_BLOBS = {
   "src/modules/reviewer/services/system-one-results.ts":
     "5b83675ff9e26453bbd32633bb9c27b58e108315",
   "src/modules/analysis/capability/capability-facts.ts":
-    "1df5af1b01e96b26de9763f313496baea819f78a",
+    "0608cefae93445004f89355fc147347420b7b346",
   "src/modules/analysis/capability/capability-report.ts":
     "af5c6ddf1ee9e541ec9a83f60805f6d5514d4c81",
   "src/modules/analysis/capability/segment-heads.ts":
@@ -254,15 +254,15 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/sensitive-path-reads.ts":
     "ce931101b619252f9373ef1af89e0a00f1e51cdc",
   "src/modules/analysis/capability/effective-command-classifiers.ts":
-    "0ec592a093fbbbca948a00ec1d4f419365a0a2a0",
+    "39a5388d7e29b4e2c82e703005268065cf3f2290",
   "src/modules/analysis/capability/executable-recognition.ts":
     "c289866b2cb2437bb3a0d876163e815cf203ee9d",
   "src/modules/analysis/capability/execution-classifiers.ts":
-    "2dfd203a0acb3b5fb4dd8aba465a67b586f40221",
+    "f88c15a2d25113c5ce7101e8d8b5cb6f480bdaf4",
   "src/modules/analysis/capability/file-effect-classifiers.ts":
-    "d96c40634b0246947755f26b1bad5c1b70831094",
+    "51df2ad74769b7d9018867af4fc0ade84be1c80e",
   "src/modules/analysis/capability/network-classifiers.ts":
-    "5a3cf13de16432a487e7282eb8330234f07661f2",
+    "2a4f13b92ffa9c8c02ec8b69dc651c9d432f5ddd",
   "src/modules/analysis/capability/process-classifiers.ts":
     "b578ec0a5ff7535fab34e1fc2a1ca74af454b699",
   "src/modules/analysis/capability/mutation-operands.ts":
@@ -314,7 +314,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/heredoc/heredoc-operator-scan.ts":
     "575f60cec3ceac759dcbf84741a4707bfae9efb3",
   "src/modules/analysis/capability/command-walk.ts":
-    "f73358820bae9545bb60600c51af7d66622b1f8a",
+    "0456778d23dcd9bfc839a63c0c1e5e2e1d055c80",
   "src/modules/analysis/capability/heredoc/heredoc-body-commands.ts":
     "9dd3b6796daabab97c397e5b8ab53c56c4f79b16",
   "src/modules/analysis/capability/heredoc/heredoc-sanitized.ts":
@@ -365,4 +365,18 @@ export const PINNED_BLOBS = {
     "880b67e3a46da4792ca707726c7baa714522fe89",
   "src/modules/analysis/capability/heredoc/heredoc-body-collector.ts":
     "db31cc860c995be55b8dd1a79e4e66c63afc5c0a",
+  "src/modules/analysis/capability/command-line-directories.ts":
+    "cc97ac5de1618f9a36083faf0245ecfac645364f",
+  "src/modules/analysis/capability/command-run-directories.ts":
+    "033119a9d32951222b8024fa3bef0d9bc96a51d3",
+  "src/modules/analysis/capability/detached-segments.ts":
+    "807fface91516e0bc65f332fc62b27de0c822f1b",
+  "src/modules/analysis/capability/git-write-scope.ts":
+    "799233cfefe17791c28388fd803b297ed3962e8e",
+  "src/modules/analysis/capability/operand-writes.ts":
+    "e64f8baa8411adad5666a14dbe060226d338ab94",
+  "src/modules/analysis/capability/option-scan.ts":
+    "327d6dd2faf8c9b3d321338b64ac0f5278d7db09",
+  "src/modules/analysis/capability/archive-extraction-targets.ts":
+    "33fe0ddb2c60e931122132aefff575b0142c1e25",
 };

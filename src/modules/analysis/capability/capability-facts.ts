@@ -1,7 +1,12 @@
 // The fact record analyzeCapability threads through its passes, and the write-effect update they share.
 
+import { resolve } from "node:path";
 import type { EvidenceConfidence } from "../../../kernel/actor-context-types.ts";
 import type { CapabilityActionClass } from "../../../kernel/reviewer-config.ts";
+import {
+  type CommandDirectory,
+  directoryCandidates,
+} from "../walk/command-directories.ts";
 import { classifyPath } from "./bash-mutation.ts";
 
 export type ClassConfidence = Extract<
@@ -39,11 +44,20 @@ export interface CapabilityFacts {
   classConfidence: ClassConfidence;
 }
 
-/** The directories write targets are classified against. */
+/** The directories write targets are classified against. `directory` and
+ *  `worktree` are the workspace; `where` is the directory the command that
+ *  names a target runs in, and absent means `directory`. */
 export interface AnalysisRoots {
   directory: string;
   worktree: string;
+  where?: CommandDirectory;
 }
+
+/** A target that does not depend on the directory it is named from. */
+const NOT_RELATIVE = /^(?:[/&]|~(?:\/|$)|[A-Za-z]:[\\/]|$)/;
+/** A target whose first path component the shell expands (`$HOME/x`, `$(…)`, `~user/x`,
+ *  `{/a,b}`): it may name an absolute path, so where it lands need not depend on the directory. */
+const EXPANDED_LEAD = /^(?:~|[^/]*[$`{])/;
 
 export function newCapabilityFacts(): CapabilityFacts {
   return {
@@ -74,13 +88,38 @@ export function newCapabilityFacts(): CapabilityFacts {
   };
 }
 
-/** Record the temporary, workspace or external write a target path makes. */
+/** Record the temporary, workspace or external write a target path makes.
+ *  A relative target lands in each directory the command may run in; where
+ *  that is unknown, it may land anywhere. */
 export function recordWrite(
   facts: CapabilityFacts,
   target: string,
   roots: AnalysisRoots,
 ): void {
-  const cls = classifyPath(target, roots.directory, roots.worktree);
+  const { directory, worktree, where } = roots;
+  if (where === undefined || NOT_RELATIVE.test(target)) {
+    recordPath(facts, classifyPath(target, directory, worktree));
+    return;
+  }
+  // Never fewer scopes than the session-root reading such a target had before directories.
+  if (EXPANDED_LEAD.test(target))
+    recordPath(facts, classifyPath(target, directory, worktree));
+  const candidates = directoryCandidates(where);
+  // From an unknown directory a relative target may land anywhere, the workspace among the
+  // places (`../x` from a directory inside it).
+  if (candidates.length === 0) {
+    recordPath(facts, classifyPath(target, directory, worktree));
+    facts.workspaceWrite = true;
+    facts.externalWrite = true;
+  }
+  for (const from of candidates)
+    recordPath(facts, classifyPath(resolve(from, target), directory, worktree));
+}
+
+function recordPath(
+  facts: CapabilityFacts,
+  cls: ReturnType<typeof classifyPath>,
+): void {
   if (cls.temporary) facts.temporaryWrite = true;
   if (cls.workspace) facts.workspaceWrite = true;
   if (cls.external) facts.externalWrite = true;

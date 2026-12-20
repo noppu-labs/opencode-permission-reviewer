@@ -16,8 +16,18 @@ import {
 } from "./shell-substitution.ts";
 import { knownArithmetic } from "./shell-substitution-arithmetic.ts";
 import { uncertainRegion } from "./shell-substitution-trust.ts";
+import type { ShellSegment } from "./shell-token.ts";
 
 type CommandBody = Extract<SubstitutionBody, { kind: "command" }>;
+
+/** The segments lexed from a command substitution's body, which follow the
+ *  segment that holds the substitution: they run in a subshell, not on the
+ *  command's own line. */
+const SUBSTITUTION_SEGMENTS = new WeakSet<ShellSegment>();
+
+export function isSubstitutionSegment(segment: ShellSegment): boolean {
+  return SUBSTITUTION_SEGMENTS.has(segment);
+}
 
 /** Lex the body of a command substitution into segments of its own, under
  *  the same budget, and keep the commands its heredocs run. */
@@ -38,8 +48,10 @@ function lexBody(
   budget.substitutionCharsRemaining -= text.length;
   if (budget.substitutionCharsRemaining < 0) budget.tokensRemaining = 0;
   else {
-    for (const segment of lexSegments(text, budget))
+    for (const segment of lexSegments(text, budget)) {
+      SUBSTITUTION_SEGMENTS.add(segment);
       lex.substitutions.push(segment);
+    }
   }
   if (budget.tokensRemaining <= 0) lex.outOfTokens = true;
 }
