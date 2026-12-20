@@ -274,11 +274,13 @@ timeout, and bounded output. The repository is never modified.
 The targets of `restore` and `checkout` are read with or without `--`. Without `--`, every
 `checkout` operand is reported as a possible target, since it may name a revision, a branch or a
 path. With `-f`, the target list also covers the whole repository, because a forced checkout
-discards every unstaged change. Paths read with
-`--pathspec-from-file` appear as a `<pathspec-from-file>` marker among the unresolved planned paths.
-In the snapshot, push destinations are listed before the file lists, so a long list does not cut
-them off. `git clean -x` and `git clean -X` also
-remove ignored files, which the record does not list.
+discards every unstaged change, including one that creates or detaches a branch. Paths read with
+`--pathspec-from-file` appear as a `<pathspec-from-file>` marker among the unresolved planned
+paths. For `reset`, `clean` and `switch`, the snapshot lists the repository's unstaged and
+untracked files as a whole, not only the paths the command names. `git clean -x` and
+`git clean -X` also remove ignored files, which the record does not list. In the snapshot, push
+destinations and the planned targets are listed before the file lists, so a long list does not cut
+them off.
 
 Repository-configured conversion filters (`clean`, `smudge`, `process`) and diff `textconv` drivers
 are enumerated before every snapshot and neutralized with config overrides, including dotted names.
