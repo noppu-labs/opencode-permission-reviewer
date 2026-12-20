@@ -1,4 +1,3 @@
-/** What the host knows about one provider. Either member may be absent. */
 export interface ProviderCredentials {
   readonly apiKey?: string;
   readonly baseURL?: string;
@@ -10,7 +9,6 @@ export type ProviderCredentialResolver = (
   signal: AbortSignal,
 ) => Promise<ProviderCredentials | undefined>;
 
-/** Per-review options of `SystemOneReviewerBackend.review`. */
 export interface ReviewOptions {
   readonly resolveCredentials?: ProviderCredentialResolver | undefined;
 }

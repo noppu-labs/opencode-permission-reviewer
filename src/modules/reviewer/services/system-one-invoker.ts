@@ -16,7 +16,11 @@ import {
 } from "../../context/services/prompt/policy.ts";
 import type { ProviderCredentialResolver } from "../ports.ts";
 import type { SystemOneState } from "./review.ts";
-import { genericEndpoint, withoutRedirects } from "./system-one-endpoint.ts";
+import {
+  type Fetch,
+  genericEndpoint,
+  withoutRedirects,
+} from "./system-one-endpoint.ts";
 import { withoutKey } from "./system-one-key-scrub.ts";
 import { SYSTEM_ONE_QUESTIONS } from "./system-one-questions.ts";
 
@@ -53,8 +57,6 @@ const SYSTEM_ONE_RETRY = {
   apiConnectionError: false,
   apiTimeoutError: false,
 };
-
-type Fetch = TypeSafeClient["fetch"];
 
 function buildClient(
   config: ReviewerConfig,
@@ -111,7 +113,12 @@ function genericInvoker(
     const host = explicit
       ? undefined
       : await resolveCredentials?.(generic.providerID, bounded);
-    const endpoint = genericEndpoint({ generic, host, label: config.model });
+    const endpoint = genericEndpoint({
+      generic,
+      host,
+      label: config.model,
+      hostLookup: !explicit && resolveCredentials !== undefined,
+    });
     const client = buildClient(
       config,
       { ...endpoint, modelID },
@@ -139,8 +146,10 @@ export function createSystemOneInvoker(
     throw new Error(
       `${config.model} is known to reject the reviewer's request (${reason})`,
     );
-  // A generic provider is resolved only from `config.systemOneProvider`.
-  if (provider.generic && config.systemOneProvider)
+  if (provider.generic) {
+    // A generic provider is resolved only from `config.systemOneProvider`.
+    if (config.systemOneProvider === undefined)
+      throw new Error(`Missing systemOneProvider for ${config.model}`);
     return genericInvoker(
       config,
       config.systemOneProvider,
@@ -148,6 +157,7 @@ export function createSystemOneInvoker(
       fetchImpl,
       resolveCredentials,
     );
+  }
   const { keyEnv } = provider;
   // Every built-in provider names its key variable.
   const apiKey = keyEnv === undefined ? undefined : process.env[keyEnv]?.trim();

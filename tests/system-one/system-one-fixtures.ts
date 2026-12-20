@@ -88,7 +88,6 @@ export function response(overrides: Record<string, unknown> = {}): {
   };
 }
 
-/** The System One answer as an HTTP response that echoes `model`. */
 export const systemOneResponse = (model: string): Response =>
   Response.json({ ...response(), model });
 

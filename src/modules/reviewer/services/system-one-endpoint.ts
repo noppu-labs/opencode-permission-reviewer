@@ -1,7 +1,6 @@
-// Base URL and key for the generic System One provider. Both come from the
-// trusted file and environment, or from host provider settings the adapter
-// already read at the isolated location. Errors name the setting to fix and
-// never carry a key. Requests to that endpoint never follow a redirect.
+// Base URL and key for the generic System One provider, from the trusted config
+// and environment or from host provider settings. Errors name the setting to
+// fix and never carry a key.
 import type { TypeSafeClient } from "@typesafe-ai/sdk";
 import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
 import { normalizeSystemOneBaseURL } from "../../config/models/system-one-provider-config.ts";
@@ -9,8 +8,8 @@ import type { ProviderCredentials } from "../ports.ts";
 
 const ENV_REFERENCE = /^\{env:([A-Za-z_][A-Za-z0-9_]*)\}$/;
 
-/** Trimmed text, with an exact `{env:NAME}` read from the environment. Any
- *  other text that holds `{env:` or `{file:` is not resolved. */
+/** Trimmed text; an exact `{env:NAME}` reads the environment. Text with any
+ *  other `{env:` or `{file:` counts as absent. */
 export const resolveConfigReference = (
   value: string | undefined,
 ): string | undefined => {
@@ -34,12 +33,15 @@ const resolveBaseURL = (
   generic: SystemOneProviderConfig,
   host: ProviderCredentials | undefined,
   label: string,
+  hostLookup: boolean,
 ): string => {
   if (generic.baseURL !== undefined) return generic.baseURL;
   const raw = resolveConfigReference(host?.baseURL);
   if (raw === undefined)
     throw new Error(
-      `Missing base URL for ${label}: set systemOneProvider.baseURL or the provider's base URL in the global OpenCode config`,
+      hostLookup
+        ? `Missing base URL for ${label}: set systemOneProvider.baseURL or the provider's base URL in the global OpenCode config`
+        : `Missing base URL for ${label}: set systemOneProvider.baseURL`,
     );
   const normalized = normalizeSystemOneBaseURL(
     raw,
@@ -56,9 +58,11 @@ export const genericEndpoint = (input: {
   generic: SystemOneProviderConfig;
   host?: ProviderCredentials | undefined;
   label: string;
+  /** Whether the host's provider settings were looked up. */
+  hostLookup?: boolean;
 }): { baseURL: string; apiKey: string } => {
-  const { generic, host, label } = input;
-  const baseURL = resolveBaseURL(generic, host, label);
+  const { generic, host, label, hostLookup = false } = input;
+  const baseURL = resolveBaseURL(generic, host, label, hostLookup);
   const apiKey = resolveKey(generic, host);
   if (apiKey === undefined)
     throw new Error(
@@ -69,7 +73,7 @@ export const genericEndpoint = (input: {
   return { baseURL, apiKey };
 };
 
-type Fetch = TypeSafeClient["fetch"];
+export type Fetch = TypeSafeClient["fetch"];
 
 const REDIRECT_ERROR =
   "System One endpoint answered with a redirect; redirects are not followed";

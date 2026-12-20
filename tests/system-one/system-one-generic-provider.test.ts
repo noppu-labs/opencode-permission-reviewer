@@ -373,6 +373,15 @@ describe("generic System One endpoint and key choice", () => {
     );
     expect(missingURL).toMatch(/Missing base URL for omniroute\/decision-1/);
     expect(missingURL).toContain("systemOneProvider.baseURL");
+    expect(missingURL).not.toContain("OpenCode config");
+    const afterLookup = messageOf(() =>
+      genericEndpoint({
+        generic: { providerID: "o", apiKeyEnv: VAR },
+        label,
+        hostLookup: true,
+      }),
+    );
+    expect(afterLookup).toContain("global OpenCode config");
     const badURL = messageOf(() =>
       genericEndpoint({
         generic: { providerID: "o", apiKeyEnv: VAR },
