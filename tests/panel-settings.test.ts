@@ -2,12 +2,13 @@ import { expect, test } from "bun:test";
 import {
   type KeySpec,
   PANEL_KEYS,
+  type PanelEdit,
   type PanelKey,
 } from "../src/modules/config/models/panel-keys.ts";
 import { resolveConfig } from "../src/modules/config/services/config.ts";
+import { looseningOf } from "../src/modules/config/services/panel-loosening.ts";
 import {
   decodePanelSettings,
-  looseningOf,
   panelSettingsOf,
   resolvePanelSettings,
   samePanelValue,
@@ -16,6 +17,9 @@ import {
 } from "../src/modules/config/services/panel-settings.ts";
 
 const KEYS = Object.keys(PANEL_KEYS) as PanelKey[];
+
+/** An edit as it could arrive from outside the type system. */
+const unchecked = (edit: object): PanelEdit => edit as PanelEdit;
 
 test("enforcementMode accepts observe and enforce only", () => {
   expect(
@@ -32,15 +36,15 @@ test("enforcementMode accepts observe and enforce only", () => {
       value: "observe",
     }),
   ).toBeUndefined();
-  const refused = validatePanelEdit({
-    kind: "set",
-    key: "enforcementMode",
-    value: "strict",
-  });
+  const refused = validatePanelEdit(
+    unchecked({ kind: "set", key: "enforcementMode", value: "strict" }),
+  );
   expect(refused).toContain("observe");
   expect(refused).toContain("enforce");
   expect(
-    validatePanelEdit({ kind: "set", key: "enforcementMode", value: true }),
+    validatePanelEdit(
+      unchecked({ kind: "set", key: "enforcementMode", value: true }),
+    ),
   ).toBeDefined();
 });
 
@@ -51,8 +55,11 @@ test("a key that is not optional cannot be unset", () => {
 });
 
 test("enforce to observe loosens, observe to enforce does not", () => {
-  const edit = (value: string) =>
-    ({ kind: "set", key: "enforcementMode", value }) as const;
+  const edit = (value: "observe" | "enforce"): PanelEdit => ({
+    kind: "set",
+    key: "enforcementMode",
+    value,
+  });
   expect(
     looseningOf(edit("observe"), { enforcementMode: "enforce" }),
   ).toContain("never enforces policy rules or actor gates");
@@ -113,6 +120,44 @@ function endpoints(spec: KeySpec): unknown[] {
   }
 }
 
+test("an unknown key is refused, not thrown on", () => {
+  for (const key of ["policyRules", "actorProfiles", "__proto__", "toString"]) {
+    expect(
+      validatePanelEdit(unchecked({ kind: "set", key, value: "x" })),
+    ).toContain("not a setting");
+    expect(validatePanelEdit(unchecked({ kind: "unset", key }))).toContain(
+      "not a setting",
+    );
+  }
+});
+
+test("the table never reaches the policy rules, actor profiles or risk policy", () => {
+  for (const key of KEYS) {
+    const [first] = PANEL_KEYS[key].path;
+    expect(["policyRules", "actorProfiles", "riskPolicy"]).not.toContain(first);
+  }
+  for (const name of ["policyRules", "actorProfiles", "riskPolicy"]) {
+    expect(KEYS as string[]).not.toContain(name);
+  }
+});
+
+test("each enum key's options are exactly the values the loader honours", () => {
+  for (const key of KEYS) {
+    const spec: KeySpec = PANEL_KEYS[key];
+    if (spec.kind !== "enum") continue;
+    const candidates = [...spec.options, "strict", "", "Enforce", " observe"];
+    for (const candidate of candidates) {
+      const raw = spec.path.reduceRight<Record<string, unknown>>(
+        (inner, step) => ({ [step]: inner }),
+        candidate as never,
+      );
+      expect(resolvePanelSettings(raw)[key] === candidate).toBe(
+        spec.options.includes(candidate),
+      );
+    }
+  }
+});
+
 test("every table key round-trips through the loader", () => {
   for (const key of KEYS) {
     const spec: KeySpec = PANEL_KEYS[key];
@@ -146,7 +191,6 @@ test("decodePanelSettings returns undefined for non-objects, wrong-typed fields 
   expect(decodePanelSettings([])).toBeUndefined();
   expect(decodePanelSettings({ enforcementMode: "strict" })).toBeUndefined();
   expect(decodePanelSettings({ enforcementMode: 1 })).toBeUndefined();
-  // One bad field voids the whole object, never a partial result.
   expect(
     decodePanelSettings({ enforcementMode: "enforce", escalationMode: "x" }),
   ).toBeUndefined();

@@ -6,22 +6,20 @@ import {
 } from "../models/panel-keys.ts";
 import { parseJsoncStrict } from "./jsonc.ts";
 import { readConfigText } from "./layer-read.ts";
-import { resolvePanelSettings, validatePanelEdit } from "./panel-settings.ts";
+import {
+  resolvePanelSettings,
+  validatePanelEdit,
+  valueAt,
+} from "./panel-settings.ts";
 import {
   configText,
   EMPTY_OBJECT,
   errorMessage,
   loadChange,
+  type ReadResult,
   replaceFile,
+  type WriteResult,
 } from "./settings-file-io.ts";
-
-type ReadResult =
-  | { status: "ok" | "missing"; settings: PanelSettings }
-  | { status: "error"; message: string };
-
-type WriteResult =
-  | { ok: true; settings: PanelSettings }
-  | { ok: false; message: string };
 
 function notJsonc(path: string, error: unknown): string {
   return `${path} is not valid JSONC (${errorMessage(error)})`;
@@ -31,7 +29,7 @@ function notJsonc(path: string, error: unknown): string {
  *  loader's defaults and clamping applied; a missing file gives the defaults.
  *  Synchronous and free of npm imports so the TUI can call it while
  *  rendering. */
-export function readSettingsFile(path: string): ReadResult {
+export function readSettingsFile(path: string): ReadResult<PanelSettings> {
   const read = readConfigText(path);
   if (read.status === "error") return read;
   if (read.status === "missing") {
@@ -45,15 +43,6 @@ export function readSettingsFile(path: string): ReadResult {
   } catch (error) {
     return { status: "error", message: notJsonc(path, error) };
   }
-}
-
-function valueAt(root: unknown, path: readonly string[]): unknown {
-  let node = root;
-  for (const step of path) {
-    if (!isRecord(node)) return undefined;
-    node = node[step];
-  }
-  return node;
 }
 
 /** The first container on `path` that exists but is not an object, named in
@@ -102,7 +91,7 @@ function isNoop(raw: Record<string, unknown>, edit: PanelEdit): boolean {
 function outcome(
   edited: Record<string, unknown>,
   edit: PanelEdit,
-): WriteResult {
+): WriteResult<PanelSettings> {
   const settings = resolvePanelSettings(edited);
   const stored = valueAt(edited, PANEL_KEYS[edit.key].path);
   const asRequested =
@@ -118,7 +107,7 @@ async function apply(
   path: string,
   edit: PanelEdit,
   commit: boolean,
-): Promise<WriteResult> {
+): Promise<WriteResult<PanelSettings>> {
   const refused = validatePanelEdit(edit);
   if (refused !== undefined) return { ok: false, message: refused };
   try {
@@ -143,21 +132,23 @@ async function apply(
   }
 }
 
-/** Apply one edit to the global config at `path`, leaving every byte outside
- *  the edited value (comments, trailing commas, other keys) as it was. An edit
- *  whose value is already stored succeeds without touching the file; one the
- *  loader would clamp or drop is refused before anything is written. */
+/** Apply one edit to the config file at `path` (the caller passes the global
+ *  file), leaving every byte outside the edited value as it was. An edit whose
+ *  value is already stored succeeds without touching the file; one the loader
+ *  would clamp or drop is refused before anything is written. It does not ask
+ *  for confirmation: a caller that confirms a loosening checks `looseningOf`
+ *  against a fresh `readSettingsFile` just before calling this. */
 export function writeSetting(
   path: string,
   edit: PanelEdit,
-): Promise<WriteResult> {
+): Promise<WriteResult<PanelSettings>> {
   return apply(path, edit, true);
 }
 
-/** The result `writeSetting` would give, without writing. */
+/** The validation result `writeSetting` would give, without writing. */
 export function previewSetting(
   path: string,
   edit: PanelEdit,
-): Promise<WriteResult> {
+): Promise<WriteResult<PanelSettings>> {
   return apply(path, edit, false);
 }

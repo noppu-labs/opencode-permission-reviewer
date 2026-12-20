@@ -5,6 +5,14 @@ import type { Change } from "./brake-settings-edit.ts";
 
 export const EMPTY_OBJECT = "{}";
 
+export type ReadResult<Settings> =
+  | { status: "ok" | "missing"; settings: Settings }
+  | { status: "error"; message: string };
+
+export type WriteResult<Settings> =
+  | { ok: true; settings: Settings }
+  | { ok: false; message: string };
+
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

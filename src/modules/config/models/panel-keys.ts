@@ -1,12 +1,14 @@
-/** The settings the `/permission-reviewer` menu edits, one table entry per
- *  key. Bounds and options come from the loader tables, so the panel never
- *  accepts a value the loader would clamp or drop. */
+/** The settings the panel can edit, one entry per key. The options and bounds
+ *  are written out here; `validatePanelEdit` checks every value against the
+ *  loader as well, and tests compare the two, so a value the loader would
+ *  clamp or drop is refused. */
+
+export type NonEmptyPath = readonly [string, ...string[]];
 
 type Reload = "live" | "restart";
 
 interface BaseSpec {
-  /** Where the key lives in the config file. */
-  readonly path: readonly string[];
+  readonly path: NonEmptyPath;
   /** Whether a running server picks up a change without restarting. */
   readonly reload: Reload;
   /** The key may be absent from the file (and removed again). */
@@ -32,8 +34,6 @@ export type KeySpec = BaseSpec &
   );
 
 export type PanelKey = "enforcementMode" | "escalationMode";
-
-export type PanelValue = string | number | boolean;
 
 // biome-ignore lint/nursery/useExplicitType: `as const satisfies` keeps the literal options that PanelValueOf derives from; an annotation would widen them
 export const PANEL_KEYS = {
@@ -66,11 +66,15 @@ type ValueOfSpec<S> = S extends {
         ? string
         : never;
 
-type PanelValueOf<K extends PanelKey> = ValueOfSpec<(typeof PANEL_KEYS)[K]>;
+export type PanelValueOf<K extends PanelKey> = ValueOfSpec<
+  (typeof PANEL_KEYS)[K]
+>;
 
-/** The resolved panel values. A key is absent when it is optional and unset. */
+/** The panel values, a key being absent when it has no value. */
 export type PanelSettings = { readonly [K in PanelKey]?: PanelValueOf<K> };
 
-export type PanelEdit =
-  | { kind: "set"; key: PanelKey; value: PanelValue }
-  | { kind: "unset"; key: PanelKey };
+export type PanelEdit = {
+  [K in PanelKey]:
+    | { kind: "set"; key: K; value: PanelValueOf<K> }
+    | { kind: "unset"; key: K };
+}[PanelKey];

@@ -18,7 +18,9 @@ import {
   EMPTY_OBJECT,
   errorMessage,
   loadChange,
+  type ReadResult,
   replaceFile,
+  type WriteResult,
 } from "./settings-file-io.ts";
 
 export type BrakeSettingsEdit =
@@ -27,18 +29,12 @@ export type BrakeSettingsEdit =
   | { kind: "addHost"; host: string }
   | { kind: "removeHost"; host: string };
 
-type ReadResult =
-  | { status: "ok" | "missing"; settings: EmergencyBrakeSettings }
-  | { status: "error"; message: string };
-
-type WriteResult =
-  | { ok: true; settings: EmergencyBrakeSettings }
-  | { ok: false; message: string };
-
 /** The brake settings stored in the global config at `path`; a missing file
  *  gives the defaults. Synchronous and free of npm imports so the TUI can
  *  call it while rendering. */
-export function readBrakeSettingsFile(path: string): ReadResult {
+export function readBrakeSettingsFile(
+  path: string,
+): ReadResult<EmergencyBrakeSettings> {
   const read = readConfigText(path);
   if (read.status === "error") return read;
   if (read.status === "missing") {
@@ -65,7 +61,7 @@ export function readBrakeSettingsFile(path: string): ReadResult {
 export async function writeBrakeSettings(
   path: string,
   edit: BrakeSettingsEdit,
-): Promise<WriteResult> {
+): Promise<WriteResult<EmergencyBrakeSettings>> {
   const planned = normalizedEdit(edit);
   if (typeof planned === "string") return { ok: false, message: planned };
   try {
@@ -101,7 +97,7 @@ function loadConfig(path: string): LoadedConfig | string {
 async function applyEdit(
   path: string,
   edit: BrakeSettingsEdit,
-): Promise<WriteResult> {
+): Promise<WriteResult<EmergencyBrakeSettings>> {
   const loaded = loadConfig(path);
   if (typeof loaded === "string") return { ok: false, message: loaded };
   const { exists, text, brake } = loaded;

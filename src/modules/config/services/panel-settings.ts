@@ -2,11 +2,12 @@ import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 import {
   type KeySpec,
+  type NonEmptyPath,
   PANEL_KEYS,
   type PanelEdit,
   type PanelKey,
   type PanelSettings,
-  type PanelValue,
+  type PanelValueOf,
 } from "../models/panel-keys.ts";
 import { resolveConfig } from "./config.ts";
 
@@ -16,16 +17,12 @@ function specOf(key: PanelKey): KeySpec {
   return PANEL_KEYS[key];
 }
 
-/** One sentence on what stops happening, shown before a change that removes a
- *  safeguard. Kept next to the table, separate from the brake copy in the UI. */
-const LOOSENING_COPY: Readonly<Record<PanelKey, string>> = {
-  enforcementMode:
-    "Observe mode audits policy decisions but never enforces policy rules or actor gates.",
-  escalationMode:
-    "Escalations will wait for you instead of being denied, so an unattended session can stall on a prompt.",
-};
+function isPanelKey(key: string): key is PanelKey {
+  return Object.hasOwn(PANEL_KEYS, key);
+}
 
-function walk(root: unknown, path: readonly string[]): unknown {
+/** The value at `path` below `root`, undefined when any step is missing. */
+export function valueAt(root: unknown, path: readonly string[]): unknown {
   let node = root;
   for (const step of path) {
     if (!isRecord(node)) return undefined;
@@ -34,13 +31,13 @@ function walk(root: unknown, path: readonly string[]): unknown {
   return node;
 }
 
-function nest(
-  path: readonly string[],
-  value: unknown,
-): Record<string, unknown> {
-  let node: unknown = value;
-  for (const step of [...path].reverse()) node = { [step]: node };
-  return node as Record<string, unknown>;
+function isNonEmpty(path: readonly string[]): path is NonEmptyPath {
+  return path.length > 0;
+}
+
+function nest(path: NonEmptyPath, value: unknown): Record<string, unknown> {
+  const [head, ...rest] = path;
+  return { [head]: isNonEmpty(rest) ? nest(rest, value) : value };
 }
 
 function describeBounds(spec: KeySpec & { kind: "int" | "number" }): string {
@@ -61,7 +58,6 @@ function numberProblem(
     : `${key} must be ${describeBounds(spec)}`;
 }
 
-/** The refusal message for `value` as a value of `spec`, or undefined. */
 export function valueProblem(
   key: string,
   spec: KeySpec,
@@ -86,13 +82,32 @@ export function valueProblem(
   }
 }
 
+function isPanelValueOf<K extends PanelKey>(
+  key: K,
+  value: unknown,
+): value is PanelValueOf<K> {
+  return valueProblem(key, specOf(key), value) === undefined;
+}
+
+type Draft = { -readonly [K in PanelKey]?: PanelValueOf<K> };
+
+/** Stores `value` under `key` when the table allows it; false when it does not. */
+function assign<K extends PanelKey>(
+  draft: Draft,
+  key: K,
+  value: unknown,
+): boolean {
+  if (!isPanelValueOf(key, value)) return false;
+  Object.assign(draft, { [key]: value });
+  return true;
+}
+
 export function panelSettingsOf(config: ReviewerConfig): PanelSettings {
-  const out: Record<string, PanelValue> = {};
+  const draft: Draft = {};
   for (const key of KEYS) {
-    const value = walk(config, specOf(key).path);
-    if (value !== undefined) out[key] = value as PanelValue;
+    assign(draft, key, valueAt(config, specOf(key).path));
   }
-  return out as PanelSettings;
+  return draft;
 }
 
 /** The panel values the loader resolves from `raw`: defaults filled in,
@@ -104,6 +119,8 @@ export function resolvePanelSettings(
 }
 
 export function validatePanelEdit(edit: PanelEdit): string | undefined {
+  const name: string = edit.key;
+  if (!isPanelKey(name)) return `${name} is not a setting the panel edits`;
   const spec = specOf(edit.key);
   if (edit.kind === "unset") {
     return spec.optional === true ? undefined : `${edit.key} cannot be unset`;
@@ -116,53 +133,17 @@ export function validatePanelEdit(edit: PanelEdit): string | undefined {
     : `${edit.key} ${String(edit.value)} would not take effect as written`;
 }
 
-function loosens(spec: KeySpec, from: unknown, to: PanelValue): boolean {
-  switch (spec.kind) {
-    case "enum":
-      return (spec.loosen ?? []).some(([a, b]) => a === from && b === to);
-    case "bool":
-      return (
-        (spec.loosen === "on-to-off" && from === true && to === false) ||
-        (spec.loosen === "off-to-on" && from === false && to === true)
-      );
-    case "int":
-    case "number":
-      return (
-        spec.loosen === "lower" &&
-        typeof from === "number" &&
-        typeof to === "number" &&
-        to < from
-      );
-    case "text":
-      return false;
-  }
-}
-
-/** The confirmation copy when `edit` loosens the value stored in the file
- *  (not the value the server is running), else undefined. */
-export function looseningOf(
-  edit: PanelEdit,
-  file: PanelSettings,
-): string | undefined {
-  if (edit.kind !== "set") return undefined;
-  return loosens(specOf(edit.key), file[edit.key], edit.value)
-    ? LOOSENING_COPY[edit.key]
-    : undefined;
-}
-
 /** The decoded settings, or undefined when `value` is missing, is not an
  *  object, or holds any value the table does not allow (an older or odd
  *  server). Never a partial result. */
 export function decodePanelSettings(value: unknown): PanelSettings | undefined {
   if (!isRecord(value)) return undefined;
-  const out: Record<string, PanelValue> = {};
+  const draft: Draft = {};
   for (const key of KEYS) {
     const field = value[key];
-    if (field === undefined) continue;
-    if (valueProblem(key, specOf(key), field) !== undefined) return undefined;
-    out[key] = field as PanelValue;
+    if (field !== undefined && !assign(draft, key, field)) return undefined;
   }
-  return out as PanelSettings;
+  return draft;
 }
 
 export function samePanelValue(

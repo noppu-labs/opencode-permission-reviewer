@@ -108,14 +108,14 @@ blocks automatic approval until a readable file returns, and the running session
 good live settings instead of falling back to the defaults. So does a mistyped value in the global
 file, for that setting. A write to the global config file by an agent still always goes to you.
 
-### Settings written from the menu
+### Settings editor
 
-The settings editor behind the `/permission-reviewer` menu follows the same rules as the brake
-switches. It writes only the trusted global file and never a project file. It never stores a secret,
-only the name of an environment variable. It checks each value against the loader's own bounds and
-options before touching the file, so a value the loader would clamp or drop is refused and the file
-stays byte-for-byte as it was. Comments and unrelated keys in the file are kept, and a key whose
-container has the wrong type is reported by name and not overwritten.
+The editor that writes `enforcementMode` and `escalationMode` to the config file takes the path
+from its caller, which passes the trusted global file. It checks each value against the loader
+before touching the file, so a value the loader would clamp or drop is refused and the file stays
+byte-for-byte as it was. Comments and other keys are kept, and an edit whose value is already stored
+leaves the file alone. A change that loosens a mode is not confirmed by the editor itself: the
+caller checks it against a fresh read of the file just before writing.
 
 ### Emergency brake settings
 

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdtempSync,
   readdirSync,
@@ -95,11 +96,87 @@ test("an invalid value is refused and the file is byte-identical", async () => {
   const result = await writeSetting(path, {
     kind: "set",
     key: "enforcementMode",
-    value: "strict",
+    value: "strict" as never,
   });
   expect(result.ok).toBe(false);
   if (!result.ok) expect(result.message).toContain("observe, enforce");
   expect(readFileSync(path, "utf8")).toBe(original);
+});
+
+test("an unknown key is refused as a result and the file is left alone", async () => {
+  writeFileSync(path, "{}\n");
+  const result = await writeSetting(path, {
+    kind: "set",
+    key: "policyRules",
+    value: "x",
+  } as never);
+  expect(result).toEqual({
+    ok: false,
+    message: "policyRules is not a setting the panel edits",
+  });
+  expect(readFileSync(path, "utf8")).toBe("{}\n");
+});
+
+test("a duplicated key that the loader reads differently from the editor is refused", async () => {
+  for (const [text, value] of [
+    ['{"enforcementMode":"observe","enforcementMode":"enforce"}\n', "observe"],
+    ['{"enforcementMode":"enforce","enforcementMode":"observe"}\n', "enforce"],
+  ] as const) {
+    writeFileSync(path, text);
+    const result = await writeSetting(path, {
+      kind: "set",
+      key: "enforcementMode",
+      value,
+    });
+    expect(result.ok).toBe(false);
+    expect(readFileSync(path, "utf8")).toBe(text);
+    expect(
+      (
+        await previewSetting(path, {
+          kind: "set",
+          key: "enforcementMode",
+          value,
+        })
+      ).ok,
+    ).toBe(false);
+  }
+});
+
+test("a stored value of the wrong type is replaced", async () => {
+  for (const stored of ['{"a":1}', "[]", "1", "null"]) {
+    writeFileSync(path, `{ "enforcementMode": ${stored} }\n`);
+    expect((await writeSetting(path, ENFORCE)).ok).toBe(true);
+    expect(parseJsoncStrict(readFileSync(path, "utf8")).enforcementMode).toBe(
+      "enforce",
+    );
+  }
+});
+
+test("an existing file keeps its ending, and an empty one becomes an object", async () => {
+  writeFileSync(path, '{ "audit": true }');
+  await writeSetting(path, ENFORCE);
+  expect(readFileSync(path, "utf8").endsWith("\n")).toBe(false);
+  for (const blank of ["", "  \n"]) {
+    writeFileSync(path, blank);
+    expect((await writeSetting(path, ENFORCE)).ok).toBe(true);
+    expect(parseJsoncStrict(readFileSync(path, "utf8"))).toEqual({
+      enforcementMode: "enforce",
+    });
+  }
+});
+
+test("a write that cannot create its temp file fails cleanly and leaves the directory as it was", async () => {
+  if (process.getuid?.() === 0) return;
+  writeFileSync(path, "{}\n");
+  chmodSync(directory, 0o500);
+  try {
+    const result = await writeSetting(path, ENFORCE);
+    expect(result.ok).toBe(false);
+  } finally {
+    chmodSync(directory, 0o700);
+  }
+  expect(readdirSync(directory)).toEqual(["permission-reviewer.jsonc"]);
+  expect(readFileSync(path, "utf8")).toBe("{}\n");
 });
 
 test("a key that cannot be unset is refused and the file is left alone", async () => {
