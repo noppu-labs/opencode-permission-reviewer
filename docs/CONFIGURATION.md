@@ -206,8 +206,9 @@ missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
 - Keys stored through `/connect` are kept in the host's credential store. On V2 the plugin cannot
   read them, so set `apiKeyEnv`; on V1 they may not be visible either. When no key can be read, the
   failure says so and names `apiKeyEnv`.
-- The host lookup and the request are each bounded by the reviewer `timeoutMs`; a call that runs out
-  of time fails with "timed out after N ms".
+- The host lookup and the request are each bounded by the reviewer `timeoutMs` (on V1 each host
+  call is also capped at 10 seconds); a call that runs out of time fails with "timed out after N
+  ms".
 - Requests never follow redirects. A redirect answer is an error ("System One endpoint answered with
   a redirect; redirects are not followed"), and the redirect target is never requested.
 - Plain `http:` to a host other than `localhost`, `127.0.0.1` or `[::1]` is refused unless

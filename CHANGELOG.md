@@ -87,8 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A System One request that runs past the reviewer timeout now fails with "timed out after N ms"
-  instead of a generic abort message, and the generic provider's host lookup is bounded by the same
-  timeout.
+  instead of a generic abort message.
 - Reviewer evidence is redacted before it is serialized, so a credential inside a quoted string in a
   script, SSH, package-script, git or pending-action section is replaced with a marker instead of
   surviving with escaped quotes.

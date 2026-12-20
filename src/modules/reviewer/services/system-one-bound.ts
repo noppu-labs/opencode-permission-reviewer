@@ -16,7 +16,8 @@ export const boundedSignal = (
 const timedOut = (bounded: AbortSignal, signal: AbortSignal): boolean =>
   bounded.aborted &&
   !signal.aborted &&
-  (bounded.reason as { name?: unknown } | undefined)?.name === "TimeoutError";
+  bounded.reason instanceof Error &&
+  bounded.reason.name === "TimeoutError";
 
 /** The error to surface for a failed request: a timeout reads as one. */
 export const requestFailure = (
@@ -37,12 +38,14 @@ function lookupWithin<T>(
   bounded: AbortSignal,
   signal: AbortSignal,
 ): Promise<T> {
-  const failure = (): Error =>
-    timedOut(bounded, signal)
-      ? new Error(
-          `System One host lookup timed out after ${config.timeoutMs} ms`,
-        )
-      : (bounded.reason as Error);
+  const failure = (): Error => {
+    if (timedOut(bounded, signal))
+      return new Error(
+        `System One host lookup timed out after ${config.timeoutMs} ms`,
+      );
+    const reason: unknown = bounded.reason;
+    return reason instanceof Error ? reason : new Error(String(reason));
+  };
   return new Promise<T>((resolve, reject) => {
     if (bounded.aborted) {
       reject(failure());

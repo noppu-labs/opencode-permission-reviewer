@@ -4,6 +4,7 @@ import {
   beforeAll,
   describe,
   expect,
+  spyOn,
   test,
 } from "bun:test";
 import {
@@ -25,6 +26,7 @@ import { IsolatedReviewerDirectory } from "../src/adapters/opencode/v1/v1-isolat
 import { createV2ReviewerBackend } from "../src/adapters/opencode/v2/backend-factory.ts";
 import type { V2HostApi } from "../src/adapters/opencode/v2/host-api.ts";
 import { isolatedContext } from "../src/adapters/opencode/v2/isolated-contexts.ts";
+import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { loadConfig } from "./config-layer-fixtures.ts";
@@ -287,6 +289,33 @@ describe("V2 wiring", () => {
     await backend.dispose();
     expect(isolatedContext(directory)).toBeUndefined();
     expect(homeListing()).toEqual(homeBefore);
+  });
+
+  test("dispose releases the credential location even when the secondary fails to dispose, then rethrows", async () => {
+    const { client, directories } = v2Client();
+    const failing = spyOn(
+      V2ReviewerBackend.prototype,
+      "dispose",
+    ).mockRejectedValue(new Error("secondary failed to dispose"));
+    try {
+      const backend = createV2ReviewerBackend(
+        {} as Context,
+        {
+          ...genericConfig(),
+          escalationReviewer: { model: "omniroute/chat-big" },
+        } as ReviewerConfig,
+        join(base, "v2-secondary"),
+      );
+      await backend.review(envelope(), attempt(), client);
+      const directory = directories[0] ?? "";
+      expect(isolatedContext(directory)).toBeDefined();
+      await expect(backend.dispose()).rejects.toThrow(
+        "secondary failed to dispose",
+      );
+      expect(isolatedContext(directory)).toBeUndefined();
+    } finally {
+      failing.mockRestore();
+    }
   });
 
   test("a built-in provider opens no location and never touches the client", async () => {

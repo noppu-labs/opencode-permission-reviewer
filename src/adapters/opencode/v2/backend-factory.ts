@@ -91,9 +91,15 @@ export function createV2ReviewerBackend(
       await Promise.all([primary.waitForIdle(), secondary?.waitForIdle()]);
     },
     dispose: async () => {
-      await Promise.all([primary.waitForIdle(), secondary?.dispose()]);
-      // After the reviews finish, so a lookup in flight is not cut off.
+      const settled = await Promise.allSettled([
+        primary.waitForIdle(),
+        secondary?.dispose(),
+      ]);
+      // After the reviews finish, so a lookup in flight is not cut off, and
+      // even when the secondary failed to dispose.
       await credentials?.dispose();
+      const failed = settled.find((result) => result.status === "rejected");
+      if (failed?.status === "rejected") throw failed.reason;
     },
   };
 }
