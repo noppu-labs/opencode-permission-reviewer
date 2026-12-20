@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -128,3 +128,49 @@ test.skipIf(existsSync("/package.json"))(
     );
   },
 );
+
+describe("workspace selection", () => {
+  // The fixtures remove their directories after each test.
+  const rootManifest = (): Promise<string> =>
+    manifestFixture(
+      JSON.stringify({ scripts: { t: "echo ROOT", test: "echo ROOT" } }),
+    );
+
+  test.each([
+    "npm run t --prefix packages/app",
+    "npm run t -w app",
+    "npm run t --workspace=app",
+    "npm -w app run t",
+    "npm -ws run t",
+    "pnpm --dir packages/app run t",
+    "pnpm -r run t",
+    "pnpm -w run t",
+    "npm test -w app",
+    "npm run t --prefix=packages/app",
+    "npm run-script t -w app",
+    "pnpm --dir=packages/app run t",
+    "npm run t --workspaces",
+    "pnpm --recursive run t",
+    "pnpm --include-workspace-root run t",
+    "pnpm --workspace-root run t",
+    // Already unresolved before; kept as regression rows.
+    "pnpm --filter app run t",
+    "pnpm --filter=app run t",
+    "bun --filter app run t",
+  ])("%s is not resolved to the root manifest", async (command) => {
+    const text = await packageEvidence(await rootManifest(), command);
+    expect(text).not.toContain("echo ROOT");
+    expect(text).toContain("workspace selection is not resolved");
+  });
+
+  test.each([
+    "npm run t",
+    "pnpm run t",
+    "yarn run t",
+    "npm run t -- --prefix x",
+  ])("%s still shows the root script", async (command) => {
+    const text = await packageEvidence(await rootManifest(), command);
+    expect(text).toContain("echo ROOT");
+    expect(text).not.toContain("workspace selection is not resolved");
+  });
+});
