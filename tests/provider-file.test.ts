@@ -8,10 +8,7 @@ import {
   previewProvider,
   writeProvider,
 } from "../src/modules/config/services/provider-file.ts";
-import {
-  keyShapedName,
-  providerConfirmation,
-} from "../src/modules/config/services/provider-loosening.ts";
+import { keyShapedName } from "../src/modules/config/services/provider-loosening.ts";
 import { readSettingsFile } from "../src/modules/config/services/settings-file.ts";
 
 let directory: string;
@@ -38,6 +35,12 @@ const ADD: ProviderEdit = {
   providerID: "acme",
   modelIDs: ["m-1"],
 };
+
+async function asks(edit: ProviderEdit): Promise<string[]> {
+  const result = await previewProvider(path, edit);
+  if (!result.ok) throw new Error(result.message);
+  return result.confirmations ?? [];
+}
 
 async function refusal(edit: ProviderEdit): Promise<string> {
   const result = await writeProvider(path, edit);
@@ -206,21 +209,29 @@ describe("the API key variable", () => {
     }
   });
 
-  test("a name shaped like a key needs a confirmation, a normal name does not", () => {
-    const edit = (value: string): ProviderEdit => set("apiKeyEnv", value);
-    const kept = { providerID: "acme" };
-    expect(
-      providerConfirmation(edit("OMNIROUTE_API_KEY"), kept),
-    ).toBeUndefined();
+  test("a name shaped like a key needs a confirmation, a normal name does not", async () => {
+    await writeProvider(path, ADD);
+    expect(await asks(set("apiKeyEnv", "OMNIROUTE_API_KEY"))).toEqual([]);
     for (const odd of [
       "ABCDEF0123456789ABCDEF0123456789",
       "NOUNDERSCORE",
       "KEY_12345678",
+      "Sk_LiveAbcdefgh",
+      `K_${"X".repeat(40)}`,
       `K_${"X".repeat(64)}`,
     ]) {
-      expect(providerConfirmation(edit(odd), kept)).toContain("never the key");
+      expect((await asks(set("apiKeyEnv", odd))).join(" ")).toContain(
+        "never the key",
+      );
     }
     expect(keyShapedName("OMNIROUTE_API_KEY")).toBe(false);
+  });
+
+  test("the key-shape question says where the name is shown", async () => {
+    await writeProvider(path, ADD);
+    const [ask] = await asks(set("apiKeyEnv", "NOUNDERSCORE"));
+    expect(ask).toContain("`doctor` output");
+    expect(ask).not.toContain("status");
   });
 });
 
@@ -337,36 +348,122 @@ describe("a write based on an earlier read", () => {
 });
 
 describe("the confirmations", () => {
-  const stored: {
-    providerID: string;
-    modelIDs: string[];
-    allowInsecureHTTP?: true;
-  } = {
-    providerID: "acme",
-    modelIDs: ["m"],
-  };
+  const HOST = '{ "providerID": "acme", "baseURL": "http://remote.example"';
 
-  test("plain HTTP on asks, already on does not", () => {
-    expect(
-      providerConfirmation(set("allowInsecureHTTP", true), stored),
-    ).toContain("plain HTTP");
-    expect(
-      providerConfirmation(set("allowInsecureHTTP", true), {
-        ...stored,
-        allowInsecureHTTP: true,
-      }),
-    ).toBeUndefined();
+  test("plain HTTP on asks, already on does not", async () => {
+    await writeProvider(path, ADD);
+    expect((await asks(set("allowInsecureHTTP", true))).join(" ")).toContain(
+      "plain HTTP",
+    );
+    await writeProvider(path, set("allowInsecureHTTP", true));
+    expect(await asks(set("allowInsecureHTTP", true))).toEqual([]);
   });
 
-  test("removing the provider and unsetting the model ids ask", () => {
-    expect(providerConfirmation({ kind: "remove" }, stored)).toContain(
+  test("removing the provider and unsetting the model ids ask", async () => {
+    await writeProvider(path, ADD);
+    expect((await asks({ kind: "remove" })).join(" ")).toContain(
       "stop being treated",
     );
-    expect(providerConfirmation(unset("modelIDs"), stored)).toContain(
-      "Every model",
+    expect((await asks({ kind: "remove" })).join(" ")).toContain("every model");
+    expect((await asks(unset("modelIDs"))).join(" ")).toContain("Every model");
+  });
+
+  test("unsetting model ids that were never set asks nothing", async () => {
+    await writeProvider(path, { kind: "add", providerID: "acme" });
+    expect(await asks(unset("modelIDs"))).toEqual([]);
+  });
+
+  test("repairing a provider the loader ignores still asks about plain HTTP", async () => {
+    writeFileSync(
+      path,
+      `{ "systemOneProvider": ${HOST}, "modelIDs": ["m"] } }\n`,
     );
+    expect(readSettingsFile(path)).toMatchObject({
+      providerIssue: expect.any(String),
+    });
+    expect((await asks(set("allowInsecureHTTP", true))).join(" ")).toContain(
+      "plain HTTP",
+    );
+  });
+
+  test("an ignored provider still asks about removal and all models", async () => {
+    writeFileSync(
+      path,
+      '{ "systemOneProvider": { "providerID": "acme", "modelIDs": ["a b "] } }\n',
+    );
+    expect((await asks({ kind: "remove" })).join(" ")).toContain(
+      "stop being treated",
+    );
+    expect((await asks(unset("modelIDs"))).join(" ")).toContain("Every model");
+  });
+
+  test("a built-in provider ID asks, adding or renaming", async () => {
+    writeFileSync(path, "{}\n");
     expect(
-      providerConfirmation(unset("modelIDs"), { providerID: "acme" }),
-    ).toBeUndefined();
+      (
+        await asks({ kind: "add", providerID: "opencode", modelIDs: ["m"] })
+      ).join(" "),
+    ).toContain("built-in");
+    await writeProvider(path, ADD);
+    expect((await asks(set("providerID", "opencode"))).join(" ")).toContain(
+      "built-in",
+    );
+    expect(await asks(set("providerID", "other"))).toEqual([]);
+  });
+
+  test("changing the host asks when a key variable is set, and names it", async () => {
+    await writeProvider(path, ADD);
+    await writeProvider(path, set("apiKeyEnv", "ACME_API_KEY"));
+    await writeProvider(path, set("baseURL", "https://one.example"));
+    const [ask] = await asks(set("baseURL", "https://two.example"));
+    expect(ask).toContain("ACME_API_KEY");
+    expect(ask).toContain("https://two.example");
+    expect(await asks(set("baseURL", "https://one.example/v1"))).toEqual([]);
+  });
+
+  test("changing the host asks nothing when no key variable is set", async () => {
+    await writeProvider(path, ADD);
+    expect(await asks(set("baseURL", "https://two.example"))).toEqual([]);
+  });
+
+  test("removing a provider that made the escalation reviewer ignored says it becomes usable", async () => {
+    writeFileSync(
+      path,
+      '{ "escalationReviewer": { "model": "acme/judge" }, "systemOneProvider": { "providerID": "acme" } }\n',
+    );
+    expect((await asks({ kind: "remove" })).join(" ")).toContain(
+      "escalation reviewer usable",
+    );
+  });
+
+  test("removing a provider with no escalation reviewer adds no such sentence", async () => {
+    await writeProvider(path, ADD);
+    expect((await asks({ kind: "remove" })).join(" ")).not.toContain(
+      "escalation reviewer",
+    );
+  });
+});
+
+describe("the stored file", () => {
+  test("a base URL with a repeated /v1 is stored as the loader reads it", async () => {
+    await writeProvider(path, ADD);
+    await writeProvider(path, set("baseURL", "https://a.example/v1/v1"));
+    expect((provider() as { baseURL: string }).baseURL).toBe(
+      "https://a.example",
+    );
+  });
+
+  test("a file that is not valid JSONC is reported with its path", async () => {
+    writeFileSync(path, "{ nope");
+    expect(await refusal(ADD)).toContain(path);
+  });
+
+  test("a bad key variable does not reword a base URL refusal", async () => {
+    writeFileSync(
+      path,
+      '{ "systemOneProvider": { "providerID": "acme", "apiKeyEnv": "bad key" } }\n',
+    );
+    const message = await refusal(set("baseURL", "http://gw.example"));
+    expect(message).not.toContain("OMNIROUTE_API_KEY");
   });
 });

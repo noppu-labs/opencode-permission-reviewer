@@ -16,10 +16,10 @@ import type { PanelMenuDeps } from "./permissions-menu-save.ts";
 
 async function editProviderID(
   deps: PanelMenuDeps,
-  stored: Provider,
+  stored: Provider | undefined,
 ): Promise<void> {
   const input = (
-    await ask(deps, "Provider ID", HINTS.providerID, stored.providerID)
+    await ask(deps, "Provider ID", HINTS.providerID, stored?.providerID)
   )?.trim();
   if (input === undefined) return;
   await saveProvider(
@@ -33,15 +33,15 @@ async function editProviderID(
 async function editExisting(
   deps: PanelMenuDeps,
   row: Exclude<ProviderRow, "remove" | "invalid">,
-  stored: Provider,
+  stored: Provider | undefined,
 ): Promise<void> {
   switch (row) {
     case "providerID":
       return editProviderID(deps, stored);
     case "baseURL":
-      return editText(deps, row, "Base URL", stored.baseURL);
+      return editText(deps, row, "Base URL", stored?.baseURL);
     case "apiKeyEnv":
-      return editText(deps, row, "API key variable", stored.apiKeyEnv);
+      return editText(deps, row, "API key variable", stored?.apiKeyEnv);
     case "modelIDs":
       return editModelIDs(deps, stored);
     case "allowInsecureHTTP":
@@ -63,7 +63,7 @@ async function editRow(
     deps.toast({ variant: "warning", message: "Add a provider ID first." });
     return;
   }
-  return editExisting(deps, row, stored ?? { providerID: "" });
+  return editExisting(deps, row, stored);
 }
 
 /** The providers section: reopens after each edit and returns when dismissed. */

@@ -4,11 +4,12 @@ import {
   resolveSystemOneProvider,
   systemOneProviderIssue,
 } from "../models/system-one-provider-config.ts";
+import { providerConfirmations } from "./provider-loosening.ts";
 import { isValidEscalationReviewer } from "./reviewer-model.ts";
 
-/** An edit to the `systemOneProvider` object. Names only: `apiKeyEnv` is the
- *  name of an environment variable, never a key. Turning plain HTTP off is an
- *  unset, since the loader keeps the flag only when it is true. */
+/** An edit to the `systemOneProvider` object. `apiKeyEnv` is a variable name,
+ *  never a key. Turning plain HTTP off is an unset, since the loader keeps the
+ *  flag only when it is true. */
 export type ProviderEdit =
   | { kind: "add"; providerID: string; modelIDs?: string[] }
   | {
@@ -31,7 +32,13 @@ interface ProviderChange {
 }
 
 export type ProviderPlan =
-  | { ok: true; changes: ProviderChange[]; next: unknown }
+  | {
+      ok: true;
+      changes: ProviderChange[];
+      next: unknown;
+      /** What to ask the user before saving. */
+      confirmations: string[];
+    }
   | { ok: false; message: string };
 
 const ROOT = "systemOneProvider";
@@ -40,7 +47,10 @@ const KEY_VARIABLE =
   "apiKeyEnv expects an environment variable name such as OMNIROUTE_API_KEY, not a key";
 
 function reworded(issue: string, edit: ProviderEdit): string {
-  if (issue.includes(".apiKeyEnv ")) return KEY_VARIABLE;
+  const touchesKey =
+    (edit.kind === "set" || edit.kind === "unset") &&
+    edit.field === "apiKeyEnv";
+  if (touchesKey && issue.includes(".apiKeyEnv ")) return KEY_VARIABLE;
   if (
     edit.kind === "unset" &&
     edit.field === "allowInsecureHTTP" &&
@@ -51,7 +61,7 @@ function reworded(issue: string, edit: ProviderEdit): string {
   return issue;
 }
 
-function sameValue(a: unknown, b: unknown): boolean {
+export function sameValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
@@ -81,15 +91,19 @@ function build(
   return { next };
 }
 
-/** A base URL is stored as the loader reads it (trailing slash and `/v1`
- *  stripped), so the file and the check agree. An unusable URL is left for the
+/** The URL as the loader reads it: trailing slashes, a final `/v1` or
+ *  `/v1/systemone` and the host spelling are normalized, repeatedly, so what is
+ *  stored is what the loader would use. An unusable URL is left for the
  *  loader's rule to refuse. */
 function withNormalizedURL(edit: ProviderEdit, current: unknown): ProviderEdit {
   if (edit.kind !== "set" || edit.field !== "baseURL") return edit;
-  const clean = normalizeSystemOneBaseURL(
-    edit.value,
-    isRecord(current) && current.allowInsecureHTTP === true,
-  );
+  const insecure = isRecord(current) && current.allowInsecureHTTP === true;
+  let clean = normalizeSystemOneBaseURL(edit.value, insecure);
+  for (let pass = 0; pass < 8 && clean !== undefined; pass++) {
+    const again = normalizeSystemOneBaseURL(clean, insecure);
+    if (again === clean) break;
+    clean = again;
+  }
   return clean === undefined ? edit : { ...edit, value: clean };
 }
 
@@ -156,6 +170,12 @@ export function planProviderEdit(
         ok: true,
         changes: changesFor(edit, current, built.next),
         next: built.next,
+        confirmations: providerConfirmations(
+          requested,
+          current,
+          built.next,
+          raw.escalationReviewer,
+        ),
       }
     : { ok: false, message: problem };
 }

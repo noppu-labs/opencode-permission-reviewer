@@ -198,8 +198,7 @@ export type PanelValueOf<K extends PanelKey> = ValueOfSpec<
 >;
 
 /** The panel values, a key being absent when it has no value. The System One
- *  provider is outside the scalar table: it holds names only (the variable that
- *  carries the API key, never its value). */
+ *  provider is outside the scalar table. */
 export type PanelSettings = { readonly [K in PanelKey]?: PanelValueOf<K> } & {
   readonly systemOneProvider?: SystemOneProviderConfig;
 };

@@ -59,13 +59,13 @@ export async function editText(
 
 export async function editModelIDs(
   deps: PanelMenuDeps,
-  stored: Provider,
+  stored: Provider | undefined,
 ): Promise<void> {
   const input = await ask(
     deps,
     "Model IDs",
     HINTS.modelIDs,
-    stored.modelIDs?.join(", "),
+    stored?.modelIDs?.join(", "),
   );
   if (input === undefined) return;
   const ids = parseModelIDs(input);
@@ -93,11 +93,11 @@ export async function addProvider(deps: PanelMenuDeps): Promise<void> {
 
 export async function editPlainHttp(
   deps: PanelMenuDeps,
-  stored: Provider,
+  stored: Provider | undefined,
 ): Promise<void> {
   const chosen = await deps.dialog.select<"on" | "off">({
     title: "Allow plain HTTP",
-    current: stored.allowInsecureHTTP === true ? "on" : "off",
+    current: stored?.allowInsecureHTTP === true ? "on" : "off",
     options: [
       { title: "on", value: "on" },
       { title: "off", value: "off" },

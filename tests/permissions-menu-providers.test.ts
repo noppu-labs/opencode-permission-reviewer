@@ -203,6 +203,9 @@ describe("adding and editing", () => {
     const t = inProviders(["modelIDs"], {
       ...withProvider(ACME),
       prompts: [""],
+      providerConfirmations: [
+        "Every model on this provider will be treated as a System One model.",
+      ],
       confirms: [true],
     });
     await t.run();
@@ -240,10 +243,87 @@ describe("adding and editing", () => {
   });
 });
 
+describe("saving", () => {
+  test("the write is based on the settings read when saving", async () => {
+    const t = inProviders(["modelIDs"], {
+      ...withProvider(ACME),
+      prompts: ["x"],
+    });
+    await t.run();
+    expect(t.providerExpected).toEqual([
+      { ...DEFAULTS, systemOneProvider: ACME },
+    ]);
+  });
+
+  test("a refusal because the file changed is shown as an error", async () => {
+    const t = inProviders(["modelIDs"], {
+      ...withProvider(ACME),
+      prompts: ["x"],
+      providerWrite: {
+        ok: false,
+        message: "The settings file changed since it was read.",
+      },
+    });
+    await t.run();
+    expect(t.toasts[0]).toEqual({
+      variant: "error",
+      message:
+        "Could not save model ids: The settings file changed since it was read.",
+    });
+  });
+});
+
+describe("an invalid stored provider", () => {
+  const invalid = (more: Script = {}): Script => ({
+    ...withProvider(undefined, more),
+    panelFile: {
+      status: "ok",
+      settings: DEFAULTS,
+      providerIssue: "systemOneProvider.modelIDs must be a non-empty array",
+    },
+  });
+
+  test("the affected row shows the reason and the others say they are unused", async () => {
+    const t = inProviders([undefined], invalid());
+    await t.run();
+    const titles = options(t.selectCalls[1]);
+    expect(titles.find((x) => x.startsWith("Model IDs"))).toContain("invalid:");
+    expect(titles.find((x) => x.startsWith("Base URL"))).toContain(
+      "not used while the provider is invalid",
+    );
+    expect(titles.some((x) => x.includes("not set"))).toBe(false);
+  });
+
+  test("editing a field opens its own prompt empty, not a made-up provider", async () => {
+    const t = inProviders(["modelIDs"], { ...invalid(), prompts: ["a"] });
+    await t.run();
+    expect(t.promptCalls[0]).not.toHaveProperty("value");
+    expect(t.providerWrites).toEqual([
+      { kind: "set", field: "modelIDs", value: ["a"] },
+    ]);
+  });
+
+  test("the confirmation comes from the preview, so repairing still asks", async () => {
+    const t = inProviders(["allowInsecureHTTP", "on"], {
+      ...invalid(),
+      providerConfirmations: [
+        "Requests to this endpoint may travel over plain HTTP.",
+      ],
+      confirms: [false],
+    });
+    await t.run();
+    expect(t.confirmCalls).toHaveLength(1);
+    expect(t.providerWrites).toEqual([]);
+  });
+});
+
 describe("what asks first", () => {
   test("turning plain HTTP on asks and declining writes nothing", async () => {
     const t = inProviders(["allowInsecureHTTP", "on"], {
       ...withProvider(ACME),
+      providerConfirmations: [
+        "Requests to this endpoint may travel over plain HTTP.",
+      ],
       confirms: [false],
     });
     await t.run();
@@ -266,6 +346,9 @@ describe("what asks first", () => {
   test("removing the provider asks, and accepting writes a removal", async () => {
     const t = inProviders(["remove"], {
       ...withProvider(ACME),
+      providerConfirmations: [
+        "Models on this provider stop being treated as System One models.",
+      ],
       confirms: [true],
     });
     await t.run();
@@ -276,6 +359,9 @@ describe("what asks first", () => {
   test("declining the removal writes nothing", async () => {
     const t = inProviders(["remove"], {
       ...withProvider(ACME),
+      providerConfirmations: [
+        "Models on this provider stop being treated as System One models.",
+      ],
       confirms: [false],
     });
     await t.run();
@@ -286,6 +372,7 @@ describe("what asks first", () => {
     const t = inProviders(["apiKeyEnv"], {
       ...withProvider(ACME),
       prompts: ["ABCDEF0123456789ABCDEF0123456789"],
+      providerConfirmations: ["This looks like a key. never the key"],
       confirms: [false],
     });
     await t.run();

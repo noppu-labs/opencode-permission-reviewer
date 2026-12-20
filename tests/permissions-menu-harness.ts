@@ -43,6 +43,10 @@ export interface Script {
   warnings?: string[];
   /** What a panel preview answers instead of `warnings`. */
   panelPreview?: Awaited<ReturnType<PermissionsMenuDeps["previewPanel"]>>;
+  /** What a provider preview asks the user to confirm. */
+  providerConfirmations?: string[];
+  /** Runs inside `writeProvider`, to change the world between read and write. */
+  beforeProviderWrite?: () => void;
   /** What a provider preview answers; no warnings by default. */
   providerPreview?: Awaited<ReturnType<PermissionsMenuDeps["previewProvider"]>>;
   /** What a provider write answers; success by default. */
@@ -82,6 +86,7 @@ export interface Harness {
   /** The edits `previewPanel` was asked about. */
   previews: PanelEdit[];
   providerWrites: ProviderEdit[];
+  providerExpected: Array<PanelSettings | undefined>;
   /** The settings each panel write was based on. */
   panelExpected: Array<PanelSettings | undefined>;
   waits: number[];
@@ -107,6 +112,7 @@ export function harness(script: Script = {}): Harness {
   const panelWrites: PanelEdit[] = [];
   const previews: PanelEdit[] = [];
   const providerWrites: ProviderEdit[] = [];
+  const providerExpected: Array<PanelSettings | undefined> = [];
   const panelExpected: Array<PanelSettings | undefined> = [];
   const panel = [
     ...(script.panel ??
@@ -179,9 +185,12 @@ export function harness(script: Script = {}): Harness {
         ok: true as const,
         settings: PANEL,
         warnings: script.warnings ?? [],
+        confirmations: script.providerConfirmations ?? [],
       },
-    writeProvider: async (edit: ProviderEdit) => {
+    writeProvider: async (edit: ProviderEdit, expected?: PanelSettings) => {
       providerWrites.push(edit);
+      providerExpected.push(expected);
+      script.beforeProviderWrite?.();
       return (
         script.providerWrite ?? {
           ok: true as const,
@@ -212,6 +221,7 @@ export function harness(script: Script = {}): Harness {
     panelExpected,
     previews,
     providerWrites,
+    providerExpected,
     waits,
     get serverCalls(): number {
       return serverCalls;

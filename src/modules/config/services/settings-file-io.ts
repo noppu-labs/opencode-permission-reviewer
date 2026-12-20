@@ -33,6 +33,8 @@ export type PanelWriteResult =
       warnings: string[];
       /** The file already held the requested value and was not touched. */
       unchanged?: true;
+      /** What the user should confirm before this edit is saved. */
+      confirmations?: string[];
     }
   | { ok: false; message: string };
 

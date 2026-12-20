@@ -1,15 +1,6 @@
 import type { PanelSettings } from "../modules/config/models/panel-keys.ts";
 
 export type Provider = NonNullable<PanelSettings["systemOneProvider"]>;
-export type ProviderRow =
-  | "providerID"
-  | "baseURL"
-  | "apiKeyEnv"
-  | "modelIDs"
-  | "allowInsecureHTTP"
-  | "remove"
-  | "invalid";
-
 const HOST_CONFIG = "from OpenCode provider config";
 
 const FIELDS = [
@@ -20,10 +11,13 @@ const FIELDS = [
   ["allowInsecureHTTP", "Allow plain HTTP", "off"],
 ] as const;
 
-export const HINTS: Readonly<Record<(typeof FIELDS)[number][0], string>> = {
+export type ProviderField = (typeof FIELDS)[number][0];
+export type ProviderRow = ProviderField | "remove" | "invalid";
+
+export const HINTS: Readonly<Record<ProviderField, string>> = {
   providerID: "the OpenCode provider whose models System One decides for",
   baseURL:
-    "https or localhost; a trailing slash and /v1 are removed when it is saved",
+    "https or localhost; a trailing slash, a final /v1 or /v1/systemone are removed when it is saved",
   apiKeyEnv: "the variable's name, not the key",
   modelIDs: "comma-separated; leave empty for every model on the provider",
   allowInsecureHTTP: "lets the base URL be plain http to a remote host",
@@ -31,10 +25,10 @@ export const HINTS: Readonly<Record<(typeof FIELDS)[number][0], string>> = {
 
 function shown(
   provider: Provider | undefined,
-  field: string,
+  field: ProviderField,
   fallback: string,
 ): string {
-  const value = provider?.[field as keyof Provider];
+  const value = provider?.[field];
   if (Array.isArray(value)) return value.join(", ");
   if (typeof value === "boolean") return value ? "on" : "off";
   return value ?? fallback;
@@ -44,11 +38,17 @@ function shown(
  *  the server is running, or a note that the running value is not known. */
 function title(
   label: string,
-  field: string,
+  field: ProviderField,
   fallback: string,
   running: PanelSettings | undefined,
   file: Provider | undefined,
+  issue: string | undefined,
 ): string {
+  if (issue !== undefined) {
+    return issue.includes(`systemOneProvider.${field} `)
+      ? `${label}  invalid: ${issue}`
+      : `${label}  not used while the provider is invalid`;
+  }
   const stored = shown(file, field, fallback);
   if (running === undefined)
     return `${label}  ${stored} · running value unknown`;
@@ -64,8 +64,8 @@ export function providerOptions(
   running: PanelSettings | undefined,
 ): { title: string; value: ProviderRow; description?: string }[] {
   const rows = FIELDS.map(([field, label, fallback]) => ({
-    title: title(label, field, fallback, running, file),
-    value: field as ProviderRow,
+    title: title(label, field, fallback, running, file, issue),
+    value: field,
     description: HINTS[field],
   }));
   const invalid =

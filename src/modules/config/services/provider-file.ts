@@ -8,7 +8,11 @@ import {
   newWarnings,
   resolvePanelSettings,
 } from "./panel-settings.ts";
-import { type ProviderEdit, planProviderEdit } from "./provider-edit.ts";
+import {
+  type ProviderEdit,
+  planProviderEdit,
+  sameValue,
+} from "./provider-edit.ts";
 import {
   configText,
   EMPTY_OBJECT,
@@ -18,11 +22,16 @@ import {
   replaceFile,
 } from "./settings-file-io.ts";
 
-const same = (a: unknown, b: unknown): boolean =>
-  JSON.stringify(a) === JSON.stringify(b);
-
 function refused(message: string): PanelWriteResult {
   return { ok: false, message };
+}
+
+function parseProvider(path: string, text: string): Record<string, unknown> {
+  try {
+    return parseJsoncStrict(text);
+  } catch (error) {
+    throw new Error(`${path} is not valid JSONC (${errorMessage(error)})`);
+  }
 }
 
 async function apply(
@@ -38,10 +47,10 @@ async function apply(
     if (read.status === "error") return refused(read.message);
     const exists = read.status === "ok";
     const text = exists ? configText(read.text) : EMPTY_OBJECT;
-    const raw = parseJsoncStrict(text);
+    const raw = parseProvider(path, text);
     if (
       expected !== undefined &&
-      !same(
+      !sameValue(
         resolvePanelSettings(raw).systemOneProvider,
         expected.systemOneProvider,
       )
@@ -55,6 +64,7 @@ async function apply(
         ok: true,
         settings: resolvePanelSettings(raw),
         warnings: [],
+        confirmations: [],
         unchanged: true,
       };
     }
@@ -62,9 +72,9 @@ async function apply(
     for (const { path: at, value } of plan.changes) {
       edited = change(edited, [...at], value);
     }
-    const after = parseJsoncStrict(edited);
+    const after = parseProvider(path, edited);
     if (
-      !same(
+      !sameValue(
         resolveConfig(after).systemOneProvider,
         resolveSystemOneProvider(plan.next),
       )
@@ -76,6 +86,7 @@ async function apply(
       ok: true,
       settings: resolvePanelSettings(after),
       warnings: newWarnings(raw, after),
+      confirmations: plan.confirmations,
     };
   } catch (error) {
     return refused(errorMessage(error));
@@ -83,11 +94,10 @@ async function apply(
 }
 
 /** Apply one provider edit to the config file at `path` (the global file),
- *  leaving every byte outside the edited fields as it was. The edit is checked
- *  with the loader's provider rules and refused when it would leave the
- *  escalation reviewer unusable; it does not ask for confirmation. When
- *  `expected` is given the write is refused if the stored provider no longer
- *  matches it. */
+ *  leaving every byte outside the edited fields as it was. Refuses an edit that
+ *  would make a valid escalation reviewer unusable. Asks nothing; the UI owns
+ *  confirmation, from `confirmations`. With `expected`, refuses when the stored
+ *  provider no longer matches it. */
 export function writeProvider(
   path: string,
   edit: ProviderEdit,

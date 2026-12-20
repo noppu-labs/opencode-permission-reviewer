@@ -1,6 +1,4 @@
-import type { PanelSettings } from "../modules/config/models/panel-keys.ts";
 import type { ProviderEdit } from "../modules/config/services/provider-edit.ts";
-import { providerConfirmation } from "../modules/config/services/provider-loosening.ts";
 import type { PanelMenuDeps } from "./permissions-menu-save.ts";
 
 /** Splits a comma-separated list: trimmed, empty items dropped, repeats removed. */
@@ -17,29 +15,24 @@ export function parseModelIDs(text: string): string[] {
 
 const RESTART = "Applies when OpenCode restarts.";
 
-/** The refusal for `edit`, or what to ask before saving it (a confirmation
- *  naming what it changes, then any warning it adds) as the questions to put to
- *  the user in order. */
+/** The refusal for `edit`, or the questions to put to the user in order: what
+ *  the edit loosens, then any warning it adds. */
 async function questions(
   deps: PanelMenuDeps,
   edit: ProviderEdit,
-  stored: PanelSettings["systemOneProvider"],
 ): Promise<{ refused: string } | { unchanged: true } | { asks: string[] }> {
   const preview = await deps.previewProvider(edit);
   if (!preview.ok) return { refused: preview.message };
   if (preview.unchanged === true) return { unchanged: true };
-  const asks = [
-    providerConfirmation(edit, stored),
+  const warned =
     preview.warnings.length === 0
-      ? undefined
-      : `${preview.warnings.join(" ")} Save anyway?`,
-  ];
-  return { asks: asks.filter((ask): ask is string => ask !== undefined) };
+      ? []
+      : [`${preview.warnings.join(" ")} Save anyway?`];
+  return { asks: [...(preview.confirmations ?? []), ...warned] };
 }
 
-/** Checks `edit`, asks what needs asking against the file as it is now, then
- *  writes it. The write is refused if the stored provider changes after the
- *  read the questions were based on. */
+/** Checks `edit`, asks what needs asking, then writes it. The write is refused
+ *  if the stored provider changed after the read the questions were based on. */
 export async function saveProvider(
   deps: PanelMenuDeps,
   edit: ProviderEdit,
@@ -53,7 +46,7 @@ export async function saveProvider(
     });
     return;
   }
-  const plan = await questions(deps, edit, fresh.settings.systemOneProvider);
+  const plan = await questions(deps, edit);
   if ("refused" in plan) {
     deps.toast({ variant: "warning", message: plan.refused });
     return;
