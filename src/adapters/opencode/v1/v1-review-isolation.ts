@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { lstat as LStat } from "node:fs/promises";
 import { join } from "node:path";
+import { V1_REVIEWER_BASE } from "../../../kernel/reviewer-locations.ts";
 import type { Logger } from "../../../utils/logger.ts";
+import { ensurePrivateDirectory } from "../../../utils/private-directory.ts";
 import type { RuntimeContext } from "../types.ts";
 
 /** Refuse symlinks, hardlinks, and special files before opening anything. */
@@ -57,19 +59,11 @@ export async function setupIsolatedDirectory(
   log: Logger,
 ): Promise<string | undefined> {
   try {
-    const { mkdir } = await import("node:fs/promises");
     const { expandHome } = await import(
       "../../../modules/audit/services/audit.ts"
     );
-    const base =
-      ctx.reviewerDirectoryBase ??
-      "~/.local/share/opencode/permission-reviewer-isolated";
-    const directory = expandHome(base);
-    await mkdir(directory, { recursive: true, mode: 0o700 });
-    const { lstat, chmod } = await import("node:fs/promises");
-    if (!(await lstat(directory)).isDirectory())
-      throw new Error("reviewer isolation path is not a directory");
-    await chmod(directory, 0o700);
+    const base = ctx.reviewerDirectoryBase ?? V1_REVIEWER_BASE;
+    const directory = await ensurePrivateDirectory(expandHome(base));
     // Publish the bootstrap before the config that references it. Atomic
     // replacements keep other backends and host processes from observing
     // empty or partial files in this shared, persistent location.

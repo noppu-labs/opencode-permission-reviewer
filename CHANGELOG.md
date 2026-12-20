@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   private-key header, or a key split across several values of the action. For a shell command,
   auto-approval is also blocked when a redaction covers text in command position or across a command
   separator. When the action is also elided or truncated, both reasons are recorded.
+- The V2 reviewer location is created in a private directory under
+  `~/.local/share/opencode/permission-reviewer-isolated-v2/` (mode 0700) instead of the system
+  temporary directory. Directories left by exited processes are removed after 24 hours. V1 uses the
+  same directory check and now also refuses a reviewer directory owned by another user. Both need
+  a home directory the user owns and can write.
+  Directories that earlier versions left in the system temporary directory
+  are not cleaned up and can be deleted by hand (`opencode-reviewer-*`).
 
 ### Fixed
 

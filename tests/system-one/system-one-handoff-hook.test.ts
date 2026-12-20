@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { OpenCodeClient } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin";
 import { createV2ReviewerBackend } from "../../src/adapters/opencode/v2/backend-factory.ts";
@@ -196,9 +199,11 @@ describe("the V2 backend factory", () => {
     const saved = process.env.OPENCODE_API_KEY;
     delete process.env.OPENCODE_API_KEY;
     const handoffs: HandoffInfo[] = [];
+    const base = await mkdtemp(join(tmpdir(), "reviewer-isolated-v2-test-"));
     const target = createV2ReviewerBackend(
       {} as Parameters<Plugin.Plugin["setup"]>[0],
       reasoningFirst(),
+      base,
     );
     try {
       await target.review(
@@ -211,6 +216,7 @@ describe("the V2 backend factory", () => {
       );
     } finally {
       await target.dispose();
+      await rm(base, { recursive: true, force: true });
       if (saved === undefined) delete process.env.OPENCODE_API_KEY;
       else process.env.OPENCODE_API_KEY = saved;
     }

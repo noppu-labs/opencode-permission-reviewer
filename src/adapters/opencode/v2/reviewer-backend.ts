@@ -26,6 +26,7 @@ export class V2ReviewerBackend {
   constructor(
     private readonly ctx: Context,
     config: ReviewerConfig,
+    private readonly locationBase?: string,
   ) {
     this.run = {
       config,
@@ -82,12 +83,16 @@ export class V2ReviewerBackend {
 
   private ensureLocation(client: V2HostApi): Promise<ReviewerLocation> {
     if (this.locationPromise) return this.locationPromise;
-    const location = openReviewerLocation(client, {
-      closing: (): boolean => this.closing,
-      register: (ctx: Context): Promise<() => Promise<void>> =>
-        this.register(ctx),
-      signal: this.locationAbort.signal,
-    });
+    const location = openReviewerLocation(
+      client,
+      {
+        closing: (): boolean => this.closing,
+        register: (ctx: Context): Promise<() => Promise<void>> =>
+          this.register(ctx),
+        signal: this.locationAbort.signal,
+      },
+      this.locationBase,
+    );
     this.locationPromise = location;
     void location.catch(() => {
       if (this.locationPromise === location) this.locationPromise = undefined;

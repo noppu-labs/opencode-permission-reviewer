@@ -27,6 +27,7 @@ interface LocationOwner {
 export async function openReviewerLocation(
   client: V2HostApi,
   owner: LocationOwner,
+  base?: string,
 ): Promise<ReviewerLocation> {
   const registrations = new Set<() => Promise<void>>();
   const dispose = async (): Promise<void> => {
@@ -47,7 +48,7 @@ export async function openReviewerLocation(
     registrations.add(registration);
     if (owner.closing()) await registration();
     return registration;
-  });
+  }, base);
   try {
     const signal = AbortSignal.any([owner.signal, AbortSignal.timeout(15_000)]);
     // The server API loads a location on the first query; the in-process host

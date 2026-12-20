@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { realpathSync } from "node:fs";
+import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +17,10 @@ import { openReviewerLocation } from "../src/adapters/opencode/v2/v2-review-loca
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
 
 const HOST_LOCATION = "/workspace/operational";
+const reviewerBase = mkdtempSync(join(tmpdir(), "reviewer-isolated-v2-test-"));
+afterAll(() => {
+  rmSync(reviewerBase, { recursive: true, force: true });
+});
 
 test("isolated contexts canonicalize both spellings of a temp directory", async () => {
   const directory = await mkdtemp(join(tmpdir(), "opencode-reviewer-test-"));
@@ -277,7 +281,7 @@ test("openReviewerLocation remembers the isolated ctx until release", async () =
     },
     signal: new AbortController().signal,
   };
-  const location = await openReviewerLocation(client, owner);
+  const location = await openReviewerLocation(client, owner, reviewerBase);
   const directory = directories[0];
   if (!directory)
     throw new Error("client never received an isolated directory");
@@ -313,7 +317,9 @@ test("openReviewerLocation forgets the isolated ctx when activation fails", asyn
     register: async (_ctx: Context) => async (): Promise<void> => {},
     signal: new AbortController().signal,
   };
-  await expect(openReviewerLocation(client, owner)).rejects.toThrow(
+  await expect(
+    openReviewerLocation(client, owner, reviewerBase),
+  ).rejects.toThrow(
     "Reviewer isolation failed to activate: Fixture activation failure",
   );
   const directory = directories[0];
@@ -342,7 +348,7 @@ test("openReviewerLocation keeps a failed mount as the activation failure's caus
     register: async (_ctx: Context) => async (): Promise<void> => {},
     signal: new AbortController().signal,
   };
-  const failure = await openReviewerLocation(client, owner).then(
+  const failure = await openReviewerLocation(client, owner, reviewerBase).then(
     () => null,
     (error: unknown) => error,
   );
@@ -362,7 +368,7 @@ test("openReviewerLocation bounds a mount touch that never resolves by the owner
     register: async (_ctx: Context) => async (): Promise<void> => {},
     signal: controller.signal,
   };
-  const pending = openReviewerLocation(client, owner);
+  const pending = openReviewerLocation(client, owner, reviewerBase);
   controller.abort(new Error("backend shutting down"));
   await expect(pending).rejects.toThrow("backend shutting down");
 });

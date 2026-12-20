@@ -194,8 +194,9 @@ or malformed is ignored with a warning; an unusable trusted layer also counts as
 ([Degraded config](CONFIGURATION.md#degraded-config)).
 
 `XDG_CONFIG_HOME` is honored only by `init`, for OpenCode's config files. The reviewer's own
-global file is always under `~/.config/opencode`, and the audit log and the V1 isolated directory
-are under `~/.local/share/opencode`, whatever `XDG_CONFIG_HOME` or `XDG_DATA_HOME` say.
+global file is always under `~/.config/opencode`, and the audit log and the V1 and V2 isolated
+locations are under `~/.local/share/opencode`, whatever `XDG_CONFIG_HOME` or `XDG_DATA_HOME` say.
+Both reviewer parts therefore need a home directory the user owns and can write.
 
 ### Environment variables
 
@@ -208,7 +209,7 @@ The server part reads these from the OpenCode server's environment.
 | `OPENCODE_API_KEY`, `TYPESAFE_API_KEY`, `CMD_API_KEY`, `LIQUID_API_KEY`, `BASETEN_API_KEY`, `SUBQ_API_KEY`, `OPENROUTER_API_KEY` | The API key of the selected System One provider ([System One reviewers](REVIEWER-MODELS.md#system-one-reviewers)) | Read only for the provider of the configured model. The Liquid AI key must start with `liquid_` and the OpenRouter key with `sk-or-v1-`, or the request is not sent; the other keys are not shape-checked. |
 | `TYPESAFE_BASE_URL` | Read by the TypeSafe SDK as the endpoint for the `typesafe-ai` provider only, the one provider the plugin gives no fixed URL | Default `https://api.typesafe.ai`. The plugin does not check this value, so whoever sets it decides where that provider's key and request go, over HTTP or HTTPS. |
 | `XDG_CONFIG_HOME` | `init`'s OpenCode config directory | See [Configuration files](#configuration-files) |
-| `HOME`, `TMPDIR` | Where `~` paths and the V2 isolated location land | |
+| `HOME` | Where `~` paths and the V2 isolated location land | |
 
 `git` runs with the server's whole environment plus `GIT_OPTIONAL_LOCKS=0`,
 `GIT_TERMINAL_PROMPT=0` and `GIT_CONFIG_NOSYSTEM=1`, and with fsmonitor and hooks turned off on
@@ -219,8 +220,8 @@ its command line.
 | File | Written by | Details |
 | --- | --- | --- |
 | Audit log, default `~/.local/share/opencode/permission-reviewer-audit.jsonl` (`auditPath`, off with `audit: false`) | Server part | Created with its directory on the first record and appended one JSON line per review. Opened without following symlinks; it must be a regular file and is kept at mode 0600. A failed write is logged and the review goes on, so a record can be lost. |
-| `~/.local/share/opencode/permission-reviewer-isolated/` with `reviewer-isolation.js` and `opencode.json` | V1 server part, OpenCode-model reviewer | Directory mode 0700, files 0600, replaced atomically; a symlink, a hard link or a special file in their place is refused. It persists between runs. If it cannot be set up, the review fails as a reviewer error, and no reviewer session opens outside it. |
-| `$TMPDIR/opencode-reviewer-<random>/` with `index.js`, `package.json` and `opencode.json` | V2 server part, OpenCode-model reviewer | Created fresh with exclusive writes, mode 0600. The bootstrap removes every MCP server from that location. Removed when the process exits; a crash leaves it to the operating system. |
+| `~/.local/share/opencode/permission-reviewer-isolated/` with `reviewer-isolation.js` and `opencode.json` | V1 server part, OpenCode-model reviewer | Directory mode 0700, files 0600, replaced atomically; a symlink, a hard link or a special file in their place is refused, and so is a directory owned by another user. Only the last path component is checked for a link; parent directories are followed. It persists between runs. If it cannot be set up, the review fails as a reviewer error, and no reviewer session opens outside it. |
+| `~/.local/share/opencode/permission-reviewer-isolated-v2/opencode-reviewer-<pid>-<random>/` with `index.js`, `package.json` and `opencode.json` | V2 server part, OpenCode-model reviewer | Created fresh with exclusive writes, mode 0600, inside a base directory of mode 0700. A symlink or another user's directory in place of the base is refused. The bootstrap removes every MCP server from that location. Its timestamp is refreshed hourly until the process exits, also after it is released. It is removed when the process exits; when a later location is created, the scan removes directories whose process is not running or not visible and that were untouched for 24 hours. |
 | OpenCode's config files and a backup `<file>.bak-<YYYYMMDD-HHMMSS>` | `init` | Without `--dry-run`, `--print` or `--json`. A new file is created exclusively. An existing one is backed up (mode 0600), then the entry is appended in place through a descriptor that does not follow symlinks. It never replaces an existing entry, and refuses a malformed file, a `plugin` key that is not an array, or a file that changed since the plan. |
 | The audit file, empty | `doctor` | See [`doctor`](#doctor) |
 
