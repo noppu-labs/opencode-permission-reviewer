@@ -144,6 +144,25 @@ function noteWrite(
   facts.writes.set(key, { target, where });
 }
 
+/** Whether a path the command names may be inside the workspace, read the way
+ *  `recordWrite` reads a target: a relative path is tried from each directory
+ *  the command may run in, and from anywhere when that is unknown. */
+export function mayBeInWorkspace(
+  target: string,
+  roots: AnalysisRoots,
+): boolean {
+  const { directory, worktree, where } = roots;
+  const asNamed = classifyPath(target, directory, worktree).workspace;
+  if (where === undefined || NOT_RELATIVE.test(target)) return asNamed;
+  if (EXPANDED_LEAD.test(target) && asNamed) return true;
+  const candidates = directoryCandidates(where);
+  if (candidates.length === 0) return true;
+  return candidates.some(
+    (from) =>
+      classifyPath(resolve(from, target), directory, worktree).workspace,
+  );
+}
+
 function recordPath(
   facts: CapabilityFacts,
   cls: ReturnType<typeof classifyPath>,

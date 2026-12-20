@@ -63,6 +63,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or `sh`) is reviewed as that command, so the emergency brake, capability facts and
   evidence providers read the code. Other `shell` inputs that carry `code` are escalated rather
   than approved automatically.
+- `eval`, `source`, `.`, programs run by path, package runners (`npx`, `bunx`, `uvx`, `uv run`,
+  `pnpm dlx`, `npm start`, …) and versioned tools (`python3.12`, `node22`, `pip3.12`, `pytest-3`)
+  now count as code execution in the capability facts, and more inline-program spellings
+  (`node -p`, `python3 -ic`, `ruby -ne`, `php -r`, `deno eval`) count as ad hoc code. Rules keyed on
+  `executesCode` match them. The built-in profile rules are not active by default, so default routing
+  is unchanged; with them enabled, a read-only actor's use of these forms goes to manual review.
+- A command that runs a program under `sudo` or `nohup` is classed as privilege escalation or
+  persistence instead of code execution.
+- `pnpm up`/`i`, `bun a`/`i`, `uv tool install`, `uv pip install` and `go mod download`/`tidy` count as
+  package management.
 
 ### Fixed
 

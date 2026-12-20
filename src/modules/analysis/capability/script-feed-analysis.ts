@@ -13,6 +13,7 @@ import {
 } from "../shell/shell-script-feeds.ts";
 import { shellReadsStdin } from "../shell/shell-script-readers.ts";
 import type { ShellToken } from "../shell/shell-token.ts";
+import { executableFamily } from "../walk/executable-family.ts";
 import { interpreterReadsStdin } from "../walk/interpreter-stdin.ts";
 import { INTERPRETERS } from "./bash-command-tables.ts";
 
@@ -58,9 +59,12 @@ export function analyzeFeeds(
  *  file or command string for a shell, without a script operand for the
  *  rest. */
 function runsStdinCode(words: readonly ShellToken[]): boolean {
-  const head = shellBasename(words[0]?.value ?? "");
-  if (!INTERPRETERS.has(head)) return false;
+  const [first, ...rest] = words;
+  const head = executableFamily(shellBasename(first?.value ?? ""));
+  if (first === undefined || !INTERPRETERS.has(head)) return false;
+  // The readers look the interpreter up by its name: give them the family's.
+  const named = [{ ...first, value: head }, ...rest];
   return STDIN_SCRIPT_SHELLS.has(head)
-    ? shellReadsStdin(words)
-    : interpreterReadsStdin(words);
+    ? shellReadsStdin(named)
+    : interpreterReadsStdin(named);
 }

@@ -90,10 +90,24 @@ export function classifyRecognition(
     !READ_ONLY_DISQUALIFIERS.some((family) => family.has(base))
   ) {
     facts.sawReadOnlyExecutable = true;
-  } else if (
-    base !== "git" &&
-    !RECOGNIZED_FAMILIES.some((family) => family.has(base))
-  ) {
+  } else if (!isRecognizedFamily(base)) {
     facts.sawUnknownExecutable = true;
   }
+}
+
+/** Whether a classifier knows the executable (`git` included). */
+function isRecognizedFamily(base: string): boolean {
+  return (
+    base === "git" || RECOGNIZED_FAMILIES.some((family) => family.has(base))
+  );
+}
+
+/** Whether the executable is known to the classifiers, as an effect family or as a tool
+ *  with no effect. */
+export function isKnownExecutable(base: string): boolean {
+  return (
+    READ_ONLY_TOOLS.has(base) ||
+    NO_EFFECT_BUILTINS.has(base) ||
+    isRecognizedFamily(base)
+  );
 }

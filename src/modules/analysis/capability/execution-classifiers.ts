@@ -37,7 +37,7 @@ export function classifyInterpreter(
   if (!INTERPRETERS.has(base)) return;
   facts.executesCode = true;
   if (CHILD_PROCESS_INTERPRETERS.includes(base)) facts.childProcesses = true;
-  const { inline } = hasInlineCodeOption(cmd);
+  const { inline } = hasInlineCodeOption(cmd, base);
   if (inline) facts.createsAdHocCode = true;
   // If the interpreter targets a generated/heredoc file, it's ad-hoc code.
   for (const token of cmd.slice(1))
@@ -88,7 +88,15 @@ export function classifyPackageManager(
   if (!PACKAGE_MANAGERS.has(base)) return;
   const sub = cmd[1]?.value;
   const subs = PACKAGE_SUBCOMMANDS[base];
-  if (subs !== undefined && sub !== undefined && !subs.has(sub)) return;
+  // A subcommand of two words (`uv tool install`, `go mod tidy`) is listed whole.
+  const twoWords = `${sub} ${cmd[2]?.value}`;
+  if (
+    subs !== undefined &&
+    sub !== undefined &&
+    !subs.has(sub) &&
+    !subs.has(twoWords)
+  )
+    return;
   facts.invokesPackageLifecycle = true;
   facts.childProcesses = true;
   facts.networkPossible = true;

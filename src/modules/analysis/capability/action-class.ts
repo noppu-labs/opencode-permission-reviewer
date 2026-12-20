@@ -19,15 +19,16 @@ function effectClass(facts: CapabilityFacts): ResolvedClass | undefined {
   if (facts.deletion) return ["destruction", "high"];
   if (facts.gitMutation) return ["git-mutation", "high"];
   if (facts.externalWrite) return ["external-write", "high"];
+  // Both outrank code execution, so a command that runs a program under them keeps their class.
+  if (facts.persistence) return ["persistence", "high"];
+  if (facts.privilegeEscalation) return ["privilege-escalation", "high"];
   if (facts.createsAdHocCode || facts.executesCode)
     return ["code-execution", facts.createsAdHocCode ? "high" : "medium"];
   if (facts.invokesPackageLifecycle) return ["package-management", "high"];
-  if (facts.persistence) return ["persistence", "high"];
   return undefined;
 }
 
 function writeOrReadClass(facts: CapabilityFacts): ResolvedClass {
-  if (facts.privilegeEscalation) return ["privilege-escalation", "high"];
   if (facts.workspaceWrite) return ["workspace-write", "medium"];
   if (facts.temporaryWrite) return ["temporary-write", "high"];
   // An unrecognized executable is present: report unknown rather than

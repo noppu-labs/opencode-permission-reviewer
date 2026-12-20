@@ -163,9 +163,9 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/bash-analyzer.ts":
     "5eeba36aa576d3ffa57229dd3bbd4c44f3670831",
   "src/modules/analysis/capability/bash-command-tables.ts":
-    "64f72656aabd496553a3315c7f005f83cd12da25",
+    "a3595f6467e299051ed9aa7bca26e3a19aee691a",
   "src/modules/analysis/capability/bash-facts.ts":
-    "782f183721f7079ed2e28d76149d27ce4b50b977",
+    "d80cabf8fdf5e718e35f1c050906d756d199d6b0",
   "src/modules/analysis/capability/bash-mutation.ts":
     "16a94d493590de426830a76a41b60dbfe60555d5",
   "src/modules/analysis/shell/shell-effective-commands.ts":
@@ -250,21 +250,21 @@ export const PINNED_BLOBS = {
   "src/modules/reviewer/services/system-one-results.ts":
     "5b83675ff9e26453bbd32633bb9c27b58e108315",
   "src/modules/analysis/capability/capability-facts.ts":
-    "4320cee95d19188fc1c70f210f8df193241d8037",
+    "094248e29774893459c80e72bc3e2eb26342d782",
   "src/modules/analysis/capability/capability-report.ts":
     "af5c6ddf1ee9e541ec9a83f60805f6d5514d4c81",
   "src/modules/analysis/capability/segment-heads.ts":
     "9b513db95b058fd30e88e55c65eea0428eb4615a",
   "src/modules/analysis/capability/action-class.ts":
-    "419e9a1224fbdda3bdfecffdb396fe4b135540fe",
+    "feeef2169402b0dec05d9cf95296ef698a637074",
   "src/modules/analysis/capability/sensitive-path-reads.ts":
     "ce931101b619252f9373ef1af89e0a00f1e51cdc",
   "src/modules/analysis/capability/effective-command-classifiers.ts":
-    "39a5388d7e29b4e2c82e703005268065cf3f2290",
+    "175f5af09ceead158ed15c457eb5cda7409c6da9",
   "src/modules/analysis/capability/executable-recognition.ts":
-    "c289866b2cb2437bb3a0d876163e815cf203ee9d",
+    "93424a543900b294eaa396430b200fd10661342b",
   "src/modules/analysis/capability/execution-classifiers.ts":
-    "f88c15a2d25113c5ce7101e8d8b5cb6f480bdaf4",
+    "a06a1be7c28fdbad9781f6773a25b00417a561fa",
   "src/modules/analysis/capability/file-effect-classifiers.ts":
     "1dd870d27834f39c1375af51b70add602c438f22",
   "src/modules/analysis/capability/network-classifiers.ts":
@@ -364,7 +364,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/brake/brake-script-feeds.ts":
     "788299e1f635809e3c019b434d1c7d3cccb9f2d7",
   "src/modules/analysis/capability/script-feed-analysis.ts":
-    "798e0134cc2e4380519e1966fe98efe82df1a91d",
+    "ed663143844b51dfebfb3cf3471ce1ffe1cad00f",
   "src/modules/analysis/capability/walk-feeds.ts":
     "94958a379117aff663dfd3cd8ceba7719d5fe726",
   "src/modules/analysis/walk/interpreter-stdin.ts":

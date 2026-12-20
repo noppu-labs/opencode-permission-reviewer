@@ -2,6 +2,7 @@
 
 import { shellBasename } from "../shell/shell-lexer.ts";
 import type { ShellToken } from "../shell/shell-token.ts";
+import { executableFamily } from "../walk/executable-family.ts";
 import type { CapabilityFacts } from "./capability-facts.ts";
 import {
   classifyReadOnlyToolMutation,
@@ -29,8 +30,16 @@ import {
   classifyPersistenceTool,
   classifyServiceManager,
 } from "./process-classifiers.ts";
+import {
+  classifyCodeBuiltin,
+  classifyPathRun,
+  classifyProgramRunner,
+} from "./program-runners.ts";
 
-/** Every classifier runs on every command, in this order: a command can
+/** `base` is the executable's family, so a versioned name (`python3.12`,
+ *  `node22`, `pip3.12`, `pytest-3`) is classified as its unversioned one.
+ *
+ *  Every classifier runs on every command, in this order: a command can
  *  match several (bun is an interpreter and a package manager, rsync a
  *  network client and a mutation tool, shred a writer and a deleter). */
 export function classifyEffectiveCommand(
@@ -40,7 +49,7 @@ export function classifyEffectiveCommand(
 ): void {
   const first = cmd[0];
   if (first === undefined) return;
-  const base = shellBasename(first.value);
+  const base = executableFamily(shellBasename(first.value));
   const mutatesReadOnlyTool = classifyReadOnlyToolMutation(
     cmd,
     base,
@@ -49,6 +58,9 @@ export function classifyEffectiveCommand(
   );
   classifyRecognition(base, mutatesReadOnlyTool, facts);
   classifyInterpreter(cmd, base, facts, context);
+  classifyCodeBuiltin(cmd, base, facts, context);
+  classifyPathRun(cmd, base, facts, context);
+  classifyProgramRunner(cmd, base, facts);
   classifyTestRunner(base, facts);
   classifyTestSubcommand(cmd, base, facts);
   classifyPackageManager(cmd, base, facts);
