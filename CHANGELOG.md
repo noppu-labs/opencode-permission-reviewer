@@ -93,10 +93,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   evidence limit. A long script is shortened, marked, and keeps its head; before, the text was cut
   at the limit and later scripts were lost.
 - Package script calls that select a workspace or directory (`--prefix`, `--dir`, `-w`,
-  `--workspace`, `-ws`, `--filter`, `-r` and similar) are reported as unresolved instead of showing
+  `--workspace`, `-ws`, `--ws`, `--filter`, `--filter-prod`, `-r` and similar) are reported as unresolved instead of showing
   the root `package.json` script.
 - A file piped into `ssh` is no longer reported as missing when an earlier command in the same line
-  may create it, and a `~` source or `cat -` input is reported as unresolved instead of being looked
+  (other than `cd` or a bare redirection) may create it, and a `~` source or `cat -` input is reported as unresolved instead of being looked
   up under the working directory.
 
 ## [3.9.3] - 2026-12-19

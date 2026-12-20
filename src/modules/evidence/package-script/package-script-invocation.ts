@@ -21,13 +21,14 @@ export interface ScriptInvocation {
 // Options that choose another directory, a workspace or several packages,
 // with or without `=value`. Calls that use one are left unresolved.
 const DIRECTORY_SELECTION =
-  /^(?:--(?:cwd|dir|prefix|workspaces?|workspace-root|include-workspace-root|filter|recursive)|-[FCwr]|-ws)(?:=|$)/;
+  /^(?:--(?:cwd|dir|prefix|workspaces?|ws|workspace-root|include-workspace-root|filter(?:-prod)?|recursive)|-[FCwr]|-ws)(?:=|$)/;
 const VALUED_MANAGER_OPTIONS = [
   "--cwd",
   "--dir",
   "--prefix",
   "--workspace",
   "--filter",
+  "--filter-prod",
   "-F",
   "-C",
 ];

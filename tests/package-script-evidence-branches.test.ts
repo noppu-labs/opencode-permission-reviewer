@@ -153,6 +153,10 @@ describe("workspace selection", () => {
     "pnpm --recursive run t",
     "pnpm --include-workspace-root run t",
     "pnpm --workspace-root run t",
+    "npm run t --ws",
+    "npm --ws run t",
+    "pnpm --filter-prod app run t",
+    "pnpm --filter-prod=app run t",
     // Already unresolved before; kept as regression rows.
     "pnpm --filter app run t",
     "pnpm --filter=app run t",
