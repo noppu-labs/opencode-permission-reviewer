@@ -77,6 +77,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   With more writes recorded, some commands report a higher-ranked action class than before, for
   example `external-write` for `sudo touch /srv/x`, and `policyRules` that match on `actionClass`
   see the new class.
+- Git evidence no longer inspects the worktrees of submodules. A submodule still shows as modified
+  when its checked-out commit differs from the one the parent repository records, and as deleted
+  when its directory is gone, but uncommitted work inside it does not show. The record lists the
+  submodules it did not inspect, and names those that a discard or remove target covers.
 
 ## [3.9.3] - 2026-12-19
 

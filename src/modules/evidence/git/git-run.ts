@@ -20,6 +20,7 @@ export async function runGit(
   directory: string,
   args: string[],
   neutralization: string[] = [],
+  options: { maxBuffer?: number } = {},
 ): Promise<{ ok: true; stdout: string } | { ok: false; reason: string }> {
   try {
     const result = await execFileAsync(
@@ -35,7 +36,7 @@ export async function runGit(
       {
         cwd: directory,
         timeout: 2_000,
-        maxBuffer: 512 * 1024,
+        maxBuffer: options.maxBuffer ?? 512 * 1024,
         encoding: "utf8",
         env: gitInspectionEnv(),
       },

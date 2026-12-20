@@ -6,6 +6,7 @@ import type { Inspection } from "./git-inspection-gate.ts";
 import { remoteRecord } from "./git-remote-evidence.ts";
 import { rewriteEvidence } from "./git-rewrite-evidence.ts";
 import { runGit } from "./git-run.ts";
+import { submoduleRecord } from "./git-submodule-record.ts";
 
 function unresolved(values: string[]): string[] {
   return values.filter((value) => UNRESOLVED_EXPANSION.test(value));
@@ -18,7 +19,8 @@ export async function stateRecord(
   inspection: Extract<Inspection, { ok: true }>,
 ): Promise<Record<string, unknown>> {
   const { gitDirectory, neutralization, status: parsed } = inspection;
-  const [mergeHead, rewrite] = await Promise.all([
+  const targets = affectedTargets(planned);
+  const [mergeHead, rewrite, submodules] = await Promise.all([
     planned.commands.some((cmd) => ["add", "commit", "merge"].includes(cmd))
       ? runGit(
           gitDirectory,
@@ -27,11 +29,17 @@ export async function stateRecord(
         )
       : undefined,
     rewriteEvidence(gitDirectory, planned, neutralization),
+    submoduleRecord(
+      inspection.repositoryRoot,
+      gitDirectory,
+      targets,
+      neutralization,
+    ),
   ]);
   const remotes = await remoteRecord(gitDirectory, planned, neutralization);
   const targetDiff = await affectedTargetDiff(
     gitDirectory,
-    planned,
+    targets,
     neutralization,
   );
   return {
@@ -60,6 +68,9 @@ export async function stateRecord(
       ]),
     ),
     ...numstatRecord(targetDiff),
+    // After the target evidence, so a long submodule list cut at the size
+    // limit never hides it.
+    ...submodules,
   };
 }
 
@@ -75,19 +86,29 @@ function mergeIndexRecord(
     : {};
 }
 
-function affectedTargetDiff(
-  gitDirectory: string,
-  planned: PlannedGitActions,
-  neutralization: string[],
-): Promise<GitRun> | undefined {
-  const affectedTargets = [
+function affectedTargets(planned: PlannedGitActions): string[] {
+  return [
     ...new Set([...planned.discardTargets, ...planned.removeTargets]),
   ].filter((value) => !UNRESOLVED_EXPANSION.test(value));
+}
+
+function affectedTargetDiff(
+  gitDirectory: string,
+  affectedTargets: string[],
+  neutralization: string[],
+): Promise<GitRun> | undefined {
   return affectedTargets.length === 0
     ? undefined
     : runGit(
         gitDirectory,
-        ["diff", "--numstat", "--no-ext-diff", "--", ...affectedTargets],
+        [
+          "diff",
+          "--numstat",
+          "--no-ext-diff",
+          "--ignore-submodules=dirty",
+          "--",
+          ...affectedTargets,
+        ],
         neutralization,
       );
 }
