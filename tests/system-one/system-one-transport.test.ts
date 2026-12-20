@@ -513,8 +513,12 @@ describe("generic System One provider transport", () => {
   /** Message, stack, body and every cause, as one text. */
   const surfacedText = (error: Error): string => {
     const parts: string[] = [];
+    // An array replacer also filters nested keys, so `body` is added whole.
     for (let e: unknown = error; e instanceof Error; e = e.cause)
-      parts.push(JSON.stringify(e, Object.getOwnPropertyNames(e)));
+      parts.push(
+        JSON.stringify(e, Object.getOwnPropertyNames(e)),
+        JSON.stringify((e as { body?: unknown }).body ?? null),
+      );
     return parts.join("\n");
   };
 
@@ -572,6 +576,7 @@ describe("generic System One provider transport", () => {
   test("a real redirect from a local server is an error with the global fetch, and its target gets no request", async () => {
     let followed = 0;
     const target = Bun.serve({
+      hostname: "127.0.0.1",
       port: 0,
       fetch: (): Response => {
         followed++;
@@ -580,6 +585,7 @@ describe("generic System One provider transport", () => {
     });
     let answered = 0;
     const gatewayServer = Bun.serve({
+      hostname: "127.0.0.1",
       port: 0,
       fetch: (): Response => {
         answered++;
