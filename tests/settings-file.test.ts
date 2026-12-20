@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   chmodSync,
+  closeSync,
   existsSync,
+  fstatSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
+  type Stats,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -19,6 +23,18 @@ import {
   readSettingsFile,
   writeSetting,
 } from "../src/modules/config/services/settings-file.ts";
+
+/** The state of a file or directory read through one descriptor, so no path is
+ *  checked and then used separately. */
+function snapshot(target: string): { info: Stats; text: string } {
+  const fd = openSync(target, "r");
+  try {
+    const info = fstatSync(fd);
+    return { info, text: info.isDirectory() ? "" : readFileSync(fd, "utf8") };
+  } finally {
+    closeSync(fd);
+  }
+}
 
 let directory: string;
 let path: string;
@@ -59,9 +75,10 @@ test("creates a missing file with mode 0600", async () => {
     value: "deny",
   });
   expect(result.ok).toBe(true);
-  expect(statSync(nested).mode & 0o777).toBe(0o600);
-  expect(statSync(join(directory, "new")).mode & 0o777).toBe(0o700);
-  const text = readFileSync(nested, "utf8");
+  const created = snapshot(nested);
+  expect(created.info.mode & 0o777).toBe(0o600);
+  expect(snapshot(join(directory, "new")).info.mode & 0o777).toBe(0o700);
+  const text = created.text;
   expect(text.endsWith("\n")).toBe(true);
   expect(parseJsoncStrict(text)).toEqual({ escalationMode: "deny" });
 });
@@ -229,10 +246,11 @@ test("previewSetting never touches the file", async () => {
   });
   expect(existsSync(path)).toBe(false);
   writeFileSync(path, "{}\n");
-  const before = statSync(path);
+  const before = snapshot(path);
   await previewSetting(path, ENFORCE);
-  expect(readFileSync(path, "utf8")).toBe("{}\n");
-  expect(statSync(path).ino).toBe(before.ino);
+  const after = snapshot(path);
+  expect(after.text).toBe("{}\n");
+  expect(after.info.ino).toBe(before.info.ino);
   expect(readdirSync(directory)).toEqual(["permission-reviewer.jsonc"]);
 });
 
