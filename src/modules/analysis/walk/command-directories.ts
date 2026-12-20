@@ -39,6 +39,13 @@ export type CommandDirectory =
   | { kind: "uncertain"; candidates: readonly string[]; reason: string }
   | { kind: "unknown"; reason: string };
 
+/** Where the first command runs. `directory: undefined` means unknown, with `reason` (for example
+ *  a stated workdir that does not exist). */
+export interface StartDirectory {
+  directory: string | undefined;
+  reason?: string;
+}
+
 /** One entry per input segment, in order. `startingDirectory` must be absolute and canonical;
  *  undefined or relative => every entry is unknown. Build the segments with `directorySegment`
  *  (command-segments.ts). */

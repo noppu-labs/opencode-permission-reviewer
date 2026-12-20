@@ -1,3 +1,4 @@
+import type { StartDirectory } from "../walk/command-directories.ts";
 import { resolveActionClass } from "./action-class.ts";
 import { hasWriteRedirect, redirectionWritesPath } from "./bash-mutation.ts";
 import {
@@ -7,11 +8,14 @@ import {
   recordWrite,
 } from "./capability-facts.ts";
 import { assessmentFrom } from "./capability-report.ts";
+import {
+  type RunDirectories,
+  runDirectories,
+} from "./command-run-directories.ts";
 import { classifyEffectiveCommand } from "./effective-command-classifiers.ts";
 import type { CommandContext } from "./execution-classifiers.ts";
 import type {
   CapabilityAssessment,
-  HeredocRecord,
   ParsedCommand,
   Redirection,
 } from "./models/capability-types.ts";
@@ -39,11 +43,17 @@ import { classifyTruncatedSegmentHeads } from "./truncated-segment-heads.ts";
  * `resolveActionClass` fills the class only when no classifier claimed one.
  */
 
-/** Analyze a parsed bash command and produce capability facts. */
+const HEREDOC = /^\d*<<-?$/;
+
+/** Analyze a parsed bash command and produce capability facts.
+ *  `directory` and `worktree` are the workspace. The first command runs in
+ *  `options.start`, `directory` when it is omitted; a start whose
+ *  `directory` is undefined is unknown. */
 export function analyzeCapability(
   parsed: ParsedCommand,
   directory: string,
   worktree: string,
+  options: { start?: StartDirectory } = {},
 ): CapabilityAssessment {
   const facts = newCapabilityFacts();
   const context: CommandContext = {
@@ -53,16 +63,26 @@ export function analyzeCapability(
       parsed.heredocs.map((h) => h.outputTarget).filter(Boolean) as string[],
     ),
   };
+  const where = runDirectories(parsed, options.start ?? { directory });
   classifySegmentHeads(parsed.heads, facts);
   if (parsed.analysisTruncated)
     classifyTruncatedSegmentHeads(parsed.segments, facts);
-  for (const cmd of parsed.effective)
-    classifyEffectiveCommand(cmd, facts, context);
+  parsed.effective.forEach((cmd, index) => {
+    classifyEffectiveCommand(cmd, facts, {
+      ...context,
+      where: where.effective(index),
+    });
+  });
   classifyScriptFeeds(parsed, facts);
   classifyCredentialReads(parsed, facts);
-  recordRedirectionWrites(parsed.redirections, facts, context);
-  recordRedirectionWrites(parsed.segmentRedirections, facts, context);
-  recordHeredocWrites(parsed.heredocs, facts, context);
+  recordRedirectionWrites(parsed.redirections, facts, context, where.effective);
+  recordRedirectionWrites(
+    parsed.segmentRedirections,
+    facts,
+    context,
+    where.segment,
+  );
+  recordHeredocWrites(parsed, facts, { ...context, where: where.orphan });
   resolveActionClass(facts);
   return assessmentFrom(parsed, facts);
 }
@@ -79,25 +99,52 @@ function classifyScriptFeeds(
   if (parsed.stdinCode === true) facts.createsAdHocCode = true;
 }
 
+/** Entry `index` of `redirections` is classified from `whereOf(index)`. */
 function recordRedirectionWrites(
   redirections: readonly (readonly Redirection[])[],
   facts: CapabilityFacts,
   roots: AnalysisRoots,
+  whereOf: RunDirectories["effective"],
 ): void {
-  for (const segRedirects of redirections) {
-    if (!hasWriteRedirect(segRedirects)) continue;
+  redirections.forEach((segRedirects, index) => {
+    if (!hasWriteRedirect(segRedirects)) return;
+    const from = { ...roots, where: whereOf(index) };
     for (const r of segRedirects) {
-      if (redirectionWritesPath(r)) recordWrite(facts, r.target, roots);
+      if (redirectionWritesPath(r)) recordWrite(facts, r.target, from);
     }
-  }
+  });
 }
 
+/** A heredoc's output target that the heredoc's own segment names in a
+ *  write redirection was recorded with that segment's directory. Each segment
+ *  with heredocs stands in for that many output targets of each name it
+ *  writes, matched in order; any other target runs from no segment. */
 function recordHeredocWrites(
-  heredocs: HeredocRecord[],
+  parsed: ParsedCommand,
   facts: CapabilityFacts,
   roots: AnalysisRoots,
 ): void {
-  for (const h of heredocs) {
-    if (h.outputTarget !== undefined) recordWrite(facts, h.outputTarget, roots);
+  const covered = heredocSegmentTargets(parsed);
+  for (const { outputTarget } of parsed.heredocs) {
+    if (outputTarget === undefined) continue;
+    const left = covered.get(outputTarget) ?? 0;
+    if (left > 0) covered.set(outputTarget, left - 1);
+    else recordWrite(facts, outputTarget, roots);
   }
+}
+
+/** For each name, how many heredoc output targets the segments with heredocs
+ *  name in their own write redirections. */
+function heredocSegmentTargets(parsed: ParsedCommand): Map<string, number> {
+  const covered = new Map<string, number>();
+  for (const redirections of parsed.segmentRedirections) {
+    const heredocs = redirections.filter((r) => HEREDOC.test(r.operator));
+    if (heredocs.length === 0) continue;
+    const named = new Set(
+      redirections.filter(redirectionWritesPath).map((r) => r.target),
+    );
+    for (const target of named)
+      covered.set(target, (covered.get(target) ?? 0) + heredocs.length);
+  }
+  return covered;
 }

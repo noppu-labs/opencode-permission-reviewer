@@ -60,7 +60,8 @@ export function classifyFileMutation(
       facts.externalWrite = true;
     else recordWrite(facts, operand, roots);
   }
-  if (!sawOperand) facts.workspaceWrite = true;
+  // With no operand the tool works where it runs.
+  if (!sawOperand) recordWrite(facts, ".", roots);
 }
 
 function mutatesSources(cmd: ShellToken[], base: string): boolean {
@@ -87,5 +88,5 @@ export function classifyDeletion(
     anyTarget = true;
     recordWrite(facts, v, roots);
   }
-  if (!anyTarget) facts.workspaceWrite = true;
+  if (!anyTarget) recordWrite(facts, ".", roots);
 }

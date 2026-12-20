@@ -153,9 +153,9 @@ export const PINNED_BLOBS = {
   "src/utils/redaction-hides-part.ts":
     "0ddbff1844abb3a687e989229d0cbcfd24b613fe",
   "src/modules/analysis/capability/command-parser.ts":
-    "f3b0d5f1aa67b655bbb3f6c277df7664e63d5ce8",
+    "eb25c7884bc02159d2dc5893c6147d62e851bc4b",
   "src/modules/analysis/capability/bash-analyzer.ts":
-    "1d8813dcf86953f84ea30a65e894ae1d0eae74b7",
+    "d9da8b75de05ac4bdabe58c7e512e6cd8d5a5f42",
   "src/modules/analysis/capability/bash-command-tables.ts":
     "cd2340a5e08bc3b2828e023f8ce4d5fc385bc496",
   "src/modules/analysis/capability/bash-facts.ts":
@@ -210,7 +210,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-substitution-frames.ts":
     "821a5ebd99243275446315a17ea58b1e38125537",
   "src/modules/analysis/shell/shell-substitution-lex.ts":
-    "3e5635c51c9603f5deebb7523092540c54f9eb33",
+    "04410dfd07b5fef88109dd945a54f449939c9238",
   "src/modules/analysis/shell/shell-substitution-heredoc.ts":
     "937578f6d5839cda6d8e08f35337a0e7591131be",
   "src/modules/analysis/shell/shell-substitution-pairs.ts":
@@ -244,7 +244,7 @@ export const PINNED_BLOBS = {
   "src/modules/reviewer/services/system-one-results.ts":
     "5b83675ff9e26453bbd32633bb9c27b58e108315",
   "src/modules/analysis/capability/capability-facts.ts":
-    "1df5af1b01e96b26de9763f313496baea819f78a",
+    "f424af191a2db07e9d38a49446d86524fee48347",
   "src/modules/analysis/capability/capability-report.ts":
     "af5c6ddf1ee9e541ec9a83f60805f6d5514d4c81",
   "src/modules/analysis/capability/segment-heads.ts":
@@ -260,7 +260,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/execution-classifiers.ts":
     "2dfd203a0acb3b5fb4dd8aba465a67b586f40221",
   "src/modules/analysis/capability/file-effect-classifiers.ts":
-    "d96c40634b0246947755f26b1bad5c1b70831094",
+    "51df2ad74769b7d9018867af4fc0ade84be1c80e",
   "src/modules/analysis/capability/network-classifiers.ts":
     "5a3cf13de16432a487e7282eb8330234f07661f2",
   "src/modules/analysis/capability/process-classifiers.ts":
@@ -314,7 +314,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/heredoc/heredoc-operator-scan.ts":
     "575f60cec3ceac759dcbf84741a4707bfae9efb3",
   "src/modules/analysis/capability/command-walk.ts":
-    "f73358820bae9545bb60600c51af7d66622b1f8a",
+    "0456778d23dcd9bfc839a63c0c1e5e2e1d055c80",
   "src/modules/analysis/capability/heredoc/heredoc-body-commands.ts":
     "9dd3b6796daabab97c397e5b8ab53c56c4f79b16",
   "src/modules/analysis/capability/heredoc/heredoc-sanitized.ts":
@@ -365,4 +365,8 @@ export const PINNED_BLOBS = {
     "880b67e3a46da4792ca707726c7baa714522fe89",
   "src/modules/analysis/capability/heredoc/heredoc-body-collector.ts":
     "db31cc860c995be55b8dd1a79e4e66c63afc5c0a",
+  "src/modules/analysis/capability/command-line-directories.ts":
+    "cc97ac5de1618f9a36083faf0245ecfac645364f",
+  "src/modules/analysis/capability/command-run-directories.ts":
+    "8dcd0bf5da4b61c9291b5094d10cb35ecd94e4f4",
 };

@@ -80,6 +80,17 @@ export interface ParsedCommand {
   /** An interpreter among the commands runs code from a heredoc or
    *  here-string. */
   stdinCode?: boolean;
+  /** The segments of the command's own line, as the working-directory
+   *  tracker reads them: the lexed segments without those a command
+   *  substitution's body adds. Absent means none. */
+  directorySegments?: readonly import("../../walk/command-segments.ts").DirectorySegment[];
+  /** For each of `effective`, the index in `directorySegments` of the
+   *  segment it runs from, or -1 when it has none (a command a heredoc body
+   *  or an ssh's script runs). Absent means -1 for every command. */
+  effectiveOwners?: readonly number[];
+  /** For each of `segmentRedirections`, the same index for the segment that
+   *  carries it. Absent means -1 for every entry. */
+  segmentOwners?: readonly number[];
   /** A word or heredoc delimiter, in the command, a command string or a
    *  substitution, has a `$'…'` escape whose value depends on the shell
    *  (`ansiCShellDependent`). */

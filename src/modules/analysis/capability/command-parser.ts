@@ -1,6 +1,7 @@
 import { lexSegmentsBounded, newAnalysisBudget } from "../shell/shell-lexer.ts";
 import type { ShellToken } from "../shell/shell-token.ts";
 import { walkBodyCommands } from "./body-command-walk.ts";
+import { lineDirectories } from "./command-line-directories.ts";
 import { newWalked, walkSegments } from "./command-walk.ts";
 import { extractHeredocs } from "./heredoc/heredoc-extractor.ts";
 import { withScanBudget } from "./heredoc/heredoc-scan-budget.ts";
@@ -81,6 +82,7 @@ function parse(rawCommand: string): ParsedCommand {
         ...walked.segments.flatMap((segment) => segment.tokens),
         ...walked.effective.flat(),
       ].some((token) => hasShellDependentWord(token.raw)),
+    ...lineDirectories(lex.segments, walked),
     ...(walked.remote.length > 0 && { remoteCommands: walked.remote }),
     ...(walked.stdinCode && { stdinCode: true }),
   };
