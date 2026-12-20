@@ -296,7 +296,7 @@ const shellBase = {
   resources: ["printf *"],
 };
 
-test.each(["shell", "bash", "sh", "zsh"])(
+test.each(["shell", "bash", "sh"])(
   "shell code with language %j is the command",
   (language) => {
     const r = normalizeV2Permission(shellBase, scope, {
@@ -330,6 +330,8 @@ test.each([
   [{ code: "ls", language: 3 }],
   [{ code: "rm -rf /", language: " Bash " }],
   [{ code: "rm -rf /", language: "BASH" }],
+  [{ code: "rm -rf /", language: "zsh" }],
+  [{ code: "print -r -- *(e:'rm -rf /':)", language: "zsh" }],
 ])("%j keeps escalating", (payload) => {
   const r = normalizeV2Permission(shellBase, scope, payload);
   expect(r.request.metadata.command).toBeUndefined();

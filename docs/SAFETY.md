@@ -26,9 +26,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 - The plugin reviews only `ask` requests. V1 handles `permission.asked`, and V2 handles
   `permission.evaluate` without replacing an existing host decision.
 - A V2 `shell` action whose input is exactly `{code, language}`, with `language` one of `shell`,
-  `bash`, `sh` or `zsh`, is reviewed as the command in `code`. Any other input to a `shell`
-  action that has a `code` key, such as one with extra keys or another language, is escalated
-  rather than approved automatically.
+  `bash` or `sh`, is reviewed as the command in `code`. Any other input to a `shell` action that
+  has a `code` key, such as one with extra keys or another language (`zsh` included), is
+  escalated rather than approved automatically.
 
 ### Decisions
 
