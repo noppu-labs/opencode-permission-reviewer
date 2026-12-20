@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   chmodSync,
   closeSync,
-  existsSync,
   fstatSync,
   mkdtempSync,
   openSync,
@@ -10,7 +9,6 @@ import {
   readFileSync,
   rmSync,
   type Stats,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -85,11 +83,11 @@ test("creates a missing file with mode 0600", async () => {
 
 test("an unchanged value does not rewrite the file", async () => {
   writeFileSync(path, '{ "enforcementMode": "enforce" }\n');
-  const before = statSync(path);
+  const before = snapshot(path).info;
   await Bun.sleep(15);
   const result = await writeSetting(path, ENFORCE);
   expect(result.ok).toBe(true);
-  const after = statSync(path);
+  const after = snapshot(path).info;
   expect(after.ino).toBe(before.ino);
   expect(after.mtimeMs).toBe(before.mtimeMs);
 });
@@ -244,7 +242,7 @@ test("previewSetting never touches the file", async () => {
     ok: true,
     settings: { enforcementMode: "enforce", escalationMode: "manual" },
   });
-  expect(existsSync(path)).toBe(false);
+  expect(readdirSync(directory)).toEqual([]);
   writeFileSync(path, "{}\n");
   const before = snapshot(path);
   await previewSetting(path, ENFORCE);
