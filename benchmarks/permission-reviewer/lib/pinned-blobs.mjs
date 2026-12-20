@@ -254,7 +254,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/sensitive-path-reads.ts":
     "ce931101b619252f9373ef1af89e0a00f1e51cdc",
   "src/modules/analysis/capability/effective-command-classifiers.ts":
-    "11bfc5156962c584c4ed1a6e758915b97bfb6b9f",
+    "39a5388d7e29b4e2c82e703005268065cf3f2290",
   "src/modules/analysis/capability/executable-recognition.ts":
     "c289866b2cb2437bb3a0d876163e815cf203ee9d",
   "src/modules/analysis/capability/execution-classifiers.ts":
@@ -373,4 +373,10 @@ export const PINNED_BLOBS = {
     "807fface91516e0bc65f332fc62b27de0c822f1b",
   "src/modules/analysis/capability/git-write-scope.ts":
     "2ea036bcaa90682d752a044fd58a83b66ff96f9d",
+  "src/modules/analysis/capability/operand-writes.ts":
+    "2f97ed8d08e4f4890c373d6b52f6813a399784a1",
+  "src/modules/analysis/capability/option-scan.ts":
+    "327d6dd2faf8c9b3d321338b64ac0f5278d7db09",
+  "src/modules/analysis/capability/archive-extraction-targets.ts":
+    "33fe0ddb2c60e931122132aefff575b0142c1e25",
 };

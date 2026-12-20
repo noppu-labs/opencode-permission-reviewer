@@ -497,19 +497,218 @@ describe("a git mutation writes where git runs", () => {
   );
 });
 
-describe("commands without modelled write targets", () => {
-  // touch and mkdir record no write of their own, as on develop.
+describe("writers that name their targets as operands or option values", () => {
+  const scopes = ["workspace", "temporary", "external"] as const;
+  type Scope = (typeof scopes)[number];
+
+  function expectOnly(command: string, landed: readonly Scope[]): void {
+    const scope = writeScope(command);
+    for (const name of scopes)
+      if (landed.includes(name)) expect(scope[name]).toBe(true);
+      else expect(scope[name]).not.toBe(true);
+  }
+
+  // Each writer records its own write, so the line keeps it after a later cd.
   test.each([
     ["mkdir -p out && cd /tmp && echo x > f", "temporary"],
     ["touch a; cd /tmp && echo x > f", "temporary"],
     ["mkdir out; cd /srv && echo x > f", "external"],
   ] as const)(
-    "%s records only the write after the cd, in the %s",
+    "%s records the workspace write and the write after the cd, in the %s",
     (command, landed) => {
-      const scope = writeScope(command);
-      expect(scope[landed]).toBe(true);
-      for (const other of ["workspace", "temporary", "external"] as const)
-        if (other !== landed) expect(scope[other]).toBe("unknown");
+      expectOnly(command, ["workspace", landed]);
     },
   );
+
+  const writers = [
+    "touch x.txt",
+    "mkdir out",
+    "mkdir -p out/sub",
+    "mkdir -m 755 out",
+    "sed -i s/a/b/ f",
+    "sed -i.bak s/a/b/ f",
+    "sed -ibak s/a/b/ f",
+    "sed --in-place=.bak s/a/b/ f",
+    "sed -i -e s/a/b/ f",
+    "sed -n -i -f script.sed f",
+    "perl -i -pe s/a/b/ f",
+    "perl -pi -e s/a/b/ f",
+    "perl -i.bak -ne print f",
+    "tar -xf a.tar",
+    "tar xzf a.tar",
+    "tar -xzf a.tar",
+    "tar --extract --file a.tar",
+    "unzip a.zip",
+  ];
+
+  test.each(writers)("%s writes in the workspace", (command) => {
+    expectOnly(command, ["workspace"]);
+  });
+
+  test.each(writers)(
+    "%s writes in the temporary directory after cd /tmp",
+    (command) => {
+      expectOnly(`cd /tmp && ${command}`, ["temporary"]);
+    },
+  );
+
+  test.each(writers)(
+    "%s writes outside the workspace after cd /etc",
+    (command) => {
+      expectOnly(`cd /etc && ${command}`, ["external"]);
+    },
+  );
+
+  test.each(writers)(
+    "%s from an unknown directory may write anywhere",
+    (command) => {
+      const scope = writeScope(`cd "$D" && ${command}`);
+      expect(scope.workspace).toBe(true);
+      expect(scope.external).toBe(true);
+    },
+  );
+
+  // tar also writes where it runs: a member named before a -C lands there.
+  test.each([
+    ["tar -xf a.tar -C out", ["workspace"]],
+    ["tar -xf a.tar -C /tmp/out", ["workspace", "temporary"]],
+    ["tar -xf a.tar -C /srv/out", ["workspace", "external"]],
+    ["tar -C /srv/out -xf a.tar", ["workspace", "external"]],
+    ["tar -xf a.tar -C/srv/out", ["workspace", "external"]],
+    ["tar -xf a.tar --directory=/srv/out", ["workspace", "external"]],
+    ["tar -xf a.tar --directory /srv/out", ["workspace", "external"]],
+    ["tar xfC a.tar /srv/out", ["workspace", "external"]],
+    [
+      "tar -xf a.tar -C /srv -C ../home/user/project/out",
+      ["workspace", "external"],
+    ],
+    ["cd /srv && tar -xf a.tar -C /tmp/out", ["temporary", "external"]],
+    ["cd /tmp && tar -xf a.tar -C out", ["temporary"]],
+    ["unzip a.zip -d out", ["workspace"]],
+    ["unzip a.zip -d /tmp/out", ["temporary"]],
+    ["unzip a.zip -d /srv/out", ["external"]],
+    ["unzip -d /srv/out a.zip", ["external"]],
+    ["unzip -d/srv/out a.zip", ["external"]],
+    ["unzip -qd /srv/out a.zip", ["external"]],
+    ["unzip a.zip -x x.txt -d /srv/out", ["external"]],
+    ["cd /srv && unzip a.zip -d /tmp/out", ["temporary"]],
+    ["cd /tmp && unzip a.zip -d out", ["temporary"]],
+  ] as const)("%s writes in the %s", (command, landed) => {
+    expectOnly(command, landed);
+  });
+
+  // Each row also runs after cd /tmp, where its workspace write lands in the temporary directory.
+  const runDirectoryRows: readonly (readonly [string, readonly Scope[]])[] = [
+    ["tar -xf a.tar m -C /srv/out", ["workspace", "external"]],
+    ["tar xf a.tar m -C /srv/out", ["workspace", "external"]],
+    ["tar -xf a.tar --exclude -C /srv/out m", ["workspace", "external"]],
+    ["unzip a.zip m -l", ["workspace"]],
+    ["unzip a.zip -x -l", ["workspace"]],
+    ["unzip -l-l a.zip", ["workspace"]],
+    ["ls | xargs touch", ["workspace"]],
+    ["ls | xargs mkdir", ["workspace"]],
+    ["grep -rl a . | xargs sed -i s/a/b/", ["workspace"]],
+    ["ls | xargs perl -pi -e s/a/b/", ["workspace"]],
+    ["touch", ["workspace"]],
+    ['mkdir "~/x"', ["workspace"]],
+    ["touch '$X'", ["workspace"]],
+    ["tar -xf a.tar -C '~'", ["workspace"]],
+    ["sed -i '' 's/[0-9]*$/x/' f", ["workspace"]],
+    ["perl -dpi -e s/a/b/ f", ["workspace"]],
+  ];
+
+  test.each(
+    runDirectoryRows.flatMap(([command, landed]) => [
+      [command, landed],
+      [
+        `cd /tmp && ${command}`,
+        [
+          ...new Set(
+            landed.map((scope) =>
+              scope === "workspace" ? "temporary" : scope,
+            ),
+          ),
+        ],
+      ],
+    ]),
+  )("%s writes in the %s", (command, landed) => {
+    expectOnly(command as string, landed as readonly Scope[]);
+  });
+
+  test.each([
+    "touch x.txt /srv/x.txt",
+    "touch -c /srv/x.txt",
+    "touch -r ref -- /srv/x.txt",
+    "touch x.txt -d now /srv/x.txt",
+    "mkdir -m 755 /srv/out",
+    "mkdir --mode=755 /srv/out",
+    "sed -i s/a/b/ x.txt /srv/x.txt",
+    "sed -ie s/a/b/ /srv/x.txt",
+    "sed -i -- s/a/b/ /srv/x.txt",
+    "sed s/a/b/ -i /srv/x.txt",
+    "perl -pi.bak -e s/a/b/ /srv/x.txt",
+    "perl -0777 -pi -e s/a/b/ /srv/x.txt",
+    "perl -lpi -e s/a/b/ /srv/x.txt",
+    "perl -I lib -pi -e s/a/b/ /srv/x.txt",
+    "perl -i -p script.pl /srv/x.txt",
+    "perl -pie s/a/b/ /srv/x.txt",
+    "tar -xf a.tar --one-top-level=/srv/out",
+    "sed -i'/srv/bak/*' s/a/b/ x.txt",
+    "perl -pi'/srv/bak/*' -e s/a/b/ x.txt",
+  ])("%s writes outside the workspace", (command) => {
+    expect(writeScope(command).external).toBe(true);
+  });
+
+  test.each([
+    "touch $X/x.txt",
+    "touch ~builder/x.txt",
+    "touch /home/user/[p]roject/x.txt",
+    "touch ../*/x.txt",
+    "mkdir $(echo out)",
+    "sed -i s/a/b/ {f,/srv/x.txt}",
+    "tar -xf a.tar -C $X",
+    "tar -xPf a.tar",
+    "tar -xf a.tar --absolute-names -C out",
+    "unzip a.zip -d $X",
+    "unzip -: a.zip",
+    "tar -xf a.tar -L -C /srv/out",
+    "tar xsf a.tar -C /srv/out",
+    'touch "$X"',
+    'cd /tmp && touch "$X"',
+  ])("%s may write in the workspace or outside it", (command) => {
+    const scope = writeScope(command);
+    expect(scope.workspace).toBe(true);
+    expect(scope.external).toBe(true);
+  });
+
+  test.each([
+    "sed s/a/b/ f",
+    "sed -n p /srv/x.txt",
+    "tar -tf a.tar",
+    "tar -tvf a.tar -C /srv",
+    "unzip -l a.zip",
+    "unzip -t a.zip -d /srv/out",
+  ])("%s records no write", (command) => {
+    expect(writeScope(command)).toStrictEqual({
+      workspace: "unknown",
+      temporary: "unknown",
+      external: "unknown",
+    });
+  });
+
+  test.each(["perl -e 1 /srv/x.txt", "perl -pe s/a/b/ /srv/x.txt"])(
+    "%s runs code and records no write",
+    (command) => {
+      const assessment = assess(command);
+      expect(assessment.executesCode.value).toBe(true);
+      expect(scopeOf(assessment).external).not.toBe(true);
+    },
+  );
+
+  test("perl -i keeps its code execution", () => {
+    const assessment = assess("perl -pi -e s/a/b/ f");
+    expect(assessment.executesCode.value).toBe(true);
+    expect(assessment.createsAdHocCode.value).toBe(true);
+    expect(assessment.writeEffects.workspaceWrite.value).toBe(true);
+  });
 });

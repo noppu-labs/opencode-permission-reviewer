@@ -24,6 +24,7 @@ import {
   classifyNetworkClient,
   classifySshTool,
 } from "./network-classifiers.ts";
+import { classifyOperandWrites } from "./operand-writes.ts";
 import {
   classifyPersistenceTool,
   classifyServiceManager,
@@ -56,6 +57,7 @@ export function classifyEffectiveCommand(
   classifyFileWrite(cmd, base, facts, context);
   classifyFileMutation(cmd, base, facts, context);
   classifyDeletion(cmd, base, facts, context);
+  classifyOperandWrites(cmd, base, facts, context);
   classifyGit(cmd, base, facts, context);
   // No privilege-wrapper classifier: `classifySegmentHeads` detects those
   // wrappers before the lexer peels them.
