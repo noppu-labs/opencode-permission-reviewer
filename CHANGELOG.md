@@ -26,10 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   segments, and symlinked paths that lead to the global OpenCode config to the user, for `bash` as
   well as file tools. A command string with more than 2000 path words goes to the user as well.
 - The protected-config rule now also checks path words against the global OpenCode config on disk
-  and as shell patterns: wildcards, brace groups, variables and command substitutions in a path,
-  paths inside command substitutions, and symlinks, including dangling ones and links before a `..`
-  step. It covers `bash` and file tools alike. Input too long or too deeply nested to check in full
-  goes to the user.
+  and as shell patterns: wildcards (character classes and `(a|b)` glob groups included), brace
+  groups, variables and command substitutions in a path, quoted paths with spaces, paths inside
+  command substitutions, and symlinks, including dangling ones and links before a `..` step. It
+  covers `bash` and file tools alike, and resolves a relative `workdir` against the session
+  directory. Input too long or too deeply nested to check in full goes to the user.
 
 ### Fixed
 

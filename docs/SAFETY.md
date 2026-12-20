@@ -253,14 +253,16 @@ as the shell joins a continued line:
 
 It also checks paths. A path word is a word with a `/` or one that starts with `~` or `$`. Each
 path word is checked, the path words inside a `$(..)` or backtick substitution too, down to three
-levels of nesting. A leading `~`, `$HOME`, `$XDG_CONFIG_HOME` (with or without braces) or `file:`
-URL is expanded. A relative word is joined to each base directory: the session directory, the
-worktree, and the stated `workdir` from the metadata or the tool input. The whole string is checked
-as one path too. Joined to each base under which it stays within 4096 characters, or as it is when
-absolute and within that length, it gets every check below. Every form of it, however long, is
-also resolved lexically, without following links, and matched by the target and pattern rules. A
-string too long to check as one path is not routed for its length. This holds for every
-permission the rule covers, not only `bash`.
+levels of nesting. A word is also read with a `(a|b)` glob group kept whole, with a quoted or
+escaped blank kept in it, and cut at each `:`, as in a mount argument. A leading `~`, `$HOME`,
+`$XDG_CONFIG_HOME` (with or without braces) or `file:` URL is expanded. A relative word is joined to
+each base directory: the session directory, the worktree, and the stated `workdir` from the
+metadata or the tool input, a relative `workdir` taken from the session directory. The whole
+string is checked as one path too. Joined to each base under which it stays within 4096
+characters, or as it is when absolute and within that length, it gets every check below. Every
+form of it, however long, is also resolved lexically, without following links, and matched by the
+target and pattern rules. A string too long to check as one path is not routed for its length.
+This holds for every permission the rule covers, not only `bash`.
 
 The targets are the global config file, its directory, `~/.config/opencode`, and
 `$XDG_CONFIG_HOME/opencode` when that variable is an absolute path, each of these directories also
@@ -270,12 +272,13 @@ link to somewhere outside them. A path reaches a target when:
 
 - its segments can expand to the target or something in it. A segment with `*`, `?` or `[..]` has
   to match the target's segment as a wildcard, where `*` stands for any run of characters and `?`
-  or a bracket group for any one character. A segment with a brace group, a `$`
-  variable or a substitution only has to start with the same literal text, and the pieces of one
-  that holds a `/` match any name;
+  or a bracket group, character classes such as `[[:alpha:]]` included, for any one character. A
+  segment with a brace group, a `$` variable, a substitution or a `(..)` glob group only has to
+  start with the same literal text, and the pieces of one that holds a `/` match any name;
 - it is relative and its first segment is a variable, a substitution, a brace group or `~name`,
   and the rest can expand, as above, to what is left of the target once that first segment stands
-  for one or more of its leading directories;
+  for one or more of its leading directories. After a `..` step the first segment can stand
+  anywhere, so the part after the last `..` is matched the same way;
 - it resolves on disk to the target or something in it. Each symlink is followed, including one
   before a `..` step, so the step goes up from the link's target. A dangling link is followed to
   where a write through it would land, and a `..` step in a link's own target is resolved the same
@@ -301,8 +304,10 @@ because the command text cannot tell a read from a write. Some forms are not rec
 path after a `cd` in the same command, a variable or substitution in the middle of a path that
 stands for several directory levels (it is matched as one level, by its position), a leading
 variable set outside the command that stands for the whole config directory, followed by a name
-in it, and anything else the rule cannot see in the request. Those are left to the reviewer model, which reviews the
-request like any other.
+in it, a pattern that names a directory above the config directory, a pattern over the name of a
+symlink, glob forms that need a shell option other than `extglob`, and anything else the rule
+cannot see in the request. Those are left to the reviewer model, which reviews the request like
+any other.
 
 ### Reviewer isolation
 
