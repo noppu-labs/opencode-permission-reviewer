@@ -1,14 +1,11 @@
-// Evidence records serialized within a character limit. Over the limit, long
-// `content` strings are shortened to their head with an omitted-characters
-// marker, so every record stays visible. Only when the records without their
-// content are still too long are middle records replaced by a count, keeping
-// the first and the last, and as a last resort the text is cut at the limit.
-//
 // Cutting happens on the redacted text: the records are serialized once, as
 // they would be sent, and parsed back, so a cut never leaves the start of a
-// credential that redaction would have caught whole.
+// credential that redaction would have caught whole. Over the limit, long
+// `content` is shortened first; middle records are dropped only when that is
+// not enough.
 
 import { evidenceJson } from "../../../utils/evidence-json.ts";
+import { isRecord } from "../../../utils/is-record.ts";
 import { middleOmitted, slicedText } from "./omitted-records.ts";
 import {
   contentsAtMarker,
@@ -58,10 +55,8 @@ function parsedRecords(serialized: string): EvidenceRecord[] | undefined {
   if (!Array.isArray(parsed)) return undefined;
   const records: EvidenceRecord[] = [];
   for (const item of parsed) {
-    if (typeof item !== "object" || item === null || Array.isArray(item)) {
-      return undefined;
-    }
-    records.push(item as EvidenceRecord);
+    if (!isRecord(item)) return undefined;
+    records.push(item);
   }
   return records;
 }

@@ -5,12 +5,13 @@
 import { boundedEvidenceJson } from "../files/bounded-evidence-json.ts";
 import { analyzeScriptContent } from "../files/evidence-signals.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
+import type { EvidenceRecord } from "../files/shortened-content.ts";
 
 export function recordFor(
   interpreter: string,
   path: string,
   file: FileEvidence,
-): Record<string, unknown> {
+): EvidenceRecord {
   return {
     kind: "local_script",
     interpreter,
@@ -34,7 +35,7 @@ export function recordFor(
 }
 
 export function localScriptText(
-  records: Array<Record<string, unknown>>,
+  records: EvidenceRecord[],
   maxChars: number,
 ): string {
   if (records.length === 0) return "";

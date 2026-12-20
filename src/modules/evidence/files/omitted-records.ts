@@ -1,6 +1,5 @@
-// The last resorts when evidence records are over the limit even with every
-// content at its omitted marker: middle records replaced by a count, then a
-// cut at the limit.
+// Last resorts when records are over the limit even with every content at its
+// omitted marker.
 
 import type { EvidenceRecord, Serialize } from "./shortened-content.ts";
 

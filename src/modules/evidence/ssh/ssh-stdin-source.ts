@@ -69,9 +69,10 @@ export async function stdinEvidence(
   );
 }
 
-// Redirect targets are not kept in segment tokens, so any earlier command
-// other than `cd` may be the one that creates the file. The stdin record still
-// reports the file as missing.
+// Redirect targets are not kept in segment tokens, so any earlier command with
+// tokens other than `cd` may be the one that creates the file. A redirect-only
+// command has no tokens and does not count. The stdin record still reports the
+// file as missing.
 function mayCreateFile(segment: ShellCommandSegmentWithDirectory): boolean {
   const [head] = segment.tokens;
   return head !== undefined && basename(head) !== "cd";
