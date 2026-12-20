@@ -279,9 +279,12 @@ A filter configured between the scan and the snapshot is not caught; this race i
 accepted.
 
 Snapshots skip submodule worktrees (`--ignore-submodules=dirty` on status and diff), because a
-submodule carries its own configuration. A submodule shows as modified only when its
-checked-out commit differs from the one the parent repository records. The snapshot lists the
-submodule paths recorded in the index as not inspected.
+submodule carries its own configuration. A submodule still shows as modified when its
+checked-out commit differs from the one the parent repository records, and as deleted when its
+directory is gone, but uncommitted work inside it does not show. The snapshot lists every
+submodule in the index under `submodulesNotInspected`, and the ones a discard or remove target
+covers under `affectedSubmodulesNotInspected`, since the target diff cannot show what their
+worktrees would lose.
 
 Merge snapshots identify the in-progress merge index and unresolved paths. Rebase snapshots describe
 the literal commit range and its presence in local remote-tracking refs. Those refs may be stale
