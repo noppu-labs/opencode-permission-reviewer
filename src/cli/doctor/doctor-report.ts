@@ -89,8 +89,10 @@ export function printDoctorHuman(report: DoctorReport): void {
   const generic = config.systemOneProvider;
   if (generic) {
     console.error(
-      `  system one: ${generic.providerID}  models: ${generic.modelIDs?.join(", ") ?? "all"}  base URL: ${generic.baseURLOrigin ?? "host provider config"}  key env: ${generic.apiKeyEnv ?? "host provider config"}${generic.allowInsecureHTTP ? "  plain http allowed" : ""}`,
+      `  system one: ${generic.providerID}  models: ${generic.modelIDs?.join(", ") ?? "all"}  base URL: ${generic.baseURLOrigin ?? "host provider config"}  key env: ${generic.apiKeyEnv ?? "host provider config"}`,
     );
+    if (generic.allowInsecureHTTP)
+      console.error("  system one: plain http allowed");
   }
   printEntries("warning", config.configWarnings);
   printEntries("degraded", config.configDegraded);

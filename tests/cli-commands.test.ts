@@ -149,7 +149,7 @@ describe("doctor", () => {
       try {
         const human = await run(["doctor"], { HOME: home });
         expect(human.stderr).toContain(
-          "base URL: http://10.0.0.5:8080  key env: host provider config  plain http allowed",
+          "base URL: http://10.0.0.5:8080  key env: host provider config\n  system one: plain http allowed",
         );
       } finally {
         rmSync(home, { recursive: true });
