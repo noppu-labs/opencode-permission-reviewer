@@ -14,7 +14,7 @@ import { fold, leadReaches, segmentsReach } from "./shell-pattern-segments.ts";
 const PARENT_STEP = /\/\.\.(?=\/|$)/;
 const PARENT_STEPS = /\/\.\.(?=\/|$)/g;
 const MAX_LINKS = 8;
-/** Longest path resolved on disk; a longer one counts as reaching. */
+/** Longest path resolved on disk; a longer path word counts as reaching. */
 export const MAX_PHYSICAL_LENGTH = 4096;
 const MAX_PARENT_STEPS = 64;
 
@@ -101,11 +101,10 @@ function linkedPath(path: string): string | undefined {
   }
 }
 
-/** The path with every symlink of its existing part followed, including
- *  those before a `..` step (the step then goes up from the link's target).
- *  A dangling link is followed too, since writing through it creates its
- *  target, and a `..` step in the link's own target goes up physically as
- *  well. Never throws. */
+/** Follows the symlinks in the existing part of `path`, including those
+ *  before a `..` step (which then goes up from the link's target). A
+ *  dangling link is followed too, since writing through it creates its
+ *  target. Never throws. */
 export function physicalPath(path: string): string {
   return linkedPath(path) ?? path;
 }
@@ -122,8 +121,6 @@ function configHome(): string {
   return value && isAbsolute(value) ? value : join(homedir(), ".config");
 }
 
-/** Expands a leading `~`, `$HOME`, `${HOME}`, `$XDG_CONFIG_HOME`,
- *  `${XDG_CONFIG_HOME}` or `file:` URL. */
 export function expandStart(value: string): string {
   if (value.startsWith("file:")) {
     try {
@@ -146,8 +143,6 @@ function tooLong(path: string): boolean {
   );
 }
 
-/** The word with a leading home or XDG form expanded, joined to each base
- *  when relative. */
 export function statedPaths(word: string, bases: readonly string[]): string[] {
   const expanded = expandStart(word);
   return isAbsolute(expanded)
@@ -155,10 +150,26 @@ export function statedPaths(word: string, bases: readonly string[]): string[] {
     : bases.map((base) => `${base.replace(/\/+$/, "")}/${expanded}`);
 }
 
-/** Whether a command word names, or by pattern, link or `..` step could
- *  reach, any of `targets`. Relative words are tried against each base. A
- *  path too long to resolve on disk, or one that takes more than `MAX_LINKS`
- *  links, counts as reaching. */
+/** The physical forms of `path`: resolved lexically first, and as written
+ *  when it has a `..` step, which then goes up from a link's target.
+ *  Undefined when one of them takes more than `MAX_LINKS` links. */
+function linkedForms(path: string): string[] | undefined {
+  const forms = PARENT_STEP.test(path)
+    ? [resolve(path), path]
+    : [resolve(path)];
+  const linked: string[] = [];
+  for (const form of forms) {
+    const followed = linkedPath(form);
+    if (followed === undefined) return undefined;
+    linked.push(followed);
+  }
+  return linked;
+}
+
+/** Whether a command word could reach any of `targets` by name, pattern,
+ *  link or `..` step. Relative words are tried against each base. A path
+ *  longer than `MAX_PHYSICAL_LENGTH`, with more than `MAX_PARENT_STEPS` `..`
+ *  steps, or needing more than `MAX_LINKS` links counts as reaching. */
 export function reachesTarget(
   word: string,
   bases: readonly string[],
@@ -167,10 +178,9 @@ export function reachesTarget(
   const expanded = expandStart(word);
   for (const path of statedPaths(word, bases)) {
     if (tooLong(path)) return true;
-    const linked = [linkedPath(resolve(path))];
-    if (PARENT_STEP.test(path)) linked.push(linkedPath(path));
-    if (linked.includes(undefined)) return true;
-    const candidates = [resolve(path), ...(linked as string[])];
+    const linked = linkedForms(path);
+    if (linked === undefined) return true;
+    const candidates = [resolve(path), ...linked];
     const hit = candidates.some((candidate) =>
       targets.some(
         (target) =>

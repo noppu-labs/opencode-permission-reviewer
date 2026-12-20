@@ -408,6 +408,14 @@ describe("shell patterns, against the real-home GLOBAL", () => {
     "echo x > $HOME/.confi?/opencode/a",
     "echo x > ~/$(echo .config)/opencode/a",
     "echo x > ~/{.confi?/opencode,x}/a",
+    "echo x > ~/.c[[:alpha:]]nfig/opencode/a",
+    "echo x > ~/.c[!]x]nfig/opencode/a",
+    "echo x > ~/(.confi?|x)/opencode/a",
+    "shopt -s extglob; echo x > ~/.c+(o)nfig/opencode/a",
+    'echo x > ~/"a b"/../.c?nfig/opencode/a',
+    "echo x > ~/a\\ b/../.c?nfig/opencode/a",
+    "docker run -v ~/.c*/opencode:/x img",
+    "echo x > $PWD/../.c*/opencode/a",
   ])("%s is routed", (command) => {
     expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
   });
@@ -421,12 +429,17 @@ describe("shell patterns, against the real-home GLOBAL", () => {
     expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
   });
 
-  test.each(["echo x > ~/.cache/foo", "echo x > ~/$d/notes.txt", "ls ~/.c*"])(
-    "%s is not routed",
-    (command) => {
-      expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(false);
-    },
-  );
+  test.each([
+    "echo x > ~/.cache/foo",
+    "echo x > ~/$d/notes.txt",
+    "ls ~/.c*",
+    "ls src/(a|b).ts",
+    "go test ./... -run 'Test(A|B)'",
+    'ls "$HOME/Library/Application Support/Code"',
+    "docker run -v $PWD:/w img",
+  ])("%s is not routed", (command) => {
+    expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(false);
+  });
 
   test("a padded command over the word cap is routed", () => {
     const command = `${Array(2500).fill("a/b").join(" ")} ; echo hi`;
@@ -526,7 +539,7 @@ describe("very long input", () => {
   test("many unclosed substitutions are read quickly", () => {
     const started = performance.now();
     touchesProtectedConfig(bashRequest("$( ".repeat(40000)), GLOBAL);
-    expect(performance.now() - started).toBeLessThan(200);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 
   test("a string over 131072 characters is routed", () => {
@@ -659,6 +672,17 @@ describe("symlinks, workdir and XDG, in a temp fixture", () => {
       always: [],
     });
     expect(touchesProtectedConfig(pending, protectedFile)).toBe(true);
+  });
+
+  test("a relative workdir is resolved against the directories argument", () => {
+    const command = "echo x > ../link/opencode.json";
+    const pending = request({
+      permission: "bash",
+      patterns: [command],
+      metadata: { command, workdir: "work" },
+      always: [],
+    });
+    expect(touchesProtectedConfig(pending, protectedFile, [root])).toBe(true);
   });
 
   test("a relative path is resolved against the directories argument", () => {

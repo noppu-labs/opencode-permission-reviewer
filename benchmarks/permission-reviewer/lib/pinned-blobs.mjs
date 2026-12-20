@@ -83,17 +83,19 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/review-result-gates.ts":
     "d9fef32d812ba90ee99ea570412eddd5fb8fc690",
   "src/modules/review/services/protected-config.ts":
-    "a385629195e64b94342f2c606a54cee40ed6b634",
+    "c3c8657009451923cc0d2116c8cc09d4a89f5026",
   "src/modules/review/services/protected-config-reach.ts":
-    "2fb454b6afa54871d007f9a6ecc322d2cbf37c5d",
+    "50c2bab4a8427129c5210e7bf6f14f0519c30d13",
   "src/modules/review/services/protected-config-text.ts":
     "b6175939d78f32fcf50110d60435ef6ebe5fd257",
   "src/modules/review/services/shell-path-words.ts":
-    "e8c4bda9a092e38679b6f82471454c5134de63e9",
+    "e95bf356de4d5b07583ea79ab6a0cb968b3d6ebc",
   "src/modules/review/services/shell-pattern-segments.ts":
-    "bbea8048a3f25d515850697b97ce158aa55a172a",
+    "2ca6c972352abbf2792a3d2af5ff0e36f3434421",
+  "src/modules/review/services/shell-quoted-words.ts":
+    "17fb5849ff89331c6d1c14b13bb95435d1d0022f",
   "src/modules/review/services/wildcard-match.ts":
-    "1608ebea89d487ced6e0bf83e41c6ed0ac564690",
+    "48d0b2292b2877bc2dad2c8d78161f5d78c898a2",
   "src/modules/analysis/brake/emergency-brake.ts":
     "70d494903100577d241ffb00c0e276df4b871280",
   "src/modules/analysis/brake/brake-body-commands.ts":

@@ -1,11 +1,26 @@
 import { wildcardMatches } from "./wildcard-match.ts";
 
-const PATTERN_CHARS = new Set(["*", "?", "[", "{", "}", "$", "`"]);
+const PATTERN_CHARS = new Set([
+  "*",
+  "?",
+  "[",
+  "{",
+  "}",
+  "$",
+  "`",
+  "(",
+  ")",
+  "|",
+]);
+// Characters after which a segment matches on its literal prefix alone:
+// brace groups, variables, substitutions, and zsh or extglob `(a|b)` groups.
+const PREFIX_ONLY = new Set(["{", "}", "$", "`", "(", ")", "|"]);
+// Extglob operators that open a group with the `(` after them.
+const EXTGLOB_OPERATORS = new Set(["+", "@", "!"]);
 
 export const fold = (value: string): string => value.toLowerCase();
 
-/** Whether a segment is inside a brace group, `$(...)` or backtick pair
- *  after reading `segment`, given the state before it. A group that holds a
+/** Brace groups, `$(` and backtick pairs still open. A group that holds a
  *  `/` is cut by the path split, so its later pieces arrive as segments of
  *  their own. */
 interface GroupState {
@@ -18,6 +33,7 @@ function isOpen(state: GroupState): boolean {
   return state.braces > 0 || state.parens > 0 || state.tick;
 }
 
+/** The state after reading `segment`, given the state before it. */
 function advance(state: GroupState, segment: string): GroupState {
   let { braces, parens, tick } = state;
   for (let i = 0; i < segment.length; i++) {
@@ -35,7 +51,11 @@ function advance(state: GroupState, segment: string): GroupState {
 
 function literalPrefix(segment: string): string {
   for (let i = 0; i < segment.length; i++) {
-    if (PATTERN_CHARS.has(segment[i] ?? "")) return segment.slice(0, i);
+    const char = segment[i] ?? "";
+    if (!PATTERN_CHARS.has(char)) continue;
+    const operator =
+      char === "(" && EXTGLOB_OPERATORS.has(segment[i - 1] ?? "");
+    return segment.slice(0, operator ? i - 1 : i);
   }
   return segment;
 }
@@ -45,15 +65,13 @@ function segmentReaches(segment: string, target: string): boolean {
   const chars = [...segment];
   if (!chars.some((c) => PATTERN_CHARS.has(c))) return false;
   if (!target.startsWith(literalPrefix(segment))) return false;
-  if (chars.some((c) => c === "{" || c === "}" || c === "$" || c === "`")) {
-    return true;
-  }
+  if (chars.some((c) => PREFIX_ONLY.has(c))) return true;
   return wildcardMatches(segment, target);
 }
 
 const CLOSED: GroupState = { braces: 0, parens: 0, tick: false };
 
-function matchFrom(
+function matchesFrom(
   have: readonly string[],
   want: readonly string[],
   start: GroupState,
@@ -72,20 +90,32 @@ function matchFrom(
 
 /** See `patternReaches`. */
 export function segmentsReach(path: string, directory: string): boolean {
-  return matchFrom(fold(path).split("/"), fold(directory).split("/"), CLOSED);
+  return matchesFrom(fold(path).split("/"), fold(directory).split("/"), CLOSED);
+}
+
+function tailReaches(
+  rest: readonly string[],
+  want: readonly string[],
+  state: GroupState,
+): boolean {
+  for (let k = 1; k < want.length; k++) {
+    if (matchesFrom(rest, want.slice(k), state)) return true;
+  }
+  return false;
 }
 
 /** Whether a relative word whose first segment is a variable, substitution,
  *  brace group or `~name` can name `directory` or something below it, the
  *  first segment standing for any leading part of `directory` short of the
- *  whole of it. */
+ *  whole of it. After a `..` step the lead can stand anywhere, so the part
+ *  after the last `..` is tried the same way. */
 export function leadReaches(word: string, directory: string): boolean {
   const [first = "", ...rest] = fold(word).split("/");
   if (rest.length === 0 || !/^[$`{~]/.test(first)) return false;
   const want = fold(directory).split("/");
-  const state = advance(CLOSED, first);
-  for (let k = 1; k < want.length; k++) {
-    if (matchFrom(rest, want.slice(k), state)) return true;
-  }
-  return false;
+  if (tailReaches(rest, want, advance(CLOSED, first))) return true;
+  const up = rest.lastIndexOf("..");
+  if (up === -1) return false;
+  const state = [first, ...rest.slice(0, up + 1)].reduce(advance, CLOSED);
+  return tailReaches(rest.slice(up + 1), want, state);
 }

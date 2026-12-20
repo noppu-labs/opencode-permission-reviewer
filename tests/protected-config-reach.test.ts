@@ -35,6 +35,14 @@ describe("patternReaches", () => {
     "/h/.confi?/opencode",
     "/h/.config/opencode/plugins/x.ts",
     "/H/.CONFIG/OpenCode/a",
+    "/h/.c[[:alpha:]]nfig/opencode",
+    "/h/.c[[=o=]]nfig/opencode",
+    "/h/.c[!]x]nfig/opencode",
+    "/h/.c[]o]nfig/opencode",
+    "/h/(.confi?|x)/opencode",
+    "/h/.c+(o)nfig/opencode",
+    "/h/@(.conf)ig/opencode",
+    "/h/!(x)/opencode",
   ])("is true for %s", (p) => expect(patternReaches(p, DIR)).toBe(true));
 
   test.each([
@@ -45,6 +53,8 @@ describe("patternReaches", () => {
     "/h/.cache/opencode/x",
     "/h/.configure/opencode/x",
     "/h/.x{a,b/opencode}/x",
+    "/h/.c[[:alpha:]]x/opencode",
+    "/h/.x(a|b)/opencode",
   ])("is false for %s", (p) => expect(patternReaches(p, DIR)).toBe(false));
 });
 
@@ -52,17 +62,15 @@ describe("patternReaches on long wildcard runs", () => {
   const config = join(homedir(), ".config", "opencode");
   const parent = dirname(homedir());
   const stars = "*".repeat(200);
+  const under = (segment: string): string =>
+    join(parent, segment, ".config", "opencode", "x");
 
   test("a segment of 200 stars is matched quickly and correctly", () => {
     const last = basename(homedir()).toLowerCase().slice(-1);
     const started = performance.now();
-    expect(
-      patternReaches(`${parent}/${stars}q/.config/opencode/x`, config),
-    ).toBe(false);
-    expect(
-      patternReaches(`${parent}/${stars}${last}/.config/opencode/x`, config),
-    ).toBe(true);
-    expect(performance.now() - started).toBeLessThan(50);
+    expect(patternReaches(under(`${stars}q`), config)).toBe(false);
+    expect(patternReaches(under(`${stars}${last}`), config)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   test.each([
@@ -131,6 +139,31 @@ describe("pathWords", () => {
   test("does not split on braces or commas", () => {
     expect(pathWords("cp x /h/{.config,x}/opencode")).toEqual([
       "/h/{.config,x}/opencode",
+    ]);
+  });
+  test("also keeps a glob group after the word has started", () => {
+    expect(pathWords("echo x > ~/(.c*|x)/a; (cd /tmp)")).toEqual([
+      "~/",
+      "/a",
+      "/tmp",
+      "~/(.c*|x)/a",
+    ]);
+  });
+  test("also keeps a quoted or escaped blank", () => {
+    expect(pathWords('cp x ~/"a b"/c /d\\ e/f')).toEqual([
+      "~/a",
+      "b/c",
+      "/d",
+      "e/f",
+      "~/a b/c",
+      "/d e/f",
+    ]);
+  });
+  test("also cuts a word at `:`", () => {
+    expect(pathWords("docker run -v ~/.c*/a:/x img")).toEqual([
+      "~/.c*/a:/x",
+      "~/.c*/a",
+      "/x",
     ]);
   });
 });

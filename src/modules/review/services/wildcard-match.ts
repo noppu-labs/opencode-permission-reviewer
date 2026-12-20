@@ -2,25 +2,35 @@ const STAR = 0;
 const ANY = 1;
 type Token = typeof STAR | typeof ANY | string;
 
-/** For each index, the first `]` at or after it, or -1. */
-function closings(pattern: string): number[] {
-  const next: number[] = new Array(pattern.length + 1).fill(-1);
-  for (let i = pattern.length - 1; i >= 0; i--) {
-    next[i] = pattern[i] === "]" ? i : (next[i + 1] as number);
+/** Index of the `]` closing the bracket expression that opens at `open`,
+ *  or -1. A `]` right after `[`, `[!` or `[^` is a member, and `[:..:]`,
+ *  `[=..=]` and `[..]` classes sit inside the expression. */
+function bracketEnd(pattern: string, open: number): number {
+  let i = open + 1;
+  if (pattern[i] === "!" || pattern[i] === "^") i++;
+  if (pattern[i] === "]") i++;
+  while (i < pattern.length) {
+    const char = pattern[i];
+    if (char === "]") return i;
+    const kind = pattern[i + 1];
+    const close =
+      char === "[" && (kind === ":" || kind === "=" || kind === ".")
+        ? pattern.indexOf(`${kind}]`, i + 2)
+        : -1;
+    i = close === -1 ? i + 1 : close + 2;
   }
-  return next;
+  return -1;
 }
 
 /** `*` is any run, `?` one character, and `[..]` one character whatever it
  *  lists, as is a `[` with no `]` after it. */
 function tokens(pattern: string): Token[] {
-  const next = closings(pattern);
   const found: Token[] = [];
   for (let i = 0; i < pattern.length; i++) {
     const char = pattern[i] as string;
     if (char === "[") {
       found.push(ANY);
-      i = Math.max(i, next[i + 2] ?? -1);
+      i = Math.max(i, bracketEnd(pattern, i));
     } else if (char === "*") found.push(STAR);
     else found.push(char === "?" ? ANY : char);
   }

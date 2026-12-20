@@ -104,7 +104,12 @@ function baseDirectories(
   const toolInput = asObjectLike(request.metadata.toolInput);
   const found = [...directories];
   for (const value of [request.metadata.workdir, toolInput?.workdir]) {
-    if (typeof value === "string") found.push(value);
+    if (typeof value !== "string" || value === "") continue;
+    found.push(value);
+    if (isAbsolute(value)) continue;
+    for (const directory of directories) {
+      if (isAbsolute(directory)) found.push(resolve(directory, value));
+    }
   }
   return [
     ...new Set(found.filter((base) => base.length > 0 && isAbsolute(base))),
