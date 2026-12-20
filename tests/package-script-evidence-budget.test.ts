@@ -2,6 +2,14 @@ import { expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  evidenceWith,
+  KEY_BEGIN,
+  KEY_BODY,
+  KEY_END,
+  QUOTED_ASSIGNMENT,
+  QUOTED_SECRET,
+} from "./evidence-redaction-fixtures.ts";
+import {
   COVERAGE,
   expectedText,
   manifestFixture,
@@ -157,4 +165,29 @@ test("evidence that still does not fit becomes the fixed truncation object", asy
       400,
     ),
   ).toBe(FALLBACK);
+});
+
+test("a quoted credential in a script command is redacted before serialization", async () => {
+  const directory = await manifestFixture(
+    JSON.stringify({ scripts: { leak: `echo ${QUOTED_ASSIGNMENT}` } }),
+  );
+  const text = await packageEvidence(directory, "npm run leak");
+  expect(text).toContain("PACKAGE_SCRIPT_ANALYSIS");
+  expect(text).not.toContain(QUOTED_SECRET);
+  expect(text).toContain("[REDACTED:credential]");
+  expect(evidenceWith(text)).not.toContain(QUOTED_SECRET);
+});
+
+test("a private key split over several script arguments stays redacted", async () => {
+  const directory = await manifestFixture(
+    JSON.stringify({ scripts: { deploy: "printf ok" } }),
+  );
+  const text = await packageEvidence(
+    directory,
+    `npm run deploy -- '${KEY_BEGIN}' '${KEY_BODY}' '${KEY_END}'`,
+  );
+  expect(text).toContain("PACKAGE_SCRIPT_ANALYSIS");
+  expect(text).toContain("[REDACTED:pem]");
+  expect(text).not.toContain(KEY_BODY);
+  expect(evidenceWith(text)).not.toContain(KEY_BODY);
 });

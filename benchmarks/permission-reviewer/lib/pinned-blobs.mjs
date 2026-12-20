@@ -28,7 +28,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/evidence-sections.ts":
     "906a71d21492be9d141dd0fa0fa70c9a3cc71caa",
   "src/modules/context/services/prompt-budget.ts":
-    "5c2b3aff99e9e4d8ca0822387b76f4aff6d91c51",
+    "7312858993696e7282fd36b57d3976a606b4e404",
   "src/modules/context/services/actor-sections.ts":
     "eceb157103b5861dab0381b18914caa5c73f9e43",
   "src/modules/context/services/capability-section.ts":
@@ -127,6 +127,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/walk/gnu-long-option-tables.ts":
     "1f476b7a4e329b0096eaaf07ee6079ea4be280ec",
   "src/utils/redact.ts": "46b9d6ed1c42f8ea0b99e94d5f75a557481d3588",
+  "src/utils/evidence-json.ts": "45381827aad167ddace54a518d637a2d4d916e60",
   "src/modules/analysis/capability/command-parser.ts":
     "f3b0d5f1aa67b655bbb3f6c277df7664e63d5ce8",
   "src/modules/analysis/capability/bash-analyzer.ts":

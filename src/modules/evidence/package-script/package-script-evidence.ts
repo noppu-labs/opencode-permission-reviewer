@@ -1,6 +1,7 @@
 import { realpath, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
+import { evidenceJson } from "../../../utils/evidence-json.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 import { shellCommandSegmentsWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import { sourceCommand } from "../providers/source-command.ts";
@@ -12,23 +13,19 @@ import {
 } from "./package-script-records.ts";
 
 function serializeRecords(records: ScriptRecord[]): string {
-  return JSON.stringify(
-    {
-      coverage:
-        "manifest definitions and literal local calls only; imported code and runtime configuration may add effects",
-      status:
-        records.length >= MAX_SCRIPT_RECORDS ||
-        records.some((record) => record.status !== "included")
-          ? "partial"
-          : "included",
-      ...(records.length >= MAX_SCRIPT_RECORDS
-        ? { expansionLimitReached: true }
-        : {}),
-      records,
-    },
-    null,
-    2,
-  );
+  return evidenceJson({
+    coverage:
+      "manifest definitions and literal local calls only; imported code and runtime configuration may add effects",
+    status:
+      records.length >= MAX_SCRIPT_RECORDS ||
+      records.some((record) => record.status !== "included")
+        ? "partial"
+        : "included",
+    ...(records.length >= MAX_SCRIPT_RECORDS
+      ? { expansionLimitReached: true }
+      : {}),
+    records,
+  });
 }
 
 function boundedText(records: ScriptRecord[], maxChars: number): string {

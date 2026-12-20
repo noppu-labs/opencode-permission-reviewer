@@ -7,6 +7,11 @@ import {
   enrichSshEvidence,
   type SshEnrichmentResult,
 } from "../src/modules/evidence/ssh/ssh-evidence.ts";
+import {
+  evidenceWith,
+  QUOTED_ASSIGNMENT,
+  QUOTED_SECRET,
+} from "./evidence-redaction-fixtures.ts";
 import { request } from "./helpers.ts";
 
 let directory = "";
@@ -224,5 +229,17 @@ describe("ssh evidence records and result shape", () => {
         24_000,
       ),
     ).toStrictEqual({ text: "", audit: [] });
+  });
+});
+
+describe("ssh evidence redaction", () => {
+  test("a quoted credential in the remote command is redacted before serialization", async () => {
+    const command = `ssh host 'echo ${QUOTED_ASSIGNMENT}'`;
+    const result = await enrich(command);
+    expect(result.text).toContain("SSH_ANALYSIS");
+    expect(result.text).not.toContain(QUOTED_SECRET);
+    expect(result.text).toContain("[REDACTED:credential]");
+    const evidence = evidenceWith(result.text);
+    expect(evidence).not.toContain(QUOTED_SECRET);
   });
 });

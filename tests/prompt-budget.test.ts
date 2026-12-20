@@ -3,7 +3,12 @@ import { renderPolicySummary } from "../src/modules/context/services/evidence-se
 import {
   elideMiddle,
   keepMostRecentBlocks,
+  stableJson,
 } from "../src/modules/context/services/prompt-budget.ts";
+import {
+  QUOTED_ASSIGNMENT,
+  QUOTED_SECRET,
+} from "./evidence-redaction-fixtures.ts";
 
 describe("keepMostRecentBlocks", () => {
   test("an empty budget or block list yields nothing", () => {
@@ -72,5 +77,22 @@ describe("renderPolicySummary", () => {
     expect(renderPolicySummary(undefined, 2_000)).toBe(
       "EFFECTIVE_POLICY_SUMMARY\n<no policy evaluation available />",
     );
+  });
+});
+
+describe("stableJson", () => {
+  test("redacts a quoted credential in a nested string", () => {
+    const text = stableJson(
+      { nested: { command: `echo ${QUOTED_ASSIGNMENT}` } },
+      4_000,
+    );
+    expect(text).not.toContain(QUOTED_SECRET);
+  });
+
+  test("keeps bigint and circular handling", () => {
+    expect(stableJson({ n: 10n }, 100)).toContain('"10"');
+    const loop: Record<string, unknown> = {};
+    loop.self = loop;
+    expect(stableJson(loop, 100)).toContain("[Circular]");
   });
 });
