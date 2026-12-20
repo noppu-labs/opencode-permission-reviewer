@@ -126,12 +126,12 @@ export function expandStart(value: string): string {
     );
 }
 
-/** Whether `path` is too long, or has too many `..` steps, to resolve on
- *  disk. */
-export function tooLong(path: string): boolean {
+/** Whether `path` is too long, or with `steps` has too many `..` steps, to
+ *  resolve on disk. */
+export function tooLong(path: string, steps = true): boolean {
   return (
     path.length > MAX_PHYSICAL_LENGTH ||
-    (path.match(PARENT_STEPS)?.length ?? 0) > MAX_PARENT_STEPS
+    (steps && (path.match(PARENT_STEPS)?.length ?? 0) > MAX_PARENT_STEPS)
   );
 }
 

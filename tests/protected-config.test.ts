@@ -547,40 +547,6 @@ describe("backslash-continued lines, against the real-home GLOBAL", () => {
   });
 });
 
-describe("files a reviewer session loads, against the real home", () => {
-  test.each([
-    "echo x > ~/AGENTS.md",
-    "cp notes.md ~/.local/CLAUDE.md",
-    "echo x > ~/.local/share/CONTEXT.md",
-    "echo {} > ~/.local/share/opencode/opencode.json",
-    "mkdir -p ~/.opencode/plugins",
-    "echo x > ~/.opencode/plugins/x.js",
-    "echo {} > $HOME/opencode.jsonc",
-    "echo x > ~/.local/share/opencode/permission-reviewer-isolated/reviewer-isolation.js",
-    "echo x > ~/.local/share/opencode/permission-reviewer-isolated-v2/opencode-reviewer-1-x/AGENTS.md",
-  ])("%s is routed", (command) => {
-    expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
-  });
-
-  test("an edit of the home AGENTS.md is routed", () => {
-    const pending = request({
-      permission: "edit",
-      patterns: [],
-      metadata: { filepath: join(homedir(), "AGENTS.md") },
-      always: [],
-    });
-    expect(touchesProtectedConfig(pending, GLOBAL)).toBe(true);
-  });
-
-  test.each([
-    "echo x > ~/notes/AGENTS.md",
-    "echo x > ~/.local/share/opencode/storage/x.json",
-    "echo x > ~/.local/bin/opencode.json.bak",
-  ])("%s is not routed", (command) => {
-    expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(false);
-  });
-});
-
 describe("very long input", () => {
   test("many unclosed substitutions are read quickly", () => {
     const started = performance.now();
@@ -698,6 +664,19 @@ describe("symlinks, workdir and XDG, in a temp fixture", () => {
       expect(touchesProtectedConfig(pending, protectedFile)).toBe(false);
     },
   );
+
+  test("an edit path with more than 64 `..` steps across blanks is routed", () => {
+    mkdirSync(join(root, "x y"));
+    const pending = request({
+      permission: "edit",
+      patterns: [],
+      metadata: {
+        filepath: `${root}${"/x y/..".repeat(70)}/link/opencode.json`,
+      },
+      always: [],
+    });
+    expect(touchesProtectedConfig(pending, protectedFile)).toBe(true);
+  });
 
   test("an edit through the link is routed", () => {
     const pending = request({

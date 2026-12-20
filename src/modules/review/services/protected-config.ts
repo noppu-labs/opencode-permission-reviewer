@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
+import { baseDirectories } from "./protected-config-bases.ts";
 import { physicalPath } from "./protected-config-reach.ts";
 import { textReaches } from "./protected-config-text.ts";
 import { reviewerLocationTargets } from "./reviewer-location-targets.ts";
@@ -75,7 +76,8 @@ export function touchesProtectedConfig(
   }
   const targets = reachTargets(protectedPaths);
   const bases = baseDirectories(request, directories);
-  return texts.some((text) => textReaches(text, bases, targets));
+  const command = request.permission === "bash";
+  return texts.some((text) => textReaches(text, bases, targets, command));
 }
 
 /** The protected directory in its stated and physical forms, OpenCode's own
@@ -98,25 +100,6 @@ function reachTargets(protectedPaths: Set<string>): string[] {
   for (const path of reviewerLocationTargets()) targets.add(path);
   for (const path of protectedPaths) targets.add(path);
   return [...targets];
-}
-
-function baseDirectories(
-  request: PermissionRequest,
-  directories: readonly string[],
-): string[] {
-  const toolInput = asObjectLike(request.metadata.toolInput);
-  const found = [...directories];
-  for (const value of [request.metadata.workdir, toolInput?.workdir]) {
-    if (typeof value !== "string" || value === "") continue;
-    found.push(value);
-    if (isAbsolute(value)) continue;
-    for (const directory of directories) {
-      if (isAbsolute(directory)) found.push(resolve(directory, value));
-    }
-  }
-  return [
-    ...new Set(found.filter((base) => base.length > 0 && isAbsolute(base))),
-  ];
 }
 
 function unquoted(text: string): string {
