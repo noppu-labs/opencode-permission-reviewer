@@ -1,5 +1,6 @@
 // The files a copy, move, link, install or transfer into a directory creates there: the destination plus each source's name.
 
+import { withoutTrailingSlashes } from "../../../utils/trailing-slashes.ts";
 import {
   isRemoteMutationOperand,
   mutationOperands,
@@ -22,7 +23,7 @@ const NO_DIRECTORY = /^(?:-[A-Za-z]*T|--no-target-directory)$/;
 function nameOf(source: string, transfer: boolean): string | undefined {
   if (transfer && /\/\.?$/.test(source)) return undefined;
   const path = transfer ? source.replace(/^[^/]*:/, "") : source;
-  const name = path.replace(/\/+$/, "").split("/").at(-1);
+  const name = withoutTrailingSlashes(path).split("/").at(-1);
   return name === undefined || name === "" || name === "." || name === ".."
     ? undefined
     : name;
@@ -44,7 +45,7 @@ export function directoryDestinationWrites(
   const [destination] = destinations;
   if (destination === undefined) return [];
   if (transfer && isRemoteMutationOperand(destination)) return [];
-  const directory = destination.replace(/\/+$/, "");
+  const directory = withoutTrailingSlashes(destination);
   return sources.flatMap((source) => {
     const name = nameOf(source, transfer);
     return name === undefined ? [] : [`${directory}/${name}`];

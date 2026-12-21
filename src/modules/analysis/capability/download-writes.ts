@@ -42,9 +42,15 @@ const ANY_NAME = "*";
 
 /** The last path segment of a URL, which is the name a download is saved under. */
 function urlName(url: string): string | undefined {
-  const path = url
-    .replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, "")
-    .replace(/[?#].*$/, "");
+  const rest = url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, "");
+  // The query starts at the first `?` or `#` after the last line break, as
+  // `/[?#].*$/` had it (`.` stops at a line break).
+  const lastLine =
+    Math.max(
+      ...["\n", "\r", "\u2028", "\u2029"].map((b) => rest.lastIndexOf(b)),
+    ) + 1;
+  const query = rest.slice(lastLine).search(/[?#]/);
+  const path = query === -1 ? rest : rest.slice(0, lastLine + query);
   const name = path.split("/").at(-1);
   return name === undefined || name === "" ? undefined : name;
 }

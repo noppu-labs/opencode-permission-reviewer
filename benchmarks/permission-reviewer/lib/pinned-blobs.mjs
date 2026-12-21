@@ -87,7 +87,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config.ts":
     "8087a02cee71741f40e1274008f0b81a06a23b2b",
   "src/modules/review/services/protected-config-reach.ts":
-    "91f4a3ae479ec04e56a145a0847ad3b69c2b2424",
+    "4b33b3393b7624a9a3a6caa584a128dfc478958d",
   "src/modules/review/services/protected-config-text.ts":
     "5a372356a7cecc8bc68b483f02eff5b81d5969c6",
   "src/modules/review/services/shell-path-words.ts":
@@ -386,7 +386,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/archive-extraction-targets.ts":
     "33fe0ddb2c60e931122132aefff575b0142c1e25",
   "src/modules/analysis/capability/directory-destination-writes.ts":
-    "7fdf7903853e73526410a000d7f5f5df431b7ce2",
+    "3833cebce33df2a2a7e35bd6d972e701cedbbacf",
   "src/modules/analysis/capability/download-writes.ts":
-    "25a96072f4c012d2982e8de581c48948dd5c276a",
+    "a6a8ddebdfdedbf874ce23c2b3d22e1a9695b774",
 };
