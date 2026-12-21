@@ -32,7 +32,8 @@ import { enrichSshEvidence } from "../src/modules/evidence/ssh/ssh-evidence.ts";
 import { collectVerifiedSshScript } from "../src/modules/evidence/ssh/verified-script-evidence.ts";
 import { ScriptAnalysisRegistry } from "../src/modules/evidence/ssh/verified-ssh-script.ts";
 import { reader } from "./evidence-assembly-fakes.ts";
-import { request } from "./helpers.ts";
+import { defined, request } from "./helpers.ts";
+import { expectLeavesWorkspace } from "./write-scope-assertions.ts";
 
 const execFileAsync = promisify(execFile);
 const created: string[] = [];
@@ -457,6 +458,96 @@ describe("assembled evidence passes the start to every provider", () => {
     expect(stated.enrichment).not.toContain("echo ROOT");
     const unusable = await assembled("npm run t", "nope");
     expect(unusable.enrichment).not.toContain("echo ROOT");
+  });
+});
+
+describe("assembled evidence on V1, where the workdir is in the requesting call", () => {
+  const messages = (input: Record<string, unknown>): unknown[] => [
+    {
+      info: { id: "msg_1", role: "assistant" },
+      parts: [
+        {
+          type: "tool",
+          callID: "call_1",
+          tool: "bash",
+          state: { status: "running", input },
+        },
+      ],
+    },
+  ];
+  // No metadata.toolInput: the shape OpenCode V1 sends.
+  const v1 = (command: string): PermissionRequest =>
+    request({ patterns: [command], metadata: { command } });
+
+  function assembledV1(
+    command: string,
+    input: Record<string, unknown>,
+  ): Promise<ReviewEnvelope> {
+    return assembleEvidence(v1(command), defaultEvidenceProviders(), {
+      reader: reader({ messages: messages(input) }, []),
+      directory: fx.dir,
+      worktree: fx.dir,
+      config: DEFAULT_CONFIG,
+    });
+  }
+
+  test("evidence and the envelope request carry the call's workdir", async () => {
+    const envelope = await assembledV1("sh z.sh", {
+      command: "sh z.sh",
+      workdir: "sub",
+    });
+    expect(envelope.enrichment).toContain("SUB_SENTINEL");
+    expect(envelope.enrichment).not.toContain("ROOT_SENTINEL");
+    expect(envelope.request.metadata.toolInput).toEqual({ workdir: "sub" });
+  });
+
+  test("a call that states no workdir keeps the session directory", async () => {
+    const envelope = await assembledV1("sh z.sh", { command: "sh z.sh" });
+    expect(envelope.enrichment).toContain("ROOT_SENTINEL");
+    expect(envelope.request.metadata.toolInput).toBeUndefined();
+  });
+
+  test("a call that cannot be found keeps the session directory", async () => {
+    const envelope = await assembleEvidence(
+      request({
+        patterns: ["sh z.sh"],
+        metadata: { command: "sh z.sh" },
+        tool: { messageID: "missing", callID: "call_1" },
+      }),
+      defaultEvidenceProviders(),
+      {
+        reader: reader({ messages: messages({ workdir: "sub" }) }, []),
+        directory: fx.dir,
+        worktree: fx.dir,
+        config: DEFAULT_CONFIG,
+      },
+    );
+    expect(envelope.enrichment).toContain("ROOT_SENTINEL");
+    expect(envelope.request.metadata.toolInput).toBeUndefined();
+  });
+
+  test("the capability facts start from the call's workdir", async () => {
+    const outsideCall = await assembledV1("rm foo", {
+      command: "rm foo",
+      workdir: fx.outside,
+    });
+    expectLeavesWorkspace(defined(outsideCall.capability).writeEffects);
+    const insideCall = await assembledV1("rm foo", {
+      command: "rm foo",
+      workdir: "sub",
+    });
+    expect(insideCall.capability?.writeEffects.workspaceWrite.value).toBe(true);
+    expect(insideCall.capability?.writeEffects.externalWrite.value).not.toBe(
+      true,
+    );
+  });
+
+  test("a non-string workdir in the call leaves the start unusable", async () => {
+    const envelope = await assembledV1("sh z.sh", {
+      command: "sh z.sh",
+      workdir: 7,
+    });
+    expect(envelope.enrichment).not.toContain("ROOT_SENTINEL");
   });
 });
 

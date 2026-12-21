@@ -1,10 +1,11 @@
 // The directory a shell tool call was asked to run in, as the evidence providers start from it.
 
 import { realpath, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
 import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
+import { isWithinRoot } from "./evidence-path-policy.ts";
 
 const UNUSABLE_REASON = "the shell workdir is not an existing directory";
 
@@ -77,6 +78,33 @@ export async function startDirectoryFor(
   return start === undefined
     ? { directory: undefined, reason: UNUSABLE_REASON }
     : { directory: start };
+}
+
+/**
+ * The start the capability analysis uses. The providers follow a stated workdir to its real
+ * path, but the analysis compares write targets with the session directory and worktree as
+ * they were given, so a start inside the real session or worktree root is expressed under that
+ * root as given (`/tmp/x` for `/private/tmp/x`). An unknown start, one equal to the session
+ * directory, and one outside both roots are returned unchanged, so a workdir that leaves the
+ * workspace still classifies as external.
+ */
+export async function capabilityStartFor(
+  start: StartDirectory,
+  directory: string,
+  worktree: string,
+): Promise<StartDirectory> {
+  const target = start.directory;
+  if (target === undefined || target === directory) return start;
+  const roots = [directory, worktree];
+  const reals = await Promise.all(
+    roots.map((root) => realpath(root).catch(() => root)),
+  );
+  const index = reals.findIndex((real) => isWithinRoot(target, real));
+  const root = roots[index];
+  const real = reals[index];
+  return root === undefined || real === undefined
+    ? start
+    : { directory: join(root, relative(real, target)) };
 }
 
 /** The reason an unusable start carries, for a start that could not be computed in time. */
