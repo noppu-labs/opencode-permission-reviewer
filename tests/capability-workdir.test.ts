@@ -19,7 +19,8 @@ import {
   startDirectoryFor,
   WORKDIR_LOOKUP_TIMEOUT_REASON,
 } from "../src/modules/evidence/files/shell-workdir.ts";
-import { request } from "./helpers.ts";
+import { defined, request } from "./helpers.ts";
+import { expectLeavesWorkspace } from "./write-scope-assertions.ts";
 
 const created: string[] = [];
 let dir: string;
@@ -87,14 +88,12 @@ describe("a relative write is classified from the stated workdir", () => {
 
   test("a directory outside the workspace is an external write", async () => {
     const c = await facts("rm foo", outside);
-    expect(c?.writeEffects.externalWrite.value).toBe(true);
-    expect(c?.writeEffects.workspaceWrite.value).not.toBe(true);
+    expectLeavesWorkspace(defined(c).writeEffects);
   });
 
   test("a symlink inside the workspace that points outside is external", async () => {
     const c = await facts("rm foo", "out");
-    expect(c?.writeEffects.externalWrite.value).toBe(true);
-    expect(c?.writeEffects.workspaceWrite.value).not.toBe(true);
+    expectLeavesWorkspace(defined(c).writeEffects);
   });
 
   test("a symlink to another place inside the workspace stays a workspace write", async () => {
@@ -112,7 +111,7 @@ describe("a relative write is classified from the stated workdir", () => {
 
   test("a target that climbs out of the workspace is external", async () => {
     const c = await facts("echo a > ../../x", "sub");
-    expect(c?.writeEffects.externalWrite.value).toBe(true);
+    expectLeavesWorkspace(defined(c).writeEffects);
   });
 
   test.each<[string, unknown]>([
@@ -136,8 +135,7 @@ describe("a relative write is classified from the stated workdir", () => {
     expect(c?.writeEffects.workspaceWrite.value).toBe(true);
     expect(c?.writeEffects.externalWrite.value).not.toBe(true);
     const away = await facts("rm foo", "out", link);
-    expect(away?.writeEffects.externalWrite.value).toBe(true);
-    expect(away?.writeEffects.workspaceWrite.value).not.toBe(true);
+    expectLeavesWorkspace(defined(away).writeEffects);
   });
 });
 

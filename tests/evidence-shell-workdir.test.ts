@@ -32,7 +32,8 @@ import { enrichSshEvidence } from "../src/modules/evidence/ssh/ssh-evidence.ts";
 import { collectVerifiedSshScript } from "../src/modules/evidence/ssh/verified-script-evidence.ts";
 import { ScriptAnalysisRegistry } from "../src/modules/evidence/ssh/verified-ssh-script.ts";
 import { reader } from "./evidence-assembly-fakes.ts";
-import { request } from "./helpers.ts";
+import { defined, request } from "./helpers.ts";
+import { expectLeavesWorkspace } from "./write-scope-assertions.ts";
 
 const execFileAsync = promisify(execFile);
 const created: string[] = [];
@@ -530,7 +531,7 @@ describe("assembled evidence on V1, where the workdir is in the requesting call"
       command: "rm foo",
       workdir: fx.outside,
     });
-    expect(outsideCall.capability?.writeEffects.externalWrite.value).toBe(true);
+    expectLeavesWorkspace(defined(outsideCall.capability).writeEffects);
     const insideCall = await assembledV1("rm foo", {
       command: "rm foo",
       workdir: "sub",

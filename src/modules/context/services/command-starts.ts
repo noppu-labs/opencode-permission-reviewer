@@ -34,14 +34,15 @@ export async function commandStarts(
   request: PermissionRequest,
   ctx: { directory: string; worktree: string },
   boundMs: number,
-  lookups: StartLookups = { startDirectoryFor, capabilityStartFor },
+  lookups?: StartLookups,
 ): Promise<CommandStarts> {
+  const lookup = lookups ?? { startDirectoryFor, capabilityStartFor };
   const start = await withTimeout(
-    lookups.startDirectoryFor(request, ctx.directory),
+    lookup.startDirectoryFor(request, ctx.directory),
     boundMs,
   ).catch((): StartDirectory => TIMED_OUT);
   const capabilityStart = await withTimeout(
-    lookups.capabilityStartFor(start, ctx.directory, ctx.worktree),
+    lookup.capabilityStartFor(start, ctx.directory, ctx.worktree),
     boundMs,
   ).catch((): StartDirectory => TIMED_OUT);
   return { start, capabilityStart };

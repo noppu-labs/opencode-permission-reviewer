@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  expectLeavesWorkspace,
+  type WriteEffectsLike,
+} from "./write-scope-assertions.ts";
 
 describe("explain CLI", () => {
   test("native inputs preserve evidence completeness without treating resources as shell commands", async () => {
@@ -132,9 +136,7 @@ describe("explain reads the stated workdir", () => {
     );
   });
 
-  async function writes(
-    input: unknown,
-  ): Promise<{ external: unknown; workspace: unknown }> {
+  async function writes(input: unknown): Promise<WriteEffectsLike> {
     const proc = Bun.spawn({
       cmd: [
         "bun",
@@ -151,10 +153,7 @@ describe("explain reads the stated workdir", () => {
     });
     expect(await proc.exited).toBe(0);
     const { capability } = JSON.parse(await new Response(proc.stdout).text());
-    return {
-      external: capability.writeEffects.externalWrite.value,
-      workspace: capability.writeEffects.workspaceWrite.value,
-    };
+    return capability.writeEffects;
   }
 
   const legacy = (workdir?: unknown): unknown => ({
@@ -178,10 +177,9 @@ describe("explain reads the stated workdir", () => {
   ])(
     "%s request: without a workdir the project is the start",
     async (_shape, build) => {
-      expect(await writes(build())).toEqual({
-        external: "unknown",
-        workspace: true,
-      });
+      const effects = await writes(build());
+      expect(effects.externalWrite.value).toBe("unknown");
+      expect(effects.workspaceWrite.value).toBe(true);
     },
   );
 
@@ -191,10 +189,9 @@ describe("explain reads the stated workdir", () => {
   ])(
     "%s request: a workdir inside the project stays a workspace write",
     async (_shape, build) => {
-      expect(await writes(build("sub"))).toEqual({
-        external: "unknown",
-        workspace: true,
-      });
+      const effects = await writes(build("sub"));
+      expect(effects.externalWrite.value).toBe("unknown");
+      expect(effects.workspaceWrite.value).toBe(true);
     },
   );
 
@@ -204,9 +201,7 @@ describe("explain reads the stated workdir", () => {
   ])(
     "%s request: a workdir outside the project is an external write",
     async (_shape, build) => {
-      const result = await writes(build(outside));
-      expect(result.external).toBe(true);
-      expect(result.workspace).not.toBe(true);
+      expectLeavesWorkspace(await writes(build(outside)));
     },
   );
 
@@ -216,10 +211,9 @@ describe("explain reads the stated workdir", () => {
   ])(
     "%s request: an unusable workdir leaves the write unresolved",
     async (_shape, build) => {
-      expect(await writes(build(7))).toEqual({
-        external: true,
-        workspace: true,
-      });
+      const effects = await writes(build(7));
+      expect(effects.externalWrite.value).toBe(true);
+      expect(effects.workspaceWrite.value).toBe(true);
     },
   );
 });
