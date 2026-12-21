@@ -2,6 +2,10 @@ import type { ReviewAttemptView } from "../../../kernel/review-attempt.ts";
 import type { OnHandoff } from "../../../kernel/review-handoff.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import {
+  overlayLive,
+  SYSTEM_ONE_BACKEND_KEYS,
+} from "../../config/models/live-keys.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
 import type { ProviderCredentialResolver, ReviewOptions } from "../ports.ts";
 import { askJev } from "./system-one-ask.ts";
@@ -35,9 +39,16 @@ export class SystemOneReviewerBackend<
     attempt: Attempt,
     escalation: ReasoningEscalation<Attempt> | undefined = this.escalation,
     onHandoff?: OnHandoff,
-    { resolveCredentials = this.resolveCredentials }: ReviewOptions = {},
+    {
+      resolveCredentials = this.resolveCredentials,
+      config: reviewConfig,
+    }: ReviewOptions = {},
   ): Promise<ReviewExecutionResult> {
+    const config = reviewConfig
+      ? overlayLive(this.config, reviewConfig, SYSTEM_ONE_BACKEND_KEYS)
+      : this.config;
     const job = this.runReview(
+      config,
       envelope,
       attempt,
       escalation,
@@ -53,6 +64,7 @@ export class SystemOneReviewerBackend<
   }
 
   private async runReview(
+    config: ReviewerConfig,
     envelope: ReviewEnvelope,
     attempt: Attempt,
     escalation: ReasoningEscalation<Attempt> | undefined,
@@ -61,11 +73,11 @@ export class SystemOneReviewerBackend<
   ): Promise<ReviewExecutionResult> {
     const started = performance.now();
     try {
-      const jev = await askJev(this.config, this.invoke, envelope, attempt, {
+      const jev = await askJev(config, this.invoke, envelope, attempt, {
         resolveCredentials,
       });
       return await route(
-        this.config,
+        config,
         this.escalationModel,
         jev,
         envelope,

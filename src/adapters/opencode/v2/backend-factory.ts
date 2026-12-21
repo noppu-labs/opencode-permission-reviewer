@@ -2,12 +2,14 @@ import type { Plugin } from "@opencode/plugin";
 import type { OnHandoff } from "../../../kernel/review-handoff.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import { ESCALATION_BACKEND_KEYS } from "../../../modules/config/models/live-keys.ts";
 import {
   isSystemOneReviewerModel,
   systemOneProviderFor,
 } from "../../../modules/config/services/reviewer-model.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
+import type { ReviewOptions } from "../../../modules/reviewer/ports.ts";
 import { SystemOneReviewerBackend } from "../../../modules/reviewer/services/backend.ts";
 import type { V2HostApi } from "./host-api.ts";
 import { V2ReviewerBackend } from "./reviewer-backend.ts";
@@ -25,6 +27,7 @@ export interface V2ReviewBackend {
     attempt: ReviewAttempt,
     client: V2HostApi,
     onHandoff?: OnHandoff,
+    options?: ReviewOptions,
   ): Promise<ReviewExecutionResult>;
   waitForIdle(): Promise<void>;
   dispose(): Promise<void>;
@@ -61,7 +64,12 @@ export function createV2ReviewerBackend(
     return new V2ReviewerBackend(context, config, locationBase);
   const secondaryConfig = escalationConfig(config);
   const secondary = secondaryConfig
-    ? new V2ReviewerBackend(context, secondaryConfig, locationBase)
+    ? new V2ReviewerBackend(
+        context,
+        secondaryConfig,
+        locationBase,
+        ESCALATION_BACKEND_KEYS,
+      )
     : undefined;
   const primary = new SystemOneReviewerBackend<ReviewAttempt>(
     config,
@@ -76,16 +84,24 @@ export function createV2ReviewerBackend(
       attempt: ReviewAttempt,
       client: V2HostApi,
       onHandoff?: OnHandoff,
+      options: ReviewOptions = {},
     ) =>
       primary.review(
         envelope,
         attempt,
         secondary
           ? (value: ReviewEnvelope, current: ReviewAttempt) =>
-              secondary.review(value, current, client)
+              secondary.review(value, current, client, undefined, {
+                config: options.config,
+              })
           : undefined,
         onHandoff,
-        credentials && { resolveCredentials: credentials.resolver(client) },
+        {
+          config: options.config,
+          ...(credentials
+            ? { resolveCredentials: credentials.resolver(client) }
+            : {}),
+        },
       ),
     waitForIdle: async () => {
       await Promise.all([primary.waitForIdle(), secondary?.waitForIdle()]);

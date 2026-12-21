@@ -10,8 +10,10 @@ import type { Plugin } from "@opencode/plugin";
 import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
+import type { LiveKey } from "../src/modules/config/models/live-keys.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
+import type { ReviewOptions } from "../src/modules/reviewer/ports.ts";
 import { config, decision, request } from "./helpers.ts";
 
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
@@ -48,7 +50,10 @@ export interface V2ReviewFixture {
   host: ReviewHost;
   stubs: Record<string, Stub>;
   calls: Array<[string, unknown]>;
-  review: (attempt?: ReviewAttempt) => Promise<ReviewExecutionResult>;
+  review: (
+    attempt?: ReviewAttempt,
+    options?: ReviewOptions,
+  ) => Promise<ReviewExecutionResult>;
 }
 
 const scratchBases: string[] = [];
@@ -87,6 +92,7 @@ export const completed = (name = TOOL, status = "completed"): unknown => ({
 
 export function v2ReviewFixture(
   overrides: Partial<ReviewerConfig> = {},
+  liveKeys?: readonly LiveKey[],
 ): V2ReviewFixture {
   const host = {} as ReviewHost;
   const calls: Array<[string, unknown]> = [];
@@ -180,6 +186,7 @@ export function v2ReviewFixture(
     ctx as unknown as Context,
     config({ model: "fixture/reviewer", variant: "max", ...overrides }),
     scratchBase(),
+    ...(liveKeys ? [liveKeys] : []),
   );
   backends.push(backend);
   const envelope: ReviewEnvelope = {
@@ -198,7 +205,14 @@ export function v2ReviewFixture(
     calls,
     review: (
       attempt = new ReviewAttempt("generation_fixture", 5000),
+      options?: ReviewOptions,
     ): Promise<ReviewExecutionResult> =>
-      backend.review(envelope, attempt, client as unknown as OpenCodeClient),
+      backend.review(
+        envelope,
+        attempt,
+        client as unknown as OpenCodeClient,
+        undefined,
+        options,
+      ),
   };
 }

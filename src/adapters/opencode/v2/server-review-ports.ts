@@ -78,6 +78,7 @@ export function reviewPorts(
         client,
         (handoff: HandoffInfo) =>
           publishHandoff(server, run, permission.request, handoff),
+        { config: run.config },
       ),
     observe: () => {},
   };
