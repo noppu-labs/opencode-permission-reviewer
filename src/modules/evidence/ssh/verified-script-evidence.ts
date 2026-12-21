@@ -20,8 +20,9 @@ export async function collectVerifiedSshScript(
   scope: string,
   configHash: string,
   registry: ScriptAnalysisRegistry,
-  start: StartDirectory = { directory },
+  startDirectory?: StartDirectory,
 ): Promise<VerifiedScriptEvidence> {
+  const start = startDirectory ?? { directory };
   const base = {
     sha256: command.sha256,
     destination: command.destination,

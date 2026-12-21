@@ -86,10 +86,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Script, Git and ssh evidence, including a verified ssh script, now start from the directory the
-  shell tool was asked to run in (`workdir`) instead of the session directory when the request
-  states a `workdir`. Read access is still limited to the approved roots, and a `workdir` that is
-  not an existing directory gives unavailable evidence.
 - Reviewer evidence is redacted before it is serialized, so a credential inside a quoted string in a
   script, SSH, package-script, git or pending-action section is replaced with a marker instead of
   surviving with escaped quotes.
@@ -142,6 +138,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so `python3 x.py` is recorded as `"interpreter": "python"` instead of `"python3"`.
 - A System One request that runs past the reviewer timeout now fails with "timed out after N ms"
   instead of a generic abort message.
+- Script, Git and ssh evidence, including a verified ssh script, now start from the directory the
+  shell tool was asked to run in (`workdir`) instead of the session directory when the request
+  states a `workdir`. Read access is still limited to the approved roots, and a `workdir` that is
+  not an existing directory gives unavailable evidence.
 
 ## [3.9.3] - 2026-12-19
 

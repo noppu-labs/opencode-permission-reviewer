@@ -83,7 +83,7 @@ function recordSubcommand(
 export function plannedActions(
   command: string,
   directory: string,
-  start: StartDirectory = { directory },
+  start?: StartDirectory,
 ): PlannedGitActions {
   const result: PlannedGitActions = {
     relevant: false,
@@ -99,7 +99,7 @@ export function plannedActions(
   const executionDirectories = new Set<string>();
   const directoryReasons = new Set<string>();
 
-  for (const segment of startSegments(command, start)) {
+  for (const segment of startSegments(command, start ?? { directory })) {
     const invocation = plannedInvocation(segment.tokens);
     if (invocation === undefined) continue;
     const { tokens, prefix, subcommand, index } = invocation;
