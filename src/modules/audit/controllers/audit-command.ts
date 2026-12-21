@@ -1,11 +1,8 @@
 // The `audit report` subcommand: summarise the JSONL audit trail as JSON or as a human report.
 import { parseArgs } from "node:util";
+import { expandHome } from "../../../utils/expand-home.ts";
 import { loadResolvedConfig } from "../../config/services/loader.ts";
-import {
-  expandHome,
-  readAuditSummary,
-  resolveAuditPath,
-} from "../services/audit.ts";
+import { readAuditSummary, resolveAuditPath } from "../services/audit.ts";
 import type { AuditSummary } from "../services/audit-summary.ts";
 
 export async function runAudit(argv: string[]): Promise<number> {

@@ -4,7 +4,7 @@ import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import { V2_REVIEWER_BASE } from "../../../kernel/reviewer-locations.ts";
-import { expandHome } from "../../../modules/audit/services/audit.ts";
+import { expandHome } from "../../../utils/expand-home.ts";
 import { ensurePrivateDirectory } from "../../../utils/private-directory.ts";
 import { removeAbandonedLocations } from "./abandoned-locations.ts";
 

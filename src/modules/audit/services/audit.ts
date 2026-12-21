@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
-import { homedir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { dirname } from "node:path";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import { expandHome } from "../../../utils/expand-home.ts";
 import type { Logger } from "../../../utils/logger.ts";
 import type { ReviewAuditRecord } from "../models/audit-record.ts";
 import { appendAuditLine, readTail } from "../repositories/audit-files.ts";
@@ -10,12 +10,6 @@ import { type AuditSummary, summarizeAuditTail } from "./audit-summary.ts";
 
 export const DEFAULT_AUDIT_PATH =
   "~/.local/share/opencode/permission-reviewer-audit.jsonl";
-
-export function expandHome(path: string): string {
-  if (path === "~") return homedir();
-  if (path.startsWith("~/")) return resolve(homedir(), path.slice(2));
-  return resolve(path);
-}
 
 /** Resolve the audit path the way the writer does. */
 export function resolveAuditPath(config: ReviewerConfig): string {

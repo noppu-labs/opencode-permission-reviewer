@@ -1,3 +1,7 @@
+import { lstatSync } from "node:fs";
+import { isAbsolute } from "node:path";
+import { hasErrorCode } from "../../../utils/errno.ts";
+import { expandHome } from "../../../utils/expand-home.ts";
 import type { KeySpec } from "../models/panel-keys.ts";
 
 function describeBounds(spec: KeySpec & { kind: "int" | "number" }): string {
@@ -57,5 +61,29 @@ export function valueProblem(
       return numberProblem(key, spec, value);
     case "text":
       return textProblem(key, spec, value);
+  }
+}
+
+/** Why `path` cannot be an audit file, checked where the writer will open it
+ *  (`~/` expanded, dot-dot segments resolved). Only an absolute or `~/` path is
+ *  taken: a relative one would resolve against whatever directory OpenCode runs
+ *  in. A path that does not exist is fine; whether its directory exists is left
+ *  to the audit writer. One that exists and is not a regular file (a device, a
+ *  directory, a pipe, a link), or cannot be checked, is refused. */
+export function filePathProblem(key: string, path: string): string | undefined {
+  if (!(isAbsolute(path) || path.startsWith("~/"))) {
+    return `${key} must be an absolute path or start with ~/, not ${path}`;
+  }
+  if (path.endsWith("/"))
+    return `${key} ${path} ends with a slash; name a file`;
+  const resolved = expandHome(path);
+  try {
+    return lstatSync(resolved).isFile()
+      ? undefined
+      : `${key} ${resolved} is a link or not a regular file`;
+  } catch (error) {
+    return hasErrorCode(error, "ENOENT")
+      ? undefined
+      : `${key} ${resolved} cannot be checked`;
   }
 }

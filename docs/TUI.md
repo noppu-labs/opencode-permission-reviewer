@@ -136,6 +136,19 @@ Permission reviewer
   outside the bounds is refused with the bounds. Lowering a threshold, turning denial review on or moving System One escalation to
   `reasoning-first` asks first, naming the old and new value. If the saved change makes a setting inactive, such as
   denial review with a reviewer model that is not a System One model, a warning toast says why.
+- **Settings › Timing** edits `timeoutMs` and the optional `reviewBudgetMs` (5000 to 600000 and
+  5000 to 900000 ms, typed as whole numbers; an empty entry is refused, and `Use the default`
+  removes the budget). When the saved value would leave a System One hand-off under 15000 ms, the
+  menu shows the loader's warning and asks `Save anyway?`; declining writes nothing.
+  **Settings › Audit and debug** edits `audit`, the optional `auditPath`, `askDecisions`,
+  `retainReviewSessions` and `debug`. Turning `audit` off asks first. Setting or removing
+  `auditPath` asks when it changes the file, naming the absolute path records will go to and that
+  the current file stops receiving them. A path must be absolute or start with `~/`; a relative one
+  is refused, because it would resolve against the directory OpenCode runs in. A path that already
+  exists and is not a regular file (a device, a directory, a pipe, a link) is refused before that,
+  as is one that cannot be checked. A path that does not exist is accepted; the menu does not check
+  its directory. `debug` writes verbose logs to
+  the stderr of the OpenCode process.
 - These settings are read once when OpenCode starts. Saving ends with the toast "Saved to the
   global file. Applies when OpenCode restarts, unless a project or inline setting decides it." A
   project config or an inline option can decide the value, and the menu cannot always tell.

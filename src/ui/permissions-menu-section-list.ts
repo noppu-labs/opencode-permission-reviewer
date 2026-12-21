@@ -1,3 +1,4 @@
+import { PANEL_KEYS } from "../modules/config/models/panel-keys.ts";
 import type { Section } from "./permissions-menu-sections.ts";
 
 // biome-ignore lint/nursery/useExplicitType: `as const satisfies` keeps the literal ids that SectionId derives from
@@ -85,6 +86,54 @@ export const SECTIONS = [
         key: "systemOneIncompleteEvidenceConfidenceThreshold",
         label: "System One incomplete evidence",
         hint: "outcome confidence System One needs to auto-allow when it rates the evidence incomplete (0 to 1)",
+      },
+    ],
+  },
+  {
+    id: "timing",
+    title: "Timing",
+    rows: [
+      {
+        key: "timeoutMs",
+        label: "Review timeout",
+        hint: `how long one reviewer call may take, in ms (${PANEL_KEYS.timeoutMs.min} to ${PANEL_KEYS.timeoutMs.max}); a longer wait holds the agent`,
+      },
+      {
+        key: "reviewBudgetMs",
+        label: "Review budget",
+        hint: `optional total deadline for a review including hand-offs, in ms (${PANEL_KEYS.reviewBudgetMs.min} to ${PANEL_KEYS.reviewBudgetMs.max})`,
+      },
+    ],
+  },
+  {
+    id: "audit",
+    title: "Audit and debug",
+    rows: [
+      {
+        key: "audit",
+        label: "Audit",
+        hint: "record every review decision in the audit file",
+      },
+      {
+        key: "auditPath",
+        label: "Audit file",
+        hint: "optional path for the audit file; the default location is used when it is not set",
+        unsetLabel: "Use the default location",
+      },
+      {
+        key: "askDecisions",
+        label: "Ask decisions",
+        hint: "show the reviewer what you answered in agent ask dialogs, as evidence of what you authorized",
+      },
+      {
+        key: "retainReviewSessions",
+        label: "Keep review sessions",
+        hint: "keep the reviewer's child sessions after a review (for debugging)",
+      },
+      {
+        key: "debug",
+        label: "Debug logging",
+        hint: "verbose logs on the OpenCode process's stderr",
       },
     ],
   },

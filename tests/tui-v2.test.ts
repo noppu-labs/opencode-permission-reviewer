@@ -404,6 +404,8 @@ test("/permission-reviewer shows the settings the server reports", async () => {
       "Safety modes ›",
       "Reviewer ›",
       "Thresholds ›",
+      "Timing ›",
+      "Audit and debug ›",
     ]);
   } finally {
     dispose();

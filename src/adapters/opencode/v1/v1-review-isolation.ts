@@ -59,9 +59,7 @@ export async function setupIsolatedDirectory(
   log: Logger,
 ): Promise<string | undefined> {
   try {
-    const { expandHome } = await import(
-      "../../../modules/audit/services/audit.ts"
-    );
+    const { expandHome } = await import("../../../utils/expand-home.ts");
     const base = ctx.reviewerDirectoryBase ?? V1_REVIEWER_BASE;
     const directory = await ensurePrivateDirectory(expandHome(base));
     // Publish the bootstrap before the config that references it. Atomic

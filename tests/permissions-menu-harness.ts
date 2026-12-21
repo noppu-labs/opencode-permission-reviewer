@@ -8,6 +8,7 @@ import type {
   PanelSettings,
 } from "../src/modules/config/models/panel-keys.ts";
 import type { BrakeSettingsEdit } from "../src/modules/config/services/brake-settings-file.ts";
+import { resolvePanelSettings } from "../src/modules/config/services/panel-settings.ts";
 import {
   openPermissionsMenu,
   type PermissionsMenuDeps,
@@ -39,6 +40,8 @@ export interface Script {
   /** What a panel write answers; the file's settings with the edit by default. */
   panelWriteResult?: Awaited<ReturnType<PermissionsMenuDeps["writePanel"]>>;
   warnings?: string[];
+  /** What a panel preview answers instead of `warnings`. */
+  panelPreview?: Awaited<ReturnType<PermissionsMenuDeps["previewPanel"]>>;
   /** Which keys reload live; none by default. */
   live?: readonly PanelKey[];
 }
@@ -71,6 +74,8 @@ export interface Harness {
   toasts: Array<{ variant: string; message: string }>;
   writes: BrakeSettingsEdit[];
   panelWrites: PanelEdit[];
+  /** The edits `previewPanel` was asked about. */
+  previews: PanelEdit[];
   /** The settings each panel write was based on. */
   panelExpected: Array<PanelSettings | undefined>;
   waits: number[];
@@ -94,6 +99,7 @@ export function harness(script: Script = {}): Harness {
   const writes: BrakeSettingsEdit[] = [];
   const waits: number[] = [];
   const panelWrites: PanelEdit[] = [];
+  const previews: PanelEdit[] = [];
   const panelExpected: Array<PanelSettings | undefined> = [];
   const panel = [
     ...(script.panel ??
@@ -151,6 +157,16 @@ export function harness(script: Script = {}): Harness {
         }
       );
     },
+    previewPanel: async (edit: PanelEdit) => {
+      previews.push(edit);
+      return (
+        script.panelPreview ?? {
+          ok: true as const,
+          settings: PANEL,
+          warnings: script.warnings ?? [],
+        }
+      );
+    },
     panelSettings: async () => (panel.length > 1 ? panel.shift() : panel[0]),
     reloadOf: (key: PanelKey) =>
       script.live?.includes(key) === true ? "live" : "restart",
@@ -171,6 +187,7 @@ export function harness(script: Script = {}): Harness {
     writes,
     panelWrites,
     panelExpected,
+    previews,
     waits,
     get serverCalls(): number {
       return serverCalls;
@@ -186,3 +203,33 @@ export const rows = (options: Option[]): unknown[][] =>
 
 export const sectionedRows = (options: Option[]): unknown[][] =>
   options.map((option) => [option.category, option.title, option.value]);
+
+export const options = (call: { options: Option[] } | undefined): string[] =>
+  (call?.options ?? []).map((option) => option.title);
+
+export function pickRowIn(
+  section: string,
+  key: string,
+  choice: string,
+  more: Script = {},
+): ReturnType<typeof harness> {
+  return harness({ ...more, selects: [`section:${section}`, key, choice] });
+}
+
+const DEFAULTS = resolvePanelSettings({});
+export const withDefaults = (patch: PanelSettings = {}): Script => ({
+  panelFile: { status: "ok", settings: { ...DEFAULTS, ...patch } },
+});
+
+export function prompted(
+  section: string,
+  key: string,
+  input: string | undefined,
+  more: Script = {},
+): ReturnType<typeof harness> {
+  return harness({
+    ...more,
+    selects: [`section:${section}`, key],
+    prompts: [input],
+  });
+}

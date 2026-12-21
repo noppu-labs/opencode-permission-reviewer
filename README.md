@@ -118,8 +118,9 @@ OpenCode V2:
 
 Reviewer settings go in the trusted global `~/.config/opencode/permission-reviewer.jsonc`. On
 OpenCode V2 the `/permission-reviewer` menu edits the emergency brake and, under Settings, the
-enforcement and escalation modes, the reviewer and escalation reviewer models and the confidence
-thresholds; it writes only this file, and changes apply after OpenCode restarts. The default reviewer is `openai/gpt-6-luna` at `medium` reasoning. To change it:
+enforcement and escalation modes, the reviewer and escalation reviewer models, the confidence
+thresholds, timing and audit settings; it writes only this file, and changes apply after OpenCode
+restarts. The default reviewer is `openai/gpt-6-luna` at `medium` reasoning. To change it:
 
 ```jsonc
 // ~/.config/opencode/permission-reviewer.jsonc

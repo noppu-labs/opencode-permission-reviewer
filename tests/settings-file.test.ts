@@ -492,3 +492,63 @@ describe("removing the escalation reviewer", () => {
     expect(stored()).toEqual({});
   });
 });
+
+describe("the timing and audit settings in the file", () => {
+  const JEV =
+    '{ "model": "openrouter/typesafe/jev-1.14", "escalationReviewer": { "model": "a/b" }, "timeoutMs": 60000 }\n';
+  const budget = (value: number): PanelEdit => ({
+    kind: "set",
+    key: "reviewBudgetMs",
+    value,
+  });
+
+  test("a budget leaving under 15000 ms after the timeout warns on a System One model with an escalation reviewer", async () => {
+    writeFileSync(path, JEV);
+    const result = await previewSetting(path, budget(70000));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]).toContain("15000");
+    }
+  });
+
+  test("the same budget on the default model warns about nothing", async () => {
+    writeFileSync(path, '{ "timeoutMs": 60000 }\n');
+    const result = await previewSetting(path, budget(70000));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.warnings).toEqual([]);
+  });
+
+  test("unsetting the budget removes the key and leaves valid JSONC", async () => {
+    writeFileSync(
+      path,
+      '// keep\n{\n  "reviewBudgetMs": 70000,\n  "debug": true,\n}\n',
+    );
+    const result = await writeSetting(path, {
+      kind: "unset",
+      key: "reviewBudgetMs",
+    });
+    expect(result.ok).toBe(true);
+    expect(stored()).toEqual({ debug: true });
+    expect(snapshot(path).text).toContain("// keep");
+  });
+
+  test("a device as the audit path is refused and the file is left alone", async () => {
+    const original = '{ "debug": true }\n';
+    writeFileSync(path, original);
+    const result = await writeSetting(path, {
+      kind: "set",
+      key: "auditPath",
+      value: "/dev/null",
+    });
+    expect(result.ok).toBe(false);
+    expect(snapshot(path).text).toBe(original);
+  });
+
+  test("booleans are written as booleans", async () => {
+    writeFileSync(path, "{}\n");
+    await writeSetting(path, { kind: "set", key: "debug", value: true });
+    await writeSetting(path, { kind: "set", key: "audit", value: false });
+    expect(stored()).toEqual({ debug: true, audit: false });
+  });
+});

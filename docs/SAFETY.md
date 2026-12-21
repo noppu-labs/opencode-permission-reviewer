@@ -116,13 +116,20 @@ so a value the loader would clamp or drop is refused and the file stays byte-for
 Comments and other keys are kept, and an edit whose value is already stored leaves the file alone.
 
 Moving `enforcementMode` to `observe`, `escalationMode` from `deny` to `manual`, turning
-`systemOneDenialReview` on, `systemOneEscalation` from `standard` to `reasoning-first`, or lowering a
-confidence threshold loosens a safeguard, so the menu asks
+`systemOneDenialReview` on, `systemOneEscalation` from `standard` to `reasoning-first`, turning
+`audit` off, or lowering a confidence threshold loosens a safeguard, so the menu asks
 first with a sentence on what stops happening. It checks this against the file as it is when you
 confirm, not as it was when the menu opened, and the write is refused if the file changed between
 that read and the write. Changing `model`, `variant` or the escalation reviewer model does not ask,
 because there is no reliable way to order models by strength. The server runs these
 settings as loaded at startup, so a saved change applies after OpenCode restarts.
+
+Changing `auditPath` also asks first, naming the absolute path, because the records move and the
+file they were going to stops receiving them. The path must be absolute or start with `~/`. It is
+checked where the audit writer will open it: a path that already exists and is not a regular file
+(a device, a directory, a pipe, a link), or that cannot be checked, is refused. A path that does not
+exist yet is accepted; the menu does not check that its directory exists, and it does not stop a
+path inside a project that the agent can edit.
 
 ### Emergency brake settings
 

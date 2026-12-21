@@ -32,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thresholds. Numbers and models are checked against the loader's own bounds before anything is
   written, lowering a threshold or turning denial review on asks first, and a warning the edit
   adds (for example a setting that would be inactive) is shown after saving.
+- The menu also has Timing and Audit and debug sections: the review timeout and total budget, the
+  audit switch and audit file, `askDecisions`, `retainReviewSessions` and `debug`. Turning the audit
+  off, or changing the audit file, asks first. The audit path must be absolute or start with `~/`,
+  and one that already exists and is not a regular file (a device, a directory, a pipe, a link) is
+  refused. A budget or timeout that would leave a System One hand-off too little time shows the
+  loader's warning and asks before saving.
 
 ### Changed
 
