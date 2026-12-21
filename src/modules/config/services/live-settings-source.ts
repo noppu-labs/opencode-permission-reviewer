@@ -1,7 +1,9 @@
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import {
+  type FileLiveKey,
   isValidLiveValue,
-  type LiveKey,
+  keptLiveValue,
+  LIVE_KEYS,
   type LiveSettings,
   liveSettingsOf,
 } from "../models/live-keys.ts";
@@ -18,13 +20,9 @@ export interface WatchedLayer {
 }
 
 const RELOAD_FAILED = "config could not be reloaded";
-/** The live keys a file value can set; `configDegraded` is derived. */
-const FILE_KEYS: readonly LiveKey[] = [
-  "enforcementMode",
-  "reviewBudgetMs",
-  "debug",
-];
-
+const FILE_LIVE_KEYS: readonly FileLiveKey[] = LIVE_KEYS.filter(
+  (key): key is FileLiveKey => key !== "configDegraded",
+);
 /** The live settings of the config `layers`, reloaded through `load` (the same
  *  loader call as at startup, so inline options, the project layer and the
  *  trust boundary apply as they did) only when a layer's file key changes. The
@@ -75,20 +73,13 @@ export function createLiveSettingsSource(
   ): LiveSettings => {
     const last = good();
     const global = reads.find(({ layer }) => layer.label === "global")?.read;
-    const keep = (name: LiveKey): boolean =>
-      global?.raw[name] !== undefined &&
-      !isValidLiveValue(name, global.raw[name]);
-    const keepAll = FILE_KEYS.filter(keep);
-    return {
-      enforcementMode: keepAll.includes("enforcementMode")
-        ? last.enforcementMode
-        : reloaded.enforcementMode,
-      reviewBudgetMs: keepAll.includes("reviewBudgetMs")
-        ? last.reviewBudgetMs
-        : reloaded.reviewBudgetMs,
-      debug: keepAll.includes("debug") ? last.debug : reloaded.debug,
-      configDegraded: reloaded.configDegraded,
-    };
+    const accepted: Record<string, unknown> = { ...reloaded };
+    for (const name of FILE_LIVE_KEYS) {
+      const asked = global?.raw[name];
+      if (asked !== undefined && !isValidLiveValue(name, asked))
+        accepted[name] = keptLiveValue(name, last[name], reloaded[name]);
+    }
+    return accepted as LiveSettings;
   };
 
   const reload = (): LiveSettings => {
