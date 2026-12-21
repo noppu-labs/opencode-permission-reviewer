@@ -1,11 +1,6 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
-import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
-import {
-  startDirectoryFor,
-  WORKDIR_LOOKUP_TIMEOUT_REASON,
-} from "../../evidence/files/shell-workdir.ts";
 import { GitEvidenceProvider } from "../../evidence/providers/git-provider.ts";
 import { LocalScriptEvidenceProvider } from "../../evidence/providers/local-script-provider.ts";
 import { PackageScriptEvidenceProvider } from "../../evidence/providers/package-script-provider.ts";
@@ -21,6 +16,7 @@ import {
   analyzeBashCommand,
   collectVerifiedScript,
 } from "./command-evidence.ts";
+import { commandStarts } from "./command-starts.ts";
 import { envelopeFrom } from "./evidence-envelope.ts";
 import {
   collectFragments,
@@ -74,21 +70,21 @@ export async function assembleEvidence(
     ctx.config,
     intentMessages,
   );
-  // Where the shell command starts, computed once for the verified script and every provider.
-  const start = await withTimeout(
-    startDirectoryFor(request, ctx.directory),
+  // Where the shell command starts, computed once: the real path for the verified script and every provider, and its form under the session roots for the capability facts.
+  const { start, capabilityStart } = await commandStarts(
+    request,
+    ctx,
     Math.min(ctx.config.timeoutMs, 20_000),
-  ).catch(
-    (): StartDirectory => ({
-      directory: undefined,
-      reason: WORKDIR_LOOKUP_TIMEOUT_REASON,
-    }),
   );
   const verifiedCommand = parseVerifiedSshScriptCommand(request);
   const verifiedScript = verifiedCommand
     ? await collectVerifiedScript(verifiedCommand, request, actor, ctx, start)
     : undefined;
-  const { parsed, capability } = analyzeBashCommand(request, ctx);
+  const { parsed, capability } = analyzeBashCommand(
+    request,
+    ctx,
+    capabilityStart,
+  );
 
   const contextMs = performance.now() - contextStart;
 

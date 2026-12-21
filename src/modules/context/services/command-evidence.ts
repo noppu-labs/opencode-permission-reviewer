@@ -46,11 +46,14 @@ export function collectVerifiedScript(
 
 /**
  * Only bash requests have a command to analyze. A parser failure leaves
- * capability absent rather than failing the review.
+ * capability absent rather than failing the review. `start` is where the
+ * command starts when that is not the session directory (see
+ * `capabilityStartFor`); omitted, relative writes are read from `ctx.directory`.
  */
 export function analyzeBashCommand(
   request: PermissionRequest,
   ctx: { directory: string; worktree: string },
+  start?: StartDirectory,
 ): {
   parsed?: ParsedCommand | undefined;
   capability?: CapabilityAssessment | undefined;
@@ -63,7 +66,12 @@ export function analyzeBashCommand(
     parsed = parseCommand(command);
     return {
       parsed,
-      capability: analyzeCapability(parsed, ctx.directory, ctx.worktree),
+      capability: analyzeCapability(
+        parsed,
+        ctx.directory,
+        ctx.worktree,
+        start === undefined ? {} : { start },
+      ),
     };
   } catch {
     // Static analysis is best-effort; absence is non-fatal.

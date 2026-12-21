@@ -525,6 +525,22 @@ describe("assembled evidence on V1, where the workdir is in the requesting call"
     expect(envelope.request.metadata.toolInput).toBeUndefined();
   });
 
+  test("the capability facts start from the call's workdir", async () => {
+    const outsideCall = await assembledV1("rm foo", {
+      command: "rm foo",
+      workdir: fx.outside,
+    });
+    expect(outsideCall.capability?.writeEffects.externalWrite.value).toBe(true);
+    const insideCall = await assembledV1("rm foo", {
+      command: "rm foo",
+      workdir: "sub",
+    });
+    expect(insideCall.capability?.writeEffects.workspaceWrite.value).toBe(true);
+    expect(insideCall.capability?.writeEffects.externalWrite.value).not.toBe(
+      true,
+    );
+  });
+
   test("a non-string workdir in the call leaves the start unusable", async () => {
     const envelope = await assembledV1("sh z.sh", {
       command: "sh z.sh",

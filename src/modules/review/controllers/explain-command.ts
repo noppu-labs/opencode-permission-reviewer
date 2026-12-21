@@ -8,6 +8,10 @@ import { parseCommand } from "../../analysis/capability/command-parser.ts";
 import { reviewedCommand } from "../../analysis/reviewed-command.ts";
 import { resolveConfig } from "../../config/services/config.ts";
 import { loadResolvedConfig } from "../../config/services/loader.ts";
+import {
+  capabilityStartFor,
+  startDirectoryFor,
+} from "../../evidence/files/shell-workdir.ts";
 import { evaluatePolicy } from "../../policy/policy-engine.ts";
 import { type ExplainRequest, normalizeRequest } from "./explain-request.ts";
 
@@ -56,7 +60,7 @@ Reads a permission request JSON, runs the capability analyzer and policy engine
           nativeAction: normalized.nativeAction,
         }
       : {}),
-    ...analysis(request, command, directory, config),
+    ...(await analysis(request, command, directory, config)),
   };
   console.log(JSON.stringify(result, null, 2));
   return 0;
@@ -90,15 +94,23 @@ function commandOf(
   return typeof command === "string" ? command : "";
 }
 
-function analysis(
+async function analysis(
   request: PermissionRequest,
   command: string,
   directory: string,
   config: ReviewerConfig,
-): { capability: unknown; policyTrace: unknown } {
+): Promise<{ capability: unknown; policyTrace: unknown }> {
   if (request.permission === "bash" && command.trim()) {
     const parsedCmd = parseCommand(command);
-    const capability = analyzeCapability(parsedCmd, directory, directory);
+    // The same two starts a review computes: the stated workdir's real path, then its form under `directory`.
+    const start = await capabilityStartFor(
+      await startDirectoryFor(request, directory),
+      directory,
+      directory,
+    );
+    const capability = analyzeCapability(parsedCmd, directory, directory, {
+      start,
+    });
     const policyTrace = evaluatePolicy(
       capability,
       undefined,
