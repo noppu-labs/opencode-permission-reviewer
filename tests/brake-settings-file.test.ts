@@ -326,14 +326,14 @@ test("readBrakeSettingsFile reports missing, ok and error", () => {
   expect(readBrakeSettingsFile(path).status).toBe("error");
 });
 
-test("the module does not import jsonc-parser eagerly", () => {
-  const source = readFileSync(
-    join(
-      import.meta.dir,
-      "../src/modules/config/services/brake-settings-file.ts",
-    ),
-    "utf8",
-  );
-  expect(source).not.toMatch(/^import .*["']jsonc-parser["']/m);
-  expect(source).toContain('await import("jsonc-parser")');
+test("the modules do not import jsonc-parser eagerly", () => {
+  const read = (file: string): string =>
+    readFileSync(
+      join(import.meta.dir, "../src/modules/config/services", file),
+      "utf8",
+    );
+  for (const file of ["brake-settings-file.ts", "settings-file-io.ts"]) {
+    expect(read(file)).not.toMatch(/^import .*["']jsonc-parser["']/m);
+  }
+  expect(read("settings-file-io.ts")).toContain('await import("jsonc-parser")');
 });
