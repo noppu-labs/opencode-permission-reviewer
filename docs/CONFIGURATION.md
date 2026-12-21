@@ -358,14 +358,18 @@ startup.
   readable file returns. A value in the global file that the loader would replace with a default
   (for example a mistyped `enforcementMode` or a threshold given as a string) keeps that setting's
   last good value; a stricter value that a project file sets for a threshold, `escalationMode`,
-  `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept one. A file that was absent at startup and is still absent uses the defaults.
+  `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept one. A file that
+  was absent at startup and is still absent uses the defaults. A non-integer `reviewBudgetMs` in the
+  global file is mistyped in this sense too: it keeps its last good value.
 - Removing a key from a readable file returns it to the default.
 - On V2 the `status` RPC reports the live `configDegraded` and the live hash. `configWarnings`,
   `model` and `variant` are those of startup. The hash leaves `configWarnings` out, so a live edit
   and a fresh load of the same file hash alike.
 - `timeoutMs` also sets the timeout of evidence collection and the derived review budget when
   `reviewBudgetMs` is unset, so a new value applies to those at the next review as well. The
-  escalation reviewer keeps its own `escalationReviewer.timeoutMs`.
+  escalation reviewer keeps its own startup `escalationReviewer.timeoutMs`, while the derived
+  budget uses the live `timeoutMs` together with that startup value.
+- The `configWarnings` field of an audit record is the startup list, not the live one.
 - A project file can raise the confidence thresholds and set `escalationMode: "deny"`,
   `systemOneEscalation: "standard"` and `systemOneDenialReview: false`; it cannot lower a
   threshold or set `timeoutMs` or `reviewBudgetMs`. Deleting the project file keeps the values it

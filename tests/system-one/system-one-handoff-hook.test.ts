@@ -213,6 +213,7 @@ describe("the V2 backend factory", () => {
         (handoff) => {
           handoffs.push(handoff);
         },
+        { config: reasoningFirst() },
       );
     } finally {
       await target.dispose();

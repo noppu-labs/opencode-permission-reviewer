@@ -105,6 +105,28 @@ test("a review in flight keeps its config when the file changes mid-review", asy
   expect(first?.effectiveConfigHash).not.toBe(second?.effectiveConfigHash);
 });
 
+test("a failure to build the review config falls back to the last published live values, not the startup ones", async () => {
+  quietErrors();
+  const startup = resolveConfig({ escalationMode: "manual" });
+  const published = {
+    ...liveSettingsOf(startup),
+    escalationMode: "deny",
+  } as LiveSettings;
+  const harness = await start({
+    config: { escalationMode: "manual" },
+    liveSettings: {
+      current: (): LiveSettings => {
+        throw new Error("live settings unreadable");
+      },
+      lastPublished: (): LiveSettings => published,
+    },
+  });
+  const input = harness.input();
+  await harness.evaluate(input);
+  expect(input.effect).toBe("deny");
+  expect(harness.reviews()).toBe(0);
+});
+
 test("a failure to read the live settings fails the review safe instead of rejecting the hook", async () => {
   quietErrors();
   const harness = await start({

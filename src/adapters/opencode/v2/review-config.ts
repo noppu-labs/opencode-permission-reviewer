@@ -4,8 +4,9 @@ import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { applyLive } from "../../../modules/config/models/live-keys.ts";
 import type { ServerState } from "./server-state.ts";
 
-/** `reviewBudgetMs(config)` stays consistent on the copy: the live budget or
- *  the one derived from the startup `timeoutMs` and escalation timeout. */
+/** `reviewBudgetMs(config)` stays consistent on the copy: the live budget, or
+ *  the one derived from the live `timeoutMs` and the startup escalation
+ *  timeout. */
 export function reviewConfig(
   server: Pick<ServerState, "config" | "brakeSettings" | "liveSettings">,
 ): ReviewerConfig {

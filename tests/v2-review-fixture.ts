@@ -182,9 +182,14 @@ export function v2ReviewFixture(
       return (stubs[name] as Stub)(input);
     };
   }
+  const startupConfig = config({
+    model: "fixture/reviewer",
+    variant: "max",
+    ...overrides,
+  });
   const backend = new V2ReviewerBackend(
     ctx as unknown as Context,
-    config({ model: "fixture/reviewer", variant: "max", ...overrides }),
+    startupConfig,
     scratchBase(),
     ...(liveKeys ? [liveKeys] : []),
   );
@@ -212,7 +217,7 @@ export function v2ReviewFixture(
         attempt,
         client as unknown as OpenCodeClient,
         undefined,
-        options,
+        { ...options, config: options?.config ?? startupConfig },
       ),
   };
 }

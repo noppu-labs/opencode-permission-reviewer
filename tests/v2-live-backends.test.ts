@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createV2ReviewerBackend } from "../src/adapters/opencode/v2/backend-factory.ts";
+import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import { ESCALATION_BACKEND_KEYS } from "../src/modules/config/models/live-keys.ts";
@@ -396,15 +397,20 @@ describe("the V2 backend factory carries the review's config to both backends", 
         new ReviewAttempt("generation", 60_000),
         {} as Parameters<typeof target.review>[2],
         undefined,
-        review ? { config: review } : undefined,
+        { config: review ?? startupConfig },
       );
+    const forwarded = spyOn(V2ReviewerBackend.prototype, "review");
     try {
       expect((await run(undefined)).escalationDisposition).toBe("manual");
       expect(
         (await run({ ...startupConfig, escalationMode: "deny" }))
           .escalationDisposition,
       ).toBe("deny");
+      expect(forwarded.mock.calls.length).toBeGreaterThan(0);
+      for (const call of forwarded.mock.calls)
+        expect(call[4]?.config).toBeDefined();
     } finally {
+      forwarded.mockRestore();
       await target.dispose();
       await rm(dir, { recursive: true, force: true });
       if (saved === undefined) delete process.env.OPENCODE_API_KEY;

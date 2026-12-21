@@ -228,7 +228,9 @@ describe("V2 wiring", () => {
       genericConfig(),
       join(base, "v2"),
     );
-    await backend.review(envelope(), attempt(), client);
+    await backend.review(envelope(), attempt(), client, undefined, {
+      config: genericConfig(),
+    });
     const directory = directories[0] ?? "";
     expect(
       realpathSync.native(directory).startsWith(realpathSync.native(base)),
@@ -260,7 +262,9 @@ describe("V2 wiring", () => {
         } as ReviewerConfig,
         join(base, "v2-secondary"),
       );
-      await backend.review(envelope(), attempt(), client);
+      await backend.review(envelope(), attempt(), client, undefined, {
+        config: genericConfig(),
+      });
       const directory = directories[0] ?? "";
       expect(isolatedContext(directory)).toBeDefined();
       await expect(backend.dispose()).rejects.toThrow(
@@ -281,7 +285,9 @@ describe("V2 wiring", () => {
       join(base, "v2-builtin"),
     );
     try {
-      await backend.review(envelope(), attempt(), {} as V2HostApi);
+      await backend.review(envelope(), attempt(), {} as V2HostApi, undefined, {
+        config: config({ model: "opencode/jev-1.13-free" }),
+      });
     } finally {
       await backend.dispose();
       if (saved !== undefined) process.env.OPENCODE_API_KEY = saved;

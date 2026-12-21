@@ -9,10 +9,9 @@ import {
 } from "../../../modules/config/services/reviewer-model.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
-import type { ReviewOptions } from "../../../modules/reviewer/ports.ts";
 import { SystemOneReviewerBackend } from "../../../modules/reviewer/services/backend.ts";
 import type { V2HostApi } from "./host-api.ts";
-import { V2ReviewerBackend } from "./reviewer-backend.ts";
+import { V2ReviewerBackend, type V2ReviewOptions } from "./reviewer-backend.ts";
 import {
   createV2ProviderCredentials,
   type V2ProviderCredentials,
@@ -26,8 +25,8 @@ export interface V2ReviewBackend {
     envelope: ReviewEnvelope,
     attempt: ReviewAttempt,
     client: V2HostApi,
-    onHandoff?: OnHandoff,
-    options?: ReviewOptions,
+    onHandoff: OnHandoff | undefined,
+    options: V2ReviewOptions,
   ): Promise<ReviewExecutionResult>;
   waitForIdle(): Promise<void>;
   dispose(): Promise<void>;
@@ -83,8 +82,8 @@ export function createV2ReviewerBackend(
       envelope: ReviewEnvelope,
       attempt: ReviewAttempt,
       client: V2HostApi,
-      onHandoff?: OnHandoff,
-      options: ReviewOptions = {},
+      onHandoff: OnHandoff | undefined,
+      options: V2ReviewOptions,
     ) =>
       primary.review(
         envelope,

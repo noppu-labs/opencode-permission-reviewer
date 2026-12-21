@@ -21,6 +21,12 @@ import { runV2Review, type V2ReviewRun } from "./v2-review-run.ts";
 
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
 
+/** The options of a V2 review: the config it runs under is always given, so a
+ *  caller cannot leave a backend on its startup values by omission. */
+export type V2ReviewOptions = ReviewOptions & {
+  readonly config: ReviewerConfig;
+};
+
 /** Owns auxiliary sessions and host hooks, never operational permission replies. */
 export class V2ReviewerBackend {
   private readonly sessions = new Map<string, PendingGeneration>();
@@ -57,18 +63,16 @@ export class V2ReviewerBackend {
     envelope: ReviewEnvelope,
     attempt: ReviewAttempt,
     client: V2HostApi,
-    _onHandoff?: OnHandoff,
-    options: ReviewOptions = {},
+    _onHandoff: OnHandoff | undefined,
+    options: V2ReviewOptions,
   ): Promise<ReviewExecutionResult> {
     if (this.closing) throw new Error("Reviewer backend is shutting down");
     if (this.sessions.size >= 64)
       throw new Error("Reviewer session cleanup capacity exhausted");
-    const run = options.config
-      ? {
-          ...this.run,
-          config: overlayLive(this.run.config, options.config, this.liveKeys),
-        }
-      : this.run;
+    const run = {
+      ...this.run,
+      config: overlayLive(this.run.config, options.config, this.liveKeys),
+    };
     const job = runV2Review(run, envelope, attempt, client).finally(() =>
       this.jobs.delete(job),
     );

@@ -12,6 +12,7 @@ import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import {
   applyLive,
   ESCALATION_BACKEND_KEYS,
+  keptLiveValue,
   LIVE_KEYS,
   type LiveSettings,
   liveSettingsOf,
@@ -485,4 +486,10 @@ test("overlayLive takes only the named keys and no restart key", () => {
     systemOneEscalation: "reasoning-first",
     timeoutMs: 90000,
   });
+});
+
+test("a kept project threshold is clamped to the key's bounds", () => {
+  expect(keptLiveValue("confidenceThreshold", 0.9, 5)).toBe(1);
+  expect(keptLiveValue("confidenceThreshold", 0.9, -1)).toBe(0.9);
+  expect(keptLiveValue("confidenceThreshold", 0.6, 0.85)).toBe(0.85);
 });

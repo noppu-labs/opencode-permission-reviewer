@@ -104,14 +104,16 @@ On V2 these settings reload at the next review when a config file changes (see
 confidence thresholds (`confidenceThreshold` and the five `systemOne…Threshold` settings), together
 with the degraded-config report. Every other setting loads at startup. Each review runs under one
 copy of the config, read when it starts (a hand-off to the escalation reviewer reads the same
-copy), so an edit never changes a review in flight and a review never mixes two values. The audit's `effectiveConfigHash` is the hash of that
-per-review copy, including the emergency brake in force, and the status RPC reports the current
-one. A global or project file that becomes malformed, unreadable or missing after it was read
+copy), so an edit never changes a review in flight and a review never mixes two values. The
+audit's `effectiveConfigHash` is the hash of that per-review copy without `configWarnings`,
+including the emergency brake in force, and the status RPC reports the current one. A
+`configWarnings` entry in an audit record is the startup list, not a description of the live edit.
+A global or project file that becomes malformed, unreadable or missing after it was read
 blocks automatic approval until a readable file returns, and the running session keeps its last
 good live settings instead of falling back to the defaults. So does a mistyped value in the global
 file, for that setting; a stricter value that the project file sets for a threshold,
-`escalationMode`, `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept one. A write to the global config file by an agent still
-always goes to you.
+`escalationMode`, `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept
+one. A write to the global config file by an agent still always goes to you.
 
 ### Settings editor
 

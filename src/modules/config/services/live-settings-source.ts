@@ -12,6 +12,8 @@ import { type ConfigLayer, readConfigLayer } from "./layer-read.ts";
 
 export interface LiveSettingsSource {
   current(): LiveSettings;
+  /** The settings last published, without checking the files again. */
+  lastPublished?(): LiveSettings;
 }
 
 export interface WatchedLayer {
@@ -74,13 +76,14 @@ export function createLiveSettingsSource(
     const last = good();
     const global = reads.find(({ layer }) => layer.label === "global")?.read;
     const project = reads.find(({ layer }) => layer.label === "project")?.read;
-    const accepted: Record<string, unknown> = { ...reloaded };
+    const accepted: LiveSettings = { ...reloaded };
+    const target: Record<string, unknown> = accepted;
     for (const name of FILE_LIVE_KEYS) {
       const asked = global?.raw[name];
       if (asked !== undefined && !isValidLiveValue(name, asked))
-        accepted[name] = keptLiveValue(name, last[name], project?.raw[name]);
+        target[name] = keptLiveValue(name, last[name], project?.raw[name]);
     }
-    return accepted as LiveSettings;
+    return accepted;
   };
 
   const reload = (): LiveSettings => {
@@ -112,6 +115,9 @@ export function createLiveSettingsSource(
       }
       published ??= good();
       return published;
+    },
+    lastPublished(): LiveSettings {
+      return published ?? good();
     },
   };
 }

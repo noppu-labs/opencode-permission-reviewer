@@ -1,4 +1,5 @@
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import { CONFIDENCE_FLOORS } from "./config-knobs.ts";
 
 /** The config keys that take effect at the next review when the config file
  *  changes. Every other key is built into long-lived objects at startup and
@@ -68,28 +69,32 @@ export function liveSettingsOf(config: ReviewerConfig): LiveSettings {
   return settings as LiveSettings;
 }
 
-const isNumber = (value: unknown): boolean =>
+const isNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
-/** What the loader honors for each file key; it replaces any other value with
- *  a default. */
-const VALID_LIVE_VALUE: Readonly<
-  Record<FileLiveKey, (value: unknown) => boolean>
-> = {
-  enforcementMode: (v: unknown): boolean => v === "enforce" || v === "observe",
-  debug: (v: unknown): boolean => typeof v === "boolean",
-  reviewBudgetMs: Number.isInteger,
-  timeoutMs: Number.isInteger,
+const isInteger = (value: unknown): value is number => Number.isInteger(value);
+
+/** What the loader honors for each file key, typed by the key's value; it
+ *  replaces any other value with a default. */
+const VALID_LIVE_VALUE: {
+  readonly [K in FileLiveKey]: (value: unknown) => value is ReviewerConfig[K];
+} = {
+  enforcementMode: (v: unknown): v is "enforce" | "observe" =>
+    v === "enforce" || v === "observe",
+  debug: (v: unknown): v is boolean => typeof v === "boolean",
+  reviewBudgetMs: isInteger,
+  timeoutMs: isInteger,
   confidenceThreshold: isNumber,
   systemOneConfidenceThreshold: isNumber,
   systemOneReasoningThreshold: isNumber,
   systemOneSupportingConfidenceThreshold: isNumber,
   systemOneScopeAlignmentThreshold: isNumber,
   systemOneIncompleteEvidenceConfidenceThreshold: isNumber,
-  escalationMode: (v: unknown): boolean => v === "manual" || v === "deny",
-  systemOneEscalation: (v: unknown): boolean =>
+  escalationMode: (v: unknown): v is "manual" | "deny" =>
+    v === "manual" || v === "deny",
+  systemOneEscalation: (v: unknown): v is "standard" | "reasoning-first" =>
     v === "standard" || v === "reasoning-first",
-  systemOneDenialReview: (v: unknown): boolean => typeof v === "boolean",
+  systemOneDenialReview: (v: unknown): v is boolean => typeof v === "boolean",
 };
 
 /** Whether a value a file sets for `key` is one the loader honors. */
@@ -98,25 +103,23 @@ export function isValidLiveValue(key: LiveKey, value: unknown): boolean {
 }
 
 /** The keys where a higher number is the stricter setting. */
-const FLOORS: ReadonlySet<LiveKey> = new Set<LiveKey>([
-  "confidenceThreshold",
-  "systemOneConfidenceThreshold",
-  "systemOneReasoningThreshold",
-  "systemOneSupportingConfidenceThreshold",
-  "systemOneScopeAlignmentThreshold",
-  "systemOneIncompleteEvidenceConfidenceThreshold",
-]);
+function isFloor(key: LiveKey): key is keyof typeof CONFIDENCE_FLOORS {
+  return key in CONFIDENCE_FLOORS;
+}
 
 /** The value a key takes when the global file's value is not one the loader
  *  honors: the last good one, or the project file's value when that is the
- *  stricter of the two. `project` is the raw value the project file sets. */
+ *  stricter of the two. `project` is the raw value the project file sets; a
+ *  number is clamped to the key's bounds as the loader clamps it. */
 export function keptLiveValue(
   key: FileLiveKey,
   last: unknown,
   project: unknown,
 ): unknown {
-  if (FLOORS.has(key) && isNumber(last) && isNumber(project))
-    return Math.max(last as number, project as number);
+  if (isFloor(key) && isNumber(last) && isNumber(project)) {
+    const [, max] = CONFIDENCE_FLOORS[key];
+    return Math.min(max, Math.max(last, project));
+  }
   if (key === "escalationMode" && project === "deny") return "deny";
   if (key === "systemOneEscalation" && project === "standard")
     return "standard";
@@ -129,13 +132,13 @@ function assignKeys(
   source: LiveSettings | ReviewerConfig,
   keys: readonly LiveKey[],
 ): ReviewerConfig {
-  const merged: ReviewerConfig = { ...base };
-  const target = merged as unknown as Record<string, unknown>;
+  const merged: Partial<ReviewerConfig> = { ...base };
+  const target: Record<string, unknown> = merged;
   for (const key of keys) {
     if (source[key] === undefined) delete target[key];
     else target[key] = source[key];
   }
-  return merged;
+  return merged as ReviewerConfig;
 }
 
 /** The one merge of live values into a config: a value is assigned and an
