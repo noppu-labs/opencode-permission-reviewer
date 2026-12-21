@@ -346,16 +346,13 @@ function fixture(options: FixtureOptions = {}): V2Fixture {
       },
     },
   } as unknown as OpenCodeClient;
-  const backend = new V2ReviewerBackend(
-    ctx,
-    config({
-      model: "fixture/reviewer",
-      variant: options.variant ?? "max",
-      outputFormat: options.format ?? "json_schema",
-      retainReviewSessions: options.retain ?? false,
-    }),
-    reviewerBase,
-  );
+  const reviewerConfig = config({
+    model: "fixture/reviewer",
+    variant: options.variant ?? "max",
+    outputFormat: options.format ?? "json_schema",
+    retainReviewSessions: options.retain ?? false,
+  });
+  const backend = new V2ReviewerBackend(ctx, reviewerConfig, reviewerBase);
   const envelope: ReviewEnvelope = {
     request: request(),
     directory: OPERATIONAL,
@@ -374,6 +371,8 @@ function fixture(options: FixtureOptions = {}): V2Fixture {
         { ...envelope, transcript: command, intentHistory: command },
         attempt,
         client,
+        undefined,
+        { config: reviewerConfig },
       );
     },
     state: () => ({

@@ -1,8 +1,15 @@
 import type { Plugin } from "@opencode/plugin";
+import type { OnHandoff } from "../../../kernel/review-handoff.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import {
+  type LiveKey,
+  MODEL_BACKEND_KEYS,
+  overlayLive,
+} from "../../../modules/config/models/live-keys.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
+import type { ReviewOptions } from "../../../modules/reviewer/ports.ts";
 import type { V2HostApi } from "./host-api.ts";
 import { registerReviewerHooks } from "./v2-review-hooks.ts";
 import {
@@ -13,6 +20,12 @@ import type { PendingGeneration } from "./v2-review-pending.ts";
 import { runV2Review, type V2ReviewRun } from "./v2-review-run.ts";
 
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
+
+/** The options of a V2 review: the config it runs under is always given, so a
+ *  caller cannot leave a backend on its startup values by omission. */
+export type V2ReviewOptions = ReviewOptions & {
+  readonly config: ReviewerConfig;
+};
 
 /** Owns auxiliary sessions and host hooks, never operational permission replies. */
 export class V2ReviewerBackend {
@@ -27,6 +40,8 @@ export class V2ReviewerBackend {
     private readonly ctx: Context,
     config: ReviewerConfig,
     private readonly locationBase?: string,
+    /** The live keys this backend reads from a review's config. */
+    private readonly liveKeys: readonly LiveKey[] = MODEL_BACKEND_KEYS,
   ) {
     this.run = {
       config,
@@ -48,11 +63,17 @@ export class V2ReviewerBackend {
     envelope: ReviewEnvelope,
     attempt: ReviewAttempt,
     client: V2HostApi,
+    _onHandoff: OnHandoff | undefined,
+    options: V2ReviewOptions,
   ): Promise<ReviewExecutionResult> {
     if (this.closing) throw new Error("Reviewer backend is shutting down");
     if (this.sessions.size >= 64)
       throw new Error("Reviewer session cleanup capacity exhausted");
-    const job = runV2Review(this.run, envelope, attempt, client).finally(() =>
+    const run = {
+      ...this.run,
+      config: overlayLive(this.run.config, options.config, this.liveKeys),
+    };
+    const job = runV2Review(run, envelope, attempt, client).finally(() =>
       this.jobs.delete(job),
     );
     this.jobs.add(job);

@@ -147,11 +147,11 @@ test("review coordination failure audits deny with phase and cause", async () =>
 
 test("v2 reviewer session call failure keeps deny and failure-safe with cause", async () => {
   const ctx = {} as unknown as V2Context;
-  const backend = new V2ReviewerBackend(
-    ctx,
-    config({ model: "fixture/reviewer", escalationMode: "deny" }),
-    reviewerBase,
-  );
+  const reviewerConfig = config({
+    model: "fixture/reviewer",
+    escalationMode: "deny",
+  });
+  const backend = new V2ReviewerBackend(ctx, reviewerConfig, reviewerBase);
   const attempt = new ReviewAttempt("generation_fixture", 5000);
   const envelope: ReviewEnvelope = {
     request: request(),
@@ -186,7 +186,9 @@ test("v2 reviewer session call failure keeps deny and failure-safe with cause", 
     },
   } as unknown as OpenCodeClient;
   try {
-    const result = await backend.review(envelope, attempt, client);
+    const result = await backend.review(envelope, attempt, client, undefined, {
+      config: reviewerConfig,
+    });
     expect(result.kind).toBe("deny");
     expect(result.decisionSource).toBe("failure-safe");
     expect(result.reason).toContain("reviewer session call");

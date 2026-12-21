@@ -267,13 +267,14 @@ cannot be parsed gives the defaults too (everything on).
   limit reason. "Off" means the three rule groups are off.
 - **Live reload (V2).** The V2 server checks the global file on every permission request and
   re-reads `emergencyBrake` when the file changes, so an edit applies to the next request with no
-  restart. Everything else in the config still loads once at startup. V1 reads `emergencyBrake`
-  at startup like every other setting.
+  restart. The settings listed under [Live reload](#live-reload-v2) apply at the next review; the
+  rest of the config loads once at startup. V1 reads `emergencyBrake` at startup like every other
+  setting.
 - **Where to see it.** `config print-effective` and `doctor` show the resolved value, and on V2
   the `status` RPC reports the live one.
 - **Editing.** Edit the file by hand, or use [`/permission-reviewer`](TUI.md#permissions-menu-v2) on V2.
-  The menu writes only the global file, keeps its comments and other keys, and applies the
-  settings changes it makes when OpenCode restarts.
+  The menu writes only the global file, keeps its comments and other keys, and says on saving
+  whether a setting applies at the next review or when OpenCode restarts.
   An agent request that touches the global config always goes to you; see
   [Safety](SAFETY.md#protected-global-config).
 
@@ -333,12 +334,18 @@ normalized back to defaults.
 
 ## Live reload (V2)
 
-On V2, `enforcementMode`, `reviewBudgetMs` and `debug` take effect at the next review after the
-global or project config file changes, with no restart. The server re-runs the same loader as at
-startup when either file changes, so inline options, the project layer and the trust boundary
-apply as they did. Every other key, including `escalationMode`, `model`, `variant`,
-`escalationReviewer`, `timeoutMs`, the thresholds and `audit`, still loads once at startup. V1
-loads everything at startup.
+On V2, these keys take effect at the next review after the global or project config file changes,
+with no restart: `enforcementMode`, `escalationMode`, `reviewBudgetMs`, `timeoutMs`, `debug`,
+`systemOneEscalation`, `systemOneDenialReview`, `confidenceThreshold`,
+`systemOneConfidenceThreshold`, `systemOneReasoningThreshold`,
+`systemOneSupportingConfidenceThreshold`, `systemOneScopeAlignmentThreshold` and
+`systemOneIncompleteEvidenceConfidenceThreshold`, plus the degraded-config report. The server
+re-runs the same loader as at startup when either file changes, so inline options, the project
+layer and the trust boundary apply as they did. Every other key, including `model`, `variant`,
+`escalationReviewer`, `systemOneProvider`, `outputFormat`, `audit`, `auditPath`, `askDecisions`,
+`retainReviewSessions`, the context budgets, `riskPolicy`, `policyRules` and `actorProfiles`, still
+loads once at startup, as does the escalation reviewer's own timeout. V1 loads everything at
+startup.
 
 - Each review keeps the config it started with. A file edit during a review applies to the next
   one, and the review's audit record carries the hash of the config that decided it. The hash is
@@ -347,13 +354,26 @@ loads everything at startup.
   hashes in older audit records.
 - A reload never relaxes a live setting because a source stopped being usable. A global or project
   file that is malformed or unreadable, or that was read earlier and is now missing, keeps the last
-  good `enforcementMode`, `reviewBudgetMs` and `debug` and reports a degradation, so automatic
-  approval stays off until a readable file returns. A value in the global file that the loader
-  would replace with a default (for example a mistyped `enforcementMode`) keeps that setting's last
-  good value. A file that was absent at startup and is still absent uses the defaults.
+  good value of every live key and reports a degradation, so automatic approval stays off until a
+  readable file returns. A value in the global file that the loader would replace with a default
+  (for example a mistyped `enforcementMode` or a threshold given as a string) keeps that setting's
+  last good value; a stricter value that a project file sets for a threshold, `escalationMode`,
+  `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept one. A file that
+  was absent at startup and is still absent uses the defaults. A non-integer `reviewBudgetMs` in the
+  global file is mistyped in this sense too: it keeps its last good value.
 - Removing a key from a readable file returns it to the default.
 - On V2 the `status` RPC reports the live `configDegraded` and the live hash. `configWarnings`,
-  `model` and `variant` are those of startup.
+  `model` and `variant` are those of startup. The hash leaves `configWarnings` out, so a live edit
+  and a fresh load of the same file hash alike.
+- `timeoutMs` also sets the timeout of evidence collection and the derived review budget when
+  `reviewBudgetMs` is unset, so a new value applies to those at the next review as well. The
+  escalation reviewer keeps its own startup `escalationReviewer.timeoutMs`, while the derived
+  budget uses the live `timeoutMs` together with that startup value.
+- The `configWarnings` field of an audit record is the startup list, not the live one.
+- A project file can raise the confidence thresholds and set `escalationMode: "deny"`,
+  `systemOneEscalation: "standard"` and `systemOneDenialReview: false`; it cannot lower a
+  threshold or set `timeoutMs` or `reviewBudgetMs`. Deleting the project file keeps the values it
+  raised until a readable file returns.
 - A reload prints the loader's warnings about an unusable file, an invalid escalation reviewer or
   dropped policy rules, on each edit of either file. The per-value warnings are not printed again.
 

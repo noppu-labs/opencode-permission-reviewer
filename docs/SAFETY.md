@@ -98,15 +98,22 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ### Live settings
 
-On V2 the enforcement mode, the review budget and `debug` reload at the next review when a config
-file changes (see [Live reload](CONFIGURATION.md#live-reload-v2)); the escalation mode and every
-other setting load at startup. Each review runs under one copy of the config, read when it starts,
-so an edit never changes a review in flight. The audit's `effectiveConfigHash` is the hash of that
-per-review copy, including the emergency brake in force, and the status RPC reports the current
-one. A global or project file that becomes malformed, unreadable or missing after it was read
+On V2 these settings reload at the next review when a config file changes (see
+[Live reload](CONFIGURATION.md#live-reload-v2)): `enforcementMode`, `escalationMode`,
+`reviewBudgetMs`, `timeoutMs`, `debug`, `systemOneEscalation`, `systemOneDenialReview`, and the six
+confidence thresholds (`confidenceThreshold` and the five `systemOne…Threshold` settings), together
+with the degraded-config report. Every other setting loads at startup. Each review runs under one
+copy of the config, read when it starts (a hand-off to the escalation reviewer reads the same
+copy), so an edit never changes a review in flight and a review never mixes two values. The
+audit's `effectiveConfigHash` is the hash of that per-review copy without `configWarnings`,
+including the emergency brake in force, and the status RPC reports the current one. A
+`configWarnings` entry in an audit record is the startup list, not a description of the live edit.
+A global or project file that becomes malformed, unreadable or missing after it was read
 blocks automatic approval until a readable file returns, and the running session keeps its last
 good live settings instead of falling back to the defaults. So does a mistyped value in the global
-file, for that setting. A write to the global config file by an agent still always goes to you.
+file, for that setting; a stricter value that the project file sets for a threshold,
+`escalationMode`, `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept
+one. A write to the global config file by an agent still always goes to you.
 
 ### Settings editor
 
@@ -121,8 +128,15 @@ Moving `enforcementMode` to `observe`, `escalationMode` from `deny` to `manual`,
 first with a sentence on what stops happening. It checks this against the file as it is when you
 confirm, not as it was when the menu opened, and the write is refused if the file changed between
 that read and the write. Changing `model`, `variant` or the escalation reviewer model does not ask,
-because there is no reliable way to order models by strength. The server runs these
-settings as loaded at startup, so a saved change applies after OpenCode restarts.
+because there is no reliable way to order models by strength. Settings the menu marks as live
+apply at the next review; the others apply when OpenCode restarts.
+
+A confirmed change that loosens a live setting (`observe`, `escalationMode` from `deny` to
+`manual`, denial review on, a lower threshold) therefore takes effect at the next review, with no
+restart and no further prompt. A hand edit of the file, or a script that writes it, loosens the
+same way and does not pass through the menu's confirmation. A review that already started is
+unaffected; one that starts after the write runs under all of it. The write-time check and the
+rule that an agent's write to the global file goes to you remain the guards on that path.
 
 The provider section stores only the name of the environment variable that holds the API key, and
 never reads that variable. Turning plain HTTP on, removing the provider, emptying its model list

@@ -163,9 +163,12 @@ Permission reviewer
   is one the loader ignores. A provider that would turn a usable escalation reviewer's model into a
   System One model is refused. When the file holds a provider the loader ignores, the section shows
   `Provider (invalid)` and the reason on the row it names, and offers `Remove provider…`.
-- These settings are read once when OpenCode starts. Saving ends with the toast "Saved to the
-  global file. Applies when OpenCode restarts, unless a project or inline setting decides it." A
-  project config or an inline option can decide the value, and the menu cannot always tell.
+- Settings the server reloads at the next review (see
+  [Live reload](CONFIGURATION.md#live-reload-v2)) show "Applies to the next review." once the
+  server reports the saved value. The others (the models, the audit settings, `askDecisions`,
+  `retainReviewSessions` and the provider) end with the toast "Saved to the global file. Applies
+  when OpenCode restarts, unless a project or inline setting decides it." A project config or an
+  inline option can decide the value, and the menu cannot always tell.
 
 The menu edits `~/.config/opencode/permission-reviewer.jsonc` in place. It changes only
 `emergencyBrake`, keeps the rest of the file as it was, and replaces the file atomically. Comments

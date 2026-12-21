@@ -11,9 +11,14 @@ import { join } from "node:path";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import {
   applyLive,
+  ESCALATION_BACKEND_KEYS,
+  keptLiveValue,
   LIVE_KEYS,
   type LiveSettings,
   liveSettingsOf,
+  MODEL_BACKEND_KEYS,
+  overlayLive,
+  SYSTEM_ONE_BACKEND_KEYS,
 } from "../src/modules/config/models/live-keys.ts";
 import {
   createLiveSettingsSource,
@@ -87,12 +92,22 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-test("LIVE_KEYS lists only the keys the server layer reads itself", () => {
+test("LIVE_KEYS lists the fourteen keys that apply at the next review", () => {
   expect([...LIVE_KEYS]).toEqual([
     "enforcementMode",
     "reviewBudgetMs",
     "debug",
     "configDegraded",
+    "confidenceThreshold",
+    "systemOneConfidenceThreshold",
+    "systemOneReasoningThreshold",
+    "systemOneSupportingConfidenceThreshold",
+    "systemOneScopeAlignmentThreshold",
+    "systemOneIncompleteEvidenceConfidenceThreshold",
+    "systemOneEscalation",
+    "systemOneDenialReview",
+    "timeoutMs",
+    "escalationMode",
   ]);
 });
 
@@ -148,6 +163,7 @@ test("only live keys appear, never a restart key", () => {
   write(globalPath, "{}");
   const live = source();
   write(globalPath, '{ "model": "a/b", "audit": false, "timeoutMs": 90000 }');
+  expect(live.current().timeoutMs).toBe(90000);
   expect(Object.keys(live.current()).sort()).toEqual([...LIVE_KEYS].sort());
 });
 
@@ -306,4 +322,174 @@ test("applyLive deletes an unset key and an explicit undefined never reaches JSO
   expect("reviewBudgetMs" in merged).toBe(false);
   expect("configDegraded" in merged).toBe(false);
   expect(JSON.stringify(merged)).not.toContain("undefined");
+});
+
+const MISTYPED: readonly [key: string, good: unknown, bad: unknown][] = [
+  ["escalationMode", "deny", "Deny"],
+  ["confidenceThreshold", 0.9, "0.9"],
+  ["systemOneConfidenceThreshold", 0.8, "high"],
+  ["systemOneReasoningThreshold", 0.8, null],
+  ["systemOneSupportingConfidenceThreshold", 0.6, "0.6"],
+  ["systemOneScopeAlignmentThreshold", 0.8, true],
+  ["systemOneIncompleteEvidenceConfidenceThreshold", 0.9, [0.9]],
+  ["systemOneEscalation", "reasoning-first", "reasoning first"],
+  ["systemOneDenialReview", true, "yes"],
+  ["timeoutMs", 90000, 90000.5],
+  ["reviewBudgetMs", 300000, 60000.5],
+];
+
+for (const [key, good, bad] of MISTYPED) {
+  test(`a mistyped global ${key} keeps the last good value`, () => {
+    write(globalPath, JSON.stringify({ [key]: good }));
+    const live = source();
+    expect(live.current()).toMatchObject({ [key]: good });
+    write(globalPath, JSON.stringify({ [key]: bad }));
+    const next = live.current();
+    expect((next as Record<string, unknown>)[key]).toEqual(good);
+  });
+}
+
+test("a mistyped global escalationMode stays deny and a threshold string stays 0.9", () => {
+  write(globalPath, '{ "escalationMode": "deny", "confidenceThreshold": 0.9 }');
+  const live = source();
+  write(
+    globalPath,
+    '{ "escalationMode": "Deny", "confidenceThreshold": "0.9" }',
+  );
+  expect(live.current()).toMatchObject({
+    escalationMode: "deny",
+    confidenceThreshold: 0.9,
+  });
+});
+
+test("a project threshold raise survives a global edit", () => {
+  write(globalPath, '{ "confidenceThreshold": 0.6 }');
+  const live = source();
+  write(projectPath, '{ "confidenceThreshold": 0.85 }');
+  write(globalPath, '{ "confidenceThreshold": 0.7 }');
+  expect(live.current().confidenceThreshold).toBe(0.85);
+});
+
+test("deleting the project file keeps the raised threshold", () => {
+  write(globalPath, '{ "confidenceThreshold": 0.6 }');
+  write(projectPath, '{ "confidenceThreshold": 0.85 }');
+  const live = source();
+  expect(live.current().confidenceThreshold).toBe(0.85);
+  write(globalPath, '{ "confidenceThreshold": 0.65 }');
+  rmSync(projectPath);
+  const next = live.current();
+  expect(next.confidenceThreshold).toBe(0.85);
+  expect(next.configDegraded?.join(" ")).toContain("project config file");
+});
+
+test("a mistyped global value never drops below a stricter project value", () => {
+  write(
+    globalPath,
+    '{ "confidenceThreshold": 0.6, "escalationMode": "manual" }',
+  );
+  const live = source();
+  write(
+    projectPath,
+    '{ "confidenceThreshold": 0.85, "escalationMode": "deny" }',
+  );
+  write(
+    globalPath,
+    '{ "confidenceThreshold": "0.6", "escalationMode": "Manual" }',
+  );
+  expect(live.current()).toMatchObject({
+    confidenceThreshold: 0.85,
+    escalationMode: "deny",
+  });
+});
+
+test("a mistyped global threshold keeps a last good value below the default", () => {
+  write(globalPath, '{ "confidenceThreshold": 0.6 }');
+  const live = source();
+  write(globalPath, '{ "confidenceThreshold": "0.6" }');
+  expect(live.current().confidenceThreshold).toBe(0.6);
+});
+
+test("a mistyped global routing value yields to a project value that keeps the hand-off off", () => {
+  write(
+    globalPath,
+    '{ "systemOneEscalation": "reasoning-first", "systemOneDenialReview": true }',
+  );
+  const live = source();
+  write(
+    projectPath,
+    '{ "systemOneEscalation": "standard", "systemOneDenialReview": false }',
+  );
+  write(
+    globalPath,
+    '{ "systemOneEscalation": "x", "systemOneDenialReview": "y" }',
+  );
+  expect(live.current()).toMatchObject({
+    systemOneEscalation: "standard",
+    systemOneDenialReview: false,
+  });
+});
+
+test("every LIVE_KEYS entry reaches the review copy", () => {
+  const base = config({});
+  const distinct: Record<string, unknown> = {
+    enforcementMode: "enforce",
+    reviewBudgetMs: 123456,
+    debug: true,
+    configDegraded: ["x"],
+    confidenceThreshold: 0.91,
+    systemOneConfidenceThreshold: 0.81,
+    systemOneReasoningThreshold: 0.71,
+    systemOneSupportingConfidenceThreshold: 0.61,
+    systemOneScopeAlignmentThreshold: 0.51,
+    systemOneIncompleteEvidenceConfidenceThreshold: 0.92,
+    systemOneEscalation: "reasoning-first",
+    systemOneDenialReview: true,
+    timeoutMs: 77000,
+    escalationMode: "deny",
+  };
+  expect(Object.keys(distinct).sort()).toEqual([...LIVE_KEYS].sort());
+  const live = { ...liveSettingsOf(base), ...distinct } as LiveSettings;
+  const merged = applyLive(base, live) as unknown as Record<string, unknown>;
+  for (const key of LIVE_KEYS) expect(merged[key]).toEqual(distinct[key]);
+});
+
+test("overlayLive takes only the named keys and no restart key", () => {
+  const startup = config({
+    model: "a/b",
+    timeoutMs: 30000,
+    confidenceThreshold: 0.7,
+    escalationMode: "manual",
+    systemOneEscalation: "standard",
+  });
+  const review = config({
+    model: "c/d",
+    timeoutMs: 90000,
+    confidenceThreshold: 0.9,
+    escalationMode: "deny",
+    systemOneEscalation: "reasoning-first",
+  });
+  expect(overlayLive(startup, review, MODEL_BACKEND_KEYS)).toMatchObject({
+    model: "a/b",
+    timeoutMs: 90000,
+    confidenceThreshold: 0.9,
+    escalationMode: "deny",
+    systemOneEscalation: "standard",
+  });
+  expect(overlayLive(startup, review, ESCALATION_BACKEND_KEYS)).toMatchObject({
+    timeoutMs: 30000,
+    confidenceThreshold: 0.9,
+    escalationMode: "deny",
+  });
+  expect(overlayLive(startup, review, SYSTEM_ONE_BACKEND_KEYS)).toMatchObject({
+    model: "a/b",
+    confidenceThreshold: 0.7,
+    systemOneEscalation: "reasoning-first",
+    timeoutMs: 90000,
+  });
+});
+
+test("a kept project threshold is clamped to the key's bounds", () => {
+  expect(keptLiveValue("confidenceThreshold", 0.9, 5)).toBe(1);
+  expect(keptLiveValue("confidenceThreshold", 0.9, -1)).toBe(0.9);
+  expect(keptLiveValue("confidenceThreshold", 0.6, 0.85)).toBe(0.85);
 });

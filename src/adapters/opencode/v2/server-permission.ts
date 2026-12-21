@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import type { ReviewAuditRecord } from "../../../modules/audit/models/audit-record.ts";
+import { applyLive } from "../../../modules/config/models/live-keys.ts";
 import { reviewBudgetMs } from "../../../modules/config/services/config.ts";
 import { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 import { reviewConfig, reviewConfigHash } from "./review-config.ts";
@@ -66,8 +67,21 @@ function refuseOverload(
     notify(server, () => audit(overloadAuditRecord(server, input, reviewID)));
 }
 
-/** A failure to read the live settings falls back to the startup config and
- *  fails the review safe, instead of rejecting the hook. */
+/** The config a review falls back to when building it failed: the startup
+ *  config with the live values last published, so a setting tightened since
+ *  startup is not lost. A source that cannot report them leaves the startup
+ *  config. */
+function fallbackConfig(server: ServerRuntime): ReviewerConfig {
+  try {
+    const last = server.liveSettings.lastPublished?.();
+    return last ? applyLive(server.config, last) : server.config;
+  } catch {
+    return server.config;
+  }
+}
+
+/** A failure to read the live settings fails the review safe, on the fallback
+ *  config, instead of rejecting the hook. */
 function buildReviewConfig(server: ServerRuntime): {
   config: ReviewerConfig;
   setupError?: unknown;
@@ -75,7 +89,7 @@ function buildReviewConfig(server: ServerRuntime): {
   try {
     return { config: reviewConfig(server) };
   } catch (error) {
-    return { config: server.config, setupError: error };
+    return { config: fallbackConfig(server), setupError: error };
   }
 }
 

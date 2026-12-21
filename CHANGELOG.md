@@ -19,11 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   global config file. When `systemOneProvider` leaves them out, the base URL and key come from your
   global OpenCode provider config, read at the reviewer's isolated location, so a repository's own
   `opencode.json` is not used. `doctor` also reports where the key comes from.
-- On V2, `enforcementMode`, `reviewBudgetMs` and `debug` take effect at the next review after a
-  config file changes, without a restart. Each review keeps the config it started with. A config
-  file that is malformed, unreadable, or missing after it was read keeps the last good values,
-  blocks automatic approval until a readable file returns, and a value the loader would replace
-  with a default keeps its last good value.
+- On V2, `enforcementMode`, `escalationMode`, `reviewBudgetMs`, `timeoutMs`, `debug`,
+  `systemOneEscalation`, `systemOneDenialReview` and the six confidence thresholds take effect at
+  the next review after a config file changes, without a restart, and the permissions menu marks
+  them as applying at the next review. Each review keeps the config it started with, including
+  the hand-off to the escalation reviewer. A config file that is malformed, unreadable, or missing
+  after it was read keeps the last good values, blocks automatic approval until a readable file
+  returns, and a value the loader would replace with a default keeps its last good value, unless a
+  project file sets a stricter one. A non-integer `reviewBudgetMs` now counts as such a value and
+  keeps its last good one.
 - The OpenCode V2 permissions menu has a Settings category with a Safety modes section, where you
   can change `enforcementMode` and `escalationMode`. A change that loosens a mode asks first, and
   the server reports these values in its status.
@@ -47,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `effectiveConfigHash` no longer covers `configWarnings`, so a config reached by a live edit and
+  the same file loaded at startup hash alike for every live key. It differs from hashes in older
+  audit records.
 - The protected-config rule now recognises writes to the reviewer-location files (`AGENTS.md`,
   `CLAUDE.md`, `CONTEXT.md`, `opencode.json`, `opencode.jsonc`, `.opencode`) and to the entries of
   the global config directory when the target is named relative to an earlier directory change in

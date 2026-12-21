@@ -10,7 +10,10 @@ import {
   type LiveSettings,
   liveSettingsOf,
 } from "../src/modules/config/models/live-keys.ts";
-import { resolveConfig } from "../src/modules/config/services/config.ts";
+import {
+  resolveConfig,
+  reviewBudgetMs,
+} from "../src/modules/config/services/config.ts";
 import type { LiveSettingsSource } from "../src/modules/config/services/live-settings-source.ts";
 import { decision } from "./helpers.ts";
 import { until } from "./poll-until.ts";
@@ -100,6 +103,28 @@ test("a review in flight keeps its config when the file changes mid-review", asy
   expect(next.effect).toBe("allow");
   const [first, second] = await auditRecords(harness, 2);
   expect(first?.effectiveConfigHash).not.toBe(second?.effectiveConfigHash);
+});
+
+test("a failure to build the review config falls back to the last published live values, not the startup ones", async () => {
+  quietErrors();
+  const startup = resolveConfig({ escalationMode: "manual" });
+  const published = {
+    ...liveSettingsOf(startup),
+    escalationMode: "deny",
+  } as LiveSettings;
+  const harness = await start({
+    config: { escalationMode: "manual" },
+    liveSettings: {
+      current: (): LiveSettings => {
+        throw new Error("live settings unreadable");
+      },
+      lastPublished: (): LiveSettings => published,
+    },
+  });
+  const input = harness.input();
+  await harness.evaluate(input);
+  expect(input.effect).toBe("deny");
+  expect(harness.reviews()).toBe(0);
 });
 
 test("a failure to read the live settings fails the review safe instead of rejecting the hook", async () => {
@@ -241,4 +266,70 @@ test("an unset reviewBudgetMs deletes the key and never serializes undefined", (
   });
   expect("reviewBudgetMs" in merged).toBe(false);
   expect(reviewConfigHash(merged)).toBe(reviewConfigHash(resolveConfig({})));
+});
+
+const SYSTEM_ONE_BASE: Record<string, unknown> = {
+  model: "opencode/jev-1.13-free",
+  escalationReviewer: { model: "openai/gpt-6-luna" },
+  reviewBudgetMs: 100_000,
+  timeoutMs: 30_000,
+};
+
+const EDITS: readonly [key: string, value: unknown][] = [
+  ["confidenceThreshold", 0.9],
+  ["systemOneConfidenceThreshold", 0.8],
+  ["systemOneReasoningThreshold", 0.7],
+  ["systemOneSupportingConfidenceThreshold", 0.6],
+  ["systemOneScopeAlignmentThreshold", 0.65],
+  ["systemOneIncompleteEvidenceConfidenceThreshold", 0.95],
+  ["systemOneEscalation", "reasoning-first"],
+  ["systemOneDenialReview", true],
+  ["timeoutMs", 90_000],
+  ["escalationMode", "deny"],
+];
+
+for (const [key, value] of EDITS) {
+  test(`a live edit of ${key} hashes equal to a fresh load of the same file`, () => {
+    const startup = resolveConfig(SYSTEM_ONE_BASE);
+    const edited = reviewConfig({
+      config: startup,
+      brakeSettings: { current: () => DEFAULT_EMERGENCY_BRAKE },
+      liveSettings: {
+        current: () => ({ ...liveSettingsOf(startup), [key]: value }),
+      },
+    });
+    const loaded = resolveConfig({ ...SYSTEM_ONE_BASE, [key]: value });
+    expect(reviewConfigHash(edited)).toBe(reviewConfigHash(loaded));
+  });
+}
+
+test("a live timeoutMs that adds a budget-floor warning leaves the hash equal and the status warnings at the startup list", () => {
+  const startup = resolveConfig(SYSTEM_ONE_BASE);
+  const loaded = resolveConfig({ ...SYSTEM_ONE_BASE, timeoutMs: 90_000 });
+  expect(startup.configWarnings).toBeUndefined();
+  expect(loaded.configWarnings?.join(" ")).toContain("reviewBudgetMs");
+  const edited = reviewConfig({
+    config: startup,
+    brakeSettings: { current: () => DEFAULT_EMERGENCY_BRAKE },
+    liveSettings: {
+      current: () => ({ ...liveSettingsOf(startup), timeoutMs: 90_000 }),
+    },
+  });
+  expect(edited.configWarnings).toBeUndefined();
+  expect(reviewConfigHash(edited)).toBe(reviewConfigHash(loaded));
+});
+
+test("a live timeoutMs changes the derived budget for the next review", () => {
+  const startup = resolveConfig({ timeoutMs: 30_000 });
+  const edited = reviewConfig({
+    config: startup,
+    brakeSettings: { current: () => DEFAULT_EMERGENCY_BRAKE },
+    liveSettings: {
+      current: () => ({ ...liveSettingsOf(startup), timeoutMs: 90_000 }),
+    },
+  });
+  expect(reviewBudgetMs(edited)).not.toBe(reviewBudgetMs(startup));
+  expect(reviewBudgetMs(edited)).toBe(
+    reviewBudgetMs(resolveConfig({ timeoutMs: 90_000 })),
+  );
 });
