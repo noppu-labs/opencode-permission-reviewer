@@ -1,9 +1,8 @@
 import type { Plugin } from "@opencode/plugin/tui";
 import {
-  PANEL_KEYS,
   type PanelEdit,
-  type PanelKey,
   type PanelSettings,
+  reloadOf,
 } from "../modules/config/models/panel-keys.ts";
 import {
   type BrakeSettingsEdit,
@@ -49,7 +48,7 @@ export function hostPermissionsDeps(
     previewProvider: (edit: ProviderEdit) => previewProvider(path, edit),
     writeProvider: (edit: ProviderEdit, expected?: StoredProvider) =>
       writeProvider(path, edit, expected),
-    reloadOf: (key: PanelKey) => PANEL_KEYS[key].reload,
+    reloadOf,
     read: () => readBrakeSettingsFile(path),
     write: (edit: BrakeSettingsEdit) => writeBrakeSettings(path, edit),
     wait: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),

@@ -6,6 +6,7 @@ import { LIVE_KEYS } from "../src/modules/config/models/live-keys.ts";
 import {
   PANEL_KEYS,
   type PanelKey,
+  reloadOf,
 } from "../src/modules/config/models/panel-keys.ts";
 import { setGlobalConfigPathForTests } from "../src/modules/config/services/loader.ts";
 import { hostPermissionsDeps } from "../src/ui/permissions-menu-deps.ts";
@@ -95,12 +96,15 @@ test("the thirteen settings the server reloads at the next review are live, the 
     expect(host.reloadOf(key)).toBe("restart");
 });
 
-test("the panel's live rows and the server's file live keys are the same set", () => {
-  const rows = Object.values(PANEL_KEYS)
-    .filter((spec) => spec.reload === "live")
-    .map((spec) => spec.path[0] as string);
+test("every file live key has a panel row", () => {
+  const rows = Object.keys(PANEL_KEYS).filter(
+    (key) => reloadOf(key as PanelKey) === "live",
+  );
+  const paths = rows.map(
+    (key) => PANEL_KEYS[key as PanelKey].path[0] as string,
+  );
   const keys = LIVE_KEYS.filter((key) => key !== "configDegraded");
-  expect(rows.sort()).toEqual([...keys].sort());
+  expect(paths.sort()).toEqual([...keys].sort());
 });
 
 test("the brake settings are read from and written to the same file", async () => {

@@ -119,8 +119,9 @@ OpenCode V2:
 Reviewer settings go in the trusted global `~/.config/opencode/permission-reviewer.jsonc`. On
 OpenCode V2 the `/permission-reviewer` menu edits the emergency brake and, under Settings, the
 enforcement and escalation modes, the reviewer and escalation reviewer models, the System One provider,
-the confidence thresholds, timing and audit settings; it writes only this file, and changes apply after OpenCode
-restarts. The default reviewer is `openai/gpt-6-luna` at `medium` reasoning. To change it:
+the confidence thresholds, timing and audit settings; it writes only this file. When you save, it says
+whether the change applies at the next review or after OpenCode restarts. The default reviewer is
+`openai/gpt-6-luna` at `medium` reasoning. To change it:
 
 ```jsonc
 // ~/.config/opencode/permission-reviewer.jsonc
@@ -133,8 +134,8 @@ normally. A denied action returns a short reason the agent can act on.
 
 On V2, `enforcementMode`, `escalationMode`, `reviewBudgetMs`, `timeoutMs`, `debug`,
 `systemOneEscalation`, `systemOneDenialReview` and the six confidence thresholds apply at the next
-review after you edit the config file, with no restart; see
-[Live reload](docs/CONFIGURATION.md#live-reload-v2).
+review after you edit the config file, with no restart; the other settings apply after OpenCode
+restarts. See [Live reload](docs/CONFIGURATION.md#live-reload-v2).
 
 Every `ask` costs one reviewer call, so model spend grows with how much your policy asks. A
 lower reasoning `variant` or a higher `confidenceThreshold` reduces it.

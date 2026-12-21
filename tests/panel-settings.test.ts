@@ -266,14 +266,12 @@ test("samePanelValue compares one key", () => {
 const INT: KeySpec = {
   kind: "int",
   path: ["n"],
-  reload: "restart",
   min: 5000,
   max: 600000,
 };
 const NUM: KeySpec = {
   kind: "number",
   path: ["n"],
-  reload: "restart",
   min: 0.5,
   max: 1,
 };
@@ -306,8 +304,8 @@ test("numeric kinds refuse non-numbers, NaN, fractions of an integer key and out
 });
 
 test("bool and text kinds", () => {
-  const bool: KeySpec = { kind: "bool", path: ["b"], reload: "restart" };
-  const text: KeySpec = { kind: "text", path: ["t"], reload: "restart" };
+  const bool: KeySpec = { kind: "bool", path: ["b"] };
+  const text: KeySpec = { kind: "text", path: ["t"] };
   expect(valueProblem("debug", bool, "true")).toBeDefined();
   expect(valueProblem("debug", bool, false)).toBeUndefined();
   expect(valueProblem("auditPath", text, "  ")).toBeDefined();

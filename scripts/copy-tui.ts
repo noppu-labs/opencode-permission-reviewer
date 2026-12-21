@@ -59,6 +59,7 @@ const paths = [
   "modules/config/services/config.ts",
   "modules/config/models/config-fields.ts",
   "modules/config/models/config-knobs.ts",
+  "modules/config/models/live-keys.ts",
   "modules/config/models/config-policy-rules.ts",
   "modules/config/models/config-risk-policy.ts",
   "modules/config/models/config-emergency-brake.ts",

@@ -4,6 +4,7 @@ import {
   REVIEW_BUDGET_BOUNDS,
   REVIEW_TIMEOUT,
 } from "./config-knobs.ts";
+import { isLiveKey } from "./live-keys.ts";
 
 /** The settings the panel can edit, one entry per key. The options and bounds
  *  are written out here; `validatePanelEdit` checks every value against the
@@ -12,12 +13,8 @@ import {
 
 export type NonEmptyPath = readonly [string, ...string[]];
 
-type Reload = "live" | "restart";
-
 interface BaseSpec {
   readonly path: NonEmptyPath;
-  /** Whether a running server picks up a change without restarting. */
-  readonly reload: Reload;
   /** The key may be absent from the file (and removed again). */
   readonly optional?: boolean;
   /** What `unset` removes, when that is more than the key itself. */
@@ -78,7 +75,6 @@ function threshold<K extends keyof typeof CONFIDENCE_FLOORS>(
   return {
     kind: "number",
     path: [key],
-    reload: "live",
     min,
     max,
     loosen: "lower",
@@ -90,28 +86,24 @@ export const PANEL_KEYS = {
   enforcementMode: {
     kind: "enum",
     path: ["enforcementMode"],
-    reload: "live",
     options: ["observe", "enforce"],
     loosen: [["enforce", "observe"]],
   },
   escalationMode: {
     kind: "enum",
     path: ["escalationMode"],
-    reload: "live",
     options: ["manual", "deny"],
     loosen: [["deny", "manual"]],
   },
   model: {
     kind: "text",
     path: ["model"],
-    reload: "restart",
     shape: "provider/model",
   },
-  variant: { kind: "text", path: ["variant"], reload: "restart" },
+  variant: { kind: "text", path: ["variant"] },
   escalationReviewerModel: {
     kind: "text",
     path: ["escalationReviewer", "model"],
-    reload: "restart",
     shape: "provider/model",
     optional: true,
     unsetPath: ["escalationReviewer"],
@@ -119,14 +111,12 @@ export const PANEL_KEYS = {
   systemOneEscalation: {
     kind: "enum",
     path: ["systemOneEscalation"],
-    reload: "live",
     options: ["standard", "reasoning-first"],
     loosen: [["standard", "reasoning-first"]],
   },
   systemOneDenialReview: {
     kind: "bool",
     path: ["systemOneDenialReview"],
-    reload: "live",
     loosen: "off-to-on",
   },
   confidenceThreshold: threshold("confidenceThreshold"),
@@ -144,7 +134,6 @@ export const PANEL_KEYS = {
   timeoutMs: {
     kind: "int",
     path: ["timeoutMs"],
-    reload: "live",
     min: REVIEW_TIMEOUT.timeoutMs[0],
     max: REVIEW_TIMEOUT.timeoutMs[1],
     warnsBeforeSaving: true,
@@ -152,7 +141,6 @@ export const PANEL_KEYS = {
   reviewBudgetMs: {
     kind: "int",
     path: ["reviewBudgetMs"],
-    reload: "live",
     min: REVIEW_BUDGET_BOUNDS[0],
     max: REVIEW_BUDGET_BOUNDS[1],
     optional: true,
@@ -161,24 +149,28 @@ export const PANEL_KEYS = {
   audit: {
     kind: "bool",
     path: ["audit"],
-    reload: "restart",
     loosen: "on-to-off",
   },
   auditPath: {
     kind: "text",
     path: ["auditPath"],
-    reload: "restart",
     shape: "file-path",
     optional: true,
   },
-  askDecisions: { kind: "bool", path: ["askDecisions"], reload: "restart" },
+  askDecisions: { kind: "bool", path: ["askDecisions"] },
   retainReviewSessions: {
     kind: "bool",
     path: ["retainReviewSessions"],
-    reload: "restart",
   },
-  debug: { kind: "bool", path: ["debug"], reload: "live" },
+  debug: { kind: "bool", path: ["debug"] },
 } as const satisfies { readonly [K in PanelKey]: KeySpec };
+
+/** Whether a running server picks up a change to the row's config key at the
+ *  next review ("live") or only after OpenCode restarts ("restart"). A nested
+ *  path is never a live key. */
+export function reloadOf(key: PanelKey): "live" | "restart" {
+  return isLiveKey(PANEL_KEYS[key].path.join(".")) ? "live" : "restart";
+}
 
 type ValueOfSpec<S> = S extends {
   kind: "enum";

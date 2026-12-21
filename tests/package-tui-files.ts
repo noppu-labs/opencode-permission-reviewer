@@ -43,6 +43,7 @@ export const TUI_SHIP_FILES: readonly string[] = [
   "dist/tui/modules/config/services/config.ts",
   "dist/tui/modules/config/models/config-fields.ts",
   "dist/tui/modules/config/models/config-knobs.ts",
+  "dist/tui/modules/config/models/live-keys.ts",
   "dist/tui/modules/config/models/config-policy-rules.ts",
   "dist/tui/modules/config/models/config-risk-policy.ts",
   "dist/tui/modules/config/models/config-emergency-brake.ts",
