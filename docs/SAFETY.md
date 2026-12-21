@@ -319,13 +319,33 @@ These go to you without being checked in full:
 Final escalations follow [`escalationMode`](CONFIGURATION.md#interactive-vs-autonomous), so with
 `"deny"` the request is denied instead of put to you.
 
+A write is also checked by where it lands. For a `bash` command, the directory each command runs
+in is tracked through `cd`, `pushd`, `popd`, subshells, `&&`, `||` and `;`, and a relative write
+target (redirections, here-documents, `tee`, `cp`, `mv`, `ln`, `install`, `rm`, `truncate`,
+`sed -i`, `curl -o`, `wget -O`, `sponge` and the other write forms the capability analysis knows)
+is joined to each directory the command may run in and checked against the targets above. A copy,
+move, link or install also names the file it creates under its destination. A request's `workdir`
+is tried as well as the session directory, so a session at an ancestor with a `workdir` below it can
+be routed more often than needed. When the directory cannot be tracked (`cd -`, a bare `cd`, a
+variable or substitution as the `cd` argument, a loop, a command string that changes directory, a
+wrapper such as `env -C` or `ssh`), a target whose first name is one of `AGENTS.md`, `CLAUDE.md`,
+`CONTEXT.md`, `opencode.json`, `opencode.jsonc` or `.opencode` is routed to you, since it may land
+in any directory above. Reads are not routed, and more than 2000 distinct write targets in one
+command are routed without being checked. A glob such as `*` or `*.md` named from a directory that
+holds one of these entries is routed too, and a word of only brackets or with an unpaired brace or
+bracket is not read as a pattern.
+
 The rule errs toward asking, so it has false positives. `webpack.config`, `src/reviewer.js` and a
 bare `~/.config` all match, and so does a word that starts with a variable when the rest of it
 looks like the end of the config path. A pattern or variable directly under your home directory,
 such as `ls ~/*` or `echo x > ~/$x/y`, matches as well, because it can name a file the reviewer
 session loads. A `bash` command that only reads the file matches too, because the command text
-cannot tell a read from a write. Some forms are not recognized: a relative
-path after a `cd` in the same command, a variable or substitution in the middle of a path that
+cannot tell a read from a write. Writes named after an
+untracked directory also match, including on a remote host. Some forms are not recognized: a new
+file name in the global config directory after a directory that cannot be tracked (including
+`config.json`, `tui.json`, `plugin` and `plugins` there), a target named by a variable, a name
+written by `eval`, a pipe into a shell, `patch` or `find -exec`, whole-directory writes such as
+`tar -x`, `unzip`, `rsync -a src/ ./` and `git checkout .`, a variable or substitution in the middle of a path that
 stands for several directory levels (it is matched as one level, by its position), a leading
 variable set outside the command that stands for the whole config directory, followed by a name
 in it, a pattern that names a directory above the config directory, a pattern over the name of a
