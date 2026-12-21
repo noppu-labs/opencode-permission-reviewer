@@ -4,11 +4,17 @@ import type {
   PanelSettings,
 } from "../modules/config/models/panel-keys.ts";
 import { samePanelValue } from "../modules/config/services/panel-settings.ts";
+import type { ProviderEdit } from "../modules/config/services/provider-edit.ts";
+import type {
+  previewProvider,
+  writeProvider,
+} from "../modules/config/services/provider-file.ts";
 import type {
   previewSetting,
   readSettingsFile,
   writeSetting,
 } from "../modules/config/services/settings-file.ts";
+import type { StoredProvider } from "../modules/config/services/settings-file-io.ts";
 import type { MenuUi } from "./permissions-menu-rows.ts";
 
 export interface WaitDeps extends MenuUi {
@@ -26,6 +32,13 @@ export interface PanelMenuDeps extends WaitDeps {
     edit: PanelEdit,
     expected?: PanelSettings,
   ): ReturnType<typeof writeSetting>;
+  /** What `writeProvider` would answer, without writing. */
+  previewProvider(edit: ProviderEdit): ReturnType<typeof previewProvider>;
+  /** Like `writePanel`; `expected` is the stored provider the preview read. */
+  writeProvider(
+    edit: ProviderEdit,
+    expected?: StoredProvider,
+  ): ReturnType<typeof writeProvider>;
   /** The settings the running reviewer server reports, when it answers. */
   panelSettings(): Promise<PanelSettings | undefined>;
   /** Whether the running server picks the key up without restarting. */

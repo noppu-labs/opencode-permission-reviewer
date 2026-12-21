@@ -11,11 +11,17 @@ import {
   writeBrakeSettings,
 } from "../modules/config/services/brake-settings-file.ts";
 import { globalConfigPath } from "../modules/config/services/loader.ts";
+import type { ProviderEdit } from "../modules/config/services/provider-edit.ts";
+import {
+  previewProvider,
+  writeProvider,
+} from "../modules/config/services/provider-file.ts";
 import {
   previewSetting,
   readSettingsFile,
   writeSetting,
 } from "../modules/config/services/settings-file.ts";
+import type { StoredProvider } from "../modules/config/services/settings-file-io.ts";
 import type { PermissionsMenuDeps } from "./permissions-menu.ts";
 
 type Context = Parameters<Plugin.Definition["setup"]>[0];
@@ -40,6 +46,9 @@ export function hostPermissionsDeps(
     writePanel: (edit: PanelEdit, expected?: PanelSettings) =>
       writeSetting(path, edit, expected),
     previewPanel: (edit: PanelEdit) => previewSetting(path, edit),
+    previewProvider: (edit: ProviderEdit) => previewProvider(path, edit),
+    writeProvider: (edit: ProviderEdit, expected?: StoredProvider) =>
+      writeProvider(path, edit, expected),
     reloadOf: (key: PanelKey) => PANEL_KEYS[key].reload,
     read: () => readBrakeSettingsFile(path),
     write: (edit: BrakeSettingsEdit) => writeBrakeSettings(path, edit),

@@ -15,21 +15,17 @@ import {
   validatePanelEdit,
   valueAt,
 } from "./panel-settings.ts";
+import { storedProviderIssue } from "./provider-edit.ts";
 import { isValidEscalationReviewer } from "./reviewer-model.ts";
 import {
   configText,
   EMPTY_OBJECT,
   errorMessage,
   loadChange,
-  type ReadResult,
+  type PanelRead,
+  type PanelWriteResult,
   replaceFile,
 } from "./settings-file-io.ts";
-
-/** `warnings` are the config warnings the edit adds; ones the file already
- *  had are left out. */
-export type PanelWriteResult =
-  | { ok: true; settings: PanelSettings; warnings: string[] }
-  | { ok: false; message: string };
 
 function notJsonc(path: string, error: unknown): string {
   return `${path} is not valid JSONC (${errorMessage(error)})`;
@@ -39,16 +35,19 @@ function notJsonc(path: string, error: unknown): string {
  *  loader's defaults and clamping applied; a missing file gives the defaults.
  *  Synchronous and free of npm imports so the TUI can call it while
  *  rendering. */
-export function readSettingsFile(path: string): ReadResult<PanelSettings> {
+export function readSettingsFile(path: string): PanelRead {
   const read = readConfigText(path);
   if (read.status === "error") return read;
   if (read.status === "missing") {
     return { status: "missing", settings: resolvePanelSettings({}) };
   }
   try {
+    const raw = parseJsoncStrict(configText(read.text));
+    const issue = storedProviderIssue(raw);
     return {
       status: "ok",
-      settings: resolvePanelSettings(parseJsoncStrict(configText(read.text))),
+      settings: resolvePanelSettings(raw),
+      ...(issue === undefined ? {} : { providerIssue: issue }),
     };
   } catch (error) {
     return { status: "error", message: notJsonc(path, error) };

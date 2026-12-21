@@ -149,6 +149,20 @@ Permission reviewer
   as is one that cannot be checked. A path that does not exist is accepted; the menu does not check
   its directory. `debug` writes verbose logs to
   the stderr of the OpenCode process.
+- **Settings › Providers** adds, edits and removes the System One provider (`systemOneProvider`).
+  The rows are the provider ID, base URL, API key variable, model IDs and plain HTTP; a base URL or
+  key variable that is not set reads `from OpenCode provider config`. Adding a provider asks for
+  the ID and then the model IDs (comma-separated; leave empty for every model on the provider). The
+  menu stores the name of the API key variable, never a key, and never reads what the variable
+  holds. A base URL is saved the way the loader reads it: trailing slashes and a final `/v1` or
+  `/v1/systemone` are removed. These ask first: turning plain HTTP on, removing the provider,
+  emptying the model IDs (every model on the provider then counts as a System One model), a variable
+  name that looks like a key (the name is then shown in the menu and in `doctor` output), a provider
+  ID that is a built-in System One provider, a new base URL host when a key variable is set (the key
+  is then sent there), and any loader warning the edit adds. These ask even when the stored provider
+  is one the loader ignores. A provider that would turn a usable escalation reviewer's model into a
+  System One model is refused. When the file holds a provider the loader ignores, the section shows
+  `Provider (invalid)` and the reason on the row it names, and offers `Remove provider…`.
 - These settings are read once when OpenCode starts. Saving ends with the toast "Saved to the
   global file. Applies when OpenCode restarts, unless a project or inline setting decides it." A
   project config or an inline option can decide the value, and the menu cannot always tell.

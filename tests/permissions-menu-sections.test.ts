@@ -43,14 +43,15 @@ describe("the safety modes section", () => {
     await t.run();
     const rows = sectionedRows(t.selectCalls[0]?.options ?? []);
     expect(rows.at(0)).toEqual(["Emergency brake", "Enabled  on", "enabled"]);
-    expect(rows.slice(-5)).toEqual([
+    expect(rows.slice(-6)).toEqual([
       ["Settings", "Safety modes ›", "section:safety"],
       ["Settings", "Reviewer ›", "section:reviewer"],
       ["Settings", "Thresholds ›", "section:thresholds"],
       ["Settings", "Timing ›", "section:timing"],
       ["Settings", "Audit and debug ›", "section:audit"],
+      ["Settings", "Providers ›", "section:providers"],
     ]);
-    expect(rows).toHaveLength(10);
+    expect(rows).toHaveLength(11);
   });
 
   test("the section lists its rows with hints and returns to the main menu when dismissed", async () => {

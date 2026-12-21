@@ -695,3 +695,33 @@ test("the menu sections and the table name the same keys, none under a refused r
     expect(["policyRules", "actorProfiles", "riskPolicy"]).not.toContain(first);
   }
 });
+
+test("the provider travels through the settings as names only", () => {
+  const config = resolveConfig({
+    systemOneProvider: {
+      providerID: "acme",
+      modelIDs: ["m-1"],
+      apiKeyEnv: "ACME_API_KEY",
+    },
+  });
+  const settings = panelSettingsOf(config);
+  expect(settings.systemOneProvider).toEqual({
+    providerID: "acme",
+    modelIDs: ["m-1"],
+    apiKeyEnv: "ACME_API_KEY",
+  });
+  expect(decodePanelSettings(settings)).toEqual(settings);
+});
+
+test("no provider means no provider key, and a malformed one is not decoded", () => {
+  expect("systemOneProvider" in panelSettingsOf(resolveConfig({}))).toBe(false);
+  expect(
+    decodePanelSettings({ ...DEFAULTS, systemOneProvider: "acme" }),
+  ).toBeUndefined();
+  expect(
+    decodePanelSettings({
+      ...DEFAULTS,
+      systemOneProvider: { providerID: "acme", extra: 1 },
+    }),
+  ).toBeUndefined();
+});

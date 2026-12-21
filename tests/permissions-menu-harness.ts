@@ -9,6 +9,8 @@ import type {
 } from "../src/modules/config/models/panel-keys.ts";
 import type { BrakeSettingsEdit } from "../src/modules/config/services/brake-settings-file.ts";
 import { resolvePanelSettings } from "../src/modules/config/services/panel-settings.ts";
+import type { ProviderEdit } from "../src/modules/config/services/provider-edit.ts";
+import type { StoredProvider } from "../src/modules/config/services/settings-file-io.ts";
 import {
   openPermissionsMenu,
   type PermissionsMenuDeps,
@@ -42,6 +44,14 @@ export interface Script {
   warnings?: string[];
   /** What a panel preview answers instead of `warnings`. */
   panelPreview?: Awaited<ReturnType<PermissionsMenuDeps["previewPanel"]>>;
+  /** What a provider preview asks the user to confirm. */
+  providerConfirmations?: string[];
+  /** Runs inside `writeProvider`, to change the world between read and write. */
+  beforeProviderWrite?: () => void;
+  /** What a provider preview answers; no warnings by default. */
+  providerPreview?: Awaited<ReturnType<PermissionsMenuDeps["previewProvider"]>>;
+  /** What a provider write answers; success by default. */
+  providerWrite?: Awaited<ReturnType<PermissionsMenuDeps["writeProvider"]>>;
   /** Which keys reload live; none by default. */
   live?: readonly PanelKey[];
 }
@@ -76,6 +86,8 @@ export interface Harness {
   panelWrites: PanelEdit[];
   /** The edits `previewPanel` was asked about. */
   previews: PanelEdit[];
+  providerWrites: ProviderEdit[];
+  providerExpected: Array<StoredProvider | undefined>;
   /** The settings each panel write was based on. */
   panelExpected: Array<PanelSettings | undefined>;
   waits: number[];
@@ -100,6 +112,8 @@ export function harness(script: Script = {}): Harness {
   const waits: number[] = [];
   const panelWrites: PanelEdit[] = [];
   const previews: PanelEdit[] = [];
+  const providerWrites: ProviderEdit[] = [];
+  const providerExpected: Array<StoredProvider | undefined> = [];
   const panelExpected: Array<PanelSettings | undefined> = [];
   const panel = [
     ...(script.panel ??
@@ -167,6 +181,26 @@ export function harness(script: Script = {}): Harness {
         }
       );
     },
+    previewProvider: async () =>
+      script.providerPreview ?? {
+        ok: true as const,
+        settings: PANEL,
+        warnings: script.warnings ?? [],
+        confirmations: script.providerConfirmations ?? [],
+        stored: { value: "stored-as-previewed" },
+      },
+    writeProvider: async (edit: ProviderEdit, expected?: StoredProvider) => {
+      providerWrites.push(edit);
+      providerExpected.push(expected);
+      script.beforeProviderWrite?.();
+      return (
+        script.providerWrite ?? {
+          ok: true as const,
+          settings: PANEL,
+          warnings: [],
+        }
+      );
+    },
     panelSettings: async () => (panel.length > 1 ? panel.shift() : panel[0]),
     reloadOf: (key: PanelKey) =>
       script.live?.includes(key) === true ? "live" : "restart",
@@ -188,6 +222,8 @@ export function harness(script: Script = {}): Harness {
     panelWrites,
     panelExpected,
     previews,
+    providerWrites,
+    providerExpected,
     waits,
     get serverCalls(): number {
       return serverCalls;

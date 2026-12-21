@@ -124,6 +124,14 @@ that read and the write. Changing `model`, `variant` or the escalation reviewer 
 because there is no reliable way to order models by strength. The server runs these
 settings as loaded at startup, so a saved change applies after OpenCode restarts.
 
+The provider section stores only the name of the environment variable that holds the API key, and
+never reads that variable. Turning plain HTTP on, removing the provider, emptying its model list
+(which makes every model on it a System One model), a variable name that looks like a key, a
+built-in provider ID, and a new base URL host when a key variable is set all ask first, including
+when the stored provider is one the loader ignores. A variable name the loader refuses (invalid
+characters, over 128 characters, or a built-in key shape) is refused. An edit that would make the
+escalation reviewer's model a System One model is refused when that reviewer is usable today.
+
 Changing `auditPath` also asks first, naming the absolute path, because the records move and the
 file they were going to stops receiving them. The path must be absolute or start with `~/`. It is
 checked where the audit writer will open it: a path that already exists and is not a regular file

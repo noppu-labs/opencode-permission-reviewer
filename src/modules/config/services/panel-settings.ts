@@ -10,6 +10,7 @@ import {
   type PanelSettings,
   type PanelValueOf,
 } from "../models/panel-keys.ts";
+import { resolveSystemOneProvider } from "../models/system-one-provider-config.ts";
 import { resolveConfig } from "./config.ts";
 import { filePathProblem, valueProblem } from "./panel-values.ts";
 import { isSystemOneReviewerModel } from "./reviewer-model.ts";
@@ -68,7 +69,9 @@ export function panelSettingsOf(config: ReviewerConfig): PanelSettings {
   for (const key of KEYS) {
     assign(draft, key, valueAt(config, specOf(key).path));
   }
-  return draft;
+  return config.systemOneProvider === undefined
+    ? draft
+    : { ...draft, systemOneProvider: config.systemOneProvider };
 }
 
 /** The panel values the loader resolves from `raw`: defaults filled in,
@@ -163,7 +166,11 @@ export function decodePanelSettings(value: unknown): PanelSettings | undefined {
       if (specOf(key).optional !== true) return undefined;
     } else if (!assign(draft, key, field)) return undefined;
   }
-  return draft;
+  if (value.systemOneProvider === undefined) return draft;
+  const provider = resolveSystemOneProvider(value.systemOneProvider);
+  return provider === undefined
+    ? undefined
+    : { ...draft, systemOneProvider: provider };
 }
 
 export function samePanelValue(

@@ -1,3 +1,4 @@
+import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
 import {
   CONFIDENCE_FLOORS,
   REVIEW_BUDGET_BOUNDS,
@@ -196,8 +197,11 @@ export type PanelValueOf<K extends PanelKey> = ValueOfSpec<
   (typeof PANEL_KEYS)[K]
 >;
 
-/** The panel values, a key being absent when it has no value. */
-export type PanelSettings = { readonly [K in PanelKey]?: PanelValueOf<K> };
+/** The panel values, a key being absent when it has no value. The System One
+ *  provider is outside the scalar table. */
+export type PanelSettings = { readonly [K in PanelKey]?: PanelValueOf<K> } & {
+  readonly systemOneProvider?: SystemOneProviderConfig;
+};
 
 /** What the user chose for a key: a value (not yet checked) or removal. */
 export type PanelChoice = { kind: "set"; value: unknown } | { kind: "unset" };

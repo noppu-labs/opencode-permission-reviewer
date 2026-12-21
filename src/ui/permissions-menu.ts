@@ -10,6 +10,7 @@ import type {
 } from "../modules/config/services/brake-settings-file.ts";
 import { openSection } from "./permissions-menu-edit.ts";
 import { editHosts } from "./permissions-menu-hosts.ts";
+import { openProviders } from "./permissions-menu-providers.ts";
 import {
   ENABLED,
   HOSTS,
@@ -132,7 +133,8 @@ async function choose(
     const section = SECTIONS.find(
       (candidate) => `${SECTION_PREFIX}${candidate.id}` === row,
     );
-    if (section !== undefined) await openSection(deps, section);
+    if (section?.id === "providers") await openProviders(deps);
+    else if (section !== undefined) await openSection(deps, section);
     return;
   }
   await editSwitch(deps, row, settings);
