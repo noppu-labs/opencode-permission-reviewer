@@ -203,12 +203,13 @@ describe("commandStarts", () => {
 
   test("both lookups share one deadline", async () => {
     const began = performance.now();
-    const starts = await commandStarts(req("rm foo", "sub"), ctx(), 120, {
+    // One deadline ends near 500 ms; two separate bounds would end near 900 ms.
+    const starts = await commandStarts(req("rm foo", "sub"), ctx(), 500, {
       startDirectoryFor: async (
         r: PermissionRequest,
         d: string,
       ): Promise<StartDirectory> => {
-        await new Promise((resolve) => setTimeout(resolve, 80));
+        await new Promise((resolve) => setTimeout(resolve, 400));
         return startDirectoryFor(r, d);
       },
       capabilityStartFor: () => new Promise(() => {}),
@@ -216,7 +217,7 @@ describe("commandStarts", () => {
     const took = performance.now() - began;
     expect(starts.start).toEqual({ directory: join(dir, "sub") });
     expect(starts.capabilityStart.directory).toBeUndefined();
-    expect(took).toBeLessThan(190);
+    expect(took).toBeLessThan(800);
   });
 
   test("a start that does not settle is unknown for both", async () => {

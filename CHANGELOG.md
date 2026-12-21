@@ -121,12 +121,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The capability analysis starts from the directory the shell tool was asked to run in (`workdir`),
-  followed to its real path; a `workdir` that cannot be used leaves relative writes unresolved
-  (both workspace and external).
-- On OpenCode V1, which does not send the `workdir` with the permission request, it is read from the
-  requesting tool call, for evidence, the capability analysis and the protected-config check.
-- `explain` reads the stated `workdir`.
 - Reviewer evidence is redacted before it is serialized, so a credential inside a quoted string in a
   script, SSH, package-script, git or pending-action section is replaced with a marker instead of
   surviving with escaped quotes.
@@ -183,6 +177,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shell tool was asked to run in (`workdir`) instead of the session directory when the request
   states a `workdir`. Read access is still limited to the approved roots, and a `workdir` that is
   not an existing directory gives unavailable evidence.
+- The capability analysis starts from the directory the shell tool was asked to run in (`workdir`),
+  followed to its real path; a `workdir` that cannot be used leaves relative writes unresolved
+  (both workspace and external).
+- On OpenCode V1, which does not send the `workdir` with the permission request, it is read from the
+  requesting tool call, for evidence, the capability analysis and the protected-config check.
+- `explain` reads the stated `workdir`.
 
 ## [3.9.3] - 2026-12-19
 
