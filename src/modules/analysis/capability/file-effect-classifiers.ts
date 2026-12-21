@@ -53,6 +53,10 @@ export function classifyFileMutation(
   facts: CapabilityFacts,
   roots: AnalysisRoots,
 ): void {
+  if (base === "scp") {
+    for (const output of directoryDestinationWrites(base, cmd))
+      recordWrite(facts, output, roots);
+  }
   if (!FILE_MUTATION_TOOLS.has(base)) return;
   const { sources, destinations, sawOperand } = mutationOperands(base, cmd);
   const writeOperands = mutatesSources(cmd, base)

@@ -197,6 +197,7 @@ export const MUTATION_VALUE_OPTIONS: Record<string, Set<string>> = {
     "-S",
     "--suffix",
   ]),
+  scp: new Set(["-P", "-i", "-F", "-o", "-c", "-l", "-S", "-J", "-D"]),
   rsync: new Set([
     "--backup-dir",
     "-e",

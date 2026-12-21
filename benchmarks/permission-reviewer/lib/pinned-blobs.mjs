@@ -107,7 +107,9 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-entries.ts":
     "a0487917859573a190eddc001577d41bc45e9e60",
   "src/modules/review/services/protected-config-writes.ts":
-    "31205d0f164183dc1725211f6eedb95f1d5a14cd",
+    "296db8bd99912c3c60f86e33b8f0f57bfd317bcb",
+  "src/modules/review/services/protected-config-plain-reach.ts":
+    "fb226447fadcb2f2319df15eb7267f2628108d7a",
   "src/modules/analysis/brake/emergency-brake.ts":
     "70d494903100577d241ffb00c0e276df4b871280",
   "src/modules/analysis/brake/brake-body-commands.ts":
@@ -159,9 +161,9 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/command-parser.ts":
     "b5ee8072a69eb9ebeff43a6cb044e3bd18b9164a",
   "src/modules/analysis/capability/bash-analyzer.ts":
-    "a8496eef5ed6a976c2e6008635f315be722e0aeb",
+    "5eeba36aa576d3ffa57229dd3bbd4c44f3670831",
   "src/modules/analysis/capability/bash-command-tables.ts":
-    "9646232481b0b39017297951805240dce91bc0f6",
+    "64f72656aabd496553a3315c7f005f83cd12da25",
   "src/modules/analysis/capability/bash-facts.ts":
     "782f183721f7079ed2e28d76149d27ce4b50b977",
   "src/modules/analysis/capability/bash-mutation.ts":
@@ -248,7 +250,7 @@ export const PINNED_BLOBS = {
   "src/modules/reviewer/services/system-one-results.ts":
     "5b83675ff9e26453bbd32633bb9c27b58e108315",
   "src/modules/analysis/capability/capability-facts.ts":
-    "6f86c58905c7f8da0bbf078560b7b4d23ced860f",
+    "4320cee95d19188fc1c70f210f8df193241d8037",
   "src/modules/analysis/capability/capability-report.ts":
     "af5c6ddf1ee9e541ec9a83f60805f6d5514d4c81",
   "src/modules/analysis/capability/segment-heads.ts":
@@ -264,13 +266,13 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/execution-classifiers.ts":
     "f88c15a2d25113c5ce7101e8d8b5cb6f480bdaf4",
   "src/modules/analysis/capability/file-effect-classifiers.ts":
-    "d3701a1f93039348edd2bd55ffae4d9aae07dfad",
+    "1dd870d27834f39c1375af51b70add602c438f22",
   "src/modules/analysis/capability/network-classifiers.ts":
     "2a4f13b92ffa9c8c02ec8b69dc651c9d432f5ddd",
   "src/modules/analysis/capability/process-classifiers.ts":
     "b578ec0a5ff7535fab34e1fc2a1ca74af454b699",
   "src/modules/analysis/capability/mutation-operands.ts":
-    "4cbfe657e0cbb7d6bc685403c40f1de49ce69cdb",
+    "9b2d1e58e90bd962c261ae21d3c449f0df5e37cf",
   "src/modules/analysis/capability/read-only-tool-mutations.ts":
     "991d07269d0a2e900a70945e1c553afac0f70093",
   "src/modules/analysis/capability/models/read-only-tool-mutation.ts":
@@ -384,7 +386,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/archive-extraction-targets.ts":
     "33fe0ddb2c60e931122132aefff575b0142c1e25",
   "src/modules/analysis/capability/directory-destination-writes.ts":
-    "a72d245038c6ec47aad240c879f7cb9dcb13cba7",
+    "7fdf7903853e73526410a000d7f5f5df431b7ce2",
   "src/modules/analysis/capability/download-writes.ts":
-    "93e8e24f9c8146dec950945b5a3df4f03977f766",
+    "25a96072f4c012d2982e8de581c48948dd5c276a",
 };

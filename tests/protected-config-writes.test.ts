@@ -149,6 +149,18 @@ describe("writes named after a directory change", () => {
     expect(writesReach([], TARGETS, SESSION_LOADED_ENTRIES)).toBe(false);
   });
 
+  test("more full checks than the budget route unchecked", () => {
+    const where = { kind: "certain" as const, directory: START };
+    const globs = (n: number): { target: string; where: typeof where }[] =>
+      Array.from({ length: n }, (_, i) => ({ target: `zz${i}*x`, where }));
+    expect(writesReach(globs(100), TARGETS, SESSION_LOADED_ENTRIES)).toBe(
+      false,
+    );
+    expect(writesReach(globs(3500), TARGETS, SESSION_LOADED_ENTRIES)).toBe(
+      true,
+    );
+  });
+
   test("a write the analysis recorded past its cap routes", () => {
     const names = Array.from({ length: 2100 }, (_, i) => `f${i}`).join(" ");
     expect(reaches(`${UP}touch ${names}`)).toBe(true);

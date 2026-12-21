@@ -20,13 +20,7 @@ export function isRemoteMutationOperand(value: string): boolean {
 export function mutationOperands(
   base: string,
   cmd: ReadonlyArray<{ value: string }>,
-): {
-  sources: string[];
-  destinations: string[];
-  sawOperand: boolean;
-  /** Set when the destination is the `-t`/`--target-directory` directory. */
-  targetDirectory?: true;
-} {
+): { sources: string[]; destinations: string[]; sawOperand: boolean } {
   const valueOpts = MUTATION_VALUE_OPTIONS[base] ?? NO_VALUE_OPTIONS;
   const { operands, targetDirectory } = scanMutationArguments(cmd, valueOpts);
   if (targetDirectory !== undefined) {
@@ -36,7 +30,6 @@ export function mutationOperands(
       sources: operands,
       destinations: [targetDirectory],
       sawOperand: operands.length > 0,
-      targetDirectory: true,
     };
   }
   if (base === "rename") {

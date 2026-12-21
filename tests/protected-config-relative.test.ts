@@ -16,7 +16,7 @@ interface Row {
   name: string;
   command: string;
   expected: boolean;
-  start?: "sub" | "link" | "none";
+  start?: "sub" | "link" | "lnk" | "none";
   workdir?: string;
 }
 
@@ -59,6 +59,10 @@ const ROWS: Row[] = [
   routed("echo x > AGENTS.md", { workdir: "../.." }),
   routed("echo x > tui.json", { start: "link" }),
   routed("cd .. && echo x > tui.json", { start: "link" }),
+  routed("cd .. && echo x > AGENTS.md", { start: "lnk" }),
+  routed("(cd .. && echo x > opencode.json)", { start: "lnk" }),
+  routed("pushd ..; echo x > AGENTS.md", { start: "lnk" }),
+  left("echo x > notes.md", { start: "lnk" }),
   routed("echo x > opencode.json", { start: "none" }),
   // Not named by an earlier-directory check; the existing rules own these.
   routed("cd ~/.config/opencode && cat tui.json"),
@@ -89,9 +93,12 @@ beforeAll(() => {
   mkdirSync(join(home, "proj/sub"), { recursive: true });
   mkdirSync(join(home, ".config/opencode/sub"), { recursive: true });
   symlinkSync(join(home, ".config/opencode/sub"), join(home, "proj/link"));
+  mkdirSync(join(home, "other"), { recursive: true });
+  symlinkSync(join(home, "other"), join(home, "proj/sub/lnk"));
   const starts = {
     sub: join(home, "proj/sub"),
     link: join(home, "proj/link"),
+    lnk: join(home, "proj/sub/lnk"),
   };
   const input = ROWS.map((row) => ({
     command: row.command.replaceAll("$HOME", home),

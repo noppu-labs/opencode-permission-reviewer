@@ -63,8 +63,7 @@ export function analyzeCapability(
 }
 
 /** Every write target of a parsed command with the directory it is named
- *  from, without the rest of the assessment. Past the recording cap,
- *  `overflow` is set and the list is partial. */
+ *  from. The list is partial when `overflow` is set. */
 export function collectWrites(
   parsed: ParsedCommand,
   directory: string,
@@ -72,10 +71,9 @@ export function collectWrites(
   options: { start?: StartDirectory } = {},
 ): { writes: readonly RecordedWrite[]; overflow: boolean } {
   const facts = runPasses(parsed, directory, worktree, options);
-  return { writes: facts.writes, overflow: facts.writesOverflow };
+  return { writes: [...facts.writes.values()], overflow: facts.writesOverflow };
 }
 
-/** The passes up to the action class, in their fixed order. */
 function runPasses(
   parsed: ParsedCommand,
   directory: string,

@@ -15,8 +15,8 @@ export type ClassConfidence = Extract<
 >;
 
 /** Facts accumulated across the analyzer's passes. Every boolean starts
- *  false and is only ever set to true; `writes` and `destinations` only grow. `dominantClass` and `classConfidence`
- *  change together, in pass order. */
+ *  false and is only ever set to true; `writes` and `destinations` only grow.
+ *  `dominantClass` and `classConfidence` change together, in pass order. */
 export interface CapabilityFacts {
   executesCode: boolean;
   executesRepositoryCode: boolean;
@@ -40,16 +40,13 @@ export interface CapabilityFacts {
   sawReadOnlyExecutable: boolean;
   sawUnknownExecutable: boolean;
   destinations: string[];
-  /** Each distinct write target with the directory it was named from. */
-  writes: RecordedWrite[];
-  writeKeys: Set<string>;
-  /** More distinct targets were recorded than `MAX_RECORDED_WRITES` keeps. */
+  /** Distinct write targets by target and directory. */
+  writes: Map<string, RecordedWrite>;
   writesOverflow: boolean;
   dominantClass: CapabilityActionClass;
   classConfidence: ClassConfidence;
 }
 
-/** A write target as the command words name it, with where the command runs. */
 export interface RecordedWrite {
   target: string;
   where: CommandDirectory;
@@ -97,8 +94,7 @@ export function newCapabilityFacts(): CapabilityFacts {
     sawReadOnlyExecutable: false,
     sawUnknownExecutable: false,
     destinations: [],
-    writes: [],
-    writeKeys: new Set(),
+    writes: new Map(),
     writesOverflow: false,
     dominantClass: "unknown",
     classConfidence: "low",
@@ -114,7 +110,7 @@ export function recordWrite(
   roots: AnalysisRoots,
 ): void {
   const { directory, worktree, where } = roots;
-  noteWrite(facts, target, where ?? { kind: "certain", directory });
+  if (where !== undefined) noteWrite(facts, target, where);
   if (where === undefined || NOT_RELATIVE.test(target)) {
     recordPath(facts, classifyPath(target, directory, worktree));
     return;
@@ -140,13 +136,12 @@ function noteWrite(
   where: CommandDirectory,
 ): void {
   const key = JSON.stringify([target, where]);
-  if (facts.writeKeys.has(key)) return;
-  if (facts.writes.length >= MAX_RECORDED_WRITES) {
+  if (facts.writes.has(key)) return;
+  if (facts.writes.size >= MAX_RECORDED_WRITES) {
     facts.writesOverflow = true;
     return;
   }
-  facts.writeKeys.add(key);
-  facts.writes.push({ target, where });
+  facts.writes.set(key, { target, where });
 }
 
 function recordPath(

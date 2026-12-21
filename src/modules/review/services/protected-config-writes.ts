@@ -10,43 +10,47 @@ import { reviewedCommand } from "../../analysis/reviewed-command.ts";
 import { directoryCandidates } from "../../analysis/walk/command-directories.ts";
 import { baseDirectories } from "./protected-config-bases.ts";
 import { SESSION_LOADED_ENTRIES } from "./protected-config-entries.ts";
-import { patternReaches, reachesTarget } from "./protected-config-reach.ts";
+import {
+  fullReach,
+  newWork,
+  reachFrom,
+  realOf,
+  type Work,
+} from "./protected-config-plain-reach.ts";
+import { patternReaches } from "./protected-config-reach.ts";
 
-/** A recorded word that is no file name for this check: an option or script
- *  word, a file-descriptor target, a drive path, `~user`, a word whose first
- *  component a variable or substitution sets, or nothing. */
+/** Words that are no file name: an option or fd target (`&1`), a drive path, `~user`, a word whose
+ *  first component a variable or substitution sets, or an empty word. */
 const NOT_A_PATH = /^(?:[&-]|[A-Za-z]:[\\/]|~[^/]|[^/]*[$`]|$)/;
-/** A word of only brackets, or with a brace or bracket that has no partner,
- *  is no pattern: it names nothing a protected entry could match. */
+const LEADING_STEPS = /^(?:\.\.?\/)+/;
+
+/** A word of only brackets, or with unbalanced braces or brackets, is not a pattern. */
 function unpaired(word: string): boolean {
   if (/^[{}()[\]]+$/.test(word)) return true;
   const count = (char: string): number => word.split(char).length - 1;
   return count("{") !== count("}") || count("[") !== count("]");
 }
 
-const LEADING_STEPS = /^(?:\.\.?\/)+/;
-
 type CollectWrites = typeof collectWrites;
 
-/** Whether a recorded write target can reach one of `targets`. A target is
- *  tried against each directory its command may run in. Where that directory
- *  is unknown, the target's leading name is matched against `names` instead,
- *  since it may land in any directory above. An overflowed list counts as
- *  reaching. */
+/** Whether a recorded target can reach one of `targets`. It is tried against each directory its
+ *  command may run in. From an unknown directory, the target with leading `./` and `../`
+ *  stripped is matched against `names`. An overflowed list counts as reaching. */
 export function writesReach(
   writes: readonly RecordedWrite[],
   targets: readonly string[],
   names: readonly string[],
   overflow = false,
+  work: Work = newWork(),
 ): boolean {
   if (overflow) return true;
   return writes.some(({ target, where }) => {
     if (NOT_A_PATH.test(target) || unpaired(target)) return false;
     const candidates = directoryCandidates(where);
     if (target.startsWith("/") || target.startsWith("~"))
-      return reachesTarget(target, [], targets);
+      return fullReach(target, [], targets, work);
     if (candidates.length > 0)
-      return reachesTarget(target, candidates, targets);
+      return reachFrom(target, candidates, targets, work);
     return namesEntry(target, names);
   });
 }
@@ -57,10 +61,17 @@ function namesEntry(target: string, names: readonly string[]): boolean {
   return names.some((name) => patternReaches(`/_/${rest}`, `/_/${name}`));
 }
 
-/** Whether a write target of a `bash` request, named relative to a directory
- *  an earlier `cd`, `pushd` or subshell set (or to the session directory),
- *  reaches `targets`. Any error counts as reaching: the request is then
- *  routed to the user. */
+/** The directories a command may start in: each base, and its real path when that differs, since
+ *  `..` and relative names go up the stated path in the shell but may go up the real one. */
+function starts(bases: readonly string[], work: Work): (string | undefined)[] {
+  if (bases.length === 0) return [undefined];
+  return [...new Set(bases.flatMap((base) => [base, realOf(base, work)]))];
+}
+
+/** Whether a write of a `bash` request reaches `targets`, named from the session directory or one
+ *  a `cd`, `pushd` or subshell set. An error, or more work than the budget, counts as reaching, so
+ *  the request goes to the user. A truncated analysis is not routed here: `beforeReview` escalates it
+ *  at its next gate. */
 export function relativeWritesReach(
   request: PermissionRequest,
   targets: readonly string[],
@@ -71,13 +82,19 @@ export function relativeWritesReach(
   if (request.permission !== "bash") return false;
   try {
     const tree = parsed ?? parseCommand(reviewedCommand(request));
-    const bases = baseDirectories(request, directories);
-    return (bases.length === 0 ? [undefined] : bases).some((start) => {
+    const work: Work = newWork();
+    return starts(baseDirectories(request, directories), work).some((start) => {
       const where = start ?? "/";
       const { writes, overflow } = collect(tree, where, where, {
         start: { directory: start },
       });
-      return writesReach(writes, targets, SESSION_LOADED_ENTRIES, overflow);
+      return writesReach(
+        writes,
+        targets,
+        SESSION_LOADED_ENTRIES,
+        overflow,
+        work,
+      );
     });
   } catch {
     return true;

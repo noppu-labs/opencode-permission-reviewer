@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { collectWrites } from "../src/modules/analysis/capability/bash-analyzer.ts";
-import { MAX_RECORDED_WRITES } from "../src/modules/analysis/capability/capability-facts.ts";
+import {
+  MAX_RECORDED_WRITES,
+  newCapabilityFacts,
+  recordWrite,
+} from "../src/modules/analysis/capability/capability-facts.ts";
 import { parseCommand } from "../src/modules/analysis/capability/command-parser.ts";
 
 const START = "/h/u/proj/sub";
@@ -79,6 +83,75 @@ describe("recorded write targets", () => {
     ["sponge -a AGENTS.md", "AGENTS.md"],
   ])("%s records the target", (command, name) => {
     expect(targets(command)).toContain(name);
+  });
+
+  test.each([
+    ["curl -O https://h/a/AGENTS.md", ["AGENTS.md"]],
+    ["curl --remote-name https://h/opencode.json?x=1", ["opencode.json"]],
+    ["curl --remote-name-all https://h/a.md https://h/b.md", ["a.md", "b.md"]],
+    ["curl -sOL https://h/CLAUDE.md", ["CLAUDE.md"]],
+    ["curl -O -J https://h/x", ["x", "*"]],
+    ["curl --output-dir ../.. -o AGENTS.md https://h/x", ["../../AGENTS.md"]],
+    ["curl --output-dir /tmp -O https://h/AGENTS.md", ["/tmp/AGENTS.md"]],
+    [
+      "curl --output-dir /tmp -o a u1 --next -o AGENTS.md u2",
+      ["/tmp/a", "AGENTS.md"],
+    ],
+    ["curl --output-dir /tmp -o ~/x u", ["~/x", "/tmp/~/x"]],
+    ["curl -D head.txt -c jar.txt u", ["head.txt", "jar.txt"]],
+    ["wget https://h/a/AGENTS.md", ["AGENTS.md"]],
+    ["wget -c https://h/opencode.json", ["opencode.json"]],
+    ["wget https://h/", ["index.html"]],
+    ["wget -P ../.. https://h/AGENTS.md", ["../../AGENTS.md"]],
+    ["wget --directory-prefix=../.. https://h/AGENTS.md", ["../../AGENTS.md"]],
+    ["wget -r https://h/", ["*"]],
+    ["wget -o log.txt -O - https://h/x", ["log.txt"]],
+    ["wget -O - https://h/AGENTS.md", []],
+  ])("a download names its files: %s", (command, expected) => {
+    expect(targets(command)).toEqual(expected);
+  });
+
+  test("curl without -O or -o writes nothing, and -J alone adds nothing", () => {
+    expect(targets("curl -J https://h/AGENTS.md")).toEqual([]);
+  });
+
+  test.each([
+    ["rsync /tmp/AGENTS.md ./", ["./", "./AGENTS.md"]],
+    ["rsync -a /tmp/AGENTS.md ../../", ["../../", "../../AGENTS.md"]],
+    ["scp /tmp/AGENTS.md ../..", ["../../AGENTS.md"]],
+    ["scp host:dir/opencode.json .", ["./opencode.json"]],
+  ])("a transfer into a directory: %s", (command, expected) => {
+    expect(targets(command)).toEqual(expect.arrayContaining(expected));
+  });
+
+  test.each([
+    "rsync -a src/ ./",
+    "rsync /tmp/AGENTS.md host:dir/",
+    "scp /tmp/AGENTS.md host:dir",
+  ])("a transfer with no local file named under a directory: %s", (command) => {
+    expect(targets(command).some((t) => t.endsWith("AGENTS.md"))).toBe(false);
+  });
+
+  test.each(["cp -T a/AGENTS.md b", "install -d x y"])(
+    "no extra target where the destination is the file itself: %s",
+    (command) => {
+      expect(targets(command)).not.toContain("b/AGENTS.md");
+      expect(targets(command)).not.toContain("y/x");
+    },
+  );
+
+  test("the same target under two directories is recorded for each", () => {
+    const found = writes(
+      "cd /tmp/a && touch AGENTS.md; cd /tmp/b && touch AGENTS.md",
+    ).writes;
+    expect(found.filter((w) => w.target === "AGENTS.md")).toHaveLength(2);
+  });
+
+  test("a write with no directory is classified but not recorded", () => {
+    const facts = newCapabilityFacts();
+    recordWrite(facts, "x", { directory: "/w", worktree: "/w" });
+    expect(facts.workspaceWrite).toBe(true);
+    expect(facts.writes.size).toBe(0);
   });
 
   test("stdout forms of the download tools record nothing", () => {
