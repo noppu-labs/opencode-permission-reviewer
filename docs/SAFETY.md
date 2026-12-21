@@ -319,13 +319,41 @@ These go to you without being checked in full:
 Final escalations follow [`escalationMode`](CONFIGURATION.md#interactive-vs-autonomous), so with
 `"deny"` the request is denied instead of put to you.
 
+A write is also checked by where it lands. For a `bash` command, the directory each command runs
+in is tracked through `cd`, `pushd`, subshells, `&&`, `||` and `;`, and a relative write target
+(redirections, here-documents, `tee`, `cp`, `mv`, `ln`, `install`, `rm`, `truncate`, `sed -i`,
+`curl -o`, `curl -O`, `wget`, `sponge` and the other write forms the capability analysis knows) is
+joined to each directory the command may run in and checked against the targets above. A copy,
+move, link, install, `rsync` or `scp` also names the file it creates under its destination, and a
+download without an output name is saved under the last segment of its URL. When the session
+directory is itself a link, its real path is tried as well, because `..` may go up either one. A
+request's `workdir` is tried as well as the session directory, so a session at an ancestor with a
+`workdir` below it can be routed more often than needed.
+
+When the directory cannot be tracked (`cd -`, a bare `cd`, `popd`, a variable or substitution as
+the `cd` argument, a loop, a command string such as `sh -c '...'` that changes directory, a wrapper
+such as `env -C` or `ssh`), a target whose first name is one of `AGENTS.md`, `CLAUDE.md`,
+`CONTEXT.md`, `opencode.json`, `opencode.jsonc` or `.opencode` is routed to you, since it may land
+in any directory above. A glob such as `*` or `*.md` named from an ancestor of the reviewer
+location is routed too, whether or not a file matches. A word of only brackets, or with an unpaired
+brace or bracket, is not read as a pattern. This check does not route reads. More than 2000
+distinct write targets (counted per target and directory) in one command, or more work than the
+check allows for one request, is routed without being checked in full.
+
 The rule errs toward asking, so it has false positives. `webpack.config`, `src/reviewer.js` and a
 bare `~/.config` all match, and so does a word that starts with a variable when the rest of it
 looks like the end of the config path. A pattern or variable directly under your home directory,
 such as `ls ~/*` or `echo x > ~/$x/y`, matches as well, because it can name a file the reviewer
 session loads. A `bash` command that only reads the file matches too, because the command text
-cannot tell a read from a write. Some forms are not recognized: a relative
-path after a `cd` in the same command, a variable or substitution in the middle of a path that
+cannot tell a read from a write. A write named after an untracked directory also matches,
+including one on a remote host. Some forms are not recognized: a new file name in the global config
+directory after a directory that cannot be tracked (including `config.json`, `tui.json`, `plugin`
+and `plugins` there), a target named by a variable, a name written by `eval`, a pipe into a shell,
+`patch`, `find -exec` or the `{}` of `xargs -I{}`, a download saved under a name from the response
+(`curl -J` is matched only by a glob from an ancestor), whole-directory writes such as `tar -x`,
+`unzip`, `rsync -a src/ ./` and `git checkout .`, git commands that name a path (`git rm`,
+`git restore`, `git checkout -- FILE`), a link made and followed in the same command, other file
+options of curl and wget not named above, a variable or substitution in the middle of a path that
 stands for several directory levels (it is matched as one level, by its position), a leading
 variable set outside the command that stands for the whole config directory, followed by a name
 in it, a pattern that names a directory above the config directory, a pattern over the name of a

@@ -81,13 +81,13 @@ export const PINNED_BLOBS = {
   "src/modules/decision/escalation.ts":
     "c21a24121188eabd76a6980ef4475123fa32c2a6",
   "src/modules/review/services/review-engine.ts":
-    "062994eea0a8e67b29dc65ea7ab19570a421516f",
+    "3cf6ab2a3cff45e29ddcd9c3a6a9eff5dcee47d5",
   "src/modules/review/services/review-result-gates.ts":
     "d9fef32d812ba90ee99ea570412eddd5fb8fc690",
   "src/modules/review/services/protected-config.ts":
-    "2669669f5318f20384321bd59c646afe9d6c57b6",
+    "8087a02cee71741f40e1274008f0b81a06a23b2b",
   "src/modules/review/services/protected-config-reach.ts":
-    "91f4a3ae479ec04e56a145a0847ad3b69c2b2424",
+    "4b33b3393b7624a9a3a6caa584a128dfc478958d",
   "src/modules/review/services/protected-config-text.ts":
     "5a372356a7cecc8bc68b483f02eff5b81d5969c6",
   "src/modules/review/services/shell-path-words.ts":
@@ -97,13 +97,19 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/shell-quoted-words.ts":
     "17fb5849ff89331c6d1c14b13bb95435d1d0022f",
   "src/modules/review/services/reviewer-location-targets.ts":
-    "17901028b2a3e4c81dee26a945971dc3c21e5ee1",
+    "406d0088bd34bba3aa09c52fbda6e778b6a29d71",
   "src/kernel/reviewer-locations.ts":
     "25b1d7ba5bc400fa5a282d111f1271f669178e8e",
   "src/modules/review/services/protected-config-bases.ts":
     "151409d39ac0017cb3d543f0c30c1b31392c0003",
   "src/modules/review/services/wildcard-match.ts":
     "b64226c6ee34442d178b06c8f8d9d9b7fc468988",
+  "src/modules/review/services/protected-config-entries.ts":
+    "a0487917859573a190eddc001577d41bc45e9e60",
+  "src/modules/review/services/protected-config-writes.ts":
+    "296db8bd99912c3c60f86e33b8f0f57bfd317bcb",
+  "src/modules/review/services/protected-config-plain-reach.ts":
+    "fb226447fadcb2f2319df15eb7267f2628108d7a",
   "src/modules/analysis/brake/emergency-brake.ts":
     "70d494903100577d241ffb00c0e276df4b871280",
   "src/modules/analysis/brake/brake-body-commands.ts":
@@ -155,9 +161,9 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/command-parser.ts":
     "b5ee8072a69eb9ebeff43a6cb044e3bd18b9164a",
   "src/modules/analysis/capability/bash-analyzer.ts":
-    "5bcc022b90c586548b87c27dd3149c67b8a5e885",
+    "5eeba36aa576d3ffa57229dd3bbd4c44f3670831",
   "src/modules/analysis/capability/bash-command-tables.ts":
-    "cd2340a5e08bc3b2828e023f8ce4d5fc385bc496",
+    "64f72656aabd496553a3315c7f005f83cd12da25",
   "src/modules/analysis/capability/bash-facts.ts":
     "782f183721f7079ed2e28d76149d27ce4b50b977",
   "src/modules/analysis/capability/bash-mutation.ts":
@@ -244,7 +250,7 @@ export const PINNED_BLOBS = {
   "src/modules/reviewer/services/system-one-results.ts":
     "5b83675ff9e26453bbd32633bb9c27b58e108315",
   "src/modules/analysis/capability/capability-facts.ts":
-    "0608cefae93445004f89355fc147347420b7b346",
+    "4320cee95d19188fc1c70f210f8df193241d8037",
   "src/modules/analysis/capability/capability-report.ts":
     "af5c6ddf1ee9e541ec9a83f60805f6d5514d4c81",
   "src/modules/analysis/capability/segment-heads.ts":
@@ -260,7 +266,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/execution-classifiers.ts":
     "f88c15a2d25113c5ce7101e8d8b5cb6f480bdaf4",
   "src/modules/analysis/capability/file-effect-classifiers.ts":
-    "51df2ad74769b7d9018867af4fc0ade84be1c80e",
+    "1dd870d27834f39c1375af51b70add602c438f22",
   "src/modules/analysis/capability/network-classifiers.ts":
     "2a4f13b92ffa9c8c02ec8b69dc651c9d432f5ddd",
   "src/modules/analysis/capability/process-classifiers.ts":
@@ -374,9 +380,13 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/git-write-scope.ts":
     "799233cfefe17791c28388fd803b297ed3962e8e",
   "src/modules/analysis/capability/operand-writes.ts":
-    "e64f8baa8411adad5666a14dbe060226d338ab94",
+    "82cfaabb2752c42b32329c132d3e4d80faddbaa0",
   "src/modules/analysis/capability/option-scan.ts":
     "327d6dd2faf8c9b3d321338b64ac0f5278d7db09",
   "src/modules/analysis/capability/archive-extraction-targets.ts":
     "33fe0ddb2c60e931122132aefff575b0142c1e25",
+  "src/modules/analysis/capability/directory-destination-writes.ts":
+    "3833cebce33df2a2a7e35bd6d972e701cedbbacf",
+  "src/modules/analysis/capability/download-writes.ts":
+    "a6a8ddebdfdedbf874ce23c2b3d22e1a9695b774",
 };

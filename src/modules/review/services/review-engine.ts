@@ -118,10 +118,12 @@ function beforeReview(
   if (routed !== undefined) return routed;
   if (!ports.active()) return superseded();
   if (
-    touchesProtectedConfig(envelope.request, globalConfigPath(), [
-      envelope.directory,
-      envelope.worktree,
-    ])
+    touchesProtectedConfig(
+      envelope.request,
+      globalConfigPath(),
+      [envelope.directory, envelope.worktree],
+      envelope.parsedCommand,
+    )
   ) {
     return escalate(PROTECTED_CONFIG_REASON, config);
   }

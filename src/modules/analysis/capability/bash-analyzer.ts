@@ -5,6 +5,7 @@ import {
   type AnalysisRoots,
   type CapabilityFacts,
   newCapabilityFacts,
+  type RecordedWrite,
   recordWrite,
 } from "./capability-facts.ts";
 import { assessmentFrom } from "./capability-report.ts";
@@ -56,6 +57,29 @@ export function analyzeCapability(
   worktree: string,
   options: { start?: StartDirectory } = {},
 ): CapabilityAssessment {
+  const facts = runPasses(parsed, directory, worktree, options);
+  resolveActionClass(facts);
+  return assessmentFrom(parsed, facts);
+}
+
+/** Every write target of a parsed command with the directory it is named
+ *  from. The list is partial when `overflow` is set. */
+export function collectWrites(
+  parsed: ParsedCommand,
+  directory: string,
+  worktree: string,
+  options: { start?: StartDirectory } = {},
+): { writes: readonly RecordedWrite[]; overflow: boolean } {
+  const facts = runPasses(parsed, directory, worktree, options);
+  return { writes: [...facts.writes.values()], overflow: facts.writesOverflow };
+}
+
+function runPasses(
+  parsed: ParsedCommand,
+  directory: string,
+  worktree: string,
+  options: { start?: StartDirectory },
+): CapabilityFacts {
   const facts = newCapabilityFacts();
   const context: CommandContext = {
     directory,
@@ -90,8 +114,7 @@ export function analyzeCapability(
     where.segmentRedirection,
   );
   recordHeredocWrites(parsed, facts, { ...context, where: where.orphan });
-  resolveActionClass(facts);
-  return assessmentFrom(parsed, facts);
+  return facts;
 }
 
 /** The commands that an ssh with no remote command runs on its far side are

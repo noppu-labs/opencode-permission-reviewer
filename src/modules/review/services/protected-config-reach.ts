@@ -2,6 +2,7 @@ import { readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withoutTrailingSlashes } from "../../../utils/trailing-slashes.ts";
 import {
   leadReaches,
   segmentsReach,
@@ -133,12 +134,6 @@ export function tooLong(path: string, steps = true): boolean {
     path.length > MAX_PHYSICAL_LENGTH ||
     (steps && (path.match(PARENT_STEPS)?.length ?? 0) > MAX_PARENT_STEPS)
   );
-}
-
-function withoutTrailingSlashes(path: string): string {
-  let end = path.length;
-  while (end > 0 && path[end - 1] === "/") end--;
-  return path.slice(0, end);
 }
 
 export function statedPaths(word: string, bases: readonly string[]): string[] {

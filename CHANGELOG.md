@@ -20,6 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The protected-config rule now recognises writes to the reviewer-location files (`AGENTS.md`,
+  `CLAUDE.md`, `CONTEXT.md`, `opencode.json`, `opencode.jsonc`, `.opencode`) and to the entries of
+  the global config directory when the target is named relative to an earlier directory change in
+  the same command (`cd`, `pushd`, subshells, `&&`, `||`, `;`), or when the session starts in an
+  ancestor directory. Where the directory cannot be tracked (`popd`, `sh -c '...'`, a variable or
+  substitution), a target with one of those names is routed to you.
+- `curl -o`, `curl -O`, `wget`, `wget -O` and `sponge` now count as file writes in the capability
+  facts, as does the file a `cp`, `mv`, `ln`, `install`, `rsync` or `scp` creates under its
+  destination directory. Rules keyed on workspace or external writes match them. The action class
+  of a download stays `network`.
 - Automatic approval is blocked, with its own audit reason, when secret redaction hides part of the
   pending action from the reviewer: a private key cut off before its end marker, key markers around
   text that is not a key, a private-key header used as a field name, key-like text redacted after a
