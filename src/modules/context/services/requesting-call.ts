@@ -2,6 +2,7 @@
 
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike, isRecord } from "../../../utils/is-record.ts";
+import { reviewedCommand } from "../../analysis/reviewed-command.ts";
 import type { MessageWithParts } from "../models/message.ts";
 
 export interface RequestingCall {
@@ -38,7 +39,8 @@ export function requestingCall(
  * is taken from the requesting call and carried as `metadata.toolInput.workdir`, where V2
  * requests already hold it (and where it wins over a `metadata.workdir`). The request is
  * returned as is unless it is a bash request without a `toolInput`, the call is a bash call
- * that states a workdir, and the call's command, when both name one, is the request's command.
+ * that states a non-blank workdir, the request has a command, and the call's command, when it
+ * names one, is the command the reviewer reviews (`metadata.command`, else the patterns).
  */
 export function withCallWorkdir(
   request: PermissionRequest,
@@ -48,13 +50,11 @@ export function withCallWorkdir(
   if (request.metadata.toolInput !== undefined) return request;
   const { workdir, command } = call.input;
   if (workdir === undefined) return request;
-  const asked = request.metadata.command;
-  if (
-    typeof command === "string" &&
-    typeof asked === "string" &&
-    command !== asked
-  )
-    return request;
+  // A blank workdir states nothing, so it must not hide a `metadata.workdir`.
+  if (typeof workdir === "string" && workdir.trim() === "") return request;
+  const asked = reviewedCommand(request);
+  if (asked.trim() === "") return request;
+  if (typeof command === "string" && command !== asked) return request;
   return {
     ...request,
     metadata: { ...request.metadata, toolInput: { workdir } },

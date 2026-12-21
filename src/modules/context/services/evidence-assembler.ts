@@ -70,7 +70,8 @@ export async function assembleEvidence(
     ctx.config,
     intentMessages,
   );
-  // Where the shell command starts, computed once: the real path for the verified script and every provider, and its form under the session roots for the capability facts.
+  // Where the command starts, computed once: the real path for the providers, its form under the
+  // session roots for the capability facts.
   const { start, capabilityStart } = await commandStarts(
     request,
     ctx,

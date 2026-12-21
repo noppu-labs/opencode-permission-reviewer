@@ -458,7 +458,8 @@ a missing path, a value that is not a string) is an unknown start, so a relative
 both workspace and external; the session directory is never used in its place. A `workdir` inside
 the workspace is classified against the workspace, so a relative target that climbs out of it but
 stays in the workspace (`../x` from `sub`) is a workspace write. A `workdir` that is a link to
-somewhere outside the workspace is external. `explain` applies the same start.
+somewhere outside the workspace is classified by where it lands: external, or temporary when it
+points into a temporary directory. `explain` applies the same start; it does no V1 tool-call lookup.
 
 A `git` command that changes a repository outside the workspace also counts as a workspace write,
 since the workspace may be a worktree of that repository.
@@ -521,10 +522,10 @@ program path there (`sh -c 'echo $(date); ./x.sh'`) is not counted.
   makes an approval decision on its own. [Evidence enrichment](HOW-IT-WORKS.md#evidence-enrichment)
   describes what is collected.
 - When the shell request states a `workdir`, enrichment starts from that directory, followed to its
-  real path, and relative paths resolve there. On OpenCode V1 the permission request does not carry
-  the `workdir`, so it is read from the requesting tool call, when that call is a `bash` call for
-  the same command. When that call is not found in the transcript, the session directory is used,
-  as it was before. The read roots do not move: a `workdir` outside the
+  real path, and relative paths resolve there. On OpenCode V1 the permission request has no
+  `toolInput`, so the `workdir` is read from the requesting tool call when that call is found, is
+  a `bash` call, states a non-blank `workdir` and, if it states a command, has the command the
+  reviewer reviews. Otherwise the session directory is used, as it was before. The read roots do not move: a `workdir` outside the
   session directory, the worktree and `/tmp/opencode` still yields blocked or unavailable evidence.
   A `workdir` that is not an existing directory yields unavailable evidence: relative paths are
   never resolved from the session directory in its place. An absolute path does not depend on the

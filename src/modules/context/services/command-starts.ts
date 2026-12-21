@@ -27,8 +27,9 @@ const TIMED_OUT: StartDirectory = {
 };
 
 /**
- * Each lookup is bounded on its own: one that does not settle gives an unknown start (never the
- * session directory), which the capability analysis reads as a write that may land anywhere.
+ * Both lookups share one deadline of `boundMs`: the capability lookup gets what is left. One that
+ * does not settle gives an unknown start (never the session directory), which the capability
+ * analysis reads as a write that may land anywhere.
  */
 export async function commandStarts(
   request: PermissionRequest,
@@ -37,13 +38,14 @@ export async function commandStarts(
   lookups?: StartLookups,
 ): Promise<CommandStarts> {
   const lookup = lookups ?? { startDirectoryFor, capabilityStartFor };
+  const deadline = performance.now() + boundMs;
   const start = await withTimeout(
     lookup.startDirectoryFor(request, ctx.directory),
     boundMs,
   ).catch((): StartDirectory => TIMED_OUT);
   const capabilityStart = await withTimeout(
     lookup.capabilityStartFor(start, ctx.directory, ctx.worktree),
-    boundMs,
+    Math.max(0, deadline - performance.now()),
   ).catch((): StartDirectory => TIMED_OUT);
   return { start, capabilityStart };
 }

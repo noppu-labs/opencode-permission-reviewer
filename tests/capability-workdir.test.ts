@@ -201,6 +201,24 @@ describe("commandStarts", () => {
     expect(capability?.writeEffects.workspaceWrite.value).toBe(true);
   });
 
+  test("both lookups share one deadline", async () => {
+    const began = performance.now();
+    const starts = await commandStarts(req("rm foo", "sub"), ctx(), 120, {
+      startDirectoryFor: async (
+        r: PermissionRequest,
+        d: string,
+      ): Promise<StartDirectory> => {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        return startDirectoryFor(r, d);
+      },
+      capabilityStartFor: () => new Promise(() => {}),
+    });
+    const took = performance.now() - began;
+    expect(starts.start).toEqual({ directory: join(dir, "sub") });
+    expect(starts.capabilityStart.directory).toBeUndefined();
+    expect(took).toBeLessThan(190);
+  });
+
   test("a start that does not settle is unknown for both", async () => {
     const starts = await commandStarts(req("rm foo", "sub"), ctx(), 30, {
       startDirectoryFor: () => new Promise(() => {}),

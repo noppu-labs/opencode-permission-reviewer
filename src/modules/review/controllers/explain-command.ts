@@ -102,7 +102,7 @@ async function analysis(
 ): Promise<{ capability: unknown; policyTrace: unknown }> {
   if (request.permission === "bash" && command.trim()) {
     const parsedCmd = parseCommand(command);
-    // The same two starts a review computes: the stated workdir's real path, then its form under `directory`.
+    // The two starts a review computes for a stated workdir: its real path, then its form under `directory` (also the worktree here).
     const start = await capabilityStartFor(
       await startDirectoryFor(request, directory),
       directory,
