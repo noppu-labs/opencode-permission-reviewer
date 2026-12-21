@@ -78,7 +78,7 @@ describe("analyzeCapability effective commands", () => {
     ],
     [
       "pytest; crontab -e",
-      "persistence/high | persistence, repository code, persistence | executesCode,executesRepositoryCode,invokesExistingTestRunner,process.childProcesses,process.persistence",
+      "code-execution/medium | code-execution, repository code, persistence | executesCode,executesRepositoryCode,invokesExistingTestRunner,process.childProcesses,process.persistence",
     ],
     // setcap is not peeled, so it is both the segment head and the effective
     // command.

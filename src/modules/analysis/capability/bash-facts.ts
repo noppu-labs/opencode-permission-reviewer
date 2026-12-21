@@ -62,5 +62,8 @@ export function hasInlineCodeOption(
       return { interpreter: base, inline: true };
     }
   }
-  return { interpreter: base, inline: givesInlineProgram(tokens, base) };
+  return {
+    interpreter: base,
+    inline: givesInlineProgram(tokens, executableFamily(base)),
+  };
 }

@@ -83,6 +83,19 @@ export function classifyTestSubcommand(
     markTestRun(facts);
 }
 
+/** Whether the command is a package-manager form that only matches since
+ *  subcommands of two words and the short spellings were read:
+ *  `uv pip install`, `uv tool install`, `pnpm i`, `pnpm up`. */
+export function addsPackageForm(cmd: ShellToken[], base: string): boolean {
+  const sub = cmd[1]?.value ?? "";
+  if (base === "pnpm") return sub === "i" || sub === "up";
+  return (
+    base === "uv" &&
+    ["pip", "tool"].includes(sub) &&
+    cmd[2]?.value === "install"
+  );
+}
+
 export function classifyPackageManager(
   cmd: ShellToken[],
   base: string,

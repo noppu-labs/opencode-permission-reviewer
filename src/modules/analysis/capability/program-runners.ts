@@ -51,6 +51,7 @@ export function classifyCodeBuiltin(
   const operand = cmd.slice(1).find(({ value }) => !value.startsWith("-"));
   if (operand === undefined) return;
   facts.executesCode = true;
+  facts.newFormExecution = true;
   if (base === "eval") facts.createsAdHocCode = true;
   else if (mayBeInWorkspace(namedPath(operand), context))
     facts.executesRepositoryCode = true;
@@ -69,6 +70,7 @@ export function classifyPathRun(
   if (!isProgramPath(head.value)) return;
   if (isKnownExecutable(base)) return;
   facts.executesCode = true;
+  facts.newFormExecution = true;
   if (mayBeInWorkspace(namedPath(head), context))
     facts.executesRepositoryCode = true;
 }
@@ -96,6 +98,7 @@ export function classifyProgramRunner(
   const subcommand = cmd[1]?.value;
   if (!matches(PROGRAM_RUNNERS, base, subcommand)) return;
   facts.executesCode = true;
+  facts.newFormExecution = true;
   facts.childProcesses = true;
   if (matches(FETCHING_RUNNERS, base, subcommand)) facts.networkPossible = true;
   if (subcommand !== undefined && MANIFEST_RUNNERS.get(base)?.has(subcommand))

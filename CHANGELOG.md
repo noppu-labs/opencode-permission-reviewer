@@ -73,6 +73,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   persistence instead of code execution.
 - `pnpm up`/`i`, `bun a`/`i`, `uv tool install`, `uv pip install` and `go mod download`/`tidy` count as
   package management.
+- A command whose only code execution is one of these new forms keeps the class it had before:
+  `sudo ./x.sh` and `sudo npx x` stay privilege escalation, `nohup ./server` stays persistence.
+  Commands that already counted as code execution (`sudo python3 x.py`, `nohup python3 x.py`,
+  `sudo npm install`) keep their class.
 
 ### Fixed
 

@@ -7,8 +7,10 @@ import type { CapabilityFacts } from "./capability-facts.ts";
 import {
   classifyReadOnlyToolMutation,
   classifyRecognition,
+  isKnownExecutable,
 } from "./executable-recognition.ts";
 import {
+  addsPackageForm,
   type CommandContext,
   classifyInterpreter,
   classifyPackageManager,
@@ -49,7 +51,64 @@ export function classifyEffectiveCommand(
 ): void {
   const first = cmd[0];
   if (first === undefined) return;
-  const base = executableFamily(shellBasename(first.value));
+  const named = shellBasename(first.value);
+  // A name the classifiers know is classified as it is; a versioned one as its family.
+  const base = isKnownExecutable(named) ? named : executableFamily(named);
+  // The classifiers the command had before the later forms run on their own,
+  // so what they set can be told apart from what the later forms set.
+  const earlier = takeExecution(facts);
+  classifyEarlierForms(cmd, base, facts, context);
+  const executes =
+    facts.executesCode ||
+    facts.createsAdHocCode ||
+    (facts.invokesPackageLifecycle && !addsPackageForm(cmd, base));
+  // A versioned name reaches its classifiers only through its family.
+  if (executes && base === named) facts.establishedExecution = true;
+  else if (
+    facts.executesCode ||
+    facts.createsAdHocCode ||
+    facts.invokesPackageLifecycle
+  )
+    facts.newFormExecution = true;
+  giveBackExecution(facts, earlier);
+  classifyCodeBuiltin(cmd, base, facts, context);
+  classifyPathRun(cmd, base, facts, context);
+  classifyProgramRunner(cmd, base, facts);
+}
+
+interface ExecutionFacts {
+  executesCode: boolean;
+  createsAdHocCode: boolean;
+  invokesPackageLifecycle: boolean;
+}
+
+function takeExecution(facts: CapabilityFacts): ExecutionFacts {
+  const taken = {
+    executesCode: facts.executesCode,
+    createsAdHocCode: facts.createsAdHocCode,
+    invokesPackageLifecycle: facts.invokesPackageLifecycle,
+  };
+  facts.executesCode = false;
+  facts.createsAdHocCode = false;
+  facts.invokesPackageLifecycle = false;
+  return taken;
+}
+
+function giveBackExecution(
+  facts: CapabilityFacts,
+  taken: ExecutionFacts,
+): void {
+  facts.executesCode ||= taken.executesCode;
+  facts.createsAdHocCode ||= taken.createsAdHocCode;
+  facts.invokesPackageLifecycle ||= taken.invokesPackageLifecycle;
+}
+
+function classifyEarlierForms(
+  cmd: ShellToken[],
+  base: string,
+  facts: CapabilityFacts,
+  context: CommandContext,
+): void {
   const mutatesReadOnlyTool = classifyReadOnlyToolMutation(
     cmd,
     base,
@@ -58,9 +117,6 @@ export function classifyEffectiveCommand(
   );
   classifyRecognition(base, mutatesReadOnlyTool, facts);
   classifyInterpreter(cmd, base, facts, context);
-  classifyCodeBuiltin(cmd, base, facts, context);
-  classifyPathRun(cmd, base, facts, context);
-  classifyProgramRunner(cmd, base, facts);
   classifyTestRunner(base, facts);
   classifyTestSubcommand(cmd, base, facts);
   classifyPackageManager(cmd, base, facts);

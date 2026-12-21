@@ -19,16 +19,26 @@ function effectClass(facts: CapabilityFacts): ResolvedClass | undefined {
   if (facts.deletion) return ["destruction", "high"];
   if (facts.gitMutation) return ["git-mutation", "high"];
   if (facts.externalWrite) return ["external-write", "high"];
-  // Both outrank code execution, so a command that runs a program under them keeps their class.
-  if (facts.persistence) return ["persistence", "high"];
-  if (facts.privilegeEscalation) return ["privilege-escalation", "high"];
+  const outranking = outrankingNewForm(facts);
+  if (outranking !== undefined) return outranking;
   if (facts.createsAdHocCode || facts.executesCode)
     return ["code-execution", facts.createsAdHocCode ? "high" : "medium"];
   if (facts.invokesPackageLifecycle) return ["package-management", "high"];
+  if (facts.persistence) return ["persistence", "high"];
+  return undefined;
+}
+
+/** A program run only by a later-added form keeps the class it had before
+ *  those forms: persistence and privilege escalation outrank it. */
+function outrankingNewForm(facts: CapabilityFacts): ResolvedClass | undefined {
+  if (!facts.newFormExecution || facts.establishedExecution) return undefined;
+  if (facts.persistence) return ["persistence", "high"];
+  if (facts.privilegeEscalation) return ["privilege-escalation", "high"];
   return undefined;
 }
 
 function writeOrReadClass(facts: CapabilityFacts): ResolvedClass {
+  if (facts.privilegeEscalation) return ["privilege-escalation", "high"];
   if (facts.workspaceWrite) return ["workspace-write", "medium"];
   if (facts.temporaryWrite) return ["temporary-write", "high"];
   // An unrecognized executable is present: report unknown rather than

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { CapabilityActionClass } from "../src/kernel/reviewer-config.ts";
 import { analyzeCapability } from "../src/modules/analysis/capability/bash-analyzer.ts";
 import { parseCommand } from "../src/modules/analysis/capability/command-parser.ts";
 import type { CapabilityAssessment } from "../src/modules/analysis/capability/models/capability-types.ts";
@@ -273,5 +274,38 @@ describe("code execution forms", () => {
 
   test("uv tool subcommands other than install are not package installs", () => {
     expect(lifecycle(assess("uv tool list"))).toBe("unknown");
+  });
+});
+
+describe("class of a command that runs a program under a wrapper", () => {
+  test.each<[string, CapabilityActionClass]>([
+    ["sudo ./x.sh", "privilege-escalation"],
+    ["sudo npx x", "privilege-escalation"],
+    ["sudo uv pip install x", "privilege-escalation"],
+    ["sudo python3.12 x.py", "privilege-escalation"],
+    ["sudo python3.12 <<'EOF'\nprint(1)\nEOF", "privilege-escalation"],
+    ["sudo node22 <<'EOF'\nconsole.log(1)\nEOF", "privilege-escalation"],
+    ["nohup ./server", "persistence"],
+    ["./x.sh; crontab -e", "persistence"],
+    ["su -c 'nohup ./x.sh'", "persistence"],
+  ])("%s stays %s", (command, expected) => {
+    const a = assess(command);
+    expect(executes(a) === true || lifecycle(a) === true).toBe(true);
+    expect(a.actionClass.value).toBe(expected);
+  });
+
+  test.each<[string, CapabilityActionClass]>([
+    ["sudo python3 x.py", "code-execution"],
+    ["nohup python3 x.py", "code-execution"],
+    ["sudo npm install", "package-management"],
+    ["pytest; crontab -e", "code-execution"],
+    ["sudo bash x.sh", "code-execution"],
+    ["sudo python3 <<'EOF'\nprint(1)\nEOF", "code-execution"],
+    ["./x.sh; sudo python3 x.py", "code-execution"],
+    ["sudo python3 x.py; ./x.sh", "code-execution"],
+    ["./x.sh; nohup python3 x.py", "code-execution"],
+    ["sudo pnpm i; sudo npm install", "package-management"],
+  ])("%s keeps its earlier class %s", (command, expected) => {
+    expect(assess(command).actionClass.value).toBe(expected);
   });
 });

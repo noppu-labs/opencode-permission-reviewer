@@ -415,8 +415,11 @@ For a `bash` request, a command counts as running code (`executesCode`) when it 
 count as ad hoc code. A `source` file or program path counts as repository code when it may be
 inside the workspace; where its directory is one of several candidates or unknown, it may be, so it
 does. Runners that download what they run also set the possible-network fact. When a command also
-deletes, writes outside the workspace, mutates git, escalates privilege or persists, that class
-is reported rather than code execution.
+deletes, writes outside the workspace or mutates git, that class is reported rather than code
+execution. When the only code execution in a command is one of the forms above (a program path, a
+runner, `eval`, a versioned name), privilege escalation and persistence are reported rather than code
+execution (`sudo ./x.sh`, `nohup ./server`), the class those commands had before these forms counted.
+Commands that already ran code, such as `sudo python3 x.py`, are classed as before.
 
 Limits: a runner's subcommand is read from the word right after it, so `npm --prefix dir start`
 is not seen as `npm start`; a program named by a variable (`$CMD`) has no path to read.
