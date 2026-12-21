@@ -329,12 +329,40 @@ provider and lowering them hides evidence, so only global configuration may chan
 Project and inline values of the wrong type, including `null`, are ignored. They are never
 normalized back to defaults.
 
+## Live reload (V2)
+
+On V2, `enforcementMode`, `reviewBudgetMs` and `debug` take effect at the next review after the
+global or project config file changes, with no restart. The server re-runs the same loader as at
+startup when either file changes, so inline options, the project layer and the trust boundary
+apply as they did. Every other key, including `escalationMode`, `model`, `variant`,
+`escalationReviewer`, `timeoutMs`, the thresholds and `audit`, still loads once at startup. V1
+loads everything at startup.
+
+- Each review keeps the config it started with. A file edit during a review applies to the next
+  one, and the review's audit record carries the hash of the config that decided it. The hash is
+  taken over the config with sorted keys and includes the `emergencyBrake` settings in force, so a
+  config reached by an edit hashes the same as that config loaded at startup, and it differs from
+  hashes in older audit records.
+- A reload never relaxes a live setting because a source stopped being usable. A global or project
+  file that is malformed or unreadable, or that was read earlier and is now missing, keeps the last
+  good `enforcementMode`, `reviewBudgetMs` and `debug` and reports a degradation, so automatic
+  approval stays off until a readable file returns. A value in the global file that the loader
+  would replace with a default (for example a mistyped `enforcementMode`) keeps that setting's last
+  good value. A file that was absent at startup and is still absent uses the defaults.
+- Removing a key from a readable file returns it to the default.
+- On V2 the `status` RPC reports the live `configDegraded` and the live hash. `configWarnings`,
+  `model` and `variant` are those of startup.
+- A reload prints the loader's warnings about an unusable file, an invalid escalation reviewer or
+  dropped policy rules, on each edit of either file. The per-value warnings are not printed again.
+
 ## Degraded config
 
 A config file that exists but cannot be honored fails closed on the trusted side. Any of these
 marks the run as degraded:
 
-- A malformed or unreadable global config.
+- A malformed or unreadable global config. A running V2 session that meets this after an edit keeps
+  its last good live settings (see [Live reload](#live-reload-v2)) and stays degraded until the file
+  is fixed.
 - Trusted `policyRules` dropped by validation.
 - An invalid `escalationReviewer`, `enforcementMode`, or `escalationMode` in the global config.
 - An invalid `systemOneProvider` in the global config or trusted inline options.

@@ -11,7 +11,9 @@ import { DEFAULT_EMERGENCY_BRAKE } from "../src/kernel/emergency-brake-settings.
 import type { HandoffInfo, OnHandoff } from "../src/kernel/review-handoff.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
+import { liveSettingsOf } from "../src/modules/config/models/live-keys.ts";
 import type { BrakeSettingsSource } from "../src/modules/config/services/brake-settings-source.ts";
+import type { LiveSettingsSource } from "../src/modules/config/services/live-settings-source.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
 import type { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { config, decision, defined } from "./helpers.ts";
@@ -59,6 +61,10 @@ export interface FixtureOptions {
   /** Announced through the hook before the fake backend returns. */
   handoff?: HandoffInfo;
   backendDispose?: () => Promise<void>;
+  /** Replaces the live settings, which otherwise stay those of the startup config. */
+  liveSettings?: LiveSettingsSource;
+  /** Makes the backend fail after `delay`. */
+  fail?: Error;
   /** Replaces the fixed default-settings source, so no test reads ~/.config. */
   brakeSettings?: BrakeSettingsSource;
 }
@@ -146,6 +152,10 @@ export async function fixture(
         reviewBudgetMs: options.budget ?? 5000,
         ...options.config,
       }),
+    liveSettings: (_context: unknown, startup: () => ReviewerConfig) =>
+      options.liveSettings ?? {
+        current: () => liveSettingsOf(startup()),
+      },
     brakeSettings: () =>
       options.brakeSettings ?? { current: () => DEFAULT_EMERGENCY_BRAKE },
     connect: async () => {
@@ -168,6 +178,7 @@ export async function fixture(
         options.inspect?.(evidence);
         if (options.handoff) onHandoff?.(options.handoff);
         await options.delay;
+        if (options.fail) throw options.fail;
         return (
           options.result ?? {
             kind: "allow",

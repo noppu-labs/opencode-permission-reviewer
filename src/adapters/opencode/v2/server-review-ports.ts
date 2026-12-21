@@ -30,7 +30,7 @@ async function collectEvidence(
       reader: createV2ContextReader(client, run.attempt.signal),
       directory: server.directory,
       worktree: server.ctx.location.project.directory,
-      config: server.config,
+      config: run.config,
       scriptRegistry: server.scriptRegistry,
       ...(server.askDecisions ? { askDecisions: server.askDecisions } : {}),
     },

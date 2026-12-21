@@ -1,11 +1,13 @@
 // The V2 server's state for one setup: the loaded config and its services,
 // the pending reviews, the retained tool inputs, and the notifications and UI
 // statuses the hooks share.
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { Plugin } from "@opencode/plugin";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
+import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { createAuditWriter } from "../../../modules/audit/services/audit.ts";
 import type { BrakeSettingsSource } from "../../../modules/config/services/brake-settings-source.ts";
+import type { LiveSettingsSource } from "../../../modules/config/services/live-settings-source.ts";
 import type { loadResolvedConfig } from "../../../modules/config/services/loader.ts";
 import { isSystemOneReviewerModel } from "../../../modules/config/services/reviewer-model.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
@@ -26,6 +28,8 @@ export interface ServerServices {
   connect: typeof resolveV2Host;
   createBackend(context: Context, config: Config): V2ReviewBackend;
   brakeSettings(): BrakeSettingsSource;
+  /** Called before the startup load, so the watched files are keyed first. */
+  liveSettings(context: Context, startup: () => Config): LiveSettingsSource;
 }
 
 export interface PendingReview {
@@ -39,6 +43,10 @@ export interface ReviewRun {
   readonly input: PermissionEvaluation;
   readonly attempt: ReviewAttempt;
   readonly budget: number;
+  readonly config: ReviewerConfig;
+  readonly configHash: string;
+  /** Set when the review config could not be built; the review then fails safe. */
+  readonly setupError?: unknown;
   actionSnapshot?: string;
   normalized?: NormalizedReviewRequest;
   envelope?: ReviewEnvelope;
@@ -51,6 +59,7 @@ export interface ServerState {
   readonly config: Config;
   readonly systemOneReviewer: boolean;
   readonly brakeSettings: BrakeSettingsSource;
+  readonly liveSettings: LiveSettingsSource;
   readonly generation: string;
   readonly identity: string;
   readonly backend: V2ReviewBackend;
@@ -68,7 +77,6 @@ export interface ServerState {
   readonly subscription: AbortController;
   readonly log: Logger;
   readonly audit: ReturnType<typeof createAuditWriter>;
-  readonly effectiveConfigHash: string;
   readonly registrations: Array<{ dispose(): Promise<void> }>;
 }
 
@@ -77,6 +85,7 @@ export function createServerState(
   services: ServerServices,
 ): ServerState {
   const directory = ctx.location.directory;
+  const liveSettings = services.liveSettings(ctx, () => config);
   const config = services.loadConfig(ctx.options, directory, "unknown");
   const systemOneReviewer = isSystemOneReviewerModel(
     config.model,
@@ -96,6 +105,7 @@ export function createServerState(
     config,
     systemOneReviewer,
     brakeSettings: services.brakeSettings(),
+    liveSettings,
     generation,
     identity,
     backend,
@@ -113,9 +123,6 @@ export function createServerState(
     subscription: new AbortController(),
     log,
     audit: createAuditWriter(config, log),
-    effectiveConfigHash: createHash("sha256")
-      .update(JSON.stringify(config))
-      .digest("hex"),
     registrations: [],
   };
 }
