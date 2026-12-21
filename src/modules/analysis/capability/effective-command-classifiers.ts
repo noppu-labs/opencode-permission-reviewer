@@ -52,10 +52,9 @@ export function classifyEffectiveCommand(
   const first = cmd[0];
   if (first === undefined) return;
   const named = shellBasename(first.value);
-  // A name the classifiers know is classified as it is; a versioned one as its family.
   const base = isKnownExecutable(named) ? named : executableFamily(named);
-  // The classifiers the command had before the later forms run on their own,
-  // so what they set can be told apart from what the later forms set.
+  // The classifiers that predate the program-path, runner, `eval` and
+  // versioned-name forms run on their own, so what they set can be told apart.
   const earlier = takeExecution(facts);
   classifyEarlierForms(cmd, base, facts, context);
   const executes =
@@ -76,11 +75,10 @@ export function classifyEffectiveCommand(
   classifyProgramRunner(cmd, base, facts);
 }
 
-interface ExecutionFacts {
-  executesCode: boolean;
-  createsAdHocCode: boolean;
-  invokesPackageLifecycle: boolean;
-}
+type ExecutionFacts = Pick<
+  CapabilityFacts,
+  "executesCode" | "createsAdHocCode" | "invokesPackageLifecycle"
+>;
 
 function takeExecution(facts: CapabilityFacts): ExecutionFacts {
   const taken = {

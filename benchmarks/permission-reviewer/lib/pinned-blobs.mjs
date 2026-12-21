@@ -161,7 +161,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/command-parser.ts":
     "b5ee8072a69eb9ebeff43a6cb044e3bd18b9164a",
   "src/modules/analysis/capability/bash-analyzer.ts":
-    "d1a0d730a9c0db6ca71e847f576cb55826143d78",
+    "272d70b15e3c8ce98911bd8680aafadff9e35d2e",
   "src/modules/analysis/capability/bash-command-tables.ts":
     "a3595f6467e299051ed9aa7bca26e3a19aee691a",
   "src/modules/analysis/capability/bash-facts.ts":
@@ -250,21 +250,21 @@ export const PINNED_BLOBS = {
   "src/modules/reviewer/services/system-one-results.ts":
     "5b83675ff9e26453bbd32633bb9c27b58e108315",
   "src/modules/analysis/capability/capability-facts.ts":
-    "d42200eab39f03698089e07cd1624592b066efd9",
+    "b8ec6a414a9a18cbbc9babc674a414212d389cbd",
   "src/modules/analysis/capability/capability-report.ts":
     "af5c6ddf1ee9e541ec9a83f60805f6d5514d4c81",
   "src/modules/analysis/capability/segment-heads.ts":
     "9b513db95b058fd30e88e55c65eea0428eb4615a",
   "src/modules/analysis/capability/action-class.ts":
-    "2d0282d6cbb28fa345c039ebf841114eeac6a6d7",
+    "762fddac36834b160934c3a1c2f2fe7c7582a56a",
   "src/modules/analysis/capability/sensitive-path-reads.ts":
     "ce931101b619252f9373ef1af89e0a00f1e51cdc",
   "src/modules/analysis/capability/effective-command-classifiers.ts":
-    "fdd9d6e5a3f58032c9aedb8d809b4bcd202f31e1",
+    "fb10e3a87aa44886be7dd595d8cea2db1156b559",
   "src/modules/analysis/capability/executable-recognition.ts":
     "93424a543900b294eaa396430b200fd10661342b",
   "src/modules/analysis/capability/execution-classifiers.ts":
-    "0ea8f79e89d96bab47b54adcb10b697cca5f2525",
+    "a7f12f9e8b454e6160e4e2be178155ad33cb2d22",
   "src/modules/analysis/capability/file-effect-classifiers.ts":
     "1dd870d27834f39c1375af51b70add602c438f22",
   "src/modules/analysis/capability/network-classifiers.ts":

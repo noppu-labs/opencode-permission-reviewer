@@ -406,10 +406,12 @@ For a `bash` request, a command counts as running code (`executesCode`) when it 
 
 - an interpreter, including versioned names (`python3.12`, `node22`, `ruby3.2`, `pip3.12`, `pytest-3`),
   which are read as the tool they version;
-- `eval`, `source` or `.`;
+- `eval`, `source` or `.`, also after `builtin` and with a process substitution as the operand
+  (`source <(cmd)`);
 - a program run by path (`./x.sh`, `/opt/tool/run`), when no classifier knows the program;
 - a package runner: `npx`, `bunx`, `uvx`, `uv run`, `pnpm dlx`, `yarn dlx`, `bun x`, `pipx run`,
-  `poetry run`, `bundle exec`, and `npm`/`pnpm`/`yarn` `start`, `restart`, `stop` and `run-script`.
+  `poetry run`, `bundle exec`, `npm x`, `npm` `start`, `restart`, `stop` and `run-script`, and
+  `pnpm`/`yarn` `start`.
 
 `eval` and a program given inline (`-c`, `-e`, `-p`, `--print`, `-r` for `php`, `deno eval`) also
 count as ad hoc code. A `source` file or program path counts as repository code when it may be
@@ -421,8 +423,15 @@ runner, `eval`, a versioned name), privilege escalation and persistence are repo
 execution (`sudo ./x.sh`, `nohup ./server`), the class those commands had before these forms counted.
 Commands that already ran code, such as `sudo python3 x.py`, are classed as before.
 
+A command that installs packages and also runs a program path or a runner (`npm install && ./x.sh`)
+is classed `code-execution`, as `npm install && python3 x.py` already was, so a rule keyed on the
+action class `package-management` does not match it.
+
 Limits: a runner's subcommand is read from the word right after it, so `npm --prefix dir start`
-is not seen as `npm start`; a program named by a variable (`$CMD`) has no path to read.
+is not seen as `npm start`; a program named by a variable (`$CMD`) has no path to read; a program
+path that is a glob or a brace expansion (`./*.sh`, `./{a,b}.sh`) is not counted. Inside a `sh -c`
+string, a command after a word that opens a substitution is read as the rest of that word, so a
+program path there (`sh -c 'echo $(date); ./x.sh'`) is not counted.
 
 ### Evidence and intent
 

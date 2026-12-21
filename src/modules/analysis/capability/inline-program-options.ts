@@ -3,13 +3,15 @@
 import { OPTIONS_WITH_VALUE } from "../walk/interpreter-options.ts";
 import { INTERPRETER_SPECS } from "../walk/interpreter-specs.ts";
 
+const JS_INLINE = /^(?:--(?:eval|print)(?:=|$)|-[pe]{1,2}$)/;
+
 /** Options that carry the program, per interpreter family. Clusters read
  *  letter by letter (`-ic`, `-ne`); a leading letter that starts an option
  *  with its own value (`-Mstrict`, `-Wignore`) is left out. */
 const INLINE_PROGRAM_OPTION: Readonly<Record<string, RegExp>> = {
-  node: /^(?:--(?:eval|print)(?:=|$)|-[pe]{1,2}$)/,
-  bun: /^(?:--(?:eval|print)(?:=|$)|-[pe]{1,2}$)/,
-  tsx: /^(?:--(?:eval|print)(?:=|$)|-[pe]{1,2}$)/,
+  node: JS_INLINE,
+  bun: JS_INLINE,
+  tsx: JS_INLINE,
   python: /^-(?![WXm])[A-Za-z]*c/,
   perl: /^-(?![MImdDCVxTtWwX])[A-Za-z]*[eE]/,
   ruby: /^-(?![IrCxKWEdwv])[A-Za-z]*e/,

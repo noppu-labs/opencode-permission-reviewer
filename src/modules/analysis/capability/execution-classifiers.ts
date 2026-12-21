@@ -20,6 +20,9 @@ export interface CommandContext extends AnalysisRoots {
   /** The command is the rest of a word after a substitution, which the lexer
    *  split out of it (`$(pwd)/src`), not a command of its own. */
   afterSubstitution?: boolean;
+  /** A process substitution (`<(…)`) follows the command: the operand the lexer
+   *  split out of it (`source <(cmd)`). */
+  operandSubstitution?: boolean;
 }
 
 const CHILD_PROCESS_INTERPRETERS = [
@@ -83,9 +86,8 @@ export function classifyTestSubcommand(
     markTestRun(facts);
 }
 
-/** Whether the command is a package-manager form that only matches since
- *  subcommands of two words and the short spellings were read:
- *  `uv pip install`, `uv tool install`, `pnpm i`, `pnpm up`. */
+/** Whether the command is `pnpm i`, `pnpm up`, `uv pip install` or
+ *  `uv tool install`, which no package-manager classifier matched before. */
 export function addsPackageForm(cmd: ShellToken[], base: string): boolean {
   const sub = cmd[1]?.value ?? "";
   if (base === "pnpm") return sub === "i" || sub === "up";

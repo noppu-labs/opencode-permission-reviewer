@@ -28,8 +28,8 @@ function effectClass(facts: CapabilityFacts): ResolvedClass | undefined {
   return undefined;
 }
 
-/** A program run only by a later-added form keeps the class it had before
- *  those forms: persistence and privilege escalation outrank it. */
+/** A command whose only code execution is a program path, a runner, `eval` or
+ *  a versioned name keeps its persistence or privilege-escalation class. */
 function outrankingNewForm(facts: CapabilityFacts): ResolvedClass | undefined {
   if (!facts.newFormExecution || facts.establishedExecution) return undefined;
   if (facts.persistence) return ["persistence", "high"];

@@ -23,12 +23,13 @@ export interface CapabilityFacts {
   createsAdHocCode: boolean;
   invokesTestRunner: boolean;
   invokesPackageLifecycle: boolean;
-  /** A form added after the others set a code-execution or package fact
-   *  (a program run by path, a package runner, `eval`, a versioned tool name). */
+  /** A program path, package runner, `eval`, `source` or versioned tool name
+   *  set a code-execution or package fact. */
   newFormExecution: boolean;
-  /** One of the earlier forms set one (an interpreter, a test runner, a
-   *  package install). Together with `newFormExecution` it tells whether
-   *  every such fact came from the later forms. */
+  /** An interpreter, test runner, package install or heredoc interpreter set
+   *  one. With `newFormExecution` it tells whether every such fact came from
+   *  the forms above. Every place that sets an execution fact for an earlier
+   *  form must also set this one. */
   establishedExecution: boolean;
   temporaryWrite: boolean;
   workspaceWrite: boolean;

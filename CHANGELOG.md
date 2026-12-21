@@ -67,16 +67,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `pnpm dlx`, `npm start`, …) and versioned tools (`python3.12`, `node22`, `pip3.12`, `pytest-3`)
   now count as code execution in the capability facts, and more inline-program spellings
   (`node -p`, `python3 -ic`, `ruby -ne`, `php -r`, `deno eval`) count as ad hoc code. Rules keyed on
-  `executesCode` match them. The built-in profile rules are not active by default, so default routing
-  is unchanged; with them enabled, a read-only actor's use of these forms goes to manual review.
-- A command that runs a program under `sudo` or `nohup` is classed as privilege escalation or
-  persistence instead of code execution.
-- `pnpm up`/`i`, `bun a`/`i`, `uv tool install`, `uv pip install` and `go mod download`/`tidy` count as
-  package management.
+  `executesCode` match them. The new facts and the action class also appear in the reviewer prompt and
+  the audit record, and user rules on them match. Routing by the built-in profile rules is unchanged
+  by default, since those rules are not active; with them enabled, a read-only actor's use of these
+  forms goes to manual review. `source`, `.` and `eval` with a process substitution
+  (`source <(cmd)`) and after `builtin` count too.
 - A command whose only code execution is one of these new forms keeps the class it had before:
   `sudo ./x.sh` and `sudo npx x` stay privilege escalation, `nohup ./server` stays persistence.
-  Commands that already counted as code execution (`sudo python3 x.py`, `nohup python3 x.py`,
+  Commands that already ran code or a package install (`sudo python3 x.py`, `nohup python3 x.py`,
   `sudo npm install`) keep their class.
+- A command that installs packages and also runs a program path or a runner (`npm install && ./x.sh`)
+  is now classed `code-execution` instead of `package-management`, as `npm install && python3 x.py`
+  already was. A rule keyed on the action class `package-management` no longer matches such a command.
+- `pnpm up`/`i`, `bun a`/`i`, `uv tool install`, `uv pip install` and `go mod download`/`tidy` count as
+  package management.
 
 ### Fixed
 

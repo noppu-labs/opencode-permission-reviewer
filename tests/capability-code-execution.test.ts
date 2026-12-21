@@ -3,6 +3,7 @@ import type { CapabilityActionClass } from "../src/kernel/reviewer-config.ts";
 import { analyzeCapability } from "../src/modules/analysis/capability/bash-analyzer.ts";
 import { parseCommand } from "../src/modules/analysis/capability/command-parser.ts";
 import type { CapabilityAssessment } from "../src/modules/analysis/capability/models/capability-types.ts";
+import { executableFamily } from "../src/modules/analysis/walk/executable-family.ts";
 
 const DIR = "/home/user/project";
 
@@ -307,5 +308,150 @@ describe("class of a command that runs a program under a wrapper", () => {
     ["sudo pnpm i; sudo npm install", "package-management"],
   ])("%s keeps its earlier class %s", (command, expected) => {
     expect(assess(command).actionClass.value).toBe(expected);
+  });
+});
+
+describe("code builtins with a process substitution operand", () => {
+  test.each([
+    "source <(kubectl completion bash)",
+    ". <(cat x)",
+    "eval <(x)",
+    "sh -c 'source <(x)'",
+    "sudo source <(x)",
+  ])("%s executes code", (command) => {
+    expect(executes(assess(command))).toBe(true);
+  });
+
+  test("a builtin with no operand and no substitution runs nothing", () => {
+    expect(executes(assess("source; ls"))).toBe("unknown");
+    expect(executes(assess("source"))).toBe("unknown");
+  });
+
+  test("eval with a process substitution creates ad hoc code", () => {
+    expect(adHoc(assess("eval <(x)"))).toBe(true);
+  });
+});
+
+describe("builtin before a code builtin", () => {
+  test.each([
+    "builtin source ./x.sh",
+    "builtin . ./x.sh",
+    'builtin eval "$X"',
+    "builtin -- source ./x.sh",
+    "\\builtin eval x",
+  ])("%s executes code like the form without builtin", (command) => {
+    expect(executes(assess(command))).toBe(true);
+    expect(assess(command).actionClass.value).toBe("code-execution");
+  });
+
+  test("builtin eval creates ad hoc code and builtin source reads the repository", () => {
+    expect(adHoc(assess("builtin eval x"))).toBe(true);
+    expect(repository(assess("builtin source ./x.sh"))).toBe(true);
+  });
+
+  test("builtin before another builtin runs nothing", () => {
+    expect(executes(assess("builtin cd x"))).toBe("unknown");
+  });
+});
+
+describe("program path heads", () => {
+  test.each(["./.", "./..", "../..", "/tmp/.."])(
+    "%s is a directory",
+    (head) => {
+      expect(executes(assess(head))).toBe("unknown");
+    },
+  );
+
+  test.each(['"./x.sh"', "'./my dir/x.sh'", '"./a=b/x.sh"'])(
+    "a quoted head %s is a program",
+    (head) => {
+      expect(executes(assess(head))).toBe(true);
+    },
+  );
+
+  test.each(["/usr/bin/ls -la", "/bin/echo hi", "/usr/bin/git status"])(
+    "%s runs a program a classifier knows",
+    (command) => {
+      expect(executes(assess(command))).toBe("unknown");
+    },
+  );
+
+  test("a location on the network is not a program", () => {
+    expect(executes(assess("https://x.io/a.sh"))).toBe("unknown");
+  });
+
+  test("a quoted tilde is a directory named ~, an unquoted one is home", () => {
+    expect(repository(assess('"~/x.sh"'))).toBe(true);
+    expect(repository(assess("~/x.sh"))).not.toBe(true);
+  });
+});
+
+describe("wrapper class for code builtins", () => {
+  test.each(["sudo eval x", "sudo source ./e.sh", "sudo . ./e.sh"])(
+    "%s stays privilege escalation",
+    (command) => {
+      expect(assess(command).actionClass.value).toBe("privilege-escalation");
+    },
+  );
+
+  test("nohup source keeps persistence", () => {
+    expect(assess("nohup source ./e.sh").actionClass.value).toBe("persistence");
+  });
+});
+
+describe("known limits of the program path rule", () => {
+  test("a program path after an earlier substitution in the same command string is not counted", () => {
+    expect(executes(assess("sh -c 'echo $(date); ./x.sh'"))).toBe("unknown");
+  });
+
+  test("a program path at the top level after a substitution is counted", () => {
+    expect(executes(assess("echo $(date); ./x.sh"))).toBe(true);
+  });
+});
+
+describe("established execution is set wherever an earlier form set a fact", () => {
+  test.each([
+    "python3 <<'EOF'\nprint(1)\nEOF",
+    "bash <<'EOF'\necho 1\nEOF",
+    "cat x | python3 -",
+    "python3 -c x",
+    "pytest",
+    "npm test",
+    "npm install",
+    "bun x tsc",
+  ])("sudo %s keeps its earlier class", (command) => {
+    const plain = assess(command).actionClass.value;
+    expect(["code-execution", "package-management"]).toContain(plain);
+    expect(assess(`sudo ${command}`).actionClass.value).toBe(plain);
+    expect(assess(`nohup ${command}`).actionClass.value).toBe(plain);
+  });
+});
+
+describe("executable family", () => {
+  test.each([
+    "python3.12",
+    "python3",
+    "python",
+    "pypy3",
+    "node22",
+    "node",
+    "ruby3.2",
+    "pip3.12",
+    "pip3",
+    "pytest-3",
+    "py.test-3.1",
+    "pytest",
+    "ls",
+    "",
+  ])("%s maps to a family that maps to itself", (name) => {
+    const family = executableFamily(name);
+    expect(executableFamily(family)).toBe(family);
+  });
+
+  test("a versioned name read as its family keeps the spans of the word it was", () => {
+    // The stdin readers look at the head's value only.
+    expect(adHoc(assess("python3.12 <<'EOF'\nprint(1)\nEOF"))).toBe(true);
+    expect(adHoc(assess("python3.12 -"))).not.toBe(true);
+    expect(adHoc(assess("'python3.12' <<'EOF'\nprint(1)\nEOF"))).toBe(true);
   });
 });

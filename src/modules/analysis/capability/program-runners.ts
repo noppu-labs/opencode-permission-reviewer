@@ -1,5 +1,6 @@
 // Code-execution classifiers for the forms that run something else: eval and source, programs run by path, and package runners.
 
+import { shellBasename } from "../shell/shell-lexer.ts";
 import type { ShellToken } from "../shell/shell-token.ts";
 import {
   CODE_BUILTINS,
@@ -18,15 +19,30 @@ const URL_HEAD = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
  *  digit, underscore or dot (so a lone `}` left by a split expansion is not one). */
 const FILE_NAME = /^(?=.*[\w.])[\w.+@%~${}-]+$/;
 
+/** The name of a directory entry that is no program: `.` and `..`. */
+const DOTS_ONLY = /^\.+$/;
+
 /** Whether a head reads as a path to a program. Heads the lexer produces
  *  from other text do not: the text of a command substitution, a word with
  *  blanks, an option or an assignment, a location on the network, or a path
  *  whose last component is not a file name. */
-function isProgramPath(head: string): boolean {
-  if (!head.includes("/") || head.startsWith("-") || /[\s=]/.test(head))
-    return false;
+function isProgramPath(head: string, quoted: boolean): boolean {
+  if (!head.includes("/") || head.startsWith("-")) return false;
+  // A quoted word is one word as written, blanks and `=` included.
+  if (!quoted && /[\s=]/.test(head)) return false;
   if (URL_HEAD.test(head) || /\$\(|`/.test(head)) return false;
-  return FILE_NAME.test(head.slice(head.lastIndexOf("/") + 1));
+  const name = head.slice(head.lastIndexOf("/") + 1);
+  if (DOTS_ONLY.test(name)) return false;
+  return quoted ? name !== "" && !/[\\/]/.test(name) : FILE_NAME.test(name);
+}
+
+/** Whether the word was quoted whole. */
+function isQuoted(token: ShellToken): boolean {
+  return (
+    token.spans !== undefined &&
+    token.spans.length > 0 &&
+    token.spans.every(({ quoted }) => quoted)
+  );
 }
 
 /** A word that names a path. A quoted leading `~` is a directory named `~`
@@ -46,14 +62,23 @@ export function classifyCodeBuiltin(
   facts: CapabilityFacts,
   context: CommandContext,
 ): void {
+  if (base === "builtin") {
+    const rest = cmd.slice(cmd[1]?.value === "--" ? 2 : 1);
+    const named = rest[0];
+    if (named !== undefined)
+      classifyCodeBuiltin(rest, shellBasename(named.value), facts, context);
+    return;
+  }
   if (!CODE_BUILTINS.has(base)) return;
-  // Without an operand there is nothing to run.
   const operand = cmd.slice(1).find(({ value }) => !value.startsWith("-"));
-  if (operand === undefined) return;
+  if (operand === undefined && context.operandSubstitution !== true) return;
   facts.executesCode = true;
   facts.newFormExecution = true;
   if (base === "eval") facts.createsAdHocCode = true;
-  else if (mayBeInWorkspace(namedPath(operand), context))
+  else if (
+    operand !== undefined &&
+    mayBeInWorkspace(namedPath(operand), context)
+  )
     facts.executesRepositoryCode = true;
 }
 
@@ -67,7 +92,7 @@ export function classifyPathRun(
 ): void {
   const head = cmd[0];
   if (head === undefined || context.afterSubstitution === true) return;
-  if (!isProgramPath(head.value)) return;
+  if (!isProgramPath(head.value, isQuoted(head))) return;
   if (isKnownExecutable(base)) return;
   facts.executesCode = true;
   facts.newFormExecution = true;
