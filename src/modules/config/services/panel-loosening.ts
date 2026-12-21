@@ -8,11 +8,27 @@ import {
 
 /** One sentence on what stops happening, shown before a change that removes a
  *  safeguard. Separate from the brake copy in the UI. */
-const LOOSENING_COPY: Readonly<Record<PanelKey, string>> = {
+const LOOSENING_COPY: Readonly<Partial<Record<PanelKey, string>>> = {
   enforcementMode:
     "Observe mode audits policy decisions but never enforces policy rules or actor gates.",
   escalationMode:
     "Escalations will wait for you instead of being denied, so an unattended session can stall on a prompt.",
+  systemOneEscalation:
+    "System One escalations will go to the escalation reviewer first, which can allow them instead of asking you.",
+  systemOneDenialReview:
+    "Uncertain System One denials will be sent to the escalation reviewer, which can allow them.",
+  confidenceThreshold:
+    "A lower threshold lets the reviewer's allow or deny stand with less confidence, so fewer decisions come to you.",
+  systemOneConfidenceThreshold:
+    "A lower floor lets System One decisions stand with less confidence, so fewer escalate to you.",
+  systemOneReasoningThreshold:
+    "A lower threshold sends more System One escalations to the reasoning reviewer, which can allow them, instead of to you.",
+  systemOneSupportingConfidenceThreshold:
+    "A lower threshold lets System One allow when its weakest supporting classification is less certain.",
+  systemOneScopeAlignmentThreshold:
+    "A lower threshold lets System One allow when the intent-scope signal (withinIntentScope) is weaker.",
+  systemOneIncompleteEvidenceConfidenceThreshold:
+    "A lower threshold lets System One allow with less outcome confidence when it rates the evidence incomplete.",
 };
 
 function loosens(spec: KeySpec, from: unknown, to: unknown): boolean {

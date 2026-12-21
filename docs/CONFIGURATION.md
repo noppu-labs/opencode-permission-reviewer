@@ -273,7 +273,7 @@ cannot be parsed gives the defaults too (everything on).
   the `status` RPC reports the live one.
 - **Editing.** Edit the file by hand, or use [`/permission-reviewer`](TUI.md#permissions-menu-v2) on V2.
   The menu writes only the global file, keeps its comments and other keys, and applies the
-  `enforcementMode` and `escalationMode` changes it makes when OpenCode restarts.
+  settings changes it makes when OpenCode restarts.
   An agent request that touches the global config always goes to you; see
   [Safety](SAFETY.md#protected-global-config).
 

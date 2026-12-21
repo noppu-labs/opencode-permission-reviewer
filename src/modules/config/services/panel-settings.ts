@@ -4,12 +4,15 @@ import {
   type KeySpec,
   type NonEmptyPath,
   PANEL_KEYS,
+  type PanelChoice,
   type PanelEdit,
   type PanelKey,
   type PanelSettings,
   type PanelValueOf,
 } from "../models/panel-keys.ts";
 import { resolveConfig } from "./config.ts";
+import { valueProblem } from "./panel-values.ts";
+import { isSystemOneReviewerModel } from "./reviewer-model.ts";
 
 const KEYS = Object.keys(PANEL_KEYS) as PanelKey[];
 
@@ -38,48 +41,6 @@ function isNonEmpty(path: readonly string[]): path is NonEmptyPath {
 function nest(path: NonEmptyPath, value: unknown): Record<string, unknown> {
   const [head, ...rest] = path;
   return { [head]: isNonEmpty(rest) ? nest(rest, value) : value };
-}
-
-function describeBounds(spec: KeySpec & { kind: "int" | "number" }): string {
-  const noun = spec.kind === "int" ? "an integer" : "a number";
-  return `${noun} from ${spec.min} to ${spec.max}`;
-}
-
-function numberProblem(
-  key: string,
-  spec: KeySpec & { kind: "int" | "number" },
-  value: unknown,
-): string | undefined {
-  const typed =
-    typeof value === "number" &&
-    (spec.kind === "int" ? Number.isInteger(value) : Number.isFinite(value));
-  return typed && value >= spec.min && value <= spec.max
-    ? undefined
-    : `${key} must be ${describeBounds(spec)}`;
-}
-
-export function valueProblem(
-  key: string,
-  spec: KeySpec,
-  value: unknown,
-): string | undefined {
-  switch (spec.kind) {
-    case "enum":
-      return typeof value === "string" && spec.options.includes(value)
-        ? undefined
-        : `${key} must be one of ${spec.options.join(", ")}`;
-    case "bool":
-      return typeof value === "boolean"
-        ? undefined
-        : `${key} must be on or off`;
-    case "int":
-    case "number":
-      return numberProblem(key, spec, value);
-    case "text":
-      return typeof value === "string" && value.trim() !== ""
-        ? undefined
-        : `${key} must be non-empty text`;
-  }
 }
 
 function isPanelValueOf<K extends PanelKey>(
@@ -118,18 +79,36 @@ export function resolvePanelSettings(
   return panelSettingsOf(resolveConfig(raw));
 }
 
-/** The set edit for `key` and `value`, or the message that refuses it: a value
- *  the table does not allow, or one the loader would not keep. */
-export function setEditOf<K extends PanelKey>(
+/** The edit, or the message that refuses it (not allowed by the table, or dropped by the loader). */
+export function editOf<K extends PanelKey>(
   key: K,
-  value: unknown,
+  choice: PanelChoice,
 ): PanelEdit | string {
+  if (choice.kind === "unset") {
+    const unset: PanelEdit = { kind: "unset", key };
+    return validatePanelEdit(unset) ?? unset;
+  }
+  const { value } = choice;
   if (!isPanelValueOf(key, value)) {
     return valueProblem(key, specOf(key), value) ?? `${key} was not understood`;
   }
   // The predicate proved `value` fits `key`; TypeScript cannot pair them across the union.
   const edit = { kind: "set", key, value } as PanelEdit;
   return validatePanelEdit(edit) ?? edit;
+}
+
+export const CHANGED =
+  "the settings file changed while saving; open the section again and retry";
+
+export function changedSince(
+  raw: Record<string, unknown>,
+  edit: PanelEdit,
+  expected: PanelSettings | undefined,
+): boolean {
+  return (
+    expected !== undefined &&
+    !samePanelValue(resolvePanelSettings(raw), expected, edit.key)
+  );
 }
 
 export function validatePanelEdit(edit: PanelEdit): string | undefined {
@@ -142,9 +121,26 @@ export function validatePanelEdit(edit: PanelEdit): string | undefined {
   const problem = valueProblem(edit.key, spec, edit.value);
   if (problem !== undefined) return problem;
   const resolved = resolvePanelSettings(nest(spec.path, edit.value))[edit.key];
-  return resolved === edit.value
-    ? undefined
+  return resolved === edit.value ? undefined : droppedMessage(edit);
+}
+
+function droppedMessage(edit: PanelEdit & { kind: "set" }): string {
+  return edit.key === "escalationReviewerModel" &&
+    isSystemOneReviewerModel(edit.value)
+    ? `${edit.value} is a System One model; the escalation reviewer must be another model`
     : `${edit.key} ${String(edit.value)} would not take effect as written`;
+}
+
+/** The config warnings the loader gives `after` that it did not give `before`,
+ *  so a warning the file already had is not reported again. */
+export function newWarnings(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): string[] {
+  const known = new Set(resolveConfig(before).configWarnings ?? []);
+  return (resolveConfig(after).configWarnings ?? []).filter(
+    (warning) => !known.has(warning),
+  );
 }
 
 /** The decoded settings, or undefined when `value` is missing, is not an

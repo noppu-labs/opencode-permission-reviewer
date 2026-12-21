@@ -115,4 +115,7 @@ export async function savePanel(
           : `Saved to the global file. ${RESTART_NOTE}`,
     });
   }
+  for (const message of result.warnings) {
+    deps.toast({ variant: "warning", message });
+  }
 }

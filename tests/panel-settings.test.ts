@@ -1,20 +1,23 @@
 import { expect, test } from "bun:test";
+import { CONFIDENCE_FLOORS } from "../src/modules/config/models/config-knobs.ts";
 import {
   type KeySpec,
   PANEL_KEYS,
   type PanelEdit,
   type PanelKey,
+  type PanelSettings,
 } from "../src/modules/config/models/panel-keys.ts";
 import { resolveConfig } from "../src/modules/config/services/config.ts";
 import { looseningOf } from "../src/modules/config/services/panel-loosening.ts";
 import {
   decodePanelSettings,
+  newWarnings,
   panelSettingsOf,
   resolvePanelSettings,
   samePanelValue,
   validatePanelEdit,
-  valueProblem,
 } from "../src/modules/config/services/panel-settings.ts";
+import { valueProblem } from "../src/modules/config/services/panel-values.ts";
 
 const KEYS = Object.keys(PANEL_KEYS) as PanelKey[];
 
@@ -116,7 +119,7 @@ function endpoints(spec: KeySpec): unknown[] {
     case "number":
       return [spec.min, spec.max];
     case "text":
-      return ["value"];
+      return [spec.shape === "provider/model" ? "acme/model-1" : "value"];
   }
 }
 
@@ -174,14 +177,26 @@ test("every table key round-trips through the loader", () => {
   }
 });
 
-test("panelSettingsOf fills the loader defaults", () => {
-  expect(panelSettingsOf(resolveConfig({}))).toEqual({
-    enforcementMode: "observe",
-    escalationMode: "manual",
-  });
+const DEFAULTS: PanelSettings = {
+  enforcementMode: "observe",
+  escalationMode: "manual",
+  model: "openai/gpt-6-luna",
+  variant: "medium",
+  systemOneEscalation: "standard",
+  systemOneDenialReview: false,
+  confidenceThreshold: 0.7,
+  systemOneConfidenceThreshold: 0.4,
+  systemOneReasoningThreshold: 0.38,
+  systemOneSupportingConfidenceThreshold: 0.3,
+  systemOneScopeAlignmentThreshold: 0.5,
+  systemOneIncompleteEvidenceConfidenceThreshold: 0.7,
+};
+
+test("panelSettingsOf fills the loader defaults, leaving optional keys absent", () => {
+  expect(panelSettingsOf(resolveConfig({}))).toEqual(DEFAULTS);
   expect(resolvePanelSettings({ enforcementMode: "enforce" })).toEqual({
+    ...DEFAULTS,
     enforcementMode: "enforce",
-    escalationMode: "manual",
   });
 });
 
@@ -195,15 +210,13 @@ test("decodePanelSettings returns undefined for non-objects, wrong-typed fields 
   expect(decodePanelSettings({ enforcementMode: "strict" })).toBeUndefined();
   expect(decodePanelSettings({ enforcementMode: 1 })).toBeUndefined();
   expect(
-    decodePanelSettings({ enforcementMode: "enforce", escalationMode: "x" }),
+    decodePanelSettings({ ...DEFAULTS, escalationMode: "x" }),
   ).toBeUndefined();
+  const { variant: _variant, ...withoutVariant } = DEFAULTS;
+  expect(decodePanelSettings(withoutVariant)).toBeUndefined();
   expect(
-    decodePanelSettings({
-      enforcementMode: "enforce",
-      escalationMode: "deny",
-      extra: 1,
-    }),
-  ).toEqual({ enforcementMode: "enforce", escalationMode: "deny" });
+    decodePanelSettings({ ...DEFAULTS, escalationMode: "deny", extra: 1 }),
+  ).toEqual({ ...DEFAULTS, escalationMode: "deny" });
 });
 
 test("samePanelValue compares one key", () => {
@@ -273,4 +286,171 @@ test("bool and text kinds", () => {
   expect(valueProblem("auditPath", text, "  ")).toBeDefined();
   expect(valueProblem("auditPath", text, 3)).toBeDefined();
   expect(valueProblem("auditPath", text, "a.jsonl")).toBeUndefined();
+});
+
+test("model and escalationReviewerModel must look like provider/model", () => {
+  for (const key of ["model", "escalationReviewerModel"] as const) {
+    expect(
+      validatePanelEdit(unchecked({ kind: "set", key, value: "no-slash" })),
+    ).toContain("provider/model");
+    expect(
+      validatePanelEdit(unchecked({ kind: "set", key, value: "  " })),
+    ).toContain("non-empty");
+  }
+  expect(
+    validatePanelEdit({ kind: "set", key: "model", value: "acme/model-1" }),
+  ).toBeUndefined();
+});
+
+test("escalationReviewerModel refuses a System One model", () => {
+  const refused = validatePanelEdit({
+    kind: "set",
+    key: "escalationReviewerModel",
+    value: "openrouter/liquid/d1-fast",
+  });
+  expect(refused).toContain("System One");
+  // The same id is fine as the reviewer model itself.
+  expect(
+    validatePanelEdit({
+      kind: "set",
+      key: "model",
+      value: "openrouter/liquid/d1-fast",
+    }),
+  ).toBeUndefined();
+});
+
+test("only the escalation model can be unset, and unset removes the whole reviewer", () => {
+  expect(
+    validatePanelEdit({ kind: "unset", key: "escalationReviewerModel" }),
+  ).toBeUndefined();
+  expect(validatePanelEdit({ kind: "unset", key: "model" })).toContain(
+    "cannot be unset",
+  );
+  expect(PANEL_KEYS.escalationReviewerModel.unsetPath).toEqual([
+    "escalationReviewer",
+  ]);
+});
+
+test("every threshold takes its bounds from the loader's table", () => {
+  for (const key of Object.keys(CONFIDENCE_FLOORS) as Array<
+    keyof typeof CONFIDENCE_FLOORS
+  >) {
+    const [min, max] = CONFIDENCE_FLOORS[key];
+    expect(PANEL_KEYS[key]).toMatchObject({ kind: "number", min, max });
+  }
+});
+
+test("confidenceThreshold below its floor is refused with the bounds", () => {
+  const refused = validatePanelEdit({
+    kind: "set",
+    key: "confidenceThreshold",
+    value: 0.4,
+  });
+  expect(refused).toContain("0.5");
+  expect(refused).toContain("1");
+  expect(
+    validatePanelEdit({
+      kind: "set",
+      key: "systemOneConfidenceThreshold",
+      value: 0.2,
+    }),
+  ).toContain("0.3");
+});
+
+test("each gate refuses 1.1 and -0.1, accepts 0 and 1", () => {
+  for (const key of [
+    "systemOneReasoningThreshold",
+    "systemOneSupportingConfidenceThreshold",
+    "systemOneScopeAlignmentThreshold",
+    "systemOneIncompleteEvidenceConfidenceThreshold",
+  ] as const) {
+    for (const value of [1.1, -0.1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(validatePanelEdit({ kind: "set", key, value })).toContain(
+        "0 to 1",
+      );
+    }
+    for (const value of [0, 1]) {
+      expect(validatePanelEdit({ kind: "set", key, value })).toBeUndefined();
+    }
+  }
+});
+
+test("lowering a threshold loosens, raising does not", () => {
+  const edit = (value: number): PanelEdit => ({
+    kind: "set",
+    key: "confidenceThreshold",
+    value,
+  });
+  expect(looseningOf(edit(0.6), { confidenceThreshold: 0.7 })).toContain(
+    "fewer decisions come to you",
+  );
+  expect(looseningOf(edit(0.8), { confidenceThreshold: 0.7 })).toBeUndefined();
+  expect(looseningOf(edit(0.7), { confidenceThreshold: 0.7 })).toBeUndefined();
+});
+
+test("denial review off to on loosens, on to off does not", () => {
+  const edit = (value: boolean): PanelEdit => ({
+    kind: "set",
+    key: "systemOneDenialReview",
+    value,
+  });
+  expect(looseningOf(edit(true), { systemOneDenialReview: false })).toContain(
+    "can allow them",
+  );
+  expect(
+    looseningOf(edit(false), { systemOneDenialReview: true }),
+  ).toBeUndefined();
+});
+
+test("every key that can loosen has confirmation copy", () => {
+  for (const key of KEYS) {
+    const spec: KeySpec = PANEL_KEYS[key];
+    let edit: PanelEdit | undefined;
+    let file: PanelSettings = {};
+    if (spec.kind === "enum" && spec.loosen?.[0] !== undefined) {
+      const [from, to] = spec.loosen[0];
+      edit = { kind: "set", key, value: to } as PanelEdit;
+      file = { [key]: from } as PanelSettings;
+    } else if (spec.kind === "bool" && spec.loosen !== undefined) {
+      const on = spec.loosen === "off-to-on";
+      edit = { kind: "set", key, value: on } as PanelEdit;
+      file = { [key]: !on } as PanelSettings;
+    } else if (spec.kind === "number" && spec.loosen === "lower") {
+      edit = { kind: "set", key, value: spec.min } as PanelEdit;
+      file = { [key]: spec.max } as PanelSettings;
+    }
+    if (edit !== undefined) expect(looseningOf(edit, file)).toBeTruthy();
+  }
+});
+
+test("newWarnings returns only what the edit adds", () => {
+  const before = { systemOneEscalation: "reasoning-first" };
+  const after = { ...before, systemOneDenialReview: true };
+  const added = newWarnings(before, after);
+  expect(added).toHaveLength(1);
+  expect(added[0]).toContain("systemOneDenialReview");
+  expect(newWarnings(after, after)).toEqual([]);
+});
+
+const setEdit = (key: PanelKey, value: unknown): PanelEdit =>
+  unchecked({ kind: "set", key, value });
+
+test("systemOneEscalation standard to reasoning-first loosens, the reverse does not", () => {
+  const edit = (value: string): PanelEdit =>
+    setEdit("systemOneEscalation", value);
+  expect(
+    looseningOf(edit("reasoning-first"), { systemOneEscalation: "standard" }),
+  ).toContain("escalation reviewer first");
+  expect(
+    looseningOf(edit("standard"), { systemOneEscalation: "reasoning-first" }),
+  ).toBeUndefined();
+});
+
+test("a model with an empty provider or model part is refused for both model keys", () => {
+  for (const key of ["model", "escalationReviewerModel"] as const) {
+    for (const bad of ["a/", "/b", "a//", "nope"]) {
+      expect(validatePanelEdit(setEdit(key, bad))).toContain("provider/model");
+    }
+    expect(validatePanelEdit(setEdit(key, "acme/m-1"))).toBeUndefined();
+  }
 });

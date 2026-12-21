@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { CONFIDENCE_FLOORS } from "../src/modules/config/models/config-knobs.ts";
+import type { PanelSettings } from "../src/modules/config/models/panel-keys.ts";
+import { resolvePanelSettings } from "../src/modules/config/services/panel-settings.ts";
 import {
   harness,
   type Option,
@@ -41,12 +44,12 @@ describe("the safety modes section", () => {
     await t.run();
     const rows = sectionedRows(t.selectCalls[0]?.options ?? []);
     expect(rows.at(0)).toEqual(["Emergency brake", "Enabled  on", "enabled"]);
-    expect(rows.at(-1)).toEqual([
-      "Settings",
-      "Safety modes ›",
-      "section:safety",
+    expect(rows.slice(-3)).toEqual([
+      ["Settings", "Safety modes ›", "section:safety"],
+      ["Settings", "Reviewer ›", "section:reviewer"],
+      ["Settings", "Thresholds ›", "section:thresholds"],
     ]);
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(8);
   });
 
   test("the section lists its rows with hints and returns to the main menu when dismissed", async () => {
@@ -418,4 +421,325 @@ describe("the safety modes section", () => {
     expect(t.waits).toEqual([500, 500, 500, 500]);
     expect(t.toasts.at(-1)?.variant).toBe("warning");
   });
+});
+
+const DEFAULTS = resolvePanelSettings({});
+const withDefaults = (patch: PanelSettings = {}): Script => ({
+  panelFile: { status: "ok", settings: { ...DEFAULTS, ...patch } },
+});
+
+function prompted(
+  section: string,
+  key: string,
+  input: string | undefined,
+  more: Script = {},
+): ReturnType<typeof harness> {
+  return harness({
+    ...more,
+    selects: [`section:${section}`, key],
+    prompts: [input],
+  });
+}
+
+describe("the reviewer section", () => {
+  test("lists its rows with the stored values and 'not set' for an absent escalation model", async () => {
+    const t = harness({
+      ...withDefaults(),
+      selects: ["section:reviewer", undefined],
+    });
+    await t.run();
+    expect(options(t.selectCalls[1])).toEqual([
+      "Reviewer model  openai/gpt-6-luna",
+      "Reasoning variant  medium",
+      "Escalation reviewer model  not set",
+      "System One escalation  standard",
+      "System One denial review  off",
+    ]);
+  });
+
+  test("a model typed in the prompt is written trimmed", async () => {
+    const t = prompted("reviewer", "model", "  acme/m-1 ", withDefaults());
+    await t.run();
+    expect(t.promptCalls[0]).toMatchObject({
+      title: "Reviewer model",
+      value: "openai/gpt-6-luna",
+    });
+    expect(t.panelWrites).toEqual([
+      { kind: "set", key: "model", value: "acme/m-1" },
+    ]);
+  });
+
+  test("a model without a slash is refused with the shape and nothing is written", async () => {
+    const t = prompted("reviewer", "model", "nope", withDefaults());
+    await t.run();
+    expect(t.panelWrites).toEqual([]);
+    expect(t.toasts[0]).toMatchObject({ variant: "warning" });
+    expect(t.toasts[0]?.message).toContain("provider/model");
+  });
+
+  test("a blank text refuses and writes nothing; a dismissed prompt says nothing", async () => {
+    const blank = prompted("reviewer", "variant", "   ", withDefaults());
+    await blank.run();
+    expect(blank.panelWrites).toEqual([]);
+    expect(blank.toasts[0]?.message).toContain("non-empty");
+    const dismissed = prompted(
+      "reviewer",
+      "variant",
+      undefined,
+      withDefaults(),
+    );
+    await dismissed.run();
+    expect(dismissed.panelWrites).toEqual([]);
+    expect(dismissed.toasts).toEqual([]);
+  });
+
+  test("an unset escalation model goes straight to the prompt", async () => {
+    const t = prompted(
+      "reviewer",
+      "escalationReviewerModel",
+      "a/b",
+      withDefaults(),
+    );
+    await t.run();
+    expect(t.selectCalls.map((call) => call.title)).not.toContain(
+      "Escalation reviewer model",
+    );
+    expect(t.panelWrites).toEqual([
+      { kind: "set", key: "escalationReviewerModel", value: "a/b" },
+    ]);
+  });
+
+  test("a set escalation model offers to change or remove it", async () => {
+    const t = harness({
+      ...withDefaults({ escalationReviewerModel: "a/b" }),
+      selects: ["section:reviewer", "escalationReviewerModel", "set"],
+      prompts: ["c/d"],
+    });
+    await t.run();
+    expect(options(t.selectCalls[2])).toEqual([
+      "Change…",
+      "Remove the escalation reviewer",
+    ]);
+    expect(t.panelWrites).toEqual([
+      { kind: "set", key: "escalationReviewerModel", value: "c/d" },
+    ]);
+  });
+
+  test("removing the escalation model says it removes the whole entry, then writes an unset", async () => {
+    const t = harness({
+      ...withDefaults({ escalationReviewerModel: "a/b" }),
+      selects: ["section:reviewer", "escalationReviewerModel", "unset"],
+      confirms: [true],
+    });
+    await t.run();
+    expect(t.confirmCalls[0]?.message).toContain(
+      "whole escalationReviewer entry",
+    );
+    expect(t.panelWrites).toEqual([
+      { kind: "unset", key: "escalationReviewerModel" },
+    ]);
+  });
+
+  test("declining the removal writes nothing", async () => {
+    const t = harness({
+      ...withDefaults({ escalationReviewerModel: "a/b" }),
+      selects: ["section:reviewer", "escalationReviewerModel", "unset"],
+      confirms: [false],
+    });
+    await t.run();
+    expect(t.panelWrites).toEqual([]);
+  });
+
+  test("turning denial review on asks first, then reports the loader's new warnings", async () => {
+    const warning =
+      "systemOneDenialReview is inactive: the reviewer model is not a System One model";
+    const t = pickRowIn("reviewer", "systemOneDenialReview", "on", {
+      ...withDefaults(),
+      confirms: [true],
+      warnings: [warning],
+    });
+    await t.run();
+    expect(t.confirmCalls[0]?.message).toContain("can allow them");
+    expect(t.panelWrites).toHaveLength(1);
+    expect(t.toasts.map((toast) => [toast.variant, toast.message])).toEqual([
+      ["success", RESTART_TOAST],
+      ["warning", warning],
+    ]);
+  });
+
+  test("turning denial review off does not ask", async () => {
+    const t = pickRowIn("reviewer", "systemOneDenialReview", "off", {
+      ...withDefaults({ systemOneDenialReview: true }),
+    });
+    await t.run();
+    expect(t.confirmCalls).toEqual([]);
+    expect(t.panelWrites).toHaveLength(1);
+  });
+});
+
+function pickRowIn(
+  section: string,
+  key: string,
+  choice: string,
+  more: Script = {},
+): ReturnType<typeof harness> {
+  return harness({ ...more, selects: [`section:${section}`, key, choice] });
+}
+
+describe("the thresholds section", () => {
+  test("shows the loader's defaults when unset", async () => {
+    const t = harness({
+      ...withDefaults(),
+      selects: ["section:thresholds", undefined],
+    });
+    await t.run();
+    expect(options(t.selectCalls[1])).toEqual([
+      "Confidence threshold  0.7",
+      "System One confidence  0.4",
+      "System One reasoning  0.38",
+      "System One supporting confidence  0.3",
+      "System One intent scope  0.5",
+      "System One incomplete evidence  0.7",
+    ]);
+    const scope = t.selectCalls[1]?.options[4] as { description?: string };
+    expect(scope.description).toContain("withinIntentScope");
+  });
+
+  test("a number that does not parse writes nothing and toasts the bounds", async () => {
+    const t = prompted(
+      "thresholds",
+      "confidenceThreshold",
+      "0.5abc",
+      withDefaults(),
+    );
+    await t.run();
+    expect(t.panelWrites).toEqual([]);
+    expect(t.toasts[0]?.message).toContain("0.5 to 1");
+  });
+
+  test("a number out of bounds writes nothing and toasts the bounds", async () => {
+    const t = prompted(
+      "thresholds",
+      "confidenceThreshold",
+      "0.4",
+      withDefaults(),
+    );
+    await t.run();
+    expect(t.panelWrites).toEqual([]);
+    expect(t.toasts[0]?.message).toContain("0.5 to 1");
+  });
+
+  test("a digit string that overflows is refused with the bounds", async () => {
+    const t = prompted(
+      "thresholds",
+      "systemOneReasoningThreshold",
+      "9".repeat(400),
+      withDefaults(),
+    );
+    await t.run();
+    expect(t.panelWrites).toEqual([]);
+    expect(t.toasts[0]?.message).toContain("0 to 1");
+  });
+
+  test("lowering confirms with the current and new value in the message", async () => {
+    const t = prompted("thresholds", "confidenceThreshold", "0.6", {
+      ...withDefaults(),
+      confirms: [true],
+    });
+    await t.run();
+    const message = t.confirmCalls[0]?.message ?? "";
+    expect(message).toContain("0.7");
+    expect(message).toContain("0.6");
+    expect(t.panelWrites).toEqual([
+      { kind: "set", key: "confidenceThreshold", value: 0.6 },
+    ]);
+  });
+
+  test("a declined lowering writes nothing", async () => {
+    const t = prompted("thresholds", "confidenceThreshold", "0.6", {
+      ...withDefaults(),
+      confirms: [false],
+    });
+    await t.run();
+    expect(t.panelWrites).toEqual([]);
+  });
+
+  test("raising writes without a confirmation", async () => {
+    const t = prompted(
+      "thresholds",
+      "confidenceThreshold",
+      "0.9",
+      withDefaults(),
+    );
+    await t.run();
+    expect(t.confirmCalls).toEqual([]);
+    expect(t.panelWrites).toEqual([
+      { kind: "set", key: "confidenceThreshold", value: 0.9 },
+    ]);
+  });
+
+  test("the prompt starts from the stored value", async () => {
+    const t = prompted(
+      "thresholds",
+      "systemOneScopeAlignmentThreshold",
+      "0.5",
+      withDefaults(),
+    );
+    await t.run();
+    expect(t.promptCalls[0]).toMatchObject({ value: "0.5" });
+    expect(t.panelWrites).toEqual([]);
+  });
+});
+
+describe("review fixes", () => {
+  test("lowering any of the six thresholds asks first, naming the old and new value", async () => {
+    const defaults = resolvePanelSettings({});
+    for (const [name, [min]] of Object.entries(CONFIDENCE_FLOORS)) {
+      const key = name as keyof typeof CONFIDENCE_FLOORS;
+      const from = defaults[key];
+      const t = prompted("thresholds", key, String(min), {
+        ...withDefaults(),
+        confirms: [true],
+      });
+      await t.run();
+      expect(t.confirmCalls).toHaveLength(1);
+      expect(t.confirmCalls[0]?.message).toContain(`from ${from} to ${min}`);
+      expect(t.panelWrites).toEqual([{ kind: "set", key, value: min }]);
+    }
+  });
+
+  test("System One escalation standard to reasoning-first asks first", async () => {
+    const t = pickRowIn("reviewer", "systemOneEscalation", "reasoning-first", {
+      ...withDefaults(),
+      confirms: [false],
+    });
+    await t.run();
+    expect(t.confirmCalls[0]?.message).toContain(
+      "go to the escalation reviewer first",
+    );
+    expect(t.panelWrites).toEqual([]);
+  });
+
+  test("System One escalation reasoning-first to standard does not ask", async () => {
+    const t = pickRowIn("reviewer", "systemOneEscalation", "standard", {
+      ...withDefaults({ systemOneEscalation: "reasoning-first" }),
+    });
+    await t.run();
+    expect(t.confirmCalls).toEqual([]);
+    expect(t.panelWrites).toHaveLength(1);
+  });
+
+  for (const [key, row] of [
+    ["model", "model"],
+    ["escalationReviewerModel", "escalationReviewerModel"],
+  ] as const) {
+    for (const bad of ["a/", "/b", "a//"]) {
+      test(`${key} ${bad} is refused and nothing is written`, async () => {
+        const t = prompted("reviewer", row, bad, withDefaults());
+        await t.run();
+        expect(t.panelWrites).toEqual([]);
+        expect(t.toasts[0]?.message).toContain("provider/model");
+      });
+    }
+  }
 });

@@ -7,6 +7,10 @@ export interface RowSpec {
   readonly key: PanelKey;
   readonly label: string;
   readonly hint?: string;
+  /** For a key that may be absent: the entry that removes it. */
+  readonly unsetLabel?: string;
+  /** Asked about before the removal, when it takes more with it than the key. */
+  readonly unsetNote?: string;
 }
 
 export interface Section {
@@ -14,28 +18,6 @@ export interface Section {
   readonly title: string;
   readonly rows: readonly RowSpec[];
 }
-
-// biome-ignore lint/nursery/useExplicitType: `as const satisfies` keeps the literal ids that SectionId derives from
-export const SECTIONS = [
-  {
-    id: "safety",
-    title: "Safety modes",
-    rows: [
-      {
-        key: "enforcementMode",
-        label: "Enforcement mode",
-        hint: "enforce applies policy rules and actor gates; observe only audits them",
-      },
-      {
-        key: "escalationMode",
-        label: "Escalation mode",
-        hint: "manual waits for you on an escalation; deny refuses it",
-      },
-    ],
-  },
-] as const satisfies readonly Section[];
-
-export type SectionId = (typeof SECTIONS)[number]["id"];
 
 /** A value as the menu shows it. */
 export function valueText(

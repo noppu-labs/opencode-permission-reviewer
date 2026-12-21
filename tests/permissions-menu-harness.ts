@@ -38,6 +38,7 @@ export interface Script {
   panelFiles?: Array<ReturnType<PermissionsMenuDeps["readPanel"]>>;
   /** What a panel write answers; the file's settings with the edit by default. */
   panelWriteResult?: Awaited<ReturnType<PermissionsMenuDeps["writePanel"]>>;
+  warnings?: string[];
   /** Which keys reload live; none by default. */
   live?: readonly PanelKey[];
 }
@@ -146,6 +147,7 @@ export function harness(script: Script = {}): Harness {
             edit.kind === "set"
               ? { ...stored, [edit.key]: edit.value }
               : stored,
+          warnings: script.warnings ?? [],
         }
       );
     },

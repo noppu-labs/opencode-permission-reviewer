@@ -1,5 +1,6 @@
 import { isRecord } from "../../../utils/is-record.ts";
 import {
+  type KeySpec,
   PANEL_KEYS,
   type PanelEdit,
   type PanelSettings,
@@ -7,11 +8,14 @@ import {
 import { parseJsoncStrict } from "./jsonc.ts";
 import { readConfigText } from "./layer-read.ts";
 import {
+  CHANGED,
+  changedSince,
+  newWarnings,
   resolvePanelSettings,
-  samePanelValue,
   validatePanelEdit,
   valueAt,
 } from "./panel-settings.ts";
+import { isValidEscalationReviewer } from "./reviewer-model.ts";
 import {
   configText,
   EMPTY_OBJECT,
@@ -19,8 +23,13 @@ import {
   loadChange,
   type ReadResult,
   replaceFile,
-  type WriteResult,
 } from "./settings-file-io.ts";
+
+/** `warnings` are the config warnings the edit adds; ones the file already
+ *  had are left out. */
+export type PanelWriteResult =
+  | { ok: true; settings: PanelSettings; warnings: string[] }
+  | { ok: false; message: string };
 
 function notJsonc(path: string, error: unknown): string {
   return `${path} is not valid JSONC (${errorMessage(error)})`;
@@ -67,7 +76,7 @@ interface Loaded {
   raw: Record<string, unknown>;
 }
 
-function load(path: string, key: PanelEdit["key"]): Loaded | string {
+function load(path: string, edit: PanelEdit): Loaded | string {
   const read = readConfigText(path);
   if (read.status === "error") return read.message;
   const exists = read.status === "ok";
@@ -78,42 +87,52 @@ function load(path: string, key: PanelEdit["key"]): Loaded | string {
   } catch (error) {
     return notJsonc(path, error);
   }
-  const problem = containerProblem(raw, PANEL_KEYS[key].path);
+  const problem = containerProblem(raw, editPath(edit));
   return problem === undefined ? { exists, text, raw } : `${path}: ${problem}`;
+}
+
+/** An unset removes `unsetPath` when the key has one. */
+function editPath(edit: PanelEdit): readonly string[] {
+  const spec: KeySpec = PANEL_KEYS[edit.key];
+  return edit.kind === "unset" ? (spec.unsetPath ?? spec.path) : spec.path;
 }
 
 /** Whether the stored value is already exactly what the edit asks for. A
  *  stored value that is invalid but resolves to the same setting is not. */
 function isNoop(raw: Record<string, unknown>, edit: PanelEdit): boolean {
-  const stored = valueAt(raw, PANEL_KEYS[edit.key].path);
-  return edit.kind === "set" ? stored === edit.value : stored === undefined;
+  return edit.kind === "set"
+    ? valueAt(raw, PANEL_KEYS[edit.key].path) === edit.value
+    : valueAt(raw, editPath(edit)) === undefined;
 }
 
-function outcome(
+function refusedWith(message: string): PanelWriteResult {
+  return { ok: false, message };
+}
+
+/** The edit as the loader reads the whole file: the key came out as asked, and
+ *  an escalation reviewer is still one the loader accepts. */
+function problemAfter(
   edited: Record<string, unknown>,
   edit: PanelEdit,
-): WriteResult<PanelSettings> {
+): string | undefined {
   const settings = resolvePanelSettings(edited);
-  const stored = valueAt(edited, PANEL_KEYS[edit.key].path);
-  const asRequested =
-    edit.kind === "set"
-      ? settings[edit.key] === edit.value
-      : stored === undefined;
-  return asRequested
-    ? { ok: true, settings }
-    : { ok: false, message: `${edit.key} did not come out as requested` };
-}
-
-/** The file no longer holds the value the caller based its edit on. */
-function changedSince(
-  raw: Record<string, unknown>,
-  edit: PanelEdit,
-  expected: PanelSettings | undefined,
-): boolean {
-  return (
-    expected !== undefined &&
-    !samePanelValue(resolvePanelSettings(raw), expected, edit.key)
-  );
+  if (
+    edit.kind === "unset"
+      ? valueAt(edited, editPath(edit)) !== undefined
+      : settings[edit.key] !== edit.value
+  ) {
+    return edit.key === "escalationReviewerModel"
+      ? `${edit.key} ${String(edit.kind === "set" ? edit.value : "")} is a System One model on this file's systemOneProvider and would be ignored`
+      : `${edit.key} did not come out as requested`;
+  }
+  if (
+    edit.key === "escalationReviewerModel" &&
+    edit.kind === "set" &&
+    !isValidEscalationReviewer(edited.escalationReviewer)
+  ) {
+    return "escalationReviewer in the file has a field the loader would reject (variant, outputFormat or timeoutMs); fix it first";
+  }
+  return undefined;
 }
 
 async function apply(
@@ -121,38 +140,39 @@ async function apply(
   edit: PanelEdit,
   commit: boolean,
   expected?: PanelSettings,
-): Promise<WriteResult<PanelSettings>> {
+): Promise<PanelWriteResult> {
   const refused = validatePanelEdit(edit);
-  if (refused !== undefined) return { ok: false, message: refused };
+  if (refused !== undefined) return refusedWith(refused);
   try {
     // Loaded first so nothing is awaited between reading the file and replacing it.
     const change = await loadChange();
-    const loaded = load(path, edit.key);
-    if (typeof loaded === "string") return { ok: false, message: loaded };
+    const loaded = load(path, edit);
+    if (typeof loaded === "string") return refusedWith(loaded);
     const { exists, text, raw } = loaded;
     if (changedSince(raw, edit, expected)) {
       return { ok: false, message: CHANGED };
     }
     if (isNoop(raw, edit)) {
-      return { ok: true, settings: resolvePanelSettings(raw) };
+      return { ok: true, settings: resolvePanelSettings(raw), warnings: [] };
     }
     const edited = change(
       text,
-      [...PANEL_KEYS[edit.key].path],
+      [...editPath(edit)],
       edit.kind === "set" ? edit.value : undefined,
     );
-    const result = outcome(parseJsoncStrict(edited), edit);
-    if (result.ok && commit) {
-      replaceFile(path, exists ? edited : `${edited}\n`, !exists);
-    }
-    return result;
+    const after = parseJsoncStrict(edited);
+    const problem = problemAfter(after, edit);
+    if (problem !== undefined) return refusedWith(problem);
+    if (commit) replaceFile(path, exists ? edited : `${edited}\n`, !exists);
+    return {
+      ok: true,
+      settings: resolvePanelSettings(after),
+      warnings: newWarnings(raw, after),
+    };
   } catch (error) {
-    return { ok: false, message: errorMessage(error) };
+    return refusedWith(errorMessage(error));
   }
 }
-
-const CHANGED =
-  "the settings file changed while saving; open the section again and retry";
 
 /** Apply one edit to the config file at `path` (the caller passes the global
  *  file), leaving every byte outside the edited value as it was. An edit whose
@@ -165,7 +185,7 @@ export function writeSetting(
   path: string,
   edit: PanelEdit,
   expected?: PanelSettings,
-): Promise<WriteResult<PanelSettings>> {
+): Promise<PanelWriteResult> {
   return apply(path, edit, true, expected);
 }
 
@@ -173,6 +193,6 @@ export function writeSetting(
 export function previewSetting(
   path: string,
   edit: PanelEdit,
-): Promise<WriteResult<PanelSettings>> {
+): Promise<PanelWriteResult> {
   return apply(path, edit, false);
 }

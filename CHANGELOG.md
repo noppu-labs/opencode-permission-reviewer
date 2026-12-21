@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The OpenCode V2 permissions menu has a Settings category with a Safety modes section, where you
   can change `enforcementMode` and `escalationMode`. A change that loosens a mode asks first, and
   the server reports these values in its status.
+- The same menu has Reviewer and Thresholds sections: the reviewer model and variant, the optional
+  escalation reviewer model, System One escalation and denial review, and the six confidence
+  thresholds. Numbers and models are checked against the loader's own bounds before anything is
+  written, lowering a threshold or turning denial review on asks first, and a warning the edit
+  adds (for example a setting that would be inactive) is shown after saving.
 
 ### Changed
 
