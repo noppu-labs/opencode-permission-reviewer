@@ -81,11 +81,11 @@ export const PINNED_BLOBS = {
   "src/modules/decision/escalation.ts":
     "c21a24121188eabd76a6980ef4475123fa32c2a6",
   "src/modules/review/services/review-engine.ts":
-    "062994eea0a8e67b29dc65ea7ab19570a421516f",
+    "3cf6ab2a3cff45e29ddcd9c3a6a9eff5dcee47d5",
   "src/modules/review/services/review-result-gates.ts":
     "d9fef32d812ba90ee99ea570412eddd5fb8fc690",
   "src/modules/review/services/protected-config.ts":
-    "2669669f5318f20384321bd59c646afe9d6c57b6",
+    "8087a02cee71741f40e1274008f0b81a06a23b2b",
   "src/modules/review/services/protected-config-reach.ts":
     "91f4a3ae479ec04e56a145a0847ad3b69c2b2424",
   "src/modules/review/services/protected-config-text.ts":
@@ -97,13 +97,17 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/shell-quoted-words.ts":
     "17fb5849ff89331c6d1c14b13bb95435d1d0022f",
   "src/modules/review/services/reviewer-location-targets.ts":
-    "17901028b2a3e4c81dee26a945971dc3c21e5ee1",
+    "406d0088bd34bba3aa09c52fbda6e778b6a29d71",
   "src/kernel/reviewer-locations.ts":
     "25b1d7ba5bc400fa5a282d111f1271f669178e8e",
   "src/modules/review/services/protected-config-bases.ts":
     "151409d39ac0017cb3d543f0c30c1b31392c0003",
   "src/modules/review/services/wildcard-match.ts":
     "b64226c6ee34442d178b06c8f8d9d9b7fc468988",
+  "src/modules/review/services/protected-config-entries.ts":
+    "a0487917859573a190eddc001577d41bc45e9e60",
+  "src/modules/review/services/protected-config-writes.ts":
+    "d08898df43603add20d8a7a53dd0af3d6c350c57",
   "src/modules/analysis/brake/emergency-brake.ts":
     "70d494903100577d241ffb00c0e276df4b871280",
   "src/modules/analysis/brake/brake-body-commands.ts":
@@ -380,7 +384,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/archive-extraction-targets.ts":
     "33fe0ddb2c60e931122132aefff575b0142c1e25",
   "src/modules/analysis/capability/directory-destination-writes.ts":
-    "e0901b1b9c03dfc6a204534dfc7b8ead8728d760",
+    "a72d245038c6ec47aad240c879f7cb9dcb13cba7",
   "src/modules/analysis/capability/download-writes.ts":
     "93e8e24f9c8146dec950945b5a3df4f03977f766",
 };

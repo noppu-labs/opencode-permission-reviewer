@@ -4,18 +4,8 @@ import {
   V1_REVIEWER_BASE,
   V2_REVIEWER_BASE,
 } from "../../../kernel/reviewer-locations.ts";
+import { SESSION_LOADED_ENTRIES } from "./protected-config-entries.ts";
 import { physicalPath } from "./protected-config-reach.ts";
-
-// Instruction and config files a reviewer session loads from its directory
-// and the directories above it.
-const SESSION_LOADED_ENTRIES = [
-  "AGENTS.md",
-  "CLAUDE.md",
-  "CONTEXT.md",
-  "opencode.json",
-  "opencode.jsonc",
-  ".opencode",
-];
 
 /** Each reviewer base, and the entries a reviewer session there loads from
  *  every directory above the base, up to `home`, also with links resolved. */

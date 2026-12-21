@@ -54,7 +54,7 @@ describe("recorded write targets", () => {
 
   test("reads are not recorded", () => {
     expect(targets("cat opencode.json > /tmp/x")).toEqual(["/tmp/x"]);
-    expect(targets("cp opencode.json /tmp/x")).toEqual(["/tmp/x"]);
+    expect(targets("cp opencode.json /tmp/x")).not.toContain("opencode.json");
   });
 
   test("a move records its source as well", () => {
@@ -102,8 +102,8 @@ describe("recorded write targets", () => {
     expect(targets(command)).toContain(expected);
   });
 
-  test("a file destination adds no derived target", () => {
-    expect(targets("cp a/AGENTS.md b.md")).toEqual(["b.md"]);
+  test("a destination that may be a directory also names the source under it", () => {
+    expect(targets("cp a/AGENTS.md /h/u")).toEqual(["/h/u", "/h/u/AGENTS.md"]);
   });
 
   test("the same target is recorded once per directory", () => {
