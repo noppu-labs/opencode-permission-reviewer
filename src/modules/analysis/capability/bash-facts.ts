@@ -3,7 +3,9 @@
 import type { Provenanced } from "../../../kernel/actor-context-types.ts";
 import { shellBasename } from "../shell/shell-lexer.ts";
 import type { ShellToken } from "../shell/shell-token.ts";
+import { executableFamily } from "../walk/executable-family.ts";
 import { INTERPRETERS } from "./bash-command-tables.ts";
+import { givesInlineProgram } from "./inline-program-options.ts";
 
 /** Command substitution (`$(...)` or backticks) makes analysis opaque. */
 export function hasCommandSubstitution(command: string): boolean {
@@ -34,13 +36,20 @@ export function heuristicFact(
   };
 }
 
-export function hasInlineCodeOption(tokens: ShellToken[]): {
+/** Whether an interpreter command carries its program inline: `-c`, `-e` or
+ *  `--command` anywhere, and the per-family spellings (`node -p`, `python -ic`,
+ *  `php -r`, `deno eval`) before the script. `family` is the interpreter's
+ *  executable family; the head's own is used when it is omitted. */
+export function hasInlineCodeOption(
+  tokens: ShellToken[],
+  family?: string,
+): {
   interpreter: string;
   inline: boolean;
 } {
   const first = tokens[0];
   if (first === undefined) return { interpreter: "", inline: false };
-  const base = shellBasename(first.value);
+  const base = family ?? executableFamily(shellBasename(first.value));
   if (!INTERPRETERS.has(base)) return { interpreter: base, inline: false };
   for (const token of tokens.slice(1)) {
     const v = token.value;
@@ -53,5 +62,8 @@ export function hasInlineCodeOption(tokens: ShellToken[]): {
       return { interpreter: base, inline: true };
     }
   }
-  return { interpreter: base, inline: false };
+  return {
+    interpreter: base,
+    inline: givesInlineProgram(tokens, executableFamily(base)),
+  };
 }

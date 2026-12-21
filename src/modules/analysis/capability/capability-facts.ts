@@ -23,6 +23,14 @@ export interface CapabilityFacts {
   createsAdHocCode: boolean;
   invokesTestRunner: boolean;
   invokesPackageLifecycle: boolean;
+  /** A program path, package runner, `eval`, `source` or versioned tool name
+   *  set a code-execution or package fact. */
+  newFormExecution: boolean;
+  /** An interpreter, test runner, package install or heredoc interpreter set
+   *  one. With `newFormExecution` it tells whether every such fact came from
+   *  the forms above. Every place that sets an execution fact for an earlier
+   *  form must also set this one. */
+  establishedExecution: boolean;
   temporaryWrite: boolean;
   workspaceWrite: boolean;
   externalWrite: boolean;
@@ -77,6 +85,8 @@ export function newCapabilityFacts(): CapabilityFacts {
     createsAdHocCode: false,
     invokesTestRunner: false,
     invokesPackageLifecycle: false,
+    newFormExecution: false,
+    establishedExecution: false,
     temporaryWrite: false,
     workspaceWrite: false,
     externalWrite: false,
@@ -142,6 +152,25 @@ function noteWrite(
     return;
   }
   facts.writes.set(key, { target, where });
+}
+
+/** Whether a path the command names may be inside the workspace, read the way
+ *  `recordWrite` reads a target: a relative path is tried from each directory
+ *  the command may run in, and from anywhere when that is unknown. */
+export function mayBeInWorkspace(
+  target: string,
+  roots: AnalysisRoots,
+): boolean {
+  const { directory, worktree, where } = roots;
+  const asNamed = classifyPath(target, directory, worktree).workspace;
+  if (where === undefined || NOT_RELATIVE.test(target)) return asNamed;
+  if (EXPANDED_LEAD.test(target) && asNamed) return true;
+  const candidates = directoryCandidates(where);
+  if (candidates.length === 0) return true;
+  return candidates.some(
+    (from) =>
+      classifyPath(resolve(from, target), directory, worktree).workspace,
+  );
 }
 
 function recordPath(

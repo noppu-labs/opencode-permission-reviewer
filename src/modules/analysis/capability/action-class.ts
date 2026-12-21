@@ -19,10 +19,21 @@ function effectClass(facts: CapabilityFacts): ResolvedClass | undefined {
   if (facts.deletion) return ["destruction", "high"];
   if (facts.gitMutation) return ["git-mutation", "high"];
   if (facts.externalWrite) return ["external-write", "high"];
+  const outranking = outrankingNewForm(facts);
+  if (outranking !== undefined) return outranking;
   if (facts.createsAdHocCode || facts.executesCode)
     return ["code-execution", facts.createsAdHocCode ? "high" : "medium"];
   if (facts.invokesPackageLifecycle) return ["package-management", "high"];
   if (facts.persistence) return ["persistence", "high"];
+  return undefined;
+}
+
+/** A command whose only code execution is a program path, a runner, `eval` or
+ *  a versioned name keeps its persistence or privilege-escalation class. */
+function outrankingNewForm(facts: CapabilityFacts): ResolvedClass | undefined {
+  if (!facts.newFormExecution || facts.establishedExecution) return undefined;
+  if (facts.persistence) return ["persistence", "high"];
+  if (facts.privilegeEscalation) return ["privilege-escalation", "high"];
   return undefined;
 }
 

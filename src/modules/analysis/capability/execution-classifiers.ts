@@ -17,6 +17,12 @@ export interface CommandContext extends AnalysisRoots {
   /** A word in the command names a variable that moves where git writes
    *  (`namesGitLocation`). */
   gitLocationVariable: boolean;
+  /** The command is the rest of a word after a substitution, which the lexer
+   *  split out of it (`$(pwd)/src`), not a command of its own. */
+  afterSubstitution?: boolean;
+  /** A process substitution (`<(…)`) follows the command: the operand the lexer
+   *  split out of it (`source <(cmd)`). */
+  operandSubstitution?: boolean;
 }
 
 const CHILD_PROCESS_INTERPRETERS = [
@@ -37,7 +43,7 @@ export function classifyInterpreter(
   if (!INTERPRETERS.has(base)) return;
   facts.executesCode = true;
   if (CHILD_PROCESS_INTERPRETERS.includes(base)) facts.childProcesses = true;
-  const { inline } = hasInlineCodeOption(cmd);
+  const { inline } = hasInlineCodeOption(cmd, base);
   if (inline) facts.createsAdHocCode = true;
   // If the interpreter targets a generated/heredoc file, it's ad-hoc code.
   for (const token of cmd.slice(1))
@@ -80,6 +86,18 @@ export function classifyTestSubcommand(
     markTestRun(facts);
 }
 
+/** Whether the command is `pnpm i`, `pnpm up`, `uv pip install` or
+ *  `uv tool install`, which no package-manager classifier matched before. */
+export function addsPackageForm(cmd: ShellToken[], base: string): boolean {
+  const sub = cmd[1]?.value ?? "";
+  if (base === "pnpm") return sub === "i" || sub === "up";
+  return (
+    base === "uv" &&
+    ["pip", "tool"].includes(sub) &&
+    cmd[2]?.value === "install"
+  );
+}
+
 export function classifyPackageManager(
   cmd: ShellToken[],
   base: string,
@@ -88,7 +106,15 @@ export function classifyPackageManager(
   if (!PACKAGE_MANAGERS.has(base)) return;
   const sub = cmd[1]?.value;
   const subs = PACKAGE_SUBCOMMANDS[base];
-  if (subs !== undefined && sub !== undefined && !subs.has(sub)) return;
+  // A subcommand of two words (`uv tool install`, `go mod tidy`) is listed whole.
+  const twoWords = `${sub} ${cmd[2]?.value}`;
+  if (
+    subs !== undefined &&
+    sub !== undefined &&
+    !subs.has(sub) &&
+    !subs.has(twoWords)
+  )
+    return;
   facts.invokesPackageLifecycle = true;
   facts.childProcesses = true;
   facts.networkPossible = true;

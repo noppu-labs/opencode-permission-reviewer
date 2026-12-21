@@ -24,6 +24,10 @@ import type {
 import { classifyRemoteCommand } from "./network-classifiers.ts";
 import { classifySegmentHeads } from "./segment-heads.ts";
 import { classifyCredentialReads } from "./sensitive-path-reads.ts";
+import {
+  afterSubstitution,
+  substitutionOperands,
+} from "./substitution-tails.ts";
 import { classifyTruncatedSegmentHeads } from "./truncated-segment-heads.ts";
 
 /*
@@ -93,10 +97,14 @@ function runPasses(
   classifySegmentHeads(parsed.heads, facts);
   if (parsed.analysisTruncated)
     classifyTruncatedSegmentHeads(parsed.segments, facts);
+  const continuations = afterSubstitution(parsed);
+  const operands = substitutionOperands(parsed);
   parsed.effective.forEach((cmd, index) => {
     classifyEffectiveCommand(cmd, facts, {
       ...context,
       where: where.effective(index),
+      afterSubstitution: continuations[index] === true,
+      operandSubstitution: operands[index] === true,
     });
   });
   classifyScriptFeeds(parsed, facts);
