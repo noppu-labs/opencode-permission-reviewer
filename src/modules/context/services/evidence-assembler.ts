@@ -27,6 +27,7 @@ import {
   readTranscripts,
   transcriptMessages,
 } from "./evidence-sources.ts";
+import { requestingCall, withCallWorkdir } from "./requesting-call.ts";
 
 export interface EvidenceAssemblyContext {
   reader: ContextReader;
@@ -42,10 +43,13 @@ export interface EvidenceAssemblyContext {
  * Fetch the session transcript and run every evidence provider concurrently,
  * then fold the fragments into a single {@link ReviewEnvelope}. This is the
  * only place that decides which evidence text reaches the reviewer prompt and
- * which ssh audit summary reaches the audit record.
+ * which ssh audit summary reaches the audit record. On V1 the request does
+ * not state the shell workdir, so it is read from the requesting tool call
+ * and carried on the request every later step (actor, start, providers,
+ * envelope) sees.
  */
 export async function assembleEvidence(
-  request: PermissionRequest,
+  asked: PermissionRequest,
   providers: EvidenceProvider[],
   ctx: EvidenceAssemblyContext,
 ): Promise<ReviewEnvelope> {
@@ -54,10 +58,11 @@ export async function assembleEvidence(
   // A transcript fetch that never settles would leave the review pending
   // forever; bound it well above any realistic fetch time.
   const responses = await withTimeout(
-    readTranscripts(reader, request, ctx),
+    readTranscripts(reader, asked, ctx),
     Math.min(ctx.config.timeoutMs, 15_000),
   );
   const { messages, intentMessages } = transcriptMessages(responses);
+  const request = withCallWorkdir(asked, requestingCall(asked, messages));
 
   // Resolve actor/lineage/intent. The resolver is resilient — it never throws,
   // degrading to "unknown" — so this cannot block a review.
