@@ -78,7 +78,7 @@ function threshold<K extends keyof typeof CONFIDENCE_FLOORS>(
   return {
     kind: "number",
     path: [key],
-    reload: "restart",
+    reload: "live",
     min,
     max,
     loosen: "lower",
@@ -90,14 +90,14 @@ export const PANEL_KEYS = {
   enforcementMode: {
     kind: "enum",
     path: ["enforcementMode"],
-    reload: "restart",
+    reload: "live",
     options: ["observe", "enforce"],
     loosen: [["enforce", "observe"]],
   },
   escalationMode: {
     kind: "enum",
     path: ["escalationMode"],
-    reload: "restart",
+    reload: "live",
     options: ["manual", "deny"],
     loosen: [["deny", "manual"]],
   },
@@ -119,14 +119,14 @@ export const PANEL_KEYS = {
   systemOneEscalation: {
     kind: "enum",
     path: ["systemOneEscalation"],
-    reload: "restart",
+    reload: "live",
     options: ["standard", "reasoning-first"],
     loosen: [["standard", "reasoning-first"]],
   },
   systemOneDenialReview: {
     kind: "bool",
     path: ["systemOneDenialReview"],
-    reload: "restart",
+    reload: "live",
     loosen: "off-to-on",
   },
   confidenceThreshold: threshold("confidenceThreshold"),
@@ -144,7 +144,7 @@ export const PANEL_KEYS = {
   timeoutMs: {
     kind: "int",
     path: ["timeoutMs"],
-    reload: "restart",
+    reload: "live",
     min: REVIEW_TIMEOUT.timeoutMs[0],
     max: REVIEW_TIMEOUT.timeoutMs[1],
     warnsBeforeSaving: true,
@@ -152,7 +152,7 @@ export const PANEL_KEYS = {
   reviewBudgetMs: {
     kind: "int",
     path: ["reviewBudgetMs"],
-    reload: "restart",
+    reload: "live",
     min: REVIEW_BUDGET_BOUNDS[0],
     max: REVIEW_BUDGET_BOUNDS[1],
     optional: true,
@@ -177,7 +177,7 @@ export const PANEL_KEYS = {
     path: ["retainReviewSessions"],
     reload: "restart",
   },
-  debug: { kind: "bool", path: ["debug"], reload: "restart" },
+  debug: { kind: "bool", path: ["debug"], reload: "live" },
 } as const satisfies { readonly [K in PanelKey]: KeySpec };
 
 type ValueOfSpec<S> = S extends {

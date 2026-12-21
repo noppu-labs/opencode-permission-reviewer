@@ -2,6 +2,11 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LIVE_KEYS } from "../src/modules/config/models/live-keys.ts";
+import {
+  PANEL_KEYS,
+  type PanelKey,
+} from "../src/modules/config/models/panel-keys.ts";
 import { setGlobalConfigPathForTests } from "../src/modules/config/services/loader.ts";
 import { hostPermissionsDeps } from "../src/ui/permissions-menu-deps.ts";
 
@@ -56,10 +61,46 @@ test("a write based on settings the file no longer holds is refused", async () =
   expect(written.ok).toBe(false);
 });
 
-test("every panel key reloads on restart until a key is made live", () => {
+test("the thirteen settings the server reloads at the next review are live, the rest restart", () => {
   const host = deps();
-  expect(host.reloadOf("enforcementMode")).toBe("restart");
-  expect(host.reloadOf("escalationMode")).toBe("restart");
+  const live = Object.keys(PANEL_KEYS).filter(
+    (key) => host.reloadOf(key as PanelKey) === "live",
+  );
+  expect(live.sort()).toEqual(
+    [
+      "enforcementMode",
+      "escalationMode",
+      "systemOneEscalation",
+      "systemOneDenialReview",
+      "confidenceThreshold",
+      "systemOneConfidenceThreshold",
+      "systemOneReasoningThreshold",
+      "systemOneSupportingConfidenceThreshold",
+      "systemOneScopeAlignmentThreshold",
+      "systemOneIncompleteEvidenceConfidenceThreshold",
+      "timeoutMs",
+      "reviewBudgetMs",
+      "debug",
+    ].sort(),
+  );
+  for (const key of [
+    "model",
+    "variant",
+    "escalationReviewerModel",
+    "audit",
+    "auditPath",
+    "askDecisions",
+    "retainReviewSessions",
+  ] as const)
+    expect(host.reloadOf(key)).toBe("restart");
+});
+
+test("the panel's live rows and the server's file live keys are the same set", () => {
+  const rows = Object.values(PANEL_KEYS)
+    .filter((spec) => spec.reload === "live")
+    .map((spec) => spec.path[0] as string);
+  const keys = LIVE_KEYS.filter((key) => key !== "configDegraded");
+  expect(rows.sort()).toEqual([...keys].sort());
 });
 
 test("the brake settings are read from and written to the same file", async () => {
