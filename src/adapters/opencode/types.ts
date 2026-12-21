@@ -28,6 +28,12 @@ export interface OpenCodeClientLike {
   mcp?: {
     status(options?: unknown): Promise<ClientResponse<Record<string, unknown>>>;
   };
+  /** Host provider settings, read per directory. Optional: a host without them
+   *  yields no credentials. */
+  config?: {
+    providers?(options: unknown): Promise<ClientResponse<unknown>>;
+    get?(options: unknown): Promise<ClientResponse<unknown>>;
+  };
 }
 
 export interface RuntimeContext {

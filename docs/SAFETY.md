@@ -52,9 +52,19 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   [Generic System One provider](CONFIGURATION.md#generic-system-one-provider).
 - Requests to a generic System One endpoint never follow redirects: a redirect is an error and the
   redirect target is never requested. Plain `http:` to a non-loopback host is refused unless
-  `allowInsecureHTTP` is set. The key comes from the variable `apiKeyEnv` names, is never taken from
-  a built-in provider's variable unless `apiKeyEnv` names it, and never appears in error text
-  (a value under 8 characters is treated as a placeholder and is not redacted).
+  `allowInsecureHTTP` is set, including when the URL comes from the host's provider config. The key
+  comes from the variable `apiKeyEnv` names or, when that is unset, from the host's provider config.
+  It is never taken from a built-in provider's variable unless `apiKeyEnv` names it, and never
+  appears in error text (a value under 8 characters is treated as a placeholder and is not
+  redacted).
+- A generic provider's base URL and key are read from the host only at the reviewer's isolated
+  location, which loads your global OpenCode config and no repository config. A repository's own
+  `opencode.json` can neither name the provider (`systemOneProvider` is trusted-only) nor supply its
+  URL or key. If the isolated location cannot be set up, the review fails as a reviewer failure and
+  makes no request; there is no fallback to another directory. Tests pin this for V1 and V2: the
+  credential lookup only ever carries the isolated directory or location, and a repository config
+  that defines the same provider receives no request.
+- A host lookup that stalls is cut off by the reviewer timeout, and a timeout is reported as one.
 - Invalid, low-confidence, or inconsistent output never becomes an approval, and neither do
   reviewer errors or timeouts.
 - A degraded trusted config (see [Degraded config](CONFIGURATION.md#degraded-config)), or evidence

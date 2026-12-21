@@ -138,11 +138,12 @@ allow. Raising a gate sends more allows on for review, so it adds prompts and es
 project config can raise the gates but not lower them.
 
 A System One provider you run yourself, such as an LLM gateway, is configured with
-`systemOneProvider` in the global file. Requests to that provider are enabled: the endpoint comes
-from `baseURL` and the key from the environment variable `apiKeyEnv` names. Redirects are errors,
-and plain `http:` to a non-loopback host needs `allowInsecureHTTP`. Reading the URL and key from the
-global OpenCode provider config arrives in a following change. See
-[Generic System One provider](docs/CONFIGURATION.md#generic-system-one-provider).
+`systemOneProvider` in the global file. Requests to that provider are enabled. The endpoint and key
+come from `baseURL` and the environment variable `apiKeyEnv` names, or, when you leave them out,
+from your global OpenCode provider config, read at the reviewer's own isolated location so a
+repository's `opencode.json` is never used. Redirects are errors, and plain `http:` to a non-loopback
+host needs `allowInsecureHTTP`. `doctor` shows the provider and where its key comes from, never the
+key. See [Generic System One provider](docs/CONFIGURATION.md#generic-system-one-provider).
 
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md) covers TUI registration, V2 server connections,
 every option, the trust rules between global and project config, unattended (fail-closed) mode,

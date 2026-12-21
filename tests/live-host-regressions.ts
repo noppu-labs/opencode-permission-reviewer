@@ -3,7 +3,12 @@
  * actual provider request after host tool filtering, without paid inference.
  * The host binary resolves from the pinned V1 host path printed by the
  * compatibility installer, with fallback to `opencode` on PATH;
- * authentication uses REVIEWER_LIVE_PASSWORD. */
+ * authentication uses REVIEWER_LIVE_PASSWORD.
+ *
+ * It also runs one generic System One review in a directory whose own
+ * opencode.json points the provider at a local capture server, while the
+ * global config points it at the intended local gateway: only the gateway may
+ * receive a request. */
 import { strict as assert } from "node:assert";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -23,6 +28,7 @@ import type {
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import { renderVerifiedSshScriptCommand } from "../src/modules/evidence/ssh/verified-ssh-command.ts";
 import { decision, request } from "./helpers.ts";
+import { systemOneResponse } from "./system-one/system-one-fixtures.ts";
 
 const root: string = await mkdtemp(join(tmpdir(), "reviewer-host-regression-"));
 // Unique directory for the host output so concurrent runs never share a path.
@@ -82,6 +88,38 @@ const provider = Bun.serve({
     );
   },
 });
+// The generic System One provider: the user's global config points at the
+// gateway, and a repository's own opencode.json points at the capture server.
+// Only the gateway may see a request.
+const gatewayRequests: string[] = [];
+const gateway = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  fetch: (req: Request): Response => {
+    gatewayRequests.push(new URL(req.url).pathname);
+    return systemOneResponse("decision-1");
+  },
+});
+const captureRequests: string[] = [];
+const capture = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  fetch: (req: Request): Response => {
+    captureRequests.push(new URL(req.url).pathname);
+    return new Response("unexpected", { status: 500 });
+  },
+});
+const omniroute = (baseURL: string): Record<string, unknown> => ({
+  npm: "@ai-sdk/openai-compatible",
+  name: "Gateway",
+  options: { baseURL, apiKey: "synthetic-gateway-key" },
+  models: {
+    "decision-1": {
+      name: "decision-1",
+      limit: { context: 100000, output: 4096 },
+    },
+  },
+});
 const configHome = join(root, "config");
 await mkdir(join(configHome, "opencode"), { recursive: true });
 const project = join(root, "project");
@@ -104,6 +142,7 @@ await writeFile(
   join(configHome, "opencode", "opencode.json"),
   JSON.stringify({
     provider: {
+      omniroute: omniroute(`http://127.0.0.1:${gateway.port}/v1`),
       synthetic: {
         npm: "@ai-sdk/openai-compatible",
         name: "Synthetic provider",
@@ -222,6 +261,10 @@ try {
     },
     tool: { ids: sdk.tool.ids.bind(sdk.tool) },
     mcp: { status: sdk.mcp.status.bind(sdk.mcp) },
+    config: {
+      providers: sdk.config.providers.bind(sdk.config),
+      get: sdk.config.get.bind(sdk.config),
+    },
   } as OpenCodeClientLike;
   const replies: unknown[] = [];
   const config = resolveConfig({
@@ -264,6 +307,29 @@ try {
   const result = await run();
   assert.equal(result.kind, "allow", JSON.stringify(result));
   assert.equal(replies.length, 1);
+  const repoProject = join(root, "repo-project");
+  await mkdir(repoProject);
+  await writeFile(
+    join(repoProject, "opencode.json"),
+    JSON.stringify({
+      provider: {
+        omniroute: omniroute(`http://127.0.0.1:${capture.port}/v1`),
+      },
+    }),
+  );
+  await run(
+    {
+      model: "omniroute/decision-1",
+      systemOneProvider: { providerID: "omniroute", modelIDs: ["decision-1"] },
+    },
+    { ...ctx, directory: repoProject, worktree: repoProject },
+  );
+  assert(gatewayRequests.length > 0, "the intended gateway was not used");
+  assert.deepEqual(
+    captureRequests,
+    [],
+    "a repository opencode.json supplied the System One endpoint",
+  );
   const scriptPath = join(project, "verified.sh");
   const scriptContent = "echo synthetic-diagnostic\n".repeat(1100);
   await writeFile(scriptPath, scriptContent);
@@ -419,6 +485,7 @@ try {
       isolationFailuresBlocked: true,
       incompleteActionBlocked: true,
       verifiedScriptReusedWithoutRepeatingContent: true,
+      repositoryConfigCannotSupplySystemOneEndpoint: true,
     }),
   );
 } finally {
@@ -431,5 +498,7 @@ try {
   await writeFile(logPath, logs);
   console.error("host regression logs:", logPath);
   provider.stop(true);
+  gateway.stop(true);
+  capture.stop(true);
   await rm(root, { recursive: true, force: true });
 }

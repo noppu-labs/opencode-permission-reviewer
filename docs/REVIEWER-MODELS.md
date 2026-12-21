@@ -369,14 +369,14 @@ To use a System One model served by your own provider, such as an LLM gateway, a
 
 List the System One models in `modelIDs`; without it, every model on the provider is treated as a
 System One decision model. Other models on that provider stay usable as `escalationReviewer`. The
-built-in providers above keep priority. The setting is read from the global file only, and the
-fields are listed under
-[Generic System One provider](CONFIGURATION.md#generic-system-one-provider). Requests to it are
-enabled: the URL comes from `baseURL` and the key from the variable `apiKeyEnv` names. Reading them
-from the global OpenCode provider config arrives in a following change.
+built-in providers above keep priority. The setting is read from the global file only. Its fields,
+a gateway example and the order in which the base URL and key are found (the setting, then your
+global OpenCode provider config) are under
+[Generic System One provider](CONFIGURATION.md#generic-system-one-provider).
 
 For a gateway that serves a System One model next to other models, list only the System One model
-in `modelIDs` and use another model on the same provider as the escalation reviewer:
+in `modelIDs` and use another model on the same provider as the escalation reviewer, next to the
+`systemOneProvider` above:
 
 ```jsonc
 {
@@ -384,12 +384,6 @@ in `modelIDs` and use another model on the same provider as the escalation revie
   "escalationReviewer": {
     "model": "my-gateway/reasoning-model",
     "variant": "medium",
-  },
-  "systemOneProvider": {
-    "providerID": "my-gateway",
-    "modelIDs": ["system-one"],
-    "baseURL": "https://llm-gateway.example.com",
-    "apiKeyEnv": "MY_GATEWAY_API_KEY",
   },
 }
 ```

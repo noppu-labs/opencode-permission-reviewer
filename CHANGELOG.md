@@ -16,7 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   validated and matched against reviewer models. It is read only from the global config file; a
   project config cannot add or change it.
 - Requests to the generic System One provider are enabled, with `baseURL` and `apiKeyEnv` from the
-  global config file.
+  global config file. When `systemOneProvider` leaves them out, the base URL and key come from your
+  global OpenCode provider config, read at the reviewer's isolated location, so a repository's own
+  `opencode.json` is not used. `doctor` also reports where the key comes from.
 
 ### Changed
 
@@ -134,6 +136,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Versioned interpreter names such as `python3.12`, `node22` and `ruby3.2` get script evidence,
   and the ssh stdin hint recognises them, along with `pypy`, `dash`, `ksh` and `ash`. A local script record now names the interpreter family,
   so `python3 x.py` is recorded as `"interpreter": "python"` instead of `"python3"`.
+- A System One request that runs past the reviewer timeout now fails with "timed out after N ms"
+  instead of a generic abort message.
 
 ## [3.9.3] - 2026-12-19
 

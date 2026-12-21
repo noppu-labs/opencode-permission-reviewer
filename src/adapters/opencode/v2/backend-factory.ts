@@ -2,12 +2,19 @@ import type { Plugin } from "@opencode/plugin";
 import type { OnHandoff } from "../../../kernel/review-handoff.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
-import { isSystemOneReviewerModel } from "../../../modules/config/services/reviewer-model.ts";
+import {
+  isSystemOneReviewerModel,
+  systemOneProviderFor,
+} from "../../../modules/config/services/reviewer-model.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 import { SystemOneReviewerBackend } from "../../../modules/reviewer/services/backend.ts";
 import type { V2HostApi } from "./host-api.ts";
 import { V2ReviewerBackend } from "./reviewer-backend.ts";
+import {
+  createV2ProviderCredentials,
+  type V2ProviderCredentials,
+} from "./v2-provider-credentials.ts";
 
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
 
@@ -34,6 +41,17 @@ function escalationConfig(config: ReviewerConfig): ReviewerConfig | undefined {
   };
 }
 
+/** Host lookups for a generic provider only; nothing is opened until one runs. */
+function providerCredentials(
+  config: ReviewerConfig,
+  locationBase: string | undefined,
+): V2ProviderCredentials | undefined {
+  const resolved = systemOneProviderFor(config.model, config.systemOneProvider);
+  return resolved?.provider.generic
+    ? createV2ProviderCredentials({ locationBase })
+    : undefined;
+}
+
 export function createV2ReviewerBackend(
   context: Context,
   config: ReviewerConfig,
@@ -50,6 +68,7 @@ export function createV2ReviewerBackend(
     undefined,
     secondaryConfig?.model,
   );
+  const credentials = providerCredentials(config, locationBase);
   return {
     owns: (sessionID: string) => secondary?.owns(sessionID) ?? false,
     review: (
@@ -66,12 +85,21 @@ export function createV2ReviewerBackend(
               secondary.review(value, current, client)
           : undefined,
         onHandoff,
+        credentials && { resolveCredentials: credentials.resolver(client) },
       ),
     waitForIdle: async () => {
       await Promise.all([primary.waitForIdle(), secondary?.waitForIdle()]);
     },
     dispose: async () => {
-      await Promise.all([primary.waitForIdle(), secondary?.dispose()]);
+      const settled = await Promise.allSettled([
+        primary.waitForIdle(),
+        secondary?.dispose(),
+      ]);
+      // After the reviews finish, so a lookup in flight is not cut off, and
+      // even when the secondary failed to dispose.
+      await credentials?.dispose();
+      const failed = settled.find((result) => result.status === "rejected");
+      if (failed?.status === "rejected") throw failed.reason;
     },
   };
 }

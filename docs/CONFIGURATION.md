@@ -155,20 +155,20 @@ falls back to the default.
 ### Generic System One provider
 
 `systemOneProvider` marks one provider you run yourself, such as an LLM gateway, as a System One
-provider. Requests to it are enabled. In this version the URL comes from `baseURL` and the key from
-the environment variable `apiKeyEnv` names; reading them from the global OpenCode provider config
-arrives in a following change. `doctor` shows the setting.
+provider. Requests to it are enabled. The base URL and the key come from the fields below, and when
+you leave one out, from your global OpenCode provider config for `providerID`. `doctor` shows the
+setting.
 
-In this version set both `baseURL` and `apiKeyEnv`. Without either, every System One call fails.
-The failure follows `riskPolicy.onReviewerFailure`, or with `systemOneEscalation: "reasoning-first"`
-goes to the reasoning reviewer.
+If neither source supplies a base URL or a key, the call fails with a message that names the
+missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
+`systemOneEscalation: "reasoning-first"` goes to the reasoning reviewer.
 
 | Field               | Type     | Required | Validation                                                                                                                                                                        |
 | ------------------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `providerID`        | string   | yes      | Letters, digits, `.`, `_` and `-` only (no `/`), not starting with `.`                                                                                                            |
 | `modelIDs`          | string[] | no       | Non-empty array of non-empty strings without surrounding spaces; duplicates are dropped                                                                                           |
-| `baseURL`           | string   | yes      | `https`, or `http` to `localhost`, `127.0.0.1` or `[::1]`, or `http` with `allowInsecureHTTP`; no credentials, query or fragment; a trailing `/v1` or `/v1/systemone` is stripped |
-| `apiKeyEnv`         | string   | yes      | An environment variable name (`[A-Za-z_][A-Za-z0-9_]*`, at most 128 characters); the name only, never a key. A value shaped like a built-in provider's key is refused             |
+| `baseURL`           | string   | no       | `https`, or `http` to `localhost`, `127.0.0.1` or `[::1]`, or `http` with `allowInsecureHTTP`; no credentials, query or fragment; a trailing `/v1` or `/v1/systemone` is stripped |
+| `apiKeyEnv`         | string   | no       | An environment variable name (`[A-Za-z_][A-Za-z0-9_]*`, at most 128 characters); the name only, never a key. A value shaped like a built-in provider's key is refused             |
 | `allowInsecureHTTP` | boolean  | no       | Default `false`                                                                                                                                                                   |
 
 ```jsonc
@@ -188,10 +188,27 @@ goes to the reasoning reviewer.
   and untrusted inline options cannot add or change `systemOneProvider`.
 - Without `modelIDs`, every model on the provider is treated as a System One decision model. A
   config warning says so.
-- The URL comes from `baseURL`. The key comes from the environment variable `apiKeyEnv` names, read
-  in the OpenCode server's environment. When `apiKeyEnv` is set it is the only source: an empty or
-  missing variable fails with "Missing credentials" and nothing else is tried. A built-in
-  provider's key variable is never sent to a generic endpoint unless `apiKeyEnv` names it.
+- The base URL comes from `baseURL`; when that is unset, from the provider's `options.baseURL` in
+  your global OpenCode provider config. The key comes from the environment variable `apiKeyEnv`
+  names, read in the OpenCode server's environment; when `apiKeyEnv` is unset, from the provider's
+  key in the same host config. When `apiKeyEnv` is set it is the only source: an empty or missing
+  variable fails with "Missing credentials" and nothing else is tried. A built-in provider's key
+  variable is never sent to a generic endpoint unless `apiKeyEnv` names it.
+- The host lookup runs at the reviewer's own isolated location, which sees your global OpenCode
+  config and nothing from the repository. A repository's own `opencode.json` is never used, even
+  when it defines the same provider. If that location cannot be set up, the review fails as a
+  reviewer failure and no request is made. Any other error from the host lookup (including a host
+  too old to answer it) also fails the review the same way.
+- A host config value of the form `{env:NAME}` reads the variable `NAME`, including a built-in
+  provider's key variable, with no warning, because that config is your own. `{file:...}` is not
+  supported and counts as absent. A host `http:` URL is checked like `baseURL`, so it needs
+  `allowInsecureHTTP` unless it points at loopback.
+- Keys stored through `/connect` are kept in the host's credential store. On V2 the plugin cannot
+  read them, so set `apiKeyEnv`; on V1 they may not be visible either. When no key can be read, the
+  failure says so and names `apiKeyEnv`.
+- The host lookup and the request are each bounded by the reviewer `timeoutMs` (on V1 each host
+  call is also capped at 10 seconds); a call that runs out of time fails with "timed out after N
+  ms".
 - Requests never follow redirects. A redirect answer is an error ("System One endpoint answered with
   a redirect; redirects are not followed"), and the redirect target is never requested.
 - Plain `http:` to a host other than `localhost`, `127.0.0.1` or `[::1]` is refused unless
@@ -205,7 +222,9 @@ goes to the reasoning reviewer.
 - An invalid value in a trusted layer is ignored and degrades the run: automatic approval stays off
   until it is fixed (see [Degraded config](#degraded-config)).
 - `doctor` prints one `system one:` line with the provider ID, the model IDs (or `all`), the base
-  URL's origin only, and the name of the key variable. It never prints a key or the URL's path.
+  URL's origin only, and the name of the key variable, then a `system one: key from ...` line that
+  says `apiKeyEnv` or `host provider settings (read at review time)`. It never prints a key or
+  the URL's path, and it does not query the host.
 
 ## Emergency brake
 
