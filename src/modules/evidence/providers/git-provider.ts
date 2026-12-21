@@ -21,6 +21,7 @@ export class GitEvidenceProvider implements EvidenceProvider {
       input.directory,
       input.maxChars,
       input.worktree,
+      input.start,
     );
     return { kind: "git", text: result.text };
   }

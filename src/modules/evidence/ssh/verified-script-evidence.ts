@@ -1,7 +1,9 @@
 // Evidence for a verified ssh script: the local file read under the evidence-root checks and
 // accepted only when it matches the command's hash, or a remembered analysis of those bytes.
 
+import { isAbsolute } from "node:path";
 import { redactSecrets } from "../../../utils/redact.ts";
+import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import { includeEvidenceFile } from "../files/evidence-file-reader.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
 import type { VerifiedScriptCommand } from "./verified-ssh-command.ts";
@@ -18,20 +20,31 @@ export async function collectVerifiedSshScript(
   scope: string,
   configHash: string,
   registry: ScriptAnalysisRegistry,
+  startDirectory?: StartDirectory,
 ): Promise<VerifiedScriptEvidence> {
+  const start = startDirectory ?? { directory };
   const base = {
     sha256: command.sha256,
     destination: command.destination,
     ...(command.port === undefined ? {} : { port: command.port }),
     shell: command.shell,
   };
-  const file = await includeEvidenceFile(
-    command.path,
-    directory,
-    directory,
-    worktree,
-    VERIFIED_SCRIPT_LIMIT,
-  );
+  // A relative path resolves from where the command starts; the read root stays `directory`.
+  const file: FileEvidence =
+    start.directory === undefined && !isAbsolute(command.path)
+      ? {
+          source: "file",
+          path: command.path,
+          status: "unavailable",
+          reason: start.reason ?? "working directory is unresolved",
+        }
+      : await includeEvidenceFile(
+          command.path,
+          start.directory ?? directory,
+          directory,
+          worktree,
+          VERIFIED_SCRIPT_LIMIT,
+        );
   const reason = unavailableReason(file, command.sha256);
   if (reason !== undefined) {
     return {

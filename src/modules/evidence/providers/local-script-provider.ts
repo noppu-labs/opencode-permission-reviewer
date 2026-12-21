@@ -17,6 +17,8 @@ export class LocalScriptEvidenceProvider implements EvidenceProvider {
       input.directory,
       input.worktree,
       input.maxChars,
+      input.directory,
+      input.start,
     );
     return { kind: "local_script", text: result.text };
   }

@@ -1,13 +1,13 @@
 import { basename, resolve } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
+import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import { interpreterFamily } from "../../analysis/walk/executable-family.ts";
 import { executedScripts } from "../../analysis/walk/interpreter-script-target.ts";
-import {
-  type ShellCommandSegmentWithDirectory,
-  shellCommandSegmentsWithDirectory,
-} from "../../analysis/walk/working-directory-segments.ts";
+import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import { includeEvidenceFile } from "../files/evidence-file-reader.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
+import { startDirectoryFor } from "../files/shell-workdir.ts";
+import { startSegments } from "../files/start-segments.ts";
 import { localExecutableCommand } from "../providers/local-command.ts";
 import { sourceCommand } from "../providers/source-command.ts";
 import { localScriptText, recordFor } from "./local-script-record.ts";
@@ -101,18 +101,20 @@ function scriptEvidence(
 }
 
 /** `rootDirectory` is the approved evidence root, which can sit above
- *  `directory` (package-script expansion passes the session directory). */
+ *  `directory` (package-script expansion passes the session directory).
+ *  `start` is where the command starts; omitted, it is derived from the request's stated workdir. */
 export async function enrichLocalScriptEvidence(
   request: PermissionRequest,
   directory: string,
   worktree: string,
   maxChars: number,
   rootDirectory: string = directory,
+  start?: StartDirectory,
 ): Promise<LocalScriptEnrichmentResult> {
   if (request.permission !== "bash") return { text: "" };
-  const segments = shellCommandSegmentsWithDirectory(
+  const segments = startSegments(
     sourceCommand(request),
-    directory,
+    start ?? (await startDirectoryFor(request, directory)),
   );
   const records: Array<Record<string, unknown>> = [];
   const seen = new Set<string>();

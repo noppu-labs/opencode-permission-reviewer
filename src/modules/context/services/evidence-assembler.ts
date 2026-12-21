@@ -1,6 +1,11 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
+import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
+import {
+  startDirectoryFor,
+  WORKDIR_LOOKUP_TIMEOUT_REASON,
+} from "../../evidence/files/shell-workdir.ts";
 import { GitEvidenceProvider } from "../../evidence/providers/git-provider.ts";
 import { LocalScriptEvidenceProvider } from "../../evidence/providers/local-script-provider.ts";
 import { PackageScriptEvidenceProvider } from "../../evidence/providers/package-script-provider.ts";
@@ -64,9 +69,19 @@ export async function assembleEvidence(
     ctx.config,
     intentMessages,
   );
+  // Where the shell command starts, computed once for the verified script and every provider.
+  const start = await withTimeout(
+    startDirectoryFor(request, ctx.directory),
+    Math.min(ctx.config.timeoutMs, 20_000),
+  ).catch(
+    (): StartDirectory => ({
+      directory: undefined,
+      reason: WORKDIR_LOOKUP_TIMEOUT_REASON,
+    }),
+  );
   const verifiedCommand = parseVerifiedSshScriptCommand(request);
   const verifiedScript = verifiedCommand
-    ? await collectVerifiedScript(verifiedCommand, request, actor, ctx)
+    ? await collectVerifiedScript(verifiedCommand, request, actor, ctx, start)
     : undefined;
   const { parsed, capability } = analyzeBashCommand(request, ctx);
 
@@ -78,7 +93,7 @@ export async function assembleEvidence(
   // blocking filesystem edge case) must not leave the review pending forever.
   // On timeout the whole assembly fails into the fail-safe escalation path.
   const fragments = await withTimeout(
-    collectFragments(request, providers, verifiedScript, ctx),
+    collectFragments(request, providers, verifiedScript, ctx, start),
     Math.min(ctx.config.timeoutMs, 20_000),
   );
   const enrichmentMs = performance.now() - enrichmentStart;

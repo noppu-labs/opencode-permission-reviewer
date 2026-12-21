@@ -8,6 +8,7 @@ import type {
   ParsedCommand,
 } from "../../analysis/capability/models/capability-types.ts";
 import { reviewedCommand } from "../../analysis/reviewed-command.ts";
+import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import { collectVerifiedSshScript } from "../../evidence/ssh/verified-script-evidence.ts";
 import type { VerifiedScriptCommand } from "../../evidence/ssh/verified-ssh-command.ts";
 import {
@@ -25,6 +26,7 @@ export function collectVerifiedScript(
   request: PermissionRequest,
   actor: ActorResolution,
   ctx: EvidenceAssemblyContext,
+  start: StartDirectory,
 ): Promise<VerifiedScriptEvidence> {
   return collectVerifiedSshScript(
     command,
@@ -38,6 +40,7 @@ export function collectVerifiedScript(
       prompt: REVIEWER_PROMPT_VERSION,
     }),
     ctx.scriptRegistry ?? new ScriptAnalysisRegistry(),
+    start,
   );
 }
 

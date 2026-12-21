@@ -18,6 +18,7 @@ export class SshEvidenceProvider implements EvidenceProvider {
       input.directory,
       input.worktree,
       input.maxChars,
+      input.start,
     );
     return {
       kind: "ssh",
