@@ -401,6 +401,33 @@ test("a mistyped global value never drops below a stricter project value", () =>
   });
 });
 
+test("a mistyped global threshold keeps a last good value below the default", () => {
+  write(globalPath, '{ "confidenceThreshold": 0.6 }');
+  const live = source();
+  write(globalPath, '{ "confidenceThreshold": "0.6" }');
+  expect(live.current().confidenceThreshold).toBe(0.6);
+});
+
+test("a mistyped global routing value yields to a project value that keeps the hand-off off", () => {
+  write(
+    globalPath,
+    '{ "systemOneEscalation": "reasoning-first", "systemOneDenialReview": true }',
+  );
+  const live = source();
+  write(
+    projectPath,
+    '{ "systemOneEscalation": "standard", "systemOneDenialReview": false }',
+  );
+  write(
+    globalPath,
+    '{ "systemOneEscalation": "x", "systemOneDenialReview": "y" }',
+  );
+  expect(live.current()).toMatchObject({
+    systemOneEscalation: "standard",
+    systemOneDenialReview: false,
+  });
+});
+
 test("every LIVE_KEYS entry reaches the review copy", () => {
   const base = config({});
   const distinct: Record<string, unknown> = {

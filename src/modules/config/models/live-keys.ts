@@ -108,20 +108,19 @@ const FLOORS: ReadonlySet<LiveKey> = new Set<LiveKey>([
 ]);
 
 /** The value a key takes when the global file's value is not one the loader
- *  honors: the last good one, kept at least as strict as what the loader read
- *  from the other layers. */
+ *  honors: the last good one, or the project file's value when that is the
+ *  stricter of the two. `project` is the raw value the project file sets. */
 export function keptLiveValue(
   key: FileLiveKey,
   last: unknown,
-  reloaded: unknown,
+  project: unknown,
 ): unknown {
-  if (
-    FLOORS.has(key) &&
-    typeof last === "number" &&
-    typeof reloaded === "number"
-  )
-    return Math.max(last, reloaded);
-  if (key === "escalationMode" && reloaded === "deny") return "deny";
+  if (FLOORS.has(key) && isNumber(last) && isNumber(project))
+    return Math.max(last as number, project as number);
+  if (key === "escalationMode" && project === "deny") return "deny";
+  if (key === "systemOneEscalation" && project === "standard")
+    return "standard";
+  if (key === "systemOneDenialReview" && project === false) return false;
   return last;
 }
 

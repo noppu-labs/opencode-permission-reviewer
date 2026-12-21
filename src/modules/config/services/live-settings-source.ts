@@ -73,11 +73,12 @@ export function createLiveSettingsSource(
   ): LiveSettings => {
     const last = good();
     const global = reads.find(({ layer }) => layer.label === "global")?.read;
+    const project = reads.find(({ layer }) => layer.label === "project")?.read;
     const accepted: Record<string, unknown> = { ...reloaded };
     for (const name of FILE_LIVE_KEYS) {
       const asked = global?.raw[name];
       if (asked !== undefined && !isValidLiveValue(name, asked))
-        accepted[name] = keptLiveValue(name, last[name], reloaded[name]);
+        accepted[name] = keptLiveValue(name, last[name], project?.raw[name]);
     }
     return accepted as LiveSettings;
   };
