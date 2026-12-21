@@ -15,7 +15,7 @@ export type ClassConfidence = Extract<
 >;
 
 /** Facts accumulated across the analyzer's passes. Every boolean starts
- *  false and is only ever set to true. `dominantClass` and `classConfidence`
+ *  false and is only ever set to true; `writes` and `destinations` only grow. `dominantClass` and `classConfidence`
  *  change together, in pass order. */
 export interface CapabilityFacts {
   executesCode: boolean;
@@ -40,9 +40,23 @@ export interface CapabilityFacts {
   sawReadOnlyExecutable: boolean;
   sawUnknownExecutable: boolean;
   destinations: string[];
+  /** Each distinct write target with the directory it was named from. */
+  writes: RecordedWrite[];
+  writeKeys: Set<string>;
+  /** More distinct targets were recorded than `MAX_RECORDED_WRITES` keeps. */
+  writesOverflow: boolean;
   dominantClass: CapabilityActionClass;
   classConfidence: ClassConfidence;
 }
+
+/** A write target as the command words name it, with where the command runs. */
+export interface RecordedWrite {
+  target: string;
+  where: CommandDirectory;
+}
+
+/** Distinct targets kept for a command; past it `writesOverflow` is set. */
+export const MAX_RECORDED_WRITES = 2000;
 
 /** The directories write targets are classified against. `directory` and
  *  `worktree` are the workspace; `where` is the directory the command that
@@ -83,6 +97,9 @@ export function newCapabilityFacts(): CapabilityFacts {
     sawReadOnlyExecutable: false,
     sawUnknownExecutable: false,
     destinations: [],
+    writes: [],
+    writeKeys: new Set(),
+    writesOverflow: false,
     dominantClass: "unknown",
     classConfidence: "low",
   };
@@ -97,6 +114,7 @@ export function recordWrite(
   roots: AnalysisRoots,
 ): void {
   const { directory, worktree, where } = roots;
+  noteWrite(facts, target, where ?? { kind: "certain", directory });
   if (where === undefined || NOT_RELATIVE.test(target)) {
     recordPath(facts, classifyPath(target, directory, worktree));
     return;
@@ -114,6 +132,21 @@ export function recordWrite(
   }
   for (const from of candidates)
     recordPath(facts, classifyPath(resolve(from, target), directory, worktree));
+}
+
+function noteWrite(
+  facts: CapabilityFacts,
+  target: string,
+  where: CommandDirectory,
+): void {
+  const key = JSON.stringify([target, where]);
+  if (facts.writeKeys.has(key)) return;
+  if (facts.writes.length >= MAX_RECORDED_WRITES) {
+    facts.writesOverflow = true;
+    return;
+  }
+  facts.writeKeys.add(key);
+  facts.writes.push({ target, where });
 }
 
 function recordPath(

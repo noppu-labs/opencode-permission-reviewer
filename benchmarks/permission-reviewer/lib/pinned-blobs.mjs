@@ -155,9 +155,9 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/command-parser.ts":
     "b5ee8072a69eb9ebeff43a6cb044e3bd18b9164a",
   "src/modules/analysis/capability/bash-analyzer.ts":
-    "5bcc022b90c586548b87c27dd3149c67b8a5e885",
+    "a8496eef5ed6a976c2e6008635f315be722e0aeb",
   "src/modules/analysis/capability/bash-command-tables.ts":
-    "cd2340a5e08bc3b2828e023f8ce4d5fc385bc496",
+    "9646232481b0b39017297951805240dce91bc0f6",
   "src/modules/analysis/capability/bash-facts.ts":
     "782f183721f7079ed2e28d76149d27ce4b50b977",
   "src/modules/analysis/capability/bash-mutation.ts":
@@ -244,7 +244,7 @@ export const PINNED_BLOBS = {
   "src/modules/reviewer/services/system-one-results.ts":
     "5b83675ff9e26453bbd32633bb9c27b58e108315",
   "src/modules/analysis/capability/capability-facts.ts":
-    "0608cefae93445004f89355fc147347420b7b346",
+    "6f86c58905c7f8da0bbf078560b7b4d23ced860f",
   "src/modules/analysis/capability/capability-report.ts":
     "af5c6ddf1ee9e541ec9a83f60805f6d5514d4c81",
   "src/modules/analysis/capability/segment-heads.ts":
@@ -260,13 +260,13 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/execution-classifiers.ts":
     "f88c15a2d25113c5ce7101e8d8b5cb6f480bdaf4",
   "src/modules/analysis/capability/file-effect-classifiers.ts":
-    "51df2ad74769b7d9018867af4fc0ade84be1c80e",
+    "d3701a1f93039348edd2bd55ffae4d9aae07dfad",
   "src/modules/analysis/capability/network-classifiers.ts":
     "2a4f13b92ffa9c8c02ec8b69dc651c9d432f5ddd",
   "src/modules/analysis/capability/process-classifiers.ts":
     "b578ec0a5ff7535fab34e1fc2a1ca74af454b699",
   "src/modules/analysis/capability/mutation-operands.ts":
-    "9b2d1e58e90bd962c261ae21d3c449f0df5e37cf",
+    "4cbfe657e0cbb7d6bc685403c40f1de49ce69cdb",
   "src/modules/analysis/capability/read-only-tool-mutations.ts":
     "991d07269d0a2e900a70945e1c553afac0f70093",
   "src/modules/analysis/capability/models/read-only-tool-mutation.ts":
@@ -374,9 +374,13 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/git-write-scope.ts":
     "799233cfefe17791c28388fd803b297ed3962e8e",
   "src/modules/analysis/capability/operand-writes.ts":
-    "e64f8baa8411adad5666a14dbe060226d338ab94",
+    "82cfaabb2752c42b32329c132d3e4d80faddbaa0",
   "src/modules/analysis/capability/option-scan.ts":
     "327d6dd2faf8c9b3d321338b64ac0f5278d7db09",
   "src/modules/analysis/capability/archive-extraction-targets.ts":
     "33fe0ddb2c60e931122132aefff575b0142c1e25",
+  "src/modules/analysis/capability/directory-destination-writes.ts":
+    "e0901b1b9c03dfc6a204534dfc7b8ead8728d760",
+  "src/modules/analysis/capability/download-writes.ts":
+    "93e8e24f9c8146dec950945b5a3df4f03977f766",
 };

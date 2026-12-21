@@ -185,6 +185,18 @@ export const MUTATION_VALUE_OPTIONS: Record<string, Set<string>> = {
   cp: new Set(["-t", "--target-directory", "-S", "--suffix"]),
   mv: new Set(["-t", "--target-directory", "-S", "--suffix"]),
   ln: new Set(["-t", "--target-directory", "-S", "--suffix"]),
+  install: new Set([
+    "-t",
+    "--target-directory",
+    "-m",
+    "--mode",
+    "-o",
+    "--owner",
+    "-g",
+    "--group",
+    "-S",
+    "--suffix",
+  ]),
   rsync: new Set([
     "--backup-dir",
     "-e",

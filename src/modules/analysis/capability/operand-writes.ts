@@ -12,6 +12,7 @@ import {
   type CapabilityFacts,
   recordWrite,
 } from "./capability-facts.ts";
+import { curlTargets, spongeTargets, wgetTargets } from "./download-writes.ts";
 import { literalWord, type OptionSpec, scanOptions } from "./option-scan.ts";
 
 const TOUCH: OptionSpec = {
@@ -47,6 +48,9 @@ const WRITERS: ReadonlyMap<string, (words: readonly string[]) => WriteTargets> =
     ["gtar", tarTargets],
     ["bsdtar", tarTargets],
     ["unzip", unzipTargets],
+    ["curl", curlTargets],
+    ["wget", wgetTargets],
+    ["sponge", spongeTargets],
   ]);
 
 export function classifyOperandWrites(

@@ -25,9 +25,6 @@ describe("mutationOperands", () => {
     ["ln a b", ["a"], ["b"], true],
     ["rename", [], [], false],
     ["rename -v", [], [], false],
-    // `-t DIR` with no source: the directory is the destination, yet no
-    // operand was seen.
-    ["cp -t dir", [], ["dir"], false],
     ["cp -t", [], [], false],
     ["cp --target-directory", [], [], false],
     ["cp -S", [], [], false],
@@ -41,6 +38,17 @@ describe("mutationOperands", () => {
     ["cp -- -- x", ["--"], ["x"], true],
   ])("%s", (command, sources, destinations, sawOperand) => {
     expect(operands(command)).toEqual({ sources, destinations, sawOperand });
+  });
+
+  // `-t DIR` with no source: the directory is the destination, yet no
+  // operand was seen. The result says the destination is a directory.
+  test("cp -t dir", () => {
+    expect(operands("cp -t dir")).toEqual({
+      sources: [],
+      destinations: ["dir"],
+      sawOperand: false,
+      targetDirectory: true,
+    });
   });
 });
 
