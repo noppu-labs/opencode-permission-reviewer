@@ -16,6 +16,14 @@ import { patternReaches, reachesTarget } from "./protected-config-reach.ts";
  *  word, a file-descriptor target, a drive path, `~user`, a word whose first
  *  component a variable or substitution sets, or nothing. */
 const NOT_A_PATH = /^(?:[&-]|[A-Za-z]:[\\/]|~[^/]|[^/]*[$`]|$)/;
+/** A word of only brackets, or with a brace or bracket that has no partner,
+ *  is no pattern: it names nothing a protected entry could match. */
+function unpaired(word: string): boolean {
+  if (/^[{}()[\]]+$/.test(word)) return true;
+  const count = (char: string): number => word.split(char).length - 1;
+  return count("{") !== count("}") || count("[") !== count("]");
+}
+
 const LEADING_STEPS = /^(?:\.\.?\/)+/;
 
 type CollectWrites = typeof collectWrites;
@@ -33,7 +41,7 @@ export function writesReach(
 ): boolean {
   if (overflow) return true;
   return writes.some(({ target, where }) => {
-    if (NOT_A_PATH.test(target)) return false;
+    if (NOT_A_PATH.test(target) || unpaired(target)) return false;
     const candidates = directoryCandidates(where);
     if (target.startsWith("/") || target.startsWith("~"))
       return reachesTarget(target, [], targets);

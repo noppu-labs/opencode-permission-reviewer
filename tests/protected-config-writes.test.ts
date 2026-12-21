@@ -81,6 +81,27 @@ describe("writes named after a directory change", () => {
     },
   );
 
+  test.each([
+    "coproc rm '{' -rf /",
+    'coproc rm "(" -rf /',
+    "coproc rm \\{ -rf /",
+    "find /tmp ')' / -delete",
+    "rm '[' ']'",
+    "rm 'a{b'",
+  ])(
+    "a word with no pattern meaning does not route at an ancestor: %s",
+    (command) => {
+      expect(reaches(command, "/h/u")).toBe(false);
+    },
+  );
+
+  test("a brace group and a glob still route at an ancestor", () => {
+    expect(reaches("echo x > {AGENTS,CLAUDE}.md", "/h/u")).toBe(true);
+    expect(reaches("find * -delete", "/h/u")).toBe(true);
+    expect(reaches("rm -rf *", "/h/u")).toBe(true);
+    expect(reaches("touch *.md", "/h/u")).toBe(true);
+  });
+
   test("a known ancestor of the config directory reaches its entries", () => {
     expect(reaches("cd /h/u/.config/opencode && echo x > tui.json")).toBe(true);
     expect(reaches("cd /h/u/.config && echo x > opencode/tui.json")).toBe(true);
