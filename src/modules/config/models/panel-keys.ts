@@ -4,7 +4,7 @@ import {
   REVIEW_BUDGET_BOUNDS,
   REVIEW_TIMEOUT,
 } from "./config-knobs.ts";
-import { LIVE_KEYS } from "./live-keys.ts";
+import { isLiveKey } from "./live-keys.ts";
 
 /** The settings the panel can edit, one entry per key. The options and bounds
  *  are written out here; `validatePanelEdit` checks every value against the
@@ -165,12 +165,11 @@ export const PANEL_KEYS = {
   debug: { kind: "bool", path: ["debug"] },
 } as const satisfies { readonly [K in PanelKey]: KeySpec };
 
-const LIVE_KEY_NAMES: readonly string[] = LIVE_KEYS;
-
 /** Whether a running server picks up a change to the row's config key at the
- *  next review ("live") or only after OpenCode restarts ("restart"). */
+ *  next review ("live") or only after OpenCode restarts ("restart"). A nested
+ *  path is never a live key. */
 export function reloadOf(key: PanelKey): "live" | "restart" {
-  return LIVE_KEY_NAMES.includes(PANEL_KEYS[key].path[0]) ? "live" : "restart";
+  return isLiveKey(PANEL_KEYS[key].path.join(".")) ? "live" : "restart";
 }
 
 type ValueOfSpec<S> = S extends {

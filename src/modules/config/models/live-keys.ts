@@ -24,6 +24,12 @@ export const LIVE_KEYS = [
 
 export type LiveKey = (typeof LIVE_KEYS)[number];
 
+const LIVE_KEY_NAMES: readonly string[] = LIVE_KEYS;
+
+export function isLiveKey(name: string): name is LiveKey {
+  return LIVE_KEY_NAMES.includes(name);
+}
+
 /** The live keys a config file sets; `configDegraded` is derived. */
 export type FileLiveKey = Exclude<LiveKey, "configDegraded">;
 
