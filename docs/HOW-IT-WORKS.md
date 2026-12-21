@@ -332,7 +332,9 @@ When the shell request states a `workdir`, that directory (followed to its real 
 command starts, and relative paths in script, ssh, package-script and Git evidence resolve from it.
 A `workdir` that is not an existing directory leaves relative paths unresolved (an absolute path is
 still read under the root checks). The `workdir` is read from `toolInput.workdir`, then from
-`metadata.workdir`.
+`metadata.workdir`. On OpenCode V1 the request carries neither, so it is taken from the requesting
+tool call when that call is found in the transcript; otherwise the session directory is used. The
+capability analysis and `explain` start from the same directory.
 
 Git state inspection is contained to the same roots. A `cd /other/repo && git …` or
 `git -C /other/repo …` yields an explicitly unavailable snapshot instead of reading an unrelated

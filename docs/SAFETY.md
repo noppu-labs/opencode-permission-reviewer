@@ -340,7 +340,8 @@ levels of nesting. A word is also read with a `(a|b)` glob group kept whole, wit
 escaped blank kept in it, and cut at each `:`, as in a mount argument. A leading `~`, `$HOME`,
 `$XDG_CONFIG_HOME` (with or without braces) or `file:` URL is expanded. A relative word is joined to
 each base directory: the session directory, the worktree, and the stated `workdir` from the
-metadata or the tool input, a relative `workdir` taken from the session directory. The whole
+metadata or the tool input (on V1, from the requesting tool call), a relative `workdir` taken from
+the session directory. The whole
 string is checked as one path too. Joined to each base under which it stays within 4096
 characters, and for a `bash` command within 64 `..` steps, or as it is when absolute and within
 those limits, it gets every check below, so any other path with more steps goes to you. Every form
@@ -451,6 +452,14 @@ each write it records as workspace, temporary or external by where the write lan
   another shell or a wrapper that may change directory (`sh -c`, `env -C`, `sudo -D`, `ssh`,
   containers), shells that read startup files, and directories that come from expansions.
 
+The command starts in the `workdir` the shell request states, followed to its real path, and in
+the session directory when it states none. A `workdir` that is not an existing directory (a file,
+a missing path, a value that is not a string) is an unknown start, so a relative write counts as
+both workspace and external; the session directory is never used in its place. A `workdir` inside
+the workspace is classified against the workspace, so a relative target that climbs out of it but
+stays in the workspace (`../x` from `sub`) is a workspace write. A `workdir` that is a link to
+somewhere outside the workspace is external. `explain` applies the same start.
+
 A `git` command that changes a repository outside the workspace also counts as a workspace write,
 since the workspace may be a worktree of that repository.
 
@@ -512,7 +521,10 @@ program path there (`sh -c 'echo $(date); ./x.sh'`) is not counted.
   makes an approval decision on its own. [Evidence enrichment](HOW-IT-WORKS.md#evidence-enrichment)
   describes what is collected.
 - When the shell request states a `workdir`, enrichment starts from that directory, followed to its
-  real path, and relative paths resolve there. The read roots do not move: a `workdir` outside the
+  real path, and relative paths resolve there. On OpenCode V1 the permission request does not carry
+  the `workdir`, so it is read from the requesting tool call, when that call is a `bash` call for
+  the same command. When that call is not found in the transcript, the session directory is used,
+  as it was before. The read roots do not move: a `workdir` outside the
   session directory, the worktree and `/tmp/opencode` still yields blocked or unavailable evidence.
   A `workdir` that is not an existing directory yields unavailable evidence: relative paths are
   never resolved from the session directory in its place. An absolute path does not depend on the
