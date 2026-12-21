@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file that is malformed, unreadable, or missing after it was read keeps the last good values,
   blocks automatic approval until a readable file returns, and a value the loader would replace
   with a default keeps its last good value.
+- The OpenCode V2 permissions menu has a Settings category with a Safety modes section, where you
+  can change `enforcementMode` and `escalationMode`. A change that loosens a mode asks first, and
+  the server reports these values in its status.
 
 ### Changed
 

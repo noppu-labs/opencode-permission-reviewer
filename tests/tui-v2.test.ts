@@ -297,7 +297,10 @@ interface PermissionsHost {
 function permissionsHost(options: {
   status?: unknown;
   layerThrows?: boolean;
+  /** Successive answers to the select dialogs; dismissed once used up. */
+  answers?: unknown[];
 }): PermissionsHost {
+  const answers = [...(options.answers ?? [])];
   const factories: Array<() => Layer> = [];
   const selects: Array<{ title: string; options: Option[] }> = [];
   const ctx = {
@@ -318,9 +321,9 @@ function permissionsHost(options: {
         select: async (call: {
           title: string;
           options: Option[];
-        }): Promise<undefined> => {
+        }): Promise<unknown> => {
           selects.push(call);
-          return undefined;
+          return answers.shift();
         },
       },
     },
@@ -374,6 +377,9 @@ test("TUI still starts when the host rejects the keymap layer", async () => {
 });
 
 test("/permission-reviewer shows the settings the server reports", async () => {
+  const home = mkdtempSync(join(tmpdir(), "permissions-menu-"));
+  brakeFile.push(home);
+  setGlobalConfigPathForTests(join(home, "permission-reviewer.jsonc"));
   const fixture = permissionsHost({
     status: {
       emergencyBrake: {
@@ -394,6 +400,7 @@ test("/permission-reviewer shows the settings the server reports", async () => {
       "Device destruction  on · brake off",
       "Credential export  off · brake off",
       "Trusted hosts  1 · a.example.com",
+      "Safety modes ›",
     ]);
   } finally {
     dispose();
@@ -411,6 +418,33 @@ test("/permission-reviewer reads the global file when the server reports no sett
   try {
     await fixture.command().run();
     expect(fixture.selects[0]?.options[0]?.title).toBe("Enabled  off");
+  } finally {
+    dispose();
+  }
+});
+
+test("/permission-reviewer passes the status settings to the settings rows", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "permissions-menu-"));
+  brakeFile.push(dir);
+  const path = join(dir, "permission-reviewer.jsonc");
+  writeFileSync(path, '{ "enforcementMode": "observe" }');
+  setGlobalConfigPathForTests(path);
+  const fixture = permissionsHost({
+    status: {
+      emergencyBrake: { enabled: true },
+      settings: { enforcementMode: "enforce", escalationMode: "manual" },
+    },
+    answers: ["section:safety"],
+  });
+  const dispose = await setupTuiV2(fixture.ctx);
+  try {
+    await fixture.command().run();
+    const section = fixture.selects.find(
+      (call) => call.title === "Safety modes",
+    );
+    expect(section?.options[0]?.title).toBe(
+      "Enforcement mode  enforce · file: observe",
+    );
   } finally {
     dispose();
   }

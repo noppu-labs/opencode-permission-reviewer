@@ -4,6 +4,7 @@ import {
   type BrakeRule,
   type EmergencyBrakeSettings,
 } from "../kernel/emergency-brake-settings.ts";
+import type { SectionId } from "./permissions-menu-sections.ts";
 
 type Context = Parameters<Plugin.Definition["setup"]>[0];
 
@@ -19,7 +20,15 @@ export interface MenuUi {
 export const ENABLED = "enabled";
 export const HOSTS = "hosts";
 
-export type Row = BrakeRule | typeof ENABLED | typeof HOSTS;
+export const SECTION_PREFIX = "section:";
+
+type SectionRow = `${typeof SECTION_PREFIX}${SectionId}`;
+
+export type Row = BrakeRule | typeof ENABLED | typeof HOSTS | SectionRow;
+
+export function isSectionRow(row: Row): row is SectionRow {
+  return row.startsWith(SECTION_PREFIX);
+}
 
 export const RULE_LABELS: Readonly<Record<BrakeRule, string>> = {
   systemDestruction: "System destruction",
@@ -48,9 +57,10 @@ function hostsSummary(hosts: readonly string[]): string {
   return first === undefined ? "none" : `${hosts.length} · ${first}`;
 }
 
-/** The main menu: the master switch, one row per rule, then the trusted hosts, each under its section. */
+/** The main menu: the master switch, one row per rule, then the trusted hosts, then one entry per settings section, each under its heading. */
 export function rowOptions(
   settings: EmergencyBrakeSettings,
+  sections: readonly { id: SectionId; title: string }[],
 ): Array<{ title: string; value: Row; category: string }> {
   const suffix = settings.enabled ? "" : " · brake off";
   return [
@@ -69,5 +79,10 @@ export function rowOptions(
       value: HOSTS,
       category: "Credential export exceptions",
     },
+    ...sections.map((section) => ({
+      title: `${section.title} ›`,
+      value: `${SECTION_PREFIX}${section.id}` as const,
+      category: "Settings",
+    })),
   ];
 }

@@ -110,12 +110,16 @@ file, for that setting. A write to the global config file by an agent still alwa
 
 ### Settings editor
 
-The editor that writes `enforcementMode` and `escalationMode` to the config file takes the path
-from its caller, which passes the trusted global file. It checks each value against the loader
-before touching the file, so a value the loader would clamp or drop is refused and the file stays
-byte-for-byte as it was. Comments and other keys are kept, and an edit whose value is already stored
-leaves the file alone. A change that loosens a mode is not confirmed by the editor itself: the
-caller checks it against a fresh read of the file just before writing.
+The `/permission-reviewer` menu writes `enforcementMode` and `escalationMode` to the trusted global
+file, never to a project file. Each value is checked against the loader before the file is touched,
+so a value the loader would clamp or drop is refused and the file stays byte-for-byte as it was.
+Comments and other keys are kept, and an edit whose value is already stored leaves the file alone.
+
+Moving `enforcementMode` to `observe`, or `escalationMode` from `deny` to `manual`, loosens a
+safeguard, so the menu asks first with a sentence on what stops happening. It checks this against
+the file as it is when you confirm, not as it was when the menu opened, and the write is refused if
+the file changed between that read and the write. The server runs these two
+settings as loaded at startup, so a saved change applies after OpenCode restarts.
 
 ### Emergency brake settings
 

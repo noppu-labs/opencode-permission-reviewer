@@ -8,6 +8,7 @@ import { parseJsoncStrict } from "./jsonc.ts";
 import { readConfigText } from "./layer-read.ts";
 import {
   resolvePanelSettings,
+  samePanelValue,
   validatePanelEdit,
   valueAt,
 } from "./panel-settings.ts";
@@ -103,21 +104,39 @@ function outcome(
     : { ok: false, message: `${edit.key} did not come out as requested` };
 }
 
+/** The file no longer holds the value the caller based its edit on. */
+function changedSince(
+  raw: Record<string, unknown>,
+  edit: PanelEdit,
+  expected: PanelSettings | undefined,
+): boolean {
+  return (
+    expected !== undefined &&
+    !samePanelValue(resolvePanelSettings(raw), expected, edit.key)
+  );
+}
+
 async function apply(
   path: string,
   edit: PanelEdit,
   commit: boolean,
+  expected?: PanelSettings,
 ): Promise<WriteResult<PanelSettings>> {
   const refused = validatePanelEdit(edit);
   if (refused !== undefined) return { ok: false, message: refused };
   try {
+    // Loaded first so nothing is awaited between reading the file and replacing it.
+    const change = await loadChange();
     const loaded = load(path, edit.key);
     if (typeof loaded === "string") return { ok: false, message: loaded };
     const { exists, text, raw } = loaded;
+    if (changedSince(raw, edit, expected)) {
+      return { ok: false, message: CHANGED };
+    }
     if (isNoop(raw, edit)) {
       return { ok: true, settings: resolvePanelSettings(raw) };
     }
-    const edited = (await loadChange())(
+    const edited = change(
       text,
       [...PANEL_KEYS[edit.key].path],
       edit.kind === "set" ? edit.value : undefined,
@@ -132,17 +151,22 @@ async function apply(
   }
 }
 
+const CHANGED =
+  "the settings file changed while saving; open the section again and retry";
+
 /** Apply one edit to the config file at `path` (the caller passes the global
  *  file), leaving every byte outside the edited value as it was. An edit whose
  *  value is already stored succeeds without touching the file; one the loader
  *  would clamp or drop is refused before anything is written. It does not ask
  *  for confirmation: a caller that confirms a loosening checks `looseningOf`
- *  against a fresh `readSettingsFile` just before calling this. */
+ *  against a fresh `readSettingsFile`, then passes those settings as
+ *  `expected`, and the write is refused if the key no longer holds that value. */
 export function writeSetting(
   path: string,
   edit: PanelEdit,
+  expected?: PanelSettings,
 ): Promise<WriteResult<PanelSettings>> {
-  return apply(path, edit, true);
+  return apply(path, edit, true, expected);
 }
 
 /** The validation result `writeSetting` would give, without writing. */

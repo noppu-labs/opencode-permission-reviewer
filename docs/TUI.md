@@ -89,7 +89,8 @@ shows no toast and no sidebar line.
 ## Permissions menu (V2)
 
 On OpenCode V2, the `/permission-reviewer` slash command (also "Permission reviewer" in the command palette, group
-"Permission reviewer") opens a menu for the [emergency brake](HOW-IT-WORKS.md#2-emergency-brake).
+"Permission reviewer") opens a menu for the [emergency brake](HOW-IT-WORKS.md#2-emergency-brake)
+and the safety modes.
 V1 has no menu: set [`emergencyBrake`](CONFIGURATION.md#emergency-brake) in the global config file,
 and restart OpenCode for it to take effect.
 
@@ -103,6 +104,8 @@ Permission reviewer
     Credential export  on
   Credential export exceptions
     Trusted hosts  1 · omniroute.linksy.au
+  Settings
+    Safety modes ›
 ```
 
 - Choosing a switch opens an on/off select with the current value selected. Choosing the current
@@ -115,6 +118,19 @@ Permission reviewer
   warns on an invalid one. Choosing a host asks to confirm removing it.
 - After each change the menu reopens with the new values, until you dismiss it. Each write ends
   with a toast, such as "Credential export check off".
+- **Settings › Safety modes** lists `Enforcement mode` and `Escalation mode`. Each row shows the
+  value the server is running. When the global file holds a different value, for example because
+  a project config tightens it or the file changed after OpenCode started, the row ends with
+  `· file: <value>`. If the server does not answer, the rows show the file's values and end with
+  `· running value unknown`, since what is running is not known.
+- Choosing a row opens a select with the file's value marked. Moving to `observe` or from `deny` to
+  `manual` loosens a safeguard, so it asks you to confirm first, checked against the file as it is
+  when you confirm, and the write is refused if the file changed between that read and the write.
+  Anything else writes at once. Choosing the value already stored changes nothing and says so. A
+  value the loader would not keep is refused with a message and nothing is written.
+- These settings are read once when OpenCode starts. Saving ends with the toast "Saved to the
+  global file. Applies when OpenCode restarts, unless a project or inline setting decides it." A
+  project config or an inline option can decide the value, and the menu cannot always tell.
 
 The menu edits `~/.config/opencode/permission-reviewer.jsonc` in place. It changes only
 `emergencyBrake`, keeps the rest of the file as it was, and replaces the file atomically. Comments

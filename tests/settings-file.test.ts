@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
   closeSync,
@@ -292,4 +292,42 @@ test("containerProblem names the first container that is not an object", () => {
     ]),
   ).toBeUndefined();
   expect(containerProblem({ a: "x" }, ["a"])).toBeUndefined();
+});
+
+describe("a write based on an earlier read", () => {
+  const OBSERVE_EDIT = {
+    kind: "set",
+    key: "enforcementMode",
+    value: "observe",
+  } as const;
+
+  test("is refused when the key changed since, and the file is left alone", async () => {
+    writeFileSync(path, '{ "enforcementMode": "enforce" }\n');
+    const read = readSettingsFile(path);
+    if (read.status !== "ok") throw new Error("read failed");
+    const changed = '{ "enforcementMode": "observe", "audit": false }\n';
+    writeFileSync(path, changed);
+    const result = await writeSetting(path, OBSERVE_EDIT, read.settings);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.message).toContain("changed while saving");
+    expect(snapshot(path).text).toBe(changed);
+  });
+
+  test("goes ahead when the key is as it was read, whatever else changed", async () => {
+    writeFileSync(path, '{ "enforcementMode": "enforce" }\n');
+    const read = readSettingsFile(path);
+    if (read.status !== "ok") throw new Error("read failed");
+    writeFileSync(path, '{ "enforcementMode": "enforce", "audit": false }\n');
+    const result = await writeSetting(path, OBSERVE_EDIT, read.settings);
+    expect(result.ok).toBe(true);
+    expect(parseJsoncStrict(snapshot(path).text)).toEqual({
+      enforcementMode: "observe",
+      audit: false,
+    });
+  });
+
+  test("a write with no earlier read is unconditional", async () => {
+    writeFileSync(path, '{ "enforcementMode": "enforce" }\n');
+    expect((await writeSetting(path, OBSERVE_EDIT)).ok).toBe(true);
+  });
 });

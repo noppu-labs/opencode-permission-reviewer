@@ -254,7 +254,7 @@ event can approve, deny or change a review.
 | Name | Kind | Returns |
 | --- | --- | --- |
 | `identity` | method | The server instance's identity string |
-| `status` | method | `host`, `hostVersion`, `generation`, `directory`, `adapter`, `backend` (`system-one` or `v2-isolated-session`), `active`, `pending`, `revision`, `outputFormat`, `model`, `escalationReviewerModel`, `variant`, `configDegraded`, `configWarnings`, `effectiveConfigHash`, `connection`, `eventConnection` and `capabilities` |
+| `status` | method | `host`, `hostVersion`, `generation`, `directory`, `adapter`, `backend` (`system-one` or `v2-isolated-session`), `active`, `pending`, `revision`, `outputFormat`, `model`, `escalationReviewerModel`, `variant`, `configDegraded`, `configWarnings`, `emergencyBrake`, `settings` (the resolved values of the settings the menu edits), `effectiveConfigHash`, `connection`, `eventConnection` and `capabilities` |
 | `snapshot` | method | `generation`, `revision`, `directory` and `reviews`, the statuses the server holds |
 | `review.updated` | event | `generation`, `revision`, `directory` and one review `status` |
 
