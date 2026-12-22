@@ -11,8 +11,7 @@ export type ReadResult<Settings> =
   | { status: "error"; message: string };
 
 export type WriteResult<Settings> =
-  | { ok: true; settings: Settings }
-  | { ok: false; message: string };
+  { ok: true; settings: Settings } | { ok: false; message: string };
 
 /** What the file holds. `providerIssue` is why a stored `systemOneProvider`
  *  is not in the settings (the loader would ignore it). */

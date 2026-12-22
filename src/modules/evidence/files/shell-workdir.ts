@@ -10,9 +10,7 @@ import { isWithinRoot } from "./evidence-path-policy.ts";
 const UNUSABLE_REASON = "the shell workdir is not an existing directory";
 
 type StatedWorkdir =
-  | { kind: "none" }
-  | { kind: "invalid" }
-  | { kind: "path"; path: string };
+  { kind: "none" } | { kind: "invalid" } | { kind: "path"; path: string };
 
 /**
  * What the request states: `toolInput.workdir` first, then `metadata.workdir` (the two places the

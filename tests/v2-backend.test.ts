@@ -60,10 +60,7 @@ interface V2Fixture {
 }
 
 type ActivationRepresentation =
-  | "directory-slash"
-  | "file-url"
-  | "id-only"
-  | "id-new-path";
+  "directory-slash" | "file-url" | "id-only" | "id-new-path";
 
 function activationFailure(directory: string): { data: object[] } {
   return {
