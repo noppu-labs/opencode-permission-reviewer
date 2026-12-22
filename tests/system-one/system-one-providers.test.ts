@@ -69,6 +69,15 @@ const openRouterRow = (
   foreignReturned,
 });
 
+const goRow = (modelID: string, foreignReturned: string): ProviderRow => ({
+  model: `opencode-go/${modelID}`,
+  keyEnv: "OPENCODE_API_KEY",
+  key: "synthetic-opencode-key",
+  url: "https://opencode.ai/inference/go/systemone/v1/systemone",
+  returned: modelID,
+  foreignReturned,
+});
+
 describe("System One providers", () => {
   test.each([
     {
@@ -165,6 +174,11 @@ describe("System One providers", () => {
       "cloudflare/clef-20261009",
       "cloudflare/clef-flash-20261009",
     ),
+    goRow("jev-1.14", "jev-1.16"),
+    goRow("jev-1.16", "gemini-decision-1"),
+    goRow("gemini-decision-1", "gemini-decision-2"),
+    goRow("gemini-decision-2", "jev-1.16"),
+    goRow("gpt-6-luna-decision", "gpt-6-luna"),
   ])(
     "routes $model",
     async ({ model, keyEnv, key, url, returned, foreignReturned }) => {
@@ -194,6 +208,26 @@ describe("System One providers", () => {
       );
     },
   );
+
+  test("OpenCode Go chat models stay chat reviewers", () => {
+    for (const id of [
+      "deepseek-v4-flash",
+      "gpt-6-luna",
+      "gemini-4-argon",
+      "subq-savant-1.4-free",
+      "jev-latest",
+      "gemini-decision-latest",
+    ])
+      expect(isSystemOneReviewerModel(`opencode-go/${id}`)).toBe(false);
+    for (const id of ["jev-1.17", "gemini-decision-3", "gpt-7-luna-decision"])
+      expect(isSystemOneReviewerModel(`opencode-go/${id}`)).toBe(true);
+    expect(
+      resolveConfig({
+        model: "opencode-go/jev-1.16",
+        escalationReviewer: { model: "opencode-go/deepseek-v4-flash" },
+      }).escalationReviewer?.model,
+    ).toBe("opencode-go/deepseek-v4-flash");
+  });
 
   test("accepts Liquid and Baseten models by family", () => {
     for (const model of [

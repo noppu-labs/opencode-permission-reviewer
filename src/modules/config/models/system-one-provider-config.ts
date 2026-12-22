@@ -130,10 +130,14 @@ export const resolveSystemOneProvider = (
   return provider;
 };
 
-const builtInKeyOwners = (): Map<string, string> => {
-  const owners = new Map<string, string>();
+const builtInKeyOwners = (): Map<string, string[]> => {
+  const owners = new Map<string, string[]>();
   for (const [name, provider] of Object.entries(SYSTEM_ONE_PROVIDERS))
-    if (provider.keyEnv !== undefined) owners.set(provider.keyEnv, name);
+    if (provider.keyEnv !== undefined)
+      owners.set(provider.keyEnv, [
+        ...(owners.get(provider.keyEnv) ?? []),
+        name,
+      ]);
   return owners;
 };
 
@@ -145,13 +149,16 @@ export const systemOneProviderWarnings = (
     warnings.push(
       `systemOneProvider has no modelIDs: every model on provider "${provider.providerID}" is treated as a System One decision model`,
     );
-  const owner =
+  const owners =
     provider.apiKeyEnv === undefined
       ? undefined
       : builtInKeyOwners().get(provider.apiKeyEnv);
-  if (owner !== undefined)
+  if (owners !== undefined) {
+    const names = owners.map((name) => `"${name}"`).join(" and ");
+    const noun = owners.length === 1 ? "provider" : "providers";
     warnings.push(
-      `systemOneProvider.apiKeyEnv is ${provider.apiKeyEnv}, the key of the built-in "${owner}" provider; it will be sent to provider "${provider.providerID}"`,
+      `systemOneProvider.apiKeyEnv is ${provider.apiKeyEnv}, the key of the built-in ${names} ${noun}; it will be sent to provider "${provider.providerID}"`,
     );
+  }
   return warnings;
 };

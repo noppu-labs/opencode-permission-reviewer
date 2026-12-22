@@ -205,6 +205,56 @@ describe("generic System One provider routing and warnings", () => {
     ]);
   });
 
+  test("the built-in OpenCode Go route replaces a systemOneProvider for its decision models", () => {
+    const saved = process.env.OPENCODE_API_KEY;
+    delete process.env.OPENCODE_API_KEY;
+    try {
+      const provider = {
+        providerID: "opencode-go",
+        modelIDs: ["jev-1.16", "other"],
+        baseURL: "https://opencode.ai/inference/go/systemone",
+        apiKeyEnv: "SYNTHETIC_GO_KEY",
+      };
+      let calls = 0;
+      let resolved = 0;
+      const fetchImpl = async (): Promise<Response> => {
+        calls += 1;
+        return systemOneResponse("jev-1.16");
+      };
+      const resolveCredentials = async (): Promise<ProviderCredentials> => {
+        resolved += 1;
+        return { apiKey: "synthetic-host-key" };
+      };
+      const { apiKeyEnv: _, ...hostKeyed } = provider;
+
+      for (const [systemOneProvider, resolver] of [
+        [provider, undefined],
+        [hostKeyed, resolveCredentials],
+      ] as const) {
+        const config = resolveConfig({
+          model: "opencode-go/jev-1.16",
+          systemOneProvider,
+        });
+        expect(config.configWarnings).toEqual([
+          'systemOneProvider is inactive: config.model "opencode-go/jev-1.16" is served by a built-in System One provider, which takes priority',
+        ]);
+        expect(() =>
+          createSystemOneInvoker(config, fetchImpl, resolver),
+        ).toThrow(
+          "Missing OPENCODE_API_KEY for System One reviewer opencode-go/jev-1.16",
+        );
+      }
+      expect(calls).toBe(0);
+      expect(resolved).toBe(0);
+      expect(
+        systemOneProviderFor("opencode-go/other", provider)?.provider.generic,
+      ).toBe(true);
+    } finally {
+      if (saved === undefined) delete process.env.OPENCODE_API_KEY;
+      else process.env.OPENCODE_API_KEY = saved;
+    }
+  });
+
   test("a built-in model on another provider gets the plain inactive warning", () => {
     const config = resolveConfig({
       model: "opencode/jev-1",
