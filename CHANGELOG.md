@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.10.1] - 2026-12-22
+
 ### Added
 
 - An OpenSSF Scorecard workflow (`.github/workflows/scorecard.yml`) and its README badge.
