@@ -74,7 +74,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is invalid, and can replace it with the default or remove the optional ones.
 - Requests to built-in System One providers no longer follow redirects, as was already the case for a
   `systemOneProvider`. A redirect fails the review call, so the evidence is never sent on to another
-  address. If you set `TYPESAFE_BASE_URL`, it must be the final address.
+  address. The failure follows `riskPolicy.onReviewerFailure`, or with
+  `systemOneEscalation: "reasoning-first"` goes to the reasoning reviewer, which can approve the
+  request. If you set `TYPESAFE_BASE_URL`, it must be the final address.
 
 ### Fixed
 
