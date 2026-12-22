@@ -36,12 +36,13 @@ function execOptions(
 ): { tool: ExecTool; index: number } | undefined {
   let tool = EXEC_TOOLS.get(shellBasename(words[0]?.value ?? ""));
   if (tool === undefined) return;
-  let index = readOptions(words, 1, tool.global);
+  const ignored: OptionState = { namesContainer: false };
+  let index = readOptions(words, 1, tool.global, ignored);
   const group = index === undefined ? undefined : words[index]?.value;
   const inside = tool.groups?.get(group ?? "");
   if (index !== undefined && inside !== undefined) {
     tool = inside;
-    index = readOptions(words, index + 1, tool.global);
+    index = readOptions(words, index + 1, tool.global, ignored);
   }
   return index !== undefined && words[index]?.value === "exec"
     ? { tool, index: index + 1 }
@@ -59,7 +60,7 @@ function readOptions(
   words: readonly ShellToken[],
   start: number,
   table: OptionTable,
-  state: OptionState = { namesContainer: false },
+  state: OptionState,
 ): number | undefined {
   let index = start;
   for (; index < words.length; index += 1) {

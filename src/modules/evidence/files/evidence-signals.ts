@@ -19,7 +19,7 @@ export function commandSignals(
     executesStdin:
       hasStdin && (runsStdin ?? INTERPRETER_WITH_DASH.test(remoteCommand)),
     secretReadHint:
-      /\b(?:env|printenv)\b|(?:^|[\s/])\.env\b|\/proc\/\d+\/environ\b|(?:cat|sed|grep)\s+(?:(?!(?:cat|sed|grep)\s)[^\n;])*(?:credential|secret|token|private[_-]?key)/i.test(
+      /\b(?:env|printenv)\b|(?:^|[\s/])\.env\b|\/proc\/\d+\/environ\b|(?:cat|sed|grep)\s+(?!\s)(?:(?!(?:cat|sed|grep)\s)[^\n;])*(?:credential|secret|token|private[_-]?key)/i.test(
         remoteCommand,
       ),
     mutationHint:
