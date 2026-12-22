@@ -14,7 +14,7 @@ describe("policy rule parsing", () => {
     expect(rules([{ ...RULE, when }])).toEqual([{ ...RULE, when }]);
     expect(rules([RULE])).toEqual([RULE]);
     expect(countRuleIssues([RULE, { ...RULE, when }])).toEqual({
-      dropped: 0,
+      invalid: 0,
       unknownKey: 0,
     });
   });
@@ -32,12 +32,12 @@ describe("policy rule parsing", () => {
   ])("%s drops the rule", (_label, rule) => {
     expect(rules([rule, RULE])).toEqual([RULE]);
     expect(countRuleIssues([rule, RULE])).toEqual({
-      dropped: 1,
+      invalid: 1,
       unknownKey: 0,
     });
   });
 
-  test.each([
+  test.each<[string, Record<string, unknown>]>([
     ["a misspelled when", { wen: { deletion: true } }],
     [
       "a misspelled when beside a valid one",
@@ -69,8 +69,8 @@ describe("policy rule parsing", () => {
       expect(
         countRuleIssues([rule, { ...rule, effect: "allow" }, RULE]),
       ).toEqual({
-        dropped: 1,
-        unknownKey: 1,
+        invalid: 0,
+        unknownKey: 2,
       });
     },
   );
@@ -79,13 +79,13 @@ describe("policy rule parsing", () => {
     const inherited = Object.assign(Object.create({ wen: {} }), RULE);
     const list = [{ ...RULE, wen: undefined }, inherited];
     expect(rules(list)).toEqual([RULE, RULE]);
-    expect(countRuleIssues(list)).toEqual({ dropped: 0, unknownKey: 0 });
+    expect(countRuleIssues(list)).toEqual({ invalid: 0, unknownKey: 0 });
   });
 
   test("a non-array rule list resolves to no rules and counts as one invalid entry", () => {
     expect(rules({ 0: RULE })).toEqual([]);
-    expect(countRuleIssues({ 0: RULE })).toEqual({ dropped: 1, unknownKey: 0 });
-    expect(countRuleIssues(undefined)).toEqual({ dropped: 0, unknownKey: 0 });
+    expect(countRuleIssues({ 0: RULE })).toEqual({ invalid: 1, unknownKey: 0 });
+    expect(countRuleIssues(undefined)).toEqual({ invalid: 0, unknownKey: 0 });
   });
 });
 

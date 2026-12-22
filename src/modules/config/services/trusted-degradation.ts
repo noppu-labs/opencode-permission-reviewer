@@ -4,8 +4,8 @@ import type {
 } from "../../../kernel/reviewer-config.ts";
 import {
   countRuleIssues,
+  HAVE_UNKNOWN_KEY,
   ruleDegradation,
-  UNKNOWN_KEY_IGNORED,
 } from "../models/config-policy-rules.ts";
 import { systemOneProviderIssue } from "../models/system-one-provider-config.ts";
 import type { ConfigLayer } from "./layer-read.ts";
@@ -163,14 +163,14 @@ export function globalLayerDegradation(
     ),
   ];
   const rules = countRuleIssues(layer.raw.policyRules);
-  if (rules.dropped > 0) {
+  if (rules.invalid > 0) {
     console.warn(
-      `permission-reviewer: ${rules.dropped} policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed`,
+      `permission-reviewer: ${rules.invalid} policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed`,
     );
   }
   if (rules.unknownKey > 0) {
     console.warn(
-      `permission-reviewer: ${rules.unknownKey} policy rule(s) in the global config ${UNKNOWN_KEY_IGNORED}; automatic approval stays disabled until they are fixed`,
+      `permission-reviewer: ${rules.unknownKey} policy rule(s) in the global config ${HAVE_UNKNOWN_KEY}; automatic approval stays disabled until they are fixed`,
     );
   }
   return [

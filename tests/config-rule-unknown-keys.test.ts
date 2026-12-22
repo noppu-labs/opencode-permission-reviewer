@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { PolicyRule } from "../src/kernel/reviewer-config.ts";
 import { evaluatePolicy } from "../src/modules/policy/policy-engine.ts";
 import { type Loaded, loadLayers } from "./config-layer-fixtures.ts";
 import { capability, someone } from "./policy-fixtures.ts";
@@ -12,12 +13,16 @@ const GLOBAL_WARNING =
 const INLINE_ENTRY =
   "1 policy rule(s) from inline config were dropped by validation";
 
-const KEPT = "a key that is not recognised and was ignored";
-const GLOBAL_KEPT_ENTRY = `1 policy rule(s) from the global config have ${KEPT}`;
-const GLOBAL_KEPT_WARNING = `permission-reviewer: 1 policy rule(s) in the global config have ${KEPT}; automatic approval stays disabled until they are fixed`;
-const INLINE_KEPT_ENTRY = `1 policy rule(s) from inline config have ${KEPT}`;
+const OTHER_KEY = "a key other than id, source, when, effect and reason";
+const GLOBAL_KEY_ENTRY = `1 policy rule(s) from the global config have ${OTHER_KEY}`;
+const GLOBAL_KEY_WARNING = `permission-reviewer: 1 policy rule(s) in the global config have ${OTHER_KEY}; automatic approval stays disabled until they are fixed`;
+const INLINE_KEY_ENTRY = `1 policy rule(s) from inline config have ${OTHER_KEY}`;
 
-function rule(source: string, effect = "deny", id = "r"): object {
+function rule(
+  source: PolicyRule["source"],
+  effect: PolicyRule["effect"] = "deny",
+  id = "r",
+): PolicyRule {
   return { id, source, effect, reason: "why" };
 }
 
@@ -26,7 +31,7 @@ function projectDropped(count: number): string {
 }
 
 function projectUnknownKey(count: number): string {
-  return `permission-reviewer: ${count} policy rule(s) in the project config have ${KEPT}`;
+  return `permission-reviewer: ${count} policy rule(s) in the project config have ${OTHER_KEY}`;
 }
 
 /** The route for a request that deletes nothing. */
@@ -43,14 +48,10 @@ describe.each([...EFFECTS])("a %s rule with a misspelled when", (effect) => {
     const policyRules = [{ ...rule("global", effect), ...MISSPELLED }, good];
     const { config, warnings } = loadLayers({ global: { policyRules } });
     expect(config.policyRules).toEqual(
-      (allow
-        ? [good]
-        : [rule("global", effect), good]) as typeof config.policyRules,
+      allow ? [good] : [rule("global", effect), good],
     );
-    expect(config.configDegraded).toEqual([
-      allow ? GLOBAL_ENTRY : GLOBAL_KEPT_ENTRY,
-    ]);
-    expect(warnings).toEqual([allow ? GLOBAL_WARNING : GLOBAL_KEPT_WARNING]);
+    expect(config.configDegraded).toEqual([GLOBAL_KEY_ENTRY]);
+    expect(warnings).toEqual([GLOBAL_KEY_WARNING]);
   });
 
   test(`is ${allow ? "dropped" : "kept"} in trusted inline options, which degrade`, () => {
@@ -58,24 +59,18 @@ describe.each([...EFFECTS])("a %s rule with a misspelled when", (effect) => {
     const policyRules = [{ ...rule("inline", effect), ...MISSPELLED }, good];
     const { config, warnings } = loadLayers({ inline: { policyRules } });
     expect(config.policyRules).toEqual(
-      (allow
-        ? [good]
-        : [rule("inline", effect), good]) as typeof config.policyRules,
+      allow ? [good] : [rule("inline", effect), good],
     );
-    expect(config.configDegraded).toEqual([
-      allow ? INLINE_ENTRY : INLINE_KEPT_ENTRY,
-    ]);
+    expect(config.configDegraded).toEqual([INLINE_KEY_ENTRY]);
     expect(warnings).toEqual([]);
   });
 
   test.each(["unknown", "project"] as const)(
-    "still applies from %s inline options",
+    "is handled as before in %s inline options, without a warning",
     (trust) => {
       const policyRules = [{ ...rule("inline", effect), ...MISSPELLED }];
       const loaded = loadLayers({ inline: { policyRules }, trust });
-      expect(loaded.config.policyRules).toEqual([
-        rule("project", effect),
-      ] as typeof loaded.config.policyRules);
+      expect(loaded.config.policyRules).toEqual([rule("project", effect)]);
       expect(loaded.config.configDegraded).toBeUndefined();
       expect(loaded.warnings).toEqual([]);
       expect(route(loaded)).toBe(allow ? "review" : effect);
@@ -85,9 +80,7 @@ describe.each([...EFFECTS])("a %s rule with a misspelled when", (effect) => {
   test("is handled as before in the project config, with a warning when it applies", () => {
     const policyRules = [{ ...rule("project", effect), ...MISSPELLED }];
     const loaded = loadLayers({ project: { policyRules } });
-    expect(loaded.config.policyRules).toEqual([
-      rule("project", effect),
-    ] as typeof loaded.config.policyRules);
+    expect(loaded.config.policyRules).toEqual([rule("project", effect)]);
     expect(loaded.config.configDegraded).toBeUndefined();
     expect(loaded.config.configWarnings).toBeUndefined();
     expect(loaded.warnings).toEqual(allow ? [] : [projectUnknownKey(1)]);
@@ -105,10 +98,10 @@ describe("other unrecognised rule keys", () => {
       `{"policyRules": [{"id": "r", "source": "${source}", "effect": "deny", "reason": "why", ${member}}]}`;
     const global = loadLayers({ global: text("global") });
     expect(route(global)).toBe("deny");
-    expect(global.config.configDegraded).toEqual([GLOBAL_KEPT_ENTRY]);
+    expect(global.config.configDegraded).toEqual([GLOBAL_KEY_ENTRY]);
     const inline = loadLayers({ inline: JSON.parse(text("inline")) });
     expect(route(inline)).toBe("deny");
-    expect(inline.config.configDegraded).toEqual([INLINE_KEPT_ENTRY]);
+    expect(inline.config.configDegraded).toEqual([INLINE_KEY_ENTRY]);
     const project = loadLayers({ project: text("project") });
     expect(route(project)).toBe("deny");
     expect(project.config.configDegraded).toBeUndefined();
@@ -132,7 +125,7 @@ describe("other unrecognised rule keys", () => {
   });
 
   test("a global rule that calls itself project is treated like any global rule", () => {
-    const load = (effect: string): Loaded =>
+    const load = (effect: PolicyRule["effect"]): Loaded =>
       loadLayers({
         global: {
           policyRules: [{ ...rule("project", effect), ...MISSPELLED }],
@@ -140,10 +133,10 @@ describe("other unrecognised rule keys", () => {
       });
     const deny = load("deny");
     expect(route(deny)).toBe("deny");
-    expect(deny.config.configDegraded).toEqual([GLOBAL_KEPT_ENTRY]);
+    expect(deny.config.configDegraded).toEqual([GLOBAL_KEY_ENTRY]);
     const allow = load("allow");
     expect(allow.config.policyRules).toEqual([]);
-    expect(allow.config.configDegraded).toEqual([GLOBAL_ENTRY]);
+    expect(allow.config.configDegraded).toEqual([GLOBAL_KEY_ENTRY]);
   });
 
   test("a condition is kept beside an unrecognised key", () => {
@@ -151,13 +144,13 @@ describe("other unrecognised rule keys", () => {
     const { config } = loadLayers({
       global: { policyRules: [{ ...denied, description: "text" }] },
     });
-    expect(config.policyRules).toEqual([denied] as typeof config.policyRules);
+    expect(config.policyRules).toEqual([denied]);
   });
 
-  test("dropped and kept rules are reported apart, in both trusted layers", () => {
+  test("invalid rules and unrecognised keys are reported apart, in both trusted layers", () => {
     const policyRules = [
       { ...rule("global", "allow"), ...MISSPELLED },
-      { ...rule("global", "block"), ...MISSPELLED },
+      { ...rule("global"), effect: "block", ...MISSPELLED },
       { ...rule("global", "review"), ...MISSPELLED },
       { ...rule("global"), when: { delete: true }, description: "text" },
       rule("global", "allow"),
@@ -166,15 +159,15 @@ describe("other unrecognised rule keys", () => {
       global: { policyRules },
       inline: { policyRules },
     });
-    const three = (text: string): string =>
-      text.replace(/\b1 policy/, "3 policy");
+    const two = (text: string): string =>
+      text.replace(/\b1 policy/, "2 policy");
     expect(config.configDegraded).toEqual([
-      three(GLOBAL_ENTRY),
-      GLOBAL_KEPT_ENTRY,
-      three(INLINE_ENTRY),
-      INLINE_KEPT_ENTRY,
+      two(GLOBAL_ENTRY),
+      two(GLOBAL_KEY_ENTRY),
+      two(INLINE_ENTRY),
+      two(INLINE_KEY_ENTRY),
     ]);
-    expect(warnings).toEqual([three(GLOBAL_WARNING), GLOBAL_KEPT_WARNING]);
+    expect(warnings).toEqual([two(GLOBAL_WARNING), two(GLOBAL_KEY_WARNING)]);
   });
 });
 
@@ -199,11 +192,11 @@ describe("project rules are counted with the source the merge gives them", () =>
     expect(inline.config.configDegraded).toEqual([INLINE_ENTRY]);
   });
 
-  test("each dropped rule is counted once, apart from the unrecognised keys", () => {
+  test("a rule with both problems counts once, as invalid", () => {
     const { config, warnings } = loadLayers({
       project: {
         policyRules: [
-          { ...rule("project", "block"), ...MISSPELLED },
+          { ...rule("project"), effect: "block", ...MISSPELLED },
           { ...rule("project"), reason: undefined },
           { ...rule("project"), when: { delete: true } },
           null,

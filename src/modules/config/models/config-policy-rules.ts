@@ -1,4 +1,5 @@
 import type { PolicyRule } from "../../../kernel/reviewer-config.ts";
+import { asObjectLike } from "../../../utils/is-record.ts";
 import { validateCondition } from "../../policy/config-rule-condition.ts";
 
 const VALID_EFFECTS: ReadonlySet<string> = new Set([
@@ -14,13 +15,19 @@ const VALID_SOURCES: ReadonlySet<string> = new Set([
   "inline",
 ]);
 
-const RULE_KEYS: ReadonlySet<string> = new Set([
-  "id",
-  "source",
-  "when",
-  "effect",
-  "reason",
-]);
+/** The `Record` annotation makes a `PolicyRule` field missing from this list a
+ *  compile error. */
+const RULE_KEY_MEMBERS: Record<keyof PolicyRule, true> = {
+  id: true,
+  source: true,
+  when: true,
+  effect: true,
+  reason: true,
+};
+const RULE_KEY_LIST = Object.keys(RULE_KEY_MEMBERS);
+const RULE_KEYS: ReadonlySet<string> = new Set(RULE_KEY_LIST);
+
+export const HAVE_UNKNOWN_KEY = `have a key other than ${RULE_KEY_LIST.slice(0, -1).join(", ")} and ${RULE_KEY_LIST.at(-1)}`;
 
 /** The fields every rule needs, already checked against their closed sets. */
 interface RuleFields {
@@ -93,7 +100,6 @@ function checkRule(raw: unknown): {
   };
 }
 
-/** Parse declarative policy rules, leaving out the dropped ones. */
 export function resolvePolicyRules(value: unknown): PolicyRule[] {
   if (!Array.isArray(value)) return [];
   return value
@@ -101,49 +107,46 @@ export function resolvePolicyRules(value: unknown): PolicyRule[] {
     .filter((rule): rule is PolicyRule => rule !== null);
 }
 
-/** Ends each message about the `unknownKey` count. It does not say that the
- *  rules apply: a live reload reports them, but rules load at startup. */
-export const UNKNOWN_KEY_IGNORED =
-  "have a key that is not recognised and was ignored";
-
+/** A rule with both problems counts once, as invalid. */
 export interface RuleIssues {
-  dropped: number;
-  /** Rules kept despite an unrecognised key. */
+  invalid: number;
+  /** Otherwise valid rules with an unrecognised key, dropped or not. */
   unknownKey: number;
 }
 
-/** What `resolvePolicyRules` does with a policyRules value. Trusted layers use
- *  this to refuse silent degradation: an admin rule that vanishes on a typo
- *  must block auto-approval, not just disappear. */
+/** The problems in a policyRules value. Trusted layers use this to refuse
+ *  silent degradation: an admin rule that vanishes on a typo must block
+ *  auto-approval, not just disappear. */
 export function countRuleIssues(value: unknown): RuleIssues {
   if (!Array.isArray(value))
-    return { dropped: value === undefined ? 0 : 1, unknownKey: 0 };
-  const kept = value.map(checkRule).filter(({ rule }) => rule !== null);
+    return { invalid: value === undefined ? 0 : 1, unknownKey: 0 };
+  const valid = value
+    .map(checkRule)
+    .filter(({ rule, unknownKey }) => rule !== null || unknownKey);
   return {
-    dropped: value.length - kept.length,
-    unknownKey: kept.filter(({ unknownKey }) => unknownKey).length,
+    invalid: value.length - valid.length,
+    unknownKey: valid.filter(({ unknownKey }) => unknownKey).length,
   };
 }
 
-/** The degradation entries for a trusted layer's policyRules. */
 export function ruleDegradation(
-  { dropped, unknownKey }: RuleIssues,
+  { invalid, unknownKey }: RuleIssues,
   layer: string,
 ): string[] {
   const entries: string[] = [];
-  if (dropped > 0)
+  if (invalid > 0)
     entries.push(
-      `${dropped} policy rule(s) from ${layer} were dropped by validation`,
+      `${invalid} policy rule(s) from ${layer} were dropped by validation`,
     );
   if (unknownKey > 0)
     entries.push(
-      `${unknownKey} policy rule(s) from ${layer} ${UNKNOWN_KEY_IGNORED}`,
+      `${unknownKey} policy rule(s) from ${layer} ${HAVE_UNKNOWN_KEY}`,
     );
   return entries;
 }
 
-function tagProject(rule: unknown): object {
-  return { ...(rule as object), source: "project" };
+function tagProject(rule: unknown): Record<string, unknown> {
+  return { ...asObjectLike(rule), source: "project" };
 }
 
 /** A project layer's entries as the merge adds them: tagged as project rules,
@@ -157,10 +160,14 @@ export function asProjectRules(rules: readonly unknown[]): object[] {
   );
 }
 
+/** The unrecognised keys of `allow` rules are not counted: a project `allow`
+ *  never applies. */
 export function countProjectRuleIssues(value: unknown): RuleIssues {
   if (!Array.isArray(value)) return countRuleIssues(value);
+  const rules = value.map(tagProject);
   return {
-    dropped: countRuleIssues(asProjectRules(value)).dropped,
-    unknownKey: countRuleIssues(value.map(tagProject)).unknownKey,
+    invalid: countRuleIssues(rules).invalid,
+    unknownKey: countRuleIssues(rules.filter((r) => r.effect !== "allow"))
+      .unknownKey,
   };
 }
