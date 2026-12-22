@@ -85,7 +85,7 @@ test("every plotted point has a label", () => {
 test("the cost note names the basis of each row", () => {
   assert.ok(
     renderChart(data).includes(
-      "Cost per 1,000 reviews as billed or listed (the basis of each row is in RESULTS.md)",
+      "Cost per 1,000 reviews at regular prices, without temporary discounts (the basis of each row is in RESULTS.md)",
     ),
   );
 });
@@ -100,7 +100,7 @@ test("recommended points are labelled in the SVG", () => {
   for (const name of [
     "gemini-decision-1",
     "gemini-decision-1 + DeepSeek",
-    "d1.3-ultra + DeepSeek",
+    "d1.3",
   ])
     assert.ok(svg.includes(`>${name}</text>`), name);
 });

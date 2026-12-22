@@ -65,6 +65,7 @@ const paths = [
   "modules/config/models/config-emergency-brake.ts",
   "modules/config/models/panel-keys.ts",
   "kernel/emergency-brake-settings.ts",
+  "modules/config/models/openrouter-response.ts",
   "modules/config/models/system-one-providers.ts",
   "modules/config/models/system-one-provider-config.ts",
   "modules/config/models/openrouter-decision-models.ts",

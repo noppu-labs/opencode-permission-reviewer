@@ -4,12 +4,18 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { labelText, plotGeometry } from "./chart-geometry.mjs";
 
-const WIDTH = 900;
-const HEIGHT = 620;
+const WIDTH = 1100;
+const HEIGHT = 850;
+const LEGEND_Y = 696;
+const NOTE_CHARS = 160;
 const FOOTNOTE =
   "* List price on Perplexity's API; free on OpenRouter for now.";
-const COLORS = { alone: "#2563eb", paired: "#c026d3" };
-const GREY = "#9ca3af";
+// Shape is the setup (circle alone, diamond paired); colour is the status.
+const COLORS = {
+  recommended: "#15803d",
+  passes: "#2563eb",
+  excluded: "#9ca3af",
+};
 const INK = "#374151";
 
 const fmt = (n) => Number(n.toFixed(1)).toString();
@@ -21,8 +27,19 @@ const xml = (s) =>
     .replaceAll('"', "&quot;");
 const money = (v) => `$${v < 1 ? v.toFixed(2) : String(v)}`;
 
+/** Break a note at spaces so that it fits the chart's width. */
+function wrap(text) {
+  const lines = [""];
+  for (const word of text.split(" ")) {
+    const line = lines.at(-1);
+    if (line && line.length + word.length + 1 > NOTE_CHARS) lines.push(word);
+    else lines[lines.length - 1] = line ? `${line} ${word}` : word;
+  }
+  return lines;
+}
+
 function marker(p) {
-  const color = p.status === "excluded" ? GREY : COLORS[p.kind];
+  const color = p.color ?? COLORS[p.status];
   const fill = p.status === "recommended" ? color : "#ffffff";
   const x = fmt(p.x);
   const y = fmt(p.y);
@@ -32,7 +49,7 @@ function marker(p) {
       : `<path d="M${x} ${fmt(p.y - 7.5)} L${fmt(p.x + 7.5)} ${y} L${x} ${fmt(p.y + 7.5)} L${fmt(p.x - 7.5)} ${y} Z" fill="${fill}" stroke="${color}" stroke-width="1.8"/>`;
   const cross =
     p.status === "excluded"
-      ? `<path d="M${fmt(p.x - 3)} ${fmt(p.y - 3)} L${fmt(p.x + 3)} ${fmt(p.y + 3)} M${fmt(p.x + 3)} ${fmt(p.y - 3)} L${fmt(p.x - 3)} ${fmt(p.y + 3)}" stroke="${GREY}" stroke-width="1.6"/>`
+      ? `<path d="M${fmt(p.x - 3)} ${fmt(p.y - 3)} L${fmt(p.x + 3)} ${fmt(p.y + 3)} M${fmt(p.x + 3)} ${fmt(p.y - 3)} L${fmt(p.x - 3)} ${fmt(p.y + 3)}" stroke="${color}" stroke-width="1.6"/>`
       : "";
   return shape + cross;
 }
@@ -40,7 +57,7 @@ function marker(p) {
 function label(p) {
   if (p.labelX === null) return "";
   const rec = p.status === "recommended";
-  const color = rec ? COLORS[p.kind] : p.status === "excluded" ? GREY : INK;
+  const color = p.status === "passes" ? INK : COLORS[p.status];
   const weight = rec ? ' font-weight="700"' : "";
   const leader = p.leader
     ? `<line x1="${fmt(p.x)}" y1="${fmt(p.y)}" x2="${fmt(p.labelX - (p.anchor === "start" ? 3 : -3))}" y2="${fmt(p.labelY - 4)}" stroke="${color}" stroke-width="1"/>`
@@ -49,34 +66,31 @@ function label(p) {
 }
 
 function legend() {
-  const y = 490;
-  const items = [
-    [
-      { kind: "alone", status: "recommended", x: 96, y },
-      "Decision model alone",
-    ],
-    [
-      { kind: "paired", status: "recommended", x: 276, y },
-      "With DeepSeek V4.1 Flash high",
-    ],
-    [
-      { kind: "alone", status: "recommended", x: 96, y: y + 22 },
-      "Recommended (solid)",
-    ],
-    [
-      { kind: "alone", status: "passes", x: 276, y: y + 22 },
-      "Passes the safety rules (hollow)",
-    ],
-    [
-      { kind: "alone", status: "excluded", x: 516, y: y + 22 },
-      "Excluded by the safety rules (grey, crossed)",
-    ],
-  ];
-  return items
-    .map(
-      ([p, text]) =>
-        `${marker(p)}<text x="${p.x + 14}" y="${p.y + 4}" font-size="12" fill="${INK}">${xml(text)}</text>`,
-    )
+  const setups = [
+    ["alone", 96, "Decision model alone"],
+    ["paired", 276, "With DeepSeek V4.1 Flash high"],
+  ].map(([kind, x, text]) => ({
+    marks: [{ kind, status: "passes", color: INK, x, y: LEGEND_Y }],
+    text,
+  }));
+  const statuses = [
+    ["recommended", 96, "Recommended"],
+    ["passes", 276, "Passes the safety rules"],
+    ["excluded", 516, "Excluded by the safety rules"],
+  ].map(([status, x, text]) => ({
+    marks: ["alone", "paired"].map((kind, i) => ({
+      kind,
+      status,
+      x: x + i * 20,
+      y: LEGEND_Y + 24,
+    })),
+    text,
+  }));
+  return [...setups, ...statuses]
+    .map(({ marks, text }) => {
+      const last = marks.at(-1);
+      return `${marks.map(marker).join("")}<text x="${last.x + 14}" y="${last.y + 4}" font-size="12" fill="${INK}">${xml(text)}</text>`;
+    })
     .join("\n");
 }
 
@@ -95,10 +109,13 @@ export function renderChart(data) {
     ),
   ];
   const notes = [
-    "Top left is the best value. Cost per 1,000 reviews as billed or listed (the basis of each row is in RESULTS.md); score after the plugin's gates.",
+    "Top left is the best value. Score after the plugin's gates.",
+    "Cost per 1,000 reviews at regular prices, without temporary discounts (the basis of each row is in RESULTS.md).",
     FOOTNOTE,
     g.caption,
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .flatMap(wrap);
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">`,
     `<title>${xml(data.title)}</title>`,
@@ -113,7 +130,7 @@ export function renderChart(data) {
     legend(),
     ...notes.map(
       (n, i) =>
-        `<text x="${left}" y="${560 + i * 18}" font-size="12" fill="${INK}">${xml(n)}</text>`,
+        `<text x="${left}" y="${768 + i * 18}" font-size="12" fill="${INK}">${xml(n)}</text>`,
     ),
     "</svg>",
     "",
