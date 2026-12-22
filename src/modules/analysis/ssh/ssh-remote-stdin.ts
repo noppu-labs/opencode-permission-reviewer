@@ -17,7 +17,6 @@ import { isSshCommand, stdinRoute } from "./ssh-stdin-options.ts";
 import { passesStdin, runsStdin, segmentReader } from "./ssh-stdin-reader.ts";
 import { LITERAL_SSH_READING, readSshArguments } from "./ssh-value-options.ts";
 
-/** What becomes of an ssh's stdin. */
 export interface SshStdinUse {
   /** ssh sends its stdin to the far side. `undefined` when it is not known
    *  to be the command: an operand, or behind a wrapper that is not known. */
@@ -27,7 +26,6 @@ export interface SshStdinUse {
   runs: boolean | undefined;
 }
 
-/** The use of the stdin of the `ssh` at `sshIndex` of `words`. */
 export function sshStdinUse(
   words: readonly string[],
   sshIndex: number,

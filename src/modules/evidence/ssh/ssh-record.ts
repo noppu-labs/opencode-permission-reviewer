@@ -7,7 +7,7 @@ import type { StdinEvidence } from "./ssh-stdin-source.ts";
 export interface SshStdin {
   /** What a pipe gives it. The redirections are listed after the records. */
   piped: StdinEvidence | undefined;
-  /** A pipe, a file or text in the command supplies it. */
+  /** A pipe or a redirection may supply it. */
   supplied: boolean;
   /** Whether the far side runs it as code, when that is known. */
   runs: boolean | undefined;

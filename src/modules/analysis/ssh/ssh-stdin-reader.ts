@@ -1,7 +1,7 @@
 // Which command reads the stdin that one segment of a remote command is given, through wrappers, nested ssh calls and containers.
 
 import { containerCommand } from "../capability/container-exec.ts";
-import { sudoStartsShell } from "../capability/login-shells.ts";
+import { suCommand, sudoStartsShell } from "../capability/login-shells.ts";
 import { runsStdinAsCode } from "../capability/stdin-interpreters.ts";
 import { analyzeSegmentRedirections } from "../shell/shell-effective-commands.ts";
 import {
@@ -23,8 +23,16 @@ export type StdinReader = readonly ShellToken[] | "login-shell";
 
 type CommandParts = Omit<SegmentFeedParts, "segment" | "stdinShells">;
 
-/** Containers started inside one another that are followed. */
-const MAX_CONTAINERS = 8;
+/** Commands started inside one another by `docker exec` and the like that are
+ *  followed. */
+export const MAX_INSIDE = 8;
+
+/** The command that `command` starts in a container or as another user. */
+export function commandInside(
+  command: readonly ShellToken[],
+): readonly ShellToken[] | undefined {
+  return containerCommand(command) ?? suCommand(command);
+}
 
 export function segmentReader(
   part: SegmentFeedParts,
@@ -38,20 +46,20 @@ export function segmentReader(
 }
 
 /** The command that reads the stdin given to `part`, if its wrappers and
- *  redirections leave it that. In a container, the command there. */
+ *  redirections leave it that. Where that starts another, the one inside. */
 function stdinReader(
   part: CommandParts,
   heads: readonly PeeledHead[],
-  containers: number,
+  depth: number,
 ): StdinReader | undefined {
   if (!headsPassStdin(heads) || !heads.every(nestedSshPassesStdin)) return;
   const [command, ...others] = part.effective;
   if (command === undefined)
     return startsLoginShell(part, heads) ? "login-shell" : undefined;
   if (others.length > 0 || !keepsStdin(part.redirections[0] ?? [])) return;
-  const inside = containerCommand(command);
+  const inside = commandInside(command);
   if (inside === undefined) return command;
-  if (containers >= MAX_CONTAINERS) return;
+  if (depth >= MAX_INSIDE) return;
   const innerHeads: PeeledHead[] = [];
   const { commands, ...walked } = analyzeSegmentRedirections(
     { tokens: [...inside] },
@@ -59,11 +67,7 @@ function stdinReader(
     innerHeads,
   );
   if (walked.truncated) return;
-  return stdinReader(
-    { ...walked, effective: commands },
-    innerHeads,
-    containers + 1,
-  );
+  return stdinReader({ ...walked, effective: commands }, innerHeads, depth + 1);
 }
 
 /** Whether a segment without a command leaves its stdin to a login shell:
@@ -100,7 +104,7 @@ export function runsStdin(reader: StdinReader | undefined): boolean {
 /** Whether the reader is a plain `cat`, of `/dev/stdin` too. */
 export function passesStdin(reader: StdinReader | undefined): boolean {
   return (
-    Array.isArray(reader) &&
+    typeof reader === "object" &&
     catPassesStdin(reader.filter(({ value }) => !isStdinPath(value)))
   );
 }

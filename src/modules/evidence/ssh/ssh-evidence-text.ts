@@ -11,10 +11,11 @@ import {
 import { addRedirected, distinctSources } from "./ssh-redirected-stdin.ts";
 import type { StdinFileReader } from "./ssh-stdin-files.ts";
 
-/** The records, a note and the redirected sources, and after them the number
+/** Reads the redirected files into `calls` and gives the text of all: the
+ *  records, a note and the redirected sources, and after them the number
  *  of redirections left out. The records stay whole: the rest gets only the
  *  room that they leave. */
-export async function evidenceText(
+export async function readRedirectedAndRender(
   calls: SshCallEvidence[],
   command: string,
   readFile: StdinFileReader,

@@ -5,9 +5,9 @@ import type { FileEvidence } from "./file-evidence.ts";
 const INTERPRETER_WITH_DASH =
   /\b(?:(?:python|pypy|node|ruby|perl)[\d.]*t?|bash|sh|zsh|dash|ksh|ash)\s+-$/;
 
-/** `hasStdin`: something may supply ssh's stdin. `runsStdin`: whether the
- *  analysis found that the far side runs it. Where it cannot tell, as for a
- *  remote command too long to analyze, the dash pattern decides. */
+/** `hasStdin`: something may supply ssh's stdin. `runsStdin`: `false` only where
+ *  ssh is known to drop it, `undefined` when nothing was found that runs it or
+ *  the command was not analyzed in full. The dash pattern then decides. */
 export function commandSignals(
   remoteCommand: string,
   hasStdin: boolean,

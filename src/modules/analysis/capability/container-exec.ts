@@ -23,7 +23,8 @@ export function containerCommand(
   const state: OptionState = { namesContainer: false };
   let end = readOptions(words, start.index, tool.exec, state);
   if (end === undefined) return;
-  if (!state.namesContainer) end += 1;
+  if (!state.namesContainer)
+    end += !tool.interspersed && words[end]?.value === "--" ? 2 : 1;
   if (tool.interspersed) end = readOptions(words, end, tool.exec, state);
   if (end === undefined) return;
   return words.slice(words[end]?.value === "--" ? end + 1 : end);
