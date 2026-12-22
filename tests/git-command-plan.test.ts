@@ -513,24 +513,17 @@ const PLANS: Array<[string, Partial<PlannedGitActions> | undefined]> = [
   ["git remote", { commands: ["remote"], executionDirectory: "/work/repo" }],
   ["git remote -v", { commands: ["remote"], executionDirectory: "/work/repo" }],
   [
-    "git checkout main -- a.txt b.txt",
-    {
-      discardTargets: ["a.txt", "b.txt"],
-      commands: ["checkout"],
-      executionDirectory: "/work/repo",
-    },
+    "git reset --hard",
+    { commands: ["reset"], executionDirectory: "/work/repo" },
+  ],
+  ["git clean -fd", { commands: ["clean"], executionDirectory: "/work/repo" }],
+  [
+    "git switch -f main",
+    { commands: ["switch"], executionDirectory: "/work/repo" },
   ],
   [
-    "git checkout main",
-    { commands: ["checkout"], executionDirectory: "/work/repo" },
-  ],
-  [
-    "git restore -- a.txt",
-    {
-      discardTargets: ["a.txt"],
-      commands: ["restore"],
-      executionDirectory: "/work/repo",
-    },
+    "git switch -c new",
+    { commands: ["switch"], executionDirectory: "/work/repo" },
   ],
   [
     "git merge topic",

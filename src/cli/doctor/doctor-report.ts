@@ -3,6 +3,40 @@ import { BRAKE_RULES } from "../../kernel/emergency-brake-settings.ts";
 import type { ReviewerConfig } from "../../kernel/reviewer-config.ts";
 import type { SourceInfo } from "../../modules/config/controllers/config-sources.ts";
 
+/** The base URL's origin only, never its path; never a key. */
+export interface DoctorSystemOneProvider {
+  providerID: string;
+  modelIDs: string[] | null;
+  baseURLOrigin: string | null;
+  baseURLSource:
+    | "systemOneProvider.baseURL"
+    | "host provider config (read at review time)";
+  apiKeyEnv: string | null;
+  /** Where the key comes from, as a fixed phrase; neither the key nor the
+   *  variable's name is part of it. */
+  keySource: "apiKeyEnv" | "host provider settings (read at review time)";
+  allowInsecureHTTP: boolean;
+}
+
+export function doctorSystemOneProvider(
+  provider: ReviewerConfig["systemOneProvider"],
+): DoctorSystemOneProvider | null {
+  if (!provider) return null;
+  return {
+    providerID: provider.providerID,
+    modelIDs: provider.modelIDs ?? null,
+    baseURLOrigin: provider.baseURL ? new URL(provider.baseURL).origin : null,
+    baseURLSource: provider.baseURL
+      ? "systemOneProvider.baseURL"
+      : "host provider config (read at review time)",
+    apiKeyEnv: provider.apiKeyEnv ?? null,
+    keySource: provider.apiKeyEnv
+      ? "apiKeyEnv"
+      : "host provider settings (read at review time)",
+    allowInsecureHTTP: provider.allowInsecureHTTP ?? false,
+  };
+}
+
 export interface DoctorReport {
   mode: "connected" | "local-only";
   host: { binaryVersion: string | null; runtime: unknown };
@@ -20,6 +54,7 @@ export interface DoctorReport {
     policyRuleCount: number;
     effectivePolicyHash: string;
     emergencyBrake: ReviewerConfig["emergencyBrake"];
+    systemOneProvider: DoctorSystemOneProvider | null;
     configWarnings: string[];
     configDegraded: string[];
   };
@@ -57,6 +92,15 @@ export function printDoctorHuman(report: DoctorReport): void {
   console.error(
     `  emergency brake: ${brake.enabled ? "on" : "off"}; rules off: ${rulesOff.join(", ") || "none"}; trusted hosts: ${brake.trustedHosts.length}`,
   );
+  const generic = config.systemOneProvider;
+  if (generic) {
+    console.error(
+      `  system one: ${generic.providerID}  models: ${generic.modelIDs?.join(", ") ?? "all"}  base URL: ${generic.baseURLOrigin ?? "host provider config"}  key env: ${generic.apiKeyEnv ?? "host provider config"}`,
+    );
+    if (generic.allowInsecureHTTP)
+      console.error("  system one: plain http allowed");
+    console.error(`  system one: key from ${generic.keySource}`);
+  }
   printEntries("warning", config.configWarnings);
   printEntries("degraded", config.configDegraded);
   console.error(`audit`);

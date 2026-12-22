@@ -15,6 +15,8 @@ import { boundedHeadTail } from "./ui-text-elide.ts";
 
 /** Longest text one segment keeps; a longer one keeps its head and tail. */
 const MAX_SEGMENT_CHARS = 200;
+// No `|&`: the builder treats it as a misread, so no continuation is needed.
+const CONTINUING_OPERATORS: ReadonlySet<string> = new Set(["&&", "||", "|"]);
 const SPLITTERS: ReadonlySet<string> = new Set(["|", "||", "&&", ";", "&"]);
 /** A heredoc body placeholder from `extractHeredocs`, as a token of its own. */
 const HEREDOC_TOKEN = /^<HEREDOC:sha256:[0-9a-f]{12}>$/;
@@ -42,6 +44,10 @@ export class SegmentBuilder {
    *  missing from the source, text between items is more than the shell
    *  skips, or the display would change a separator. */
   private misread = false;
+  /** This segment follows a continuing operator (`&&`, `||`, `|`), whether or
+   *  not a line break follows it. Only the lexer's rule that skips a line
+   *  break exactly there keeps this from admitting other text. */
+  private afterOperatorBreak = false;
 
   /** `source`: the command the segments were lexed from, heredoc bodies
    *  already replaced by placeholders. `redirects`: its heredoc operators,
@@ -56,6 +62,10 @@ export class SegmentBuilder {
    *  `precededBy`. */
   add(segment: ShellSegment, previousEnd: string | undefined): void {
     const before = segment.precededBy;
+    this.afterOperatorBreak =
+      before !== undefined &&
+      before === previousEnd &&
+      CONTINUING_OPERATORS.has(before);
     if (before !== undefined && before !== previousEnd && SPLITTERS.has(before))
       this.separator(before);
     for (const token of segment.tokens) this.token(token.raw);
@@ -78,7 +88,8 @@ export class SegmentBuilder {
   }
 
   private located(span: SourceSpan | undefined): SourceSpan | undefined {
-    const between = this.text === "" && this.lines === undefined;
+    const between =
+      (this.text === "" && this.lines === undefined) || this.afterOperatorBreak;
     if (
       span === undefined ||
       !onlySkipped(this.source, this.cursor, span.start, between)
@@ -92,6 +103,7 @@ export class SegmentBuilder {
 
   private token(raw: string): void {
     const span = this.located(locateToken(this.source, raw, this.cursor));
+    this.afterOperatorBreak = false;
     if (span === undefined) return;
     const redirect = this.redirects[this.heredocs];
     if (HEREDOC_TOKEN.test(raw)) this.heredoc(span, redirect);
@@ -146,7 +158,7 @@ export class SegmentBuilder {
         this.word(separator, span);
       return;
     }
-    // Only a line break may close an empty segment (after `|` or `&&`); any
+    // Only a line break may close an empty segment (after `&` or `;`); any
     // other separator would be dropped from the display. A `;` is shown
     // against the text before it.
     if (

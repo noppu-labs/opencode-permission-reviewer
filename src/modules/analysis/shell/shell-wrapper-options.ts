@@ -3,26 +3,40 @@
 import { elementAt } from "../../../utils/element-at.ts";
 import { CHROOT_LONG_OPTIONS } from "../walk/gnu-long-option-tables.ts";
 import { resolveGnuLongOption } from "../walk/gnu-long-options.ts";
+import { COMPOUND_STARTS, headerEnd } from "./command-header.ts";
 import {
   LONE_DASH_OPTION_WRAPPERS,
-  SHELL_KEYWORDS,
   VALUE_OPTIONS,
 } from "./shell-lexer-tables.ts";
-import type { ShellToken } from "./shell-token.ts";
+import { type ShellToken, tokenCharIsQuoted } from "./shell-token.ts";
 
 export const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 export const NO_VALUE_OPTIONS: ReadonlySet<string> = new Set();
 
-/** Skip leading keywords, then leading VAR=value assignments (env-style,
- *  only at the head), from `start`. */
+/** Skip keywords, `function NAME` and `coproc NAME <compound>` headers, in
+ *  any order, then leading VAR=value assignments (env-style, only at the
+ *  head), from `start`. A `coproc` not followed by a name and a compound
+ *  command is skipped alone: the next word is then the command. */
 export function commandStart(words: ShellToken[], start = 0): number {
-  let i = start;
-  while (
-    i < words.length &&
-    SHELL_KEYWORDS.has(elementAt(words, i, "tokens").value)
-  )
-    i += 1;
-  return skipAssignments(words, i);
+  return skipAssignments(
+    words,
+    headerEnd(
+      {
+        count: words.length,
+        wordAt: (index: number): string =>
+          elementAt(words, index, "tokens").value,
+        opensCompound: (index: number): boolean => {
+          const token = elementAt(words, index, "tokens");
+          // A quoted or escaped `{`, `(` or keyword is an ordinary word.
+          return (
+            COMPOUND_STARTS.has(token.value) &&
+            [...token.value].every((_, k) => !tokenCharIsQuoted(token, k))
+          );
+        },
+      },
+      start,
+    ),
+  );
 }
 
 function valueOptionsOf(wrapper: string): ReadonlySet<string> {

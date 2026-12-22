@@ -7,6 +7,203 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.10.0] - 2026-12-22
+
+### Added
+
+- `systemOneSupportingConfidenceThreshold`, `systemOneScopeAlignmentThreshold` and
+  `systemOneIncompleteEvidenceConfidenceThreshold` set the three System One allow gates. Defaults
+  keep today's values (0.3, 0.5, 0.7); a project config can raise them but not lower them.
+- `systemOneProvider` (`providerID`, `modelIDs`, `baseURL`, `apiKeyEnv`, `allowInsecureHTTP`) is
+  validated and matched against reviewer models. It is read only from the global config file; a
+  project config cannot add or change it.
+- Requests to the generic System One provider are enabled, with `baseURL` and `apiKeyEnv` from the
+  global config file. When `systemOneProvider` leaves them out, the base URL and key come from your
+  global OpenCode provider config, read at the reviewer's isolated location, so a repository's own
+  `opencode.json` is not used. `doctor` also reports where the key comes from.
+- On V2, `enforcementMode`, `escalationMode`, `reviewBudgetMs`, `timeoutMs`, `debug`,
+  `systemOneEscalation`, `systemOneDenialReview` and the six confidence thresholds take effect at
+  the next review after a config file changes, without a restart, and the permissions menu marks
+  them as applying at the next review. Each review keeps the config it started with, including
+  the hand-off to the escalation reviewer. A config file that is malformed, unreadable, or missing
+  after it was read keeps the last good values, blocks automatic approval until a readable file
+  returns, and a value the loader would replace with a default keeps its last good value, unless a
+  project file sets a stricter one. A non-integer `reviewBudgetMs` now counts as such a value and
+  keeps its last good one.
+- The OpenCode V2 permissions menu has a Settings category with a Safety modes section, where you
+  can change `enforcementMode` and `escalationMode`. A change that loosens a mode asks first, and
+  the server reports these values in its status.
+- The same menu has Reviewer and Thresholds sections: the reviewer model and variant, the optional
+  escalation reviewer model, System One escalation and denial review, and the six confidence
+  thresholds. Numbers and models are checked against the loader's own bounds before anything is
+  written, lowering a threshold or turning denial review on asks first, and a warning the edit
+  adds (for example a setting that would be inactive) is shown after saving.
+- The menu also has Timing and Audit and debug sections: the review timeout and total budget, the
+  audit switch and audit file, `askDecisions`, `retainReviewSessions` and `debug`. Turning the audit
+  off, or changing the audit file, asks first. The audit path must be absolute or start with `~/`,
+  and one that already exists and is not a regular file (a device, a directory, a pipe, a link) is
+  refused. A budget or timeout that would leave a System One hand-off too little time shows the
+  loader's warning and asks before saving.
+- A Providers section adds, edits and removes the System One provider. It stores only the name of
+  the API key variable, never a key, and saves a base URL as the loader reads it. Turning plain HTTP
+  on, removing the provider, an all-models list, a key-shaped variable name, a built-in provider ID
+  and a new host for a base URL that has a key variable ask first. A provider that would leave the
+  escalation reviewer unusable is refused. A stored provider the loader ignores is shown with the
+  reason and can be removed.
+
+### Changed
+
+- `effectiveConfigHash` no longer covers `configWarnings`, so a config reached by a live edit and
+  the same file loaded at startup hash alike for every live key. It differs from hashes in older
+  audit records.
+- The protected-config rule now recognises writes to the reviewer-location files (`AGENTS.md`,
+  `CLAUDE.md`, `CONTEXT.md`, `opencode.json`, `opencode.jsonc`, `.opencode`) and to the entries of
+  the global config directory when the target is named relative to an earlier directory change in
+  the same command (`cd`, `pushd`, subshells, `&&`, `||`, `;`), or when the session starts in an
+  ancestor directory. Where the directory cannot be tracked (`popd`, `sh -c '...'`, a variable or
+  substitution), a target with one of those names is routed to you.
+- `curl -o`, `curl -O`, `wget`, `wget -O` and `sponge` now count as file writes in the capability
+  facts, as does the file a `cp`, `mv`, `ln`, `install`, `rsync` or `scp` creates under its
+  destination directory. Rules keyed on workspace or external writes match them. The action class
+  of a download stays `network`.
+- Automatic approval is blocked, with its own audit reason, when secret redaction hides part of the
+  pending action from the reviewer: a private key cut off before its end marker, key markers around
+  text that is not a key, a private-key header used as a field name, key-like text redacted after a
+  private-key header, or a key split across several values of the action. For a shell command,
+  auto-approval is also blocked when a redaction covers text in command position or across a command
+  separator. When the action is also elided or truncated, both reasons are recorded.
+- The V2 reviewer location is created in a private directory under
+  `~/.local/share/opencode/permission-reviewer-isolated-v2/` (mode 0700) instead of the system
+  temporary directory. Directories left by exited processes are removed after 24 hours. V1 uses the
+  same directory check and now also refuses a reviewer directory owned by another user. Both need
+  a home directory the user owns and can write.
+  Directories that earlier versions left in the system temporary directory
+  are not cleaned up and can be deleted by hand (`opencode-reviewer-*`).
+- The protected-config rule now also checks path words against the global OpenCode config on disk
+  and as shell patterns: wildcards (character classes and `(a|b)` glob groups included), brace
+  groups, variables and command substitutions in a path, quoted paths with spaces, paths inside
+  command substitutions, and symlinks, including dangling ones and links before a `..` step. It
+  covers `bash` and file tools alike, and resolves a relative `workdir` against the session
+  directory. Input too long or too deeply nested to check in full goes to the user.
+- The protected-config rule also protects the instruction and config files the reviewer session can
+  load: the reviewer's own directories under `~/.local/share/opencode`, and `AGENTS.md`,
+  `CLAUDE.md`, `CONTEXT.md`, `opencode.json`, `opencode.jsonc` and `.opencode` in each directory
+  from there up to the home directory.
+- The effective policy hash now covers `systemOneConfidenceThreshold`, `systemOneReasoningThreshold`
+  and the three gates, so its value changes once after upgrading.
+- Liquid AI and Baseten System One models may answer with a release-date suffix. OpenRouter accepts
+  later Liquid families (`liquid/d2…`).
+- Requests to a generic endpoint never follow redirects, refuse plain HTTP to a non-loopback host
+  unless `allowInsecureHTTP` is set, and keep the key out of error text.
+- A V2 `shell` action whose input is `{code, language}` with a shell language (`shell`, `bash`
+  or `sh`) is reviewed as that command, so the emergency brake, capability facts and
+  evidence providers read the code. Other `shell` inputs that carry `code` are escalated rather
+  than approved automatically.
+- `eval`, `source`, `.`, programs run by path, package runners (`npx`, `bunx`, `uvx`, `uv run`,
+  `pnpm dlx`, `npm start`, …) and versioned tools (`python3.12`, `node22`, `pip3.12`, `pytest-3`)
+  now count as code execution in the capability facts, and more inline-program spellings
+  (`node -p`, `python3 -ic`, `ruby -ne`, `php -r`, `deno eval`) count as ad hoc code. Rules keyed on
+  `executesCode` match them. The new facts and the action class also appear in the reviewer prompt and
+  the audit record, and user rules on them match. Routing by the built-in profile rules is unchanged
+  by default, since those rules are not active; with them enabled, a read-only actor's use of these
+  forms goes to manual review. `source`, `.` and `eval` with a process substitution
+  (`source <(cmd)`) and after `builtin` count too.
+- A command whose only code execution is one of these new forms keeps the class it had before:
+  `sudo ./x.sh` and `sudo npx x` stay privilege escalation, `nohup ./server` stays persistence.
+  Commands that already ran code or a package install (`sudo python3 x.py`, `nohup python3 x.py`,
+  `sudo npm install`) keep their class.
+- A command that installs packages and also runs a program path or a runner (`npm install && ./x.sh`)
+  is now classed `code-execution` instead of `package-management`, as `npm install && python3 x.py`
+  already was. A rule keyed on the action class `package-management` no longer matches such a command.
+- `pnpm up`/`i`, `bun a`/`i`, `uv tool install`, `uv pip install` and `go mod download`/`tidy` count as
+  package management.
+- The audit's `effectiveConfigHash` on V2 is now the hash of the config one review ran under, taken
+  over sorted keys and including the `emergencyBrake` settings in force, so its value differs from
+  earlier records even for an unchanged config.
+- The real-host matrix moves its V2 reference from 2.6.4 to 2.6.6, the latest OpenCode V2 release,
+  so V2 is now verified up to 2.6.6. 2.6.4 moves to the on-demand window
+  (`tests/compatibility/verify-v2-window.ts`). V1 stays verified up to 1.19.6, still the latest V1
+  release. The supported ranges are unchanged.
+- Bumped the runtime dependency `@opencode/client` and the dev dependency `@opencode/plugin` to
+  2.6.6, `@biomejs/biome` to 2.6.11 and `knip` to 6.56.0. `github/codeql-action` moves to a newer
+  v4 commit.
+
+### Fixed
+
+- Reviewer evidence is redacted before it is serialized, so a credential inside a quoted string in a
+  script, SSH, package-script, git or pending-action section is replaced with a marker instead of
+  surviving with escaped quotes.
+- A private-key header with no key text after it, as in a secret-scanning grep, is redacted alone,
+  so the reviewer sees the rest of the command.
+- Key text more than 256 characters after a private-key header is redacted even when it is wrapped
+  narrower than a full line.
+- A System One request failure no longer carries the API key in its error text.
+- The emergency brake and the capability facts now check the command after `if`, `while`,
+  `until`, `coproc`, `function name {` and `time`, including nested conditions.
+- Evidence that follows a `cd` now sees the directory through `pushd`, conditions, loops, braces
+  and pipelines, and `cd ~` resolves to the home directory. Commands whose directory cannot be
+  known from the command text are shown with an unknown directory instead of a guessed one.
+- A line break after `&&`, `||` or `|` now keeps the operator, so evidence and the status display
+  follow the command on the next line.
+- Capability facts now place each write the analysis records in the directory its command runs
+  in. Relative writes after `cd`, `pushd`, conditions, loops and functions, and the writes of
+  `git -C`, count as workspace, temporary or external by where they land. When the directory is
+  one of several, none of them is ruled out. When it cannot be known, as for a command run through
+  `sh -c`, `env -C`, `sudo -D`, `ssh` or a login shell, the write counts as both workspace and
+  external.
+- `touch`, `mkdir`, `sed -i`, `perl -i`, `tar` extraction and `unzip` now record their writes.
+  With more writes recorded, some commands report a higher-ranked action class than before, for
+  example `external-write` for `sudo touch /srv/x`, and `policyRules` that match on `actionClass`
+  see the new class.
+- Git evidence no longer inspects the worktrees of submodules. A submodule still shows as modified
+  when its checked-out commit differs from the one the parent repository records, and as deleted
+  when its directory is gone, but uncommitted work inside it does not show. The record lists the
+  submodules it did not inspect, and names those that a discard or remove target covers.
+- Git evidence now covers `git reset`, `git clean` and `git switch`, and lists the paths that
+  `git restore` and `git checkout` overwrite when no `--` is given. In the repository snapshot,
+  push destinations and the discard and remove targets now come before the file lists, so a long
+  list no longer cuts them off.
+- Local script evidence keeps a record for every script when the scripts together exceed the
+  evidence limit. A long script is shortened, marked, and keeps its head; before, the text was cut
+  at the limit and later scripts were lost.
+- Package script calls that select a workspace or directory (`--prefix`, `--dir`, `-w`,
+  `--workspace`, `-ws`, `--ws`, `--filter`, `--filter-prod`, `-r` and similar) are reported as unresolved instead of showing
+  the root `package.json` script.
+- A file piped into `ssh` is no longer reported as missing when an earlier command in the same line
+  (other than `cd` or a bare redirection) may create it, and a `~` source or `cat -` input is reported as unresolved instead of being looked
+  up under the working directory.
+- Script evidence follows each interpreter's own options. The value of `bash -o`, `node --title`
+  and similar options is no longer taken as the script. Local files loaded with `node -r`,
+  `--require` or `--import`, with `bun --preload` or `deno --preload`, and the files given to
+  `node --test` or `tsx --test` or named by `--test-global-setup` are attached. After an option
+  such as `bun --cwd` that moves where files resolve, no file is attached.
+- Versioned interpreter names such as `python3.12`, `node22` and `ruby3.2` get script evidence,
+  and the ssh stdin hint recognises them, along with `pypy`, `dash`, `ksh` and `ash`. A local script record now names the interpreter family,
+  so `python3 x.py` is recorded as `"interpreter": "python"` instead of `"python3"`.
+- A System One request that runs past the reviewer timeout now fails with "timed out after N ms"
+  instead of a generic abort message.
+- Script, Git and ssh evidence, including a verified ssh script, now start from the directory the
+  shell tool was asked to run in (`workdir`) instead of the session directory when the request
+  states a `workdir`. Read access is still limited to the approved roots, and a `workdir` that is
+  not an existing directory gives unavailable evidence.
+- The capability analysis starts from the directory the shell tool was asked to run in (`workdir`),
+  followed to its real path; a `workdir` that cannot be used leaves relative writes unresolved
+  (both workspace and external).
+- On OpenCode V1, which does not send the `workdir` with the permission request, it is read from the
+  requesting tool call, for evidence, the capability analysis and the protected-config check.
+- `explain` reads the stated `workdir`.
+
+### Security
+
+- `bun.lock` moves `http-cache-semantics` to 4.3.0, inside the `^4.1.1` range `make-fetch-happen`
+  asks for, clearing GHSA-f27v-pv5m-c5g6 (high) from the development tree. It comes in only through
+  the dev dependency `@opencode/plugin` and never reaches a consumer install.
+- GHSA-wp8c-jm64-5g84 (`parse5` before 8.1.1, high) is ignored by ID in the audit and in the
+  consumer audit of the package smoke test. `parse5` 7.3.0 reaches consumer installs through
+  `@opentui/solid`'s JSX compiler, which no released version moves to a fixed `parse5`, and it
+  only parses JSX template HTML from TSX source
+  ([Supply chain](docs/SUPPLY-CHAIN.md#known-residual-exposure)).
+
 ## [3.9.3] - 2026-12-19
 
 ### Changed

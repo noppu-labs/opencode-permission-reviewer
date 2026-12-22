@@ -5,8 +5,10 @@ import {
   recordExecutionDirectory,
   settledExecutionDirectory,
 } from "../../analysis/git/git-execution-directory.ts";
-import { shellCommandSegmentsWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
+import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
+import { startSegments } from "../files/start-segments.ts";
 import {
+  discardedPaths,
   plannedInvocation,
   positionalAfter,
   rebaseBase,
@@ -58,12 +60,11 @@ function recordSubcommand(
       result.removeTargets.push(...positionalAfter(tokens, index));
       break;
     case "checkout":
-    case "restore": {
-      const separator = tokens.indexOf("--", index + 1);
-      if (separator >= 0)
-        result.discardTargets.push(...tokens.slice(separator + 1));
+    case "restore":
+      result.discardTargets.push(
+        ...discardedPaths(subcommand, tokens.slice(index + 1)),
+      );
       break;
-    }
     case "push":
     case "fetch":
     case "pull":
@@ -82,6 +83,7 @@ function recordSubcommand(
 export function plannedActions(
   command: string,
   directory: string,
+  start?: StartDirectory,
 ): PlannedGitActions {
   const result: PlannedGitActions = {
     relevant: false,
@@ -97,7 +99,7 @@ export function plannedActions(
   const executionDirectories = new Set<string>();
   const directoryReasons = new Set<string>();
 
-  for (const segment of shellCommandSegmentsWithDirectory(command, directory)) {
+  for (const segment of startSegments(command, start ?? { directory })) {
     const invocation = plannedInvocation(segment.tokens);
     if (invocation === undefined) continue;
     const { tokens, prefix, subcommand, index } = invocation;

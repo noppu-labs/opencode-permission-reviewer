@@ -9,6 +9,9 @@ export const TRUST_BOUNDARY_KEYS: ReadonlySet<string> = new Set([
   "confidenceThreshold",
   "systemOneConfidenceThreshold",
   "systemOneReasoningThreshold",
+  "systemOneSupportingConfidenceThreshold",
+  "systemOneScopeAlignmentThreshold",
+  "systemOneIncompleteEvidenceConfidenceThreshold",
   "audit",
   "auditPath",
   "model",
@@ -39,6 +42,7 @@ export const TRUST_BOUNDARY_KEYS: ReadonlySet<string> = new Set([
   "askDecisions",
   "debug",
   "emergencyBrake",
+  "systemOneProvider",
 ]);
 
 /** Keys the project layer can never set, in either direction.
@@ -67,6 +71,8 @@ export const TRUST_BOUNDARY_KEYS: ReadonlySet<string> = new Set([
  *  - emergencyBrake: the brake's on/off switch, rule families and trusted
  *    hosts. A repository must not disable the guard that protects the machine
  *    from that repository's own commands, nor trust a host of its choosing.
+ *  - systemOneProvider: the endpoint and key variable decide where evidence
+ *    and a key go, so only trusted global/inline config may name them.
  *  - actorProfiles: name→profile mappings are a trust delegation (which agent
  *    gets which capability profile). Only trusted global/inline config may
  *    grant them; otherwise a repository could promote its own agent to a
@@ -95,6 +101,7 @@ export const TRUSTED_ONLY_KEYS = [
   "debug",
   "actorProfiles",
   "emergencyBrake",
+  "systemOneProvider",
 ] as const;
 
 /** Numeric floors: project config can raise but not lower them. Confidence
@@ -104,4 +111,7 @@ export const CONFIDENCE_FLOOR_KEYS = [
   "confidenceThreshold",
   "systemOneConfidenceThreshold",
   "systemOneReasoningThreshold",
+  "systemOneSupportingConfidenceThreshold",
+  "systemOneScopeAlignmentThreshold",
+  "systemOneIncompleteEvidenceConfidenceThreshold",
 ] as const;

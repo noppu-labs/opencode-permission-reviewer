@@ -13,7 +13,7 @@ export interface BrakeSettingsSource {
 /** The file's identity as one string; an atomic replacement changes the inode
  *  and ctime even when the size and mtime stay the same. Absent or
  *  unreadable is its own key. */
-function fileKey(path: string): string {
+export function fileKey(path: string): string {
   try {
     const info = statSync(path);
     return [

@@ -5,9 +5,11 @@ import type {
   RpcHandlers,
   RpcRegistration,
 } from "@opencode/plugin/promise/rpc";
+import { panelSettingsOf } from "../../../modules/config/services/panel-settings.ts";
 import { ReviewerRpc } from "../../../modules/status/models/rpc.ts";
 import type { ReviewUiStatus } from "../../../modules/status/models/ui-protocol.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
+import { reviewConfig, reviewConfigHash } from "./review-config.ts";
 import type { ServerState } from "./server-state.ts";
 
 /** The server state once its reviewer RPC is registered. */
@@ -40,28 +42,32 @@ function statusHandlers(state: ServerState): RpcHandlers<typeof ReviewerRpc> {
   const { config, systemOneReviewer } = state;
   return {
     identity: async () => state.identity,
-    status: async () => ({
-      host: "v2",
-      hostVersion: state.ctx.app.version,
-      generation: state.generation,
-      directory: state.directory,
-      adapter: "permission.evaluate",
-      backend: systemOneReviewer ? "system-one" : "v2-isolated-session",
-      active: !state.disposed,
-      pending: state.requests.size,
-      revision: state.revision,
-      outputFormat: systemOneReviewer ? "system_one" : config.outputFormat,
-      model: config.model,
-      escalationReviewerModel: config.escalationReviewer?.model,
-      variant: systemOneReviewer ? "system-one" : config.variant,
-      configDegraded: config.configDegraded ?? [],
-      configWarnings: config.configWarnings ?? [],
-      emergencyBrake: state.brakeSettings.current(),
-      effectiveConfigHash: state.effectiveConfigHash,
-      connection: state.connectionState,
-      eventConnection: state.eventStreamHealthy ? "connected" : "unavailable",
-      capabilities: capabilities(systemOneReviewer),
-    }),
+    status: async () => {
+      const live = reviewConfig(state);
+      return {
+        host: "v2",
+        hostVersion: state.ctx.app.version,
+        generation: state.generation,
+        directory: state.directory,
+        adapter: "permission.evaluate",
+        backend: systemOneReviewer ? "system-one" : "v2-isolated-session",
+        active: !state.disposed,
+        pending: state.requests.size,
+        revision: state.revision,
+        outputFormat: systemOneReviewer ? "system_one" : config.outputFormat,
+        model: config.model,
+        escalationReviewerModel: config.escalationReviewer?.model,
+        variant: systemOneReviewer ? "system-one" : config.variant,
+        configDegraded: live.configDegraded ?? [],
+        configWarnings: config.configWarnings ?? [],
+        emergencyBrake: live.emergencyBrake,
+        settings: panelSettingsOf(live),
+        effectiveConfigHash: reviewConfigHash(live),
+        connection: state.connectionState,
+        eventConnection: state.eventStreamHealthy ? "connected" : "unavailable",
+        capabilities: capabilities(systemOneReviewer),
+      };
+    },
     snapshot: async () => ({
       generation: state.generation,
       revision: state.revision,
@@ -100,7 +106,7 @@ export async function publishStatus(
     }),
     1000,
   ).catch((error) => {
-    if (server.config.debug)
+    if (server.liveSettings.current().debug)
       server.log("UI event publication failed", String(error));
   });
 }

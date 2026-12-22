@@ -25,6 +25,7 @@ import {
   DEFAULT_RISK_POLICY,
   resolveRiskPolicy,
 } from "../models/config-risk-policy.ts";
+import { resolveSystemOneProvider } from "../models/system-one-provider-config.ts";
 import {
   isProviderModelId,
   resolveEscalationReviewer,
@@ -46,6 +47,9 @@ export const DEFAULT_CONFIG: ReviewerConfig = {
   confidenceThreshold: 0.7,
   systemOneConfidenceThreshold: 0.4,
   systemOneReasoningThreshold: 0.38,
+  systemOneSupportingConfidenceThreshold: 0.3,
+  systemOneScopeAlignmentThreshold: 0.5,
+  systemOneIncompleteEvidenceConfidenceThreshold: 0.7,
   systemOneEscalation: "standard",
   systemOneDenialReview: false,
   retainReviewSessions: false,
@@ -84,6 +88,7 @@ export function resolveConfig(
 ): ReviewerConfig {
   const source = options ?? {};
   const brake = resolveEmergencyBrake(source.emergencyBrake);
+  const systemOneProvider = resolveSystemOneProvider(source.systemOneProvider);
   // Key order is part of the output: the server hashes the serialized config.
   const resolved: ReviewerConfig = {
     model: isProviderModelId(source.model)
@@ -93,13 +98,18 @@ export function resolveConfig(
     outputFormat: source.outputFormat === "text" ? "text" : "json_schema",
     ...optional(
       "escalationReviewer",
-      resolveEscalationReviewer(source.escalationReviewer, DEFAULT_CONFIG),
+      resolveEscalationReviewer(
+        source.escalationReviewer,
+        DEFAULT_CONFIG,
+        systemOneProvider,
+      ),
     ),
     ...integerKnobs(source, REVIEW_TIMEOUT, DEFAULT_CONFIG),
     ...reviewBudgetKnob(source),
     ...integerKnobs(source, CONTEXT_BUDGETS, DEFAULT_CONFIG),
     ...numberKnobs(source, CONFIDENCE_FLOORS, DEFAULT_CONFIG),
     ...systemOneRoutingFields(source),
+    ...optional("systemOneProvider", systemOneProvider),
     retainReviewSessions: flag(source, "retainReviewSessions"),
     audit: flag(source, "audit"),
     ...optional("auditPath", trimmedText(source.auditPath)),

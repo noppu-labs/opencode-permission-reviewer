@@ -1,5 +1,6 @@
 // Prompt text bounding: redaction-aware truncation, middle elision, stable JSON and recency-first block budgets.
 
+import { evidenceJson } from "../../../utils/evidence-json.ts";
 import { redactSecrets } from "../../../utils/redact.ts";
 
 export function truncate(value: string, max: number): string {
@@ -38,18 +39,14 @@ export function truncateKeepEnd(value: string, max: number): string {
 export function stableJson(value: unknown, max: number): string {
   try {
     const seen = new WeakSet<object>();
-    const text = JSON.stringify(
-      value,
-      (_key, item) => {
-        if (typeof item === "bigint") return item.toString();
-        if (typeof item === "object" && item !== null) {
-          if (seen.has(item)) return "[Circular]";
-          seen.add(item);
-        }
-        return item;
-      },
-      2,
-    );
+    const text = evidenceJson(value, (item) => {
+      if (typeof item === "bigint") return item.toString();
+      if (typeof item === "object" && item !== null) {
+        if (seen.has(item)) return "[Circular]";
+        seen.add(item);
+      }
+      return item;
+    });
     return truncate(text ?? String(value), max);
   } catch {
     return truncate(String(value), max);

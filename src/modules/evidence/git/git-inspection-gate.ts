@@ -96,7 +96,16 @@ async function repositoryState(
 
   const status = await runGit(
     gitDirectory,
-    ["status", "--porcelain=v1", "--branch", "--untracked-files=normal"],
+    [
+      "status",
+      "--porcelain=v1",
+      "--branch",
+      "--untracked-files=normal",
+      // A submodule's own configuration can set conversion filters that the
+      // overrides from verifiedInspection do not cover, so its worktree is
+      // not inspected.
+      "--ignore-submodules=dirty",
+    ],
     neutralization,
   );
   if (!status.ok) return { ok: false, reason: status.reason };

@@ -41,7 +41,7 @@ function allowBlockedReason(
   if (degraded !== undefined && degraded.length > 0)
     return `Automatic approval is disabled: the reviewer configuration is degraded (${degraded.join("; ")}). Fix the trusted config to restore auto-approval.`;
   if (envelope.actionEvidenceComplete === false)
-    return "Automatic approval is blocked: a material part of the pending action was elided or truncated in the reviewer evidence, so the model judged an incomplete view of the action.";
+    return "Automatic approval is blocked: a material part of the pending action was elided, truncated or hidden by secret redaction in the reviewer evidence, so the model judged an incomplete view of the action.";
   return undefined;
 }
 

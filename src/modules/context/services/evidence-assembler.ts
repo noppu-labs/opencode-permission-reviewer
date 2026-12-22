@@ -16,12 +16,14 @@ import {
   analyzeBashCommand,
   collectVerifiedScript,
 } from "./command-evidence.ts";
+import { commandStarts } from "./command-starts.ts";
 import { envelopeFrom } from "./evidence-envelope.ts";
 import {
   collectFragments,
   readTranscripts,
   transcriptMessages,
 } from "./evidence-sources.ts";
+import { requestingCall, withCallWorkdir } from "./requesting-call.ts";
 
 export interface EvidenceAssemblyContext {
   reader: ContextReader;
@@ -37,10 +39,13 @@ export interface EvidenceAssemblyContext {
  * Fetch the session transcript and run every evidence provider concurrently,
  * then fold the fragments into a single {@link ReviewEnvelope}. This is the
  * only place that decides which evidence text reaches the reviewer prompt and
- * which ssh audit summary reaches the audit record.
+ * which ssh audit summary reaches the audit record. On V1 the request does
+ * not state the shell workdir, so it is read from the requesting tool call
+ * and carried on the request every later step (actor, start, providers,
+ * envelope) sees.
  */
 export async function assembleEvidence(
-  request: PermissionRequest,
+  asked: PermissionRequest,
   providers: EvidenceProvider[],
   ctx: EvidenceAssemblyContext,
 ): Promise<ReviewEnvelope> {
@@ -49,10 +54,11 @@ export async function assembleEvidence(
   // A transcript fetch that never settles would leave the review pending
   // forever; bound it well above any realistic fetch time.
   const responses = await withTimeout(
-    readTranscripts(reader, request, ctx),
+    readTranscripts(reader, asked, ctx),
     Math.min(ctx.config.timeoutMs, 15_000),
   );
   const { messages, intentMessages } = transcriptMessages(responses);
+  const request = withCallWorkdir(asked, requestingCall(asked, messages));
 
   // Resolve actor/lineage/intent. The resolver is resilient — it never throws,
   // degrading to "unknown" — so this cannot block a review.
@@ -64,11 +70,22 @@ export async function assembleEvidence(
     ctx.config,
     intentMessages,
   );
+  // Where the command starts, computed once: the real path for the providers, its form under the
+  // session roots for the capability facts.
+  const { start, capabilityStart } = await commandStarts(
+    request,
+    ctx,
+    Math.min(ctx.config.timeoutMs, 20_000),
+  );
   const verifiedCommand = parseVerifiedSshScriptCommand(request);
   const verifiedScript = verifiedCommand
-    ? await collectVerifiedScript(verifiedCommand, request, actor, ctx)
+    ? await collectVerifiedScript(verifiedCommand, request, actor, ctx, start)
     : undefined;
-  const { parsed, capability } = analyzeBashCommand(request, ctx);
+  const { parsed, capability } = analyzeBashCommand(
+    request,
+    ctx,
+    capabilityStart,
+  );
 
   const contextMs = performance.now() - contextStart;
 
@@ -78,7 +95,7 @@ export async function assembleEvidence(
   // blocking filesystem edge case) must not leave the review pending forever.
   // On timeout the whole assembly fails into the fail-safe escalation path.
   const fragments = await withTimeout(
-    collectFragments(request, providers, verifiedScript, ctx),
+    collectFragments(request, providers, verifiedScript, ctx, start),
     Math.min(ctx.config.timeoutMs, 20_000),
   );
   const enrichmentMs = performance.now() - enrichmentStart;

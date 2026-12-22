@@ -1,6 +1,9 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
-import { shellCommandSegmentsWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
+import { evidenceJson } from "../../../utils/evidence-json.ts";
+import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import { type FileEvidence, sha256 } from "../files/file-evidence.ts";
+import { startDirectoryFor } from "../files/shell-workdir.ts";
+import { startSegments } from "../files/start-segments.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
 import { sourceCommand } from "../providers/source-command.ts";
 import {
@@ -11,6 +14,7 @@ import {
 import { sshRecord } from "./ssh-record.ts";
 import {
   deterministicDenial,
+  earlierSegments,
   pipelineProducer,
   stdinEvidence,
 } from "./ssh-stdin-source.ts";
@@ -35,6 +39,7 @@ export async function enrichSshEvidence(
   directory: string,
   worktree: string,
   maxChars: number,
+  start?: StartDirectory,
 ): Promise<SshEnrichmentResult> {
   if (request.permission !== "bash") return { text: "", audit: [] };
   const command = sourceCommand(request);
@@ -43,7 +48,10 @@ export async function enrichSshEvidence(
   // pipelines (same representation the local-script and git enrichments use)
   // so a stdin source resolves where the producing command runs, not against
   // the ssh segment's directory.
-  const segments = shellCommandSegmentsWithDirectory(command, directory);
+  const segments = startSegments(
+    command,
+    start ?? (await startDirectoryFor(request, directory)),
+  );
   const scope: EvidenceScope = { directory, worktree, maxChars };
   const records: Array<Record<string, unknown>> = [];
   const audit: SshAuditSummary[] = [];
@@ -53,11 +61,15 @@ export async function enrichSshEvidence(
     const parsed = sshInvocation(segment.tokens);
     if (!parsed) continue;
 
-    const producer = pipelineProducer(segments, segmentIndex);
+    const found = pipelineProducer(segments, segmentIndex);
+    const producer = found?.producer;
     // biome-ignore lint/performance/noAwaitInLoops: kept sequential on the evidence trust path: the segment count comes from the reviewed command, so one stdin evidence file is open at a time; records, audit entries and preflight denials are appended in command order
     const stdin = await stdinEvidence(segment, producer, scope);
     const remoteCommandSha256 = remoteCommandDigest(parsed);
-    const denial = deterministicDenial(stdin);
+    const denial = deterministicDenial(
+      stdin,
+      found === undefined ? [] : earlierSegments(segments, found.index),
+    );
     if (denial) preflightDenials.push(denial);
     records.push(
       sshRecord(parsed, segment.preceding, stdin, remoteCommandSha256),
@@ -105,7 +117,7 @@ function boundedRecords(
   records: Array<Record<string, unknown>>,
   maxChars: number,
 ): string {
-  const serialized = JSON.stringify(records, null, 2);
+  const serialized = evidenceJson(records);
   return serialized.length <= maxChars
     ? serialized
     : `${serialized.slice(0, maxChars)}\n<ssh_enrichment_truncated characters="${serialized.length - maxChars}" />`;

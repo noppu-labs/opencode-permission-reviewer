@@ -36,6 +36,9 @@ describe("resolveConfig structured fields", () => {
       "confidenceThreshold",
       "systemOneConfidenceThreshold",
       "systemOneReasoningThreshold",
+      "systemOneSupportingConfidenceThreshold",
+      "systemOneScopeAlignmentThreshold",
+      "systemOneIncompleteEvidenceConfidenceThreshold",
       "systemOneEscalation",
       "systemOneDenialReview",
       "retainReviewSessions",
@@ -139,7 +142,9 @@ describe("escalation reviewer", () => {
 
   test("a model id splitModel rejects is never a System One model", () => {
     expect(
-      ["no-slash", "/jev", "opencode/"].map(isSystemOneReviewerModel),
+      ["no-slash", "/jev", "opencode/"].map((model) =>
+        isSystemOneReviewerModel(model),
+      ),
     ).toEqual([false, false, false]);
     expect(isSystemOneReviewerModel("typesafe-ai/jev")).toBe(true);
   });

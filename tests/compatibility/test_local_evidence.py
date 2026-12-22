@@ -16,7 +16,7 @@ CASES = [
     for version in (
         [os.environ[f"{generation.upper()}_HOST_VERSION"]]
         if os.environ.get(f"{generation.upper()}_HOST_VERSION")
-        else (["1.18.29", "1.19.6"] if generation == "v1" else ["2.0.22", "2.6.4"])
+        else (["1.18.29", "1.19.6"] if generation == "v1" else ["2.0.22", "2.6.6"])
     )
 ]
 

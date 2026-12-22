@@ -89,7 +89,8 @@ shows no toast and no sidebar line.
 ## Permissions menu (V2)
 
 On OpenCode V2, the `/permission-reviewer` slash command (also "Permission reviewer" in the command palette, group
-"Permission reviewer") opens a menu for the [emergency brake](HOW-IT-WORKS.md#2-emergency-brake).
+"Permission reviewer") opens a menu for the [emergency brake](HOW-IT-WORKS.md#2-emergency-brake)
+and the safety modes.
 V1 has no menu: set [`emergencyBrake`](CONFIGURATION.md#emergency-brake) in the global config file,
 and restart OpenCode for it to take effect.
 
@@ -103,6 +104,8 @@ Permission reviewer
     Credential export  on
   Credential export exceptions
     Trusted hosts  1 · omniroute.linksy.au
+  Settings
+    Safety modes ›
 ```
 
 - Choosing a switch opens an on/off select with the current value selected. Choosing the current
@@ -115,6 +118,57 @@ Permission reviewer
   warns on an invalid one. Choosing a host asks to confirm removing it.
 - After each change the menu reopens with the new values, until you dismiss it. Each write ends
   with a toast, such as "Credential export check off".
+- **Settings › Safety modes** lists `Enforcement mode` and `Escalation mode`. Each row shows the
+  value the server is running. When the global file holds a different value, for example because
+  a project config tightens it or the file changed after OpenCode started, the row ends with
+  `· file: <value>`. If the server does not answer, the rows show the file's values and end with
+  `· running value unknown`, since what is running is not known.
+- Choosing a row opens a select with the file's value marked. Moving to `observe` or from `deny` to
+  `manual` loosens a safeguard, so it asks you to confirm first, checked against the file as it is
+  when you confirm, and the write is refused if the file changed between that read and the write.
+  Anything else writes at once. Choosing the value already stored changes nothing and says so. A
+  value the loader would not keep is refused with a message and nothing is written.
+- **Settings › Reviewer** edits the reviewer model and variant, the optional escalation reviewer
+  model (change it, or remove the whole `escalationReviewer` entry, which also drops its variant
+  and timeout; the menu says so first), System One escalation and System One denial review.
+  **Settings › Thresholds** edits `confidenceThreshold` and the five System One thresholds. Text
+  and numbers are typed in a prompt: a number must be a plain decimal such as `0.85`, and a value
+  outside the bounds is refused with the bounds. Lowering a threshold, turning denial review on or moving System One escalation to
+  `reasoning-first` asks first, naming the old and new value. If the saved change makes a setting inactive, such as
+  denial review with a reviewer model that is not a System One model, a warning toast says why.
+- **Settings › Timing** edits `timeoutMs` and the optional `reviewBudgetMs` (5000 to 600000 and
+  5000 to 900000 ms, typed as whole numbers; an empty entry is refused, and `Use the default`
+  removes the budget). When the saved value would leave a System One hand-off under 15000 ms, the
+  menu shows the loader's warning and asks `Save anyway?`; declining writes nothing.
+  **Settings › Audit and debug** edits `audit`, the optional `auditPath`, `askDecisions`,
+  `retainReviewSessions` and `debug`. Turning `audit` off asks first. Setting or removing
+  `auditPath` asks when it changes the file, naming the absolute path records will go to and that
+  the current file stops receiving them. A path must be absolute or start with `~/`; a relative one
+  is refused, because it would resolve against the directory OpenCode runs in. A path that already
+  exists and is not a regular file (a device, a directory, a pipe, a link) is refused before that,
+  as is one that cannot be checked. A path that does not exist is accepted; the menu does not check
+  its directory. `debug` writes verbose logs to
+  the stderr of the OpenCode process.
+- **Settings › Providers** adds, edits and removes the System One provider (`systemOneProvider`).
+  The rows are the provider ID, base URL, API key variable, model IDs and plain HTTP; a base URL or
+  key variable that is not set reads `from OpenCode provider config`. Adding a provider asks for
+  the ID and then the model IDs (comma-separated; leave empty for every model on the provider). The
+  menu stores the name of the API key variable, never a key, and never reads what the variable
+  holds. A base URL is saved the way the loader reads it: trailing slashes and a final `/v1` or
+  `/v1/systemone` are removed. These ask first: turning plain HTTP on, removing the provider,
+  emptying the model IDs (every model on the provider then counts as a System One model), a variable
+  name that looks like a key (the name is then shown in the menu and in `doctor` output), a provider
+  ID that is a built-in System One provider, a new base URL host when a key variable is set (the key
+  is then sent there), and any loader warning the edit adds. These ask even when the stored provider
+  is one the loader ignores. A provider that would turn a usable escalation reviewer's model into a
+  System One model is refused. When the file holds a provider the loader ignores, the section shows
+  `Provider (invalid)` and the reason on the row it names, and offers `Remove provider…`.
+- Settings the server reloads at the next review (see
+  [Live reload](CONFIGURATION.md#live-reload-v2)) show "Applies to the next review." once the
+  server reports the saved value. The others (the models, the audit settings, `askDecisions`,
+  `retainReviewSessions` and the provider) end with the toast "Saved to the global file. Applies
+  when OpenCode restarts, unless a project or inline setting decides it." A project config or an
+  inline option can decide the value, and the menu cannot always tell.
 
 The menu edits `~/.config/opencode/permission-reviewer.jsonc` in place. It changes only
 `emergencyBrake`, keeps the rest of the file as it was, and replaces the file atomically. Comments

@@ -13,6 +13,7 @@ import {
   projectConfigPath,
   setGlobalConfigPathForTests,
 } from "../src/modules/config/services/loader.ts";
+import { loadLayers } from "./config-layer-fixtures.ts";
 import { defined } from "./helpers.ts";
 
 describe("JSONC parser", () => {
@@ -564,5 +565,26 @@ describe("config loader — trust boundary", () => {
     } finally {
       rmSync(dir, { recursive: true });
     }
+  });
+});
+
+describe("config loader — systemOneProvider warnings", () => {
+  test("a global provider whose apiKeyEnv names a built-in key loads with a warning", () => {
+    const { config } = loadLayers({
+      global: {
+        model: "omniroute/decision-1",
+        systemOneProvider: {
+          providerID: "omniroute",
+          modelIDs: ["decision-1"],
+          apiKeyEnv: "OPENROUTER_API_KEY",
+        },
+      },
+      printConfigWarnings: false,
+    });
+    expect(config.systemOneProvider?.apiKeyEnv).toBe("OPENROUTER_API_KEY");
+    expect(config.configDegraded).toBeUndefined();
+    expect(config.configWarnings).toContain(
+      'systemOneProvider.apiKeyEnv is OPENROUTER_API_KEY, the key of the built-in "openrouter" provider; it will be sent to provider "omniroute"',
+    );
   });
 });

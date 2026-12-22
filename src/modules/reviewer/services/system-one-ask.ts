@@ -1,6 +1,7 @@
 import type { ReviewAttemptView } from "../../../kernel/review-attempt.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
+import type { ReviewOptions } from "../ports.ts";
 import {
   enforceParsedSystemOneReview,
   parseSystemOneReview,
@@ -19,11 +20,15 @@ export async function askJev(
   invoke: SystemOneInvoke | undefined,
   envelope: ReviewEnvelope,
   attempt: ReviewAttemptView,
+  options?: ReviewOptions,
 ): Promise<JevOutcome> {
   try {
     const state = systemOneState(envelope, config);
     const response = await attempt.wait(
-      (invoke ?? createSystemOneInvoker(config))(state, attempt.signal),
+      (
+        invoke ??
+        createSystemOneInvoker(config, undefined, options?.resolveCredentials)
+      )(state, attempt.signal),
     );
     const parsed = parseSystemOneReview(response, config);
     if (!parsed) return { kind: "invalid" };

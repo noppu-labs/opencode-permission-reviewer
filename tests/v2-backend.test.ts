@@ -1,6 +1,8 @@
-import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { afterAll, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { McpListOutput, OpenCodeClient } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin";
@@ -14,6 +16,10 @@ import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts"
 import { config, decision, request } from "./helpers.ts";
 
 const OPERATIONAL = "/workspace/operational";
+const reviewerBase = mkdtempSync(join(tmpdir(), "reviewer-isolated-v2-test-"));
+afterAll(() => {
+  rmSync(reviewerBase, { recursive: true, force: true });
+});
 
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
 type McpEditor = Parameters<Parameters<Context["mcp"]["transform"]>[0]>[0];
@@ -54,10 +60,7 @@ interface V2Fixture {
 }
 
 type ActivationRepresentation =
-  | "directory-slash"
-  | "file-url"
-  | "id-only"
-  | "id-new-path";
+  "directory-slash" | "file-url" | "id-only" | "id-new-path";
 
 function activationFailure(directory: string): { data: object[] } {
   return {
@@ -340,15 +343,13 @@ function fixture(options: FixtureOptions = {}): V2Fixture {
       },
     },
   } as unknown as OpenCodeClient;
-  const backend = new V2ReviewerBackend(
-    ctx,
-    config({
-      model: "fixture/reviewer",
-      variant: options.variant ?? "max",
-      outputFormat: options.format ?? "json_schema",
-      retainReviewSessions: options.retain ?? false,
-    }),
-  );
+  const reviewerConfig = config({
+    model: "fixture/reviewer",
+    variant: options.variant ?? "max",
+    outputFormat: options.format ?? "json_schema",
+    retainReviewSessions: options.retain ?? false,
+  });
+  const backend = new V2ReviewerBackend(ctx, reviewerConfig, reviewerBase);
   const envelope: ReviewEnvelope = {
     request: request(),
     directory: OPERATIONAL,
@@ -367,6 +368,8 @@ function fixture(options: FixtureOptions = {}): V2Fixture {
         { ...envelope, transcript: command, intentHistory: command },
         attempt,
         client,
+        undefined,
+        { config: reviewerConfig },
       );
     },
     state: () => ({

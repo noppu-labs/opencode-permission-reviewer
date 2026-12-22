@@ -3,6 +3,12 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { enrichLocalScriptEvidence } from "../src/modules/evidence/local-script/local-script-evidence.ts";
+import { localScriptText } from "../src/modules/evidence/local-script/local-script-record.ts";
+import {
+  evidenceWith,
+  QUOTED_ASSIGNMENT,
+  QUOTED_SECRET,
+} from "./evidence-redaction-fixtures.ts";
 import { request } from "./helpers.ts";
 
 const temporaryDirectories: string[] = [];
@@ -13,6 +19,21 @@ async function fixture(): Promise<string> {
   );
   temporaryDirectories.push(directory);
   return directory;
+}
+
+async function collect(command: string): Promise<{ text: string }> {
+  const directory = await fixture();
+  await Promise.all(
+    ["x.py", "y.js", "x.rb", "x.sh", "pre.js", "main.js"].map((name) =>
+      writeFile(join(directory, name), `SENTINEL_${name}\n`),
+    ),
+  );
+  return enrichLocalScriptEvidence(
+    request({ patterns: [command], metadata: { command } }),
+    directory,
+    directory,
+    12_000,
+  );
 }
 
 afterEach(async () => {
@@ -125,7 +146,6 @@ describe("local script evidence enrichment", () => {
         "node --conditions ./argument.js ./actual.js",
         "node -C ./argument.js ./actual.js",
         "node --env-file ./argument.js ./actual.js",
-        "node --experimental-loader ./argument.js ./actual.js",
       ].map(async (command) => {
         const result = await enrichLocalScriptEvidence(
           request({ metadata: { command }, patterns: [command] }),
@@ -136,6 +156,48 @@ describe("local script evidence enrichment", () => {
         expect(result.text).toContain("actual script sentinel");
         expect(result.text).not.toContain("argument-only sentinel");
       }),
+    );
+  });
+
+  test.each([
+    ["python3.12 x.py", "x.py", "python"],
+    ["node22 y.js", "y.js", "node"],
+    ["ruby3.2 x.rb", "x.rb", "ruby"],
+    ["dash x.sh", "x.sh", "dash"],
+  ])(
+    "%s reads the script under its family name",
+    async (command, file, family) => {
+      const { text } = await collect(command);
+      expect(text).toContain(`SENTINEL_${file}`);
+      expect(text).toContain(`"interpreter": "${family}"`);
+    },
+  );
+
+  test("preloads and the script both attach, and the option value never does", async () => {
+    const { text } = await collect("node -r ./pre.js --title x y.js");
+    expect(text).toContain("SENTINEL_pre.js");
+    expect(text).toContain("SENTINEL_y.js");
+    expect(text).not.toContain('/x"');
+    expect((await collect("bash -o pipefail x.sh")).text).not.toContain(
+      'pipefail"',
+    );
+  });
+
+  test("a preload option attaches its local file before the script", async () => {
+    const directory = await fixture();
+    await writeFile(join(directory, "pre.js"), "// preload sentinel");
+    await writeFile(join(directory, "main.js"), "// main sentinel");
+    const command = "node --experimental-loader ./pre.js ./main.js";
+    const result = await enrichLocalScriptEvidence(
+      request({ metadata: { command }, patterns: [command] }),
+      directory,
+      directory,
+      8000,
+    );
+    expect(result.text).toContain("preload sentinel");
+    expect(result.text).toContain("main sentinel");
+    expect(result.text.indexOf("preload sentinel")).toBeLessThan(
+      result.text.indexOf("main sentinel"),
     );
   });
 
@@ -173,7 +235,7 @@ describe("local script evidence enrichment", () => {
       12_000,
     );
     expect(result.text).toContain("LOCAL_SCRIPT_ANALYSIS");
-    expect(result.text).toContain('"interpreter": "python3"');
+    expect(result.text).toContain('"interpreter": "python"');
     expect(result.text).toContain('"status": "included"');
     expect(result.text).toContain("bounded local script");
   });
@@ -545,5 +607,40 @@ describe("local script evidence enrichment", () => {
     // generic interpreter path: "dev" is the target, not a watch subcommand.
     expect(result.text).toContain("dev");
     expect(result.text).not.toContain("tsx target");
+  });
+});
+
+describe("local script evidence redaction", () => {
+  test("a quoted credential in script content is redacted before serialization", () => {
+    const text = localScriptText(
+      [
+        {
+          content: `PASSWORD="${"hunter2" + "hunter2"}"\napi_key = "${QUOTED_SECRET}"`,
+        },
+      ],
+      10_000,
+    );
+    expect(text).not.toContain(QUOTED_SECRET);
+    expect(text).not.toContain("hunter2" + "hunter2");
+    expect(text).toContain("[REDACTED:credential]");
+  });
+
+  test("a quoted credential in a script file is absent from the final evidence", async () => {
+    const directory = await fixture();
+    await writeFile(
+      join(directory, "task.js"),
+      `const a = 1;\n${QUOTED_ASSIGNMENT}\n`,
+    );
+    const command = "node ./task.js";
+    const result = await enrichLocalScriptEvidence(
+      request({ patterns: [command], metadata: { command } }),
+      directory,
+      directory,
+      8_000,
+    );
+    const evidence = evidenceWith(result.text);
+    expect(evidence).toContain("LOCAL_SCRIPT_ANALYSIS");
+    expect(evidence).not.toContain(QUOTED_SECRET);
+    expect(evidence).toContain("[REDACTED:credential]");
   });
 });

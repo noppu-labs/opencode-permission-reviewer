@@ -35,10 +35,22 @@ const SHORT_WARNINGS: Readonly<Record<string, string>> = {
 
 const UNBENCHMARKED = /^(\S+) has not been benchmarked as a reviewer/;
 const INCOMPATIBLE = /^(\S+) is known to reject the reviewer's request/;
+const PROVIDER_PREFIXES: readonly (readonly [string, string])[] = [
+  ["systemOneProvider is inactive:", "systemOneProvider inactive"],
+  [
+    "systemOneProvider has no modelIDs:",
+    "systemOneProvider covers every model",
+  ],
+  ["systemOneProvider.apiKeyEnv is ", "systemOneProvider uses a built-in key"],
+];
 
 const shortWarning = (warning: string): string => {
   const known = SHORT_WARNINGS[warning];
   if (known !== undefined) return known;
+  const provider = PROVIDER_PREFIXES.find(([prefix]) =>
+    warning.startsWith(prefix),
+  );
+  if (provider !== undefined) return provider[1];
   const unbenchmarked = UNBENCHMARKED.exec(warning)?.[1];
   if (unbenchmarked !== undefined)
     return `${modelLabel(unbenchmarked)} not benchmarked`;

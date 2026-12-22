@@ -384,7 +384,7 @@ describe("shell lexer", () => {
     expect(firstExecutables("{ rm -rf /; }")).toEqual([["rm", "-rf", "/"]]);
     expect(firstExecutables("(rm -rf /)")).toEqual([["rm", "-rf", "/"]]);
     expect(firstExecutables("if true; then rm -rf /; fi")).toEqual([
-      ["if", "true"],
+      ["true"],
       ["rm", "-rf", "/"],
       ["fi"],
     ]);
@@ -457,6 +457,42 @@ describe("shell lexer", () => {
       firstOf(analysis.commands, "first command").map((t) => t.value),
     ).toEqual(["true"]);
   }, 30_000);
+});
+
+describe("a line break after an operator", () => {
+  const preceded = (command: string): Array<string | undefined> =>
+    lexSegments(command).map((segment) => segment.precededBy);
+
+  test.each(["&&", "||", "|", "|&"])("keeps %s as the separator", (op) => {
+    expect(preceded(`first ${op}\n  second`)).toEqual([undefined, op]);
+  });
+
+  test("still separates plain lines with a semicolon", () => {
+    expect(preceded("first\nsecond")).toEqual([undefined, ";"]);
+  });
+
+  test("a line break after a closed command still separates", () => {
+    expect(preceded("a && b\nc")).toEqual([undefined, "&&", ";"]);
+  });
+
+  test("blank lines and comment lines after the operator are skipped", () => {
+    expect(lexSegments("a &&\n\nb")).toHaveLength(2);
+    expect(preceded("a &&\n\nb")).toEqual([undefined, "&&"]);
+    expect(preceded("a &&\n# note\nb")).toEqual([undefined, "&&"]);
+    expect(preceded("a ||\n  # note\n\n  b")).toEqual([undefined, "||"]);
+  });
+
+  test("a trailing operator with nothing after it adds no segment", () => {
+    const segments = lexSegments("a &&\n");
+    expect(segments).toHaveLength(1);
+    expect(segments[0]?.endedBy).toBe("&&");
+    expect(lexSegments("a |\n\n")).toHaveLength(1);
+  });
+
+  test("a background marker or semicolon before a line break still separates", () => {
+    expect(preceded("a &\nb")).toEqual([undefined, ";"]);
+    expect(preceded("a ;\nb")).toEqual([undefined, ";"]);
+  });
 });
 
 describe("watch runs its joined operands as a shell command string", () => {
@@ -598,4 +634,74 @@ describe("heredoc placeholder in the analyzer", () => {
       ["rm", "-rf", "/tmp/x"],
     ]);
   });
+});
+
+function lastExecutable(command: string): string[] {
+  const matches = firstExecutables(command).filter(
+    (entry) => entry[0] === "rm",
+  );
+  return matches.at(-1) ?? [];
+}
+
+describe("condition and header keywords", () => {
+  test("exposes the command after a condition or header keyword", () => {
+    for (const prefix of [
+      "if",
+      "if !",
+      "while",
+      "until",
+      "coproc",
+      "coproc NAME {",
+      "function f {",
+      "function f() {",
+      "! if",
+      "if true; then if",
+    ]) {
+      expect(lastExecutable(`${prefix} rm -rf /`)).toEqual(["rm", "-rf", "/"]);
+    }
+    expect(firstExecutables("echo if rm")).toEqual([["echo", "if", "rm"]]);
+    expect(firstExecutables("git commit -m while")).toEqual([
+      ["git", "commit", "-m", "while"],
+    ]);
+  });
+
+  test("coproc NAME is skipped only before a compound command", () => {
+    expect(firstExecutables("coproc echo rm -rf /")).toEqual([
+      ["echo", "rm", "-rf", "/"],
+    ]);
+    expect(lastExecutable("coproc X { rm -rf /; }")).toEqual([
+      "rm",
+      "-rf",
+      "/",
+    ]);
+    expect(lastExecutable("coproc X if rm -rf /; then :; fi")).toEqual([
+      "rm",
+      "-rf",
+      "/",
+    ]);
+    expect(lastExecutable("coproc X (rm -rf /)")).toEqual(["rm", "-rf", "/"]);
+  });
+
+  test("a function header may be followed by further keywords", () => {
+    expect(lastExecutable("function f { rm -rf /; }")).toEqual([
+      "rm",
+      "-rf",
+      "/",
+    ]);
+    expect(lastExecutable("function f if rm -rf /; then :; fi")).toEqual([
+      "rm",
+      "-rf",
+      "/",
+    ]);
+  });
+});
+
+describe("incomplete headers", () => {
+  test.each(["function", "function f", "coproc", "coproc X", "if"])(
+    "%s alone gives no command and does not throw",
+    (command) => {
+      expect(() => firstExecutables(command)).not.toThrow();
+      expect(lastExecutable(command)).toEqual([]);
+    },
+  );
 });

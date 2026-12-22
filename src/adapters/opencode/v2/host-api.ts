@@ -11,4 +11,5 @@ export interface V2HostApi {
   mcp: Pick<OpenCodeClient["mcp"], "list">;
   model: Pick<OpenCodeClient["model"], "list">;
   plugin: Pick<OpenCodeClient["plugin"], "list">;
+  provider: Pick<OpenCodeClient["provider"], "get">;
 }

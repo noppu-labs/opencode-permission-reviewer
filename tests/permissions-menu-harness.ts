@@ -1,0 +1,271 @@
+import {
+  DEFAULT_EMERGENCY_BRAKE,
+  type EmergencyBrakeSettings,
+} from "../src/kernel/emergency-brake-settings.ts";
+import type {
+  PanelEdit,
+  PanelKey,
+  PanelSettings,
+} from "../src/modules/config/models/panel-keys.ts";
+import type { BrakeSettingsEdit } from "../src/modules/config/services/brake-settings-file.ts";
+import { resolvePanelSettings } from "../src/modules/config/services/panel-settings.ts";
+import type { ProviderEdit } from "../src/modules/config/services/provider-edit.ts";
+import type { StoredProvider } from "../src/modules/config/services/settings-file-io.ts";
+import {
+  openPermissionsMenu,
+  type PermissionsMenuDeps,
+} from "../src/ui/permissions-menu.ts";
+
+type Read = ReturnType<PermissionsMenuDeps["read"]>;
+
+const PANEL: PanelSettings = {
+  enforcementMode: "observe",
+  escalationMode: "manual",
+};
+
+export interface Script {
+  selects?: unknown[];
+  confirms?: Array<boolean | undefined>;
+  prompts?: Array<string | undefined>;
+  /** Successive answers; the last one repeats. */
+  server?: Array<EmergencyBrakeSettings | undefined>;
+  file?: Read;
+  /** What a brake write answers; fixed default brake settings, the edit not applied. */
+  writeResult?: Awaited<ReturnType<PermissionsMenuDeps["write"]>>;
+  /** Successive panel settings the server reports; the last one repeats. The
+   *  settings in the file by default, so the server agrees with the file. */
+  panel?: Array<PanelSettings | undefined>;
+  /** The panel settings in the file. */
+  panelFile?: ReturnType<PermissionsMenuDeps["readPanel"]>;
+  /** Successive reads of the panel file; the last one repeats. */
+  panelFiles?: Array<ReturnType<PermissionsMenuDeps["readPanel"]>>;
+  /** What a panel write answers; the file's settings with the edit by default. */
+  panelWriteResult?: Awaited<ReturnType<PermissionsMenuDeps["writePanel"]>>;
+  warnings?: string[];
+  /** What a panel preview answers instead of `warnings`. */
+  panelPreview?: Awaited<ReturnType<PermissionsMenuDeps["previewPanel"]>>;
+  /** What a provider preview asks the user to confirm. */
+  providerConfirmations?: string[];
+  /** Runs inside `writeProvider`, to change the world between read and write. */
+  beforeProviderWrite?: () => void;
+  /** What a provider preview answers; no warnings by default. */
+  providerPreview?: Awaited<ReturnType<PermissionsMenuDeps["previewProvider"]>>;
+  /** What a provider write answers; success by default. */
+  providerWrite?: Awaited<ReturnType<PermissionsMenuDeps["writeProvider"]>>;
+  /** Which keys reload live; none by default. */
+  live?: readonly PanelKey[];
+}
+
+export function settings(
+  patch: {
+    enabled?: boolean;
+    rules?: Partial<EmergencyBrakeSettings["rules"]>;
+    trustedHosts?: string[];
+  } = {},
+): EmergencyBrakeSettings {
+  return {
+    enabled: patch.enabled ?? true,
+    rules: { ...DEFAULT_EMERGENCY_BRAKE.rules, ...patch.rules },
+    trustedHosts: patch.trustedHosts ?? [],
+  };
+}
+
+export interface Option {
+  title: string;
+  value: unknown;
+  category?: string;
+}
+
+export interface Harness {
+  run(): Promise<void>;
+  selectCalls: Array<{ title: string; current?: unknown; options: Option[] }>;
+  confirmCalls: Array<{ title: string; message: string }>;
+  promptCalls: unknown[];
+  toasts: Array<{ variant: string; message: string }>;
+  writes: BrakeSettingsEdit[];
+  panelWrites: PanelEdit[];
+  /** The edits `previewPanel` was asked about. */
+  previews: PanelEdit[];
+  providerWrites: ProviderEdit[];
+  providerExpected: Array<StoredProvider | undefined>;
+  /** The settings each panel write was based on. */
+  panelExpected: Array<PanelSettings | undefined>;
+  waits: number[];
+  readonly serverCalls: number;
+  readonly reads: number;
+}
+
+export function harness(script: Script = {}): Harness {
+  const selects = [...(script.selects ?? [])];
+  const confirms = [...(script.confirms ?? [])];
+  const prompts = [...(script.prompts ?? [])];
+  const server = [...(script.server ?? [])];
+  const selectCalls: Array<{
+    title: string;
+    current?: unknown;
+    options: Option[];
+  }> = [];
+  const confirmCalls: Array<{ title: string; message: string }> = [];
+  const promptCalls: unknown[] = [];
+  const toasts: Array<{ variant: string; message: string }> = [];
+  const writes: BrakeSettingsEdit[] = [];
+  const waits: number[] = [];
+  const panelWrites: PanelEdit[] = [];
+  const previews: PanelEdit[] = [];
+  const providerWrites: ProviderEdit[] = [];
+  const providerExpected: Array<StoredProvider | undefined> = [];
+  const panelExpected: Array<PanelSettings | undefined> = [];
+  const panel = [
+    ...(script.panel ??
+      (script.panelFile?.status === "ok"
+        ? [script.panelFile.settings]
+        : [PANEL])),
+  ];
+  const files = [...(script.panelFiles ?? [])];
+  let serverCalls = 0;
+  let reads = 0;
+  const deps = {
+    dialog: {
+      select: async (call: (typeof selectCalls)[number]) => {
+        selectCalls.push(call);
+        return selects.shift();
+      },
+      confirm: async (call: (typeof confirmCalls)[number]) => {
+        confirmCalls.push(call);
+        return confirms.shift();
+      },
+      prompt: async (call: unknown) => {
+        promptCalls.push(call);
+        return prompts.shift();
+      },
+    },
+    toast: (options: { variant: string; message: string }) => {
+      toasts.push(options);
+    },
+    read: () => {
+      reads++;
+      return script.file ?? { status: "ok", settings: settings() };
+    },
+    write: async (edit: BrakeSettingsEdit) => {
+      writes.push(edit);
+      return script.writeResult ?? { ok: true, settings: settings() };
+    },
+    readPanel: () =>
+      (files.length > 1 ? files.shift() : files[0]) ??
+      script.panelFile ?? { status: "ok", settings: PANEL },
+    writePanel: async (edit: PanelEdit, expected?: PanelSettings) => {
+      panelWrites.push(edit);
+      panelExpected.push(expected);
+      const stored =
+        script.panelFile?.status === "error"
+          ? PANEL
+          : (script.panelFile?.settings ?? PANEL);
+      return (
+        script.panelWriteResult ?? {
+          ok: true,
+          settings:
+            edit.kind === "set"
+              ? { ...stored, [edit.key]: edit.value }
+              : stored,
+          warnings: script.warnings ?? [],
+        }
+      );
+    },
+    previewPanel: async (edit: PanelEdit) => {
+      previews.push(edit);
+      return (
+        script.panelPreview ?? {
+          ok: true as const,
+          settings: PANEL,
+          warnings: script.warnings ?? [],
+        }
+      );
+    },
+    previewProvider: async () =>
+      script.providerPreview ?? {
+        ok: true as const,
+        settings: PANEL,
+        warnings: script.warnings ?? [],
+        confirmations: script.providerConfirmations ?? [],
+        stored: { value: "stored-as-previewed" },
+      },
+    writeProvider: async (edit: ProviderEdit, expected?: StoredProvider) => {
+      providerWrites.push(edit);
+      providerExpected.push(expected);
+      script.beforeProviderWrite?.();
+      return (
+        script.providerWrite ?? {
+          ok: true as const,
+          settings: PANEL,
+          warnings: [],
+        }
+      );
+    },
+    panelSettings: async () => (panel.length > 1 ? panel.shift() : panel[0]),
+    reloadOf: (key: PanelKey) =>
+      script.live?.includes(key) === true ? "live" : "restart",
+    serverSettings: async () => {
+      serverCalls++;
+      return server.length > 1 ? server.shift() : server[0];
+    },
+    wait: async (ms: number) => {
+      waits.push(ms);
+    },
+  } as unknown as PermissionsMenuDeps;
+  return {
+    run: () => openPermissionsMenu(deps),
+    selectCalls,
+    confirmCalls,
+    promptCalls,
+    toasts,
+    writes,
+    panelWrites,
+    panelExpected,
+    previews,
+    providerWrites,
+    providerExpected,
+    waits,
+    get serverCalls(): number {
+      return serverCalls;
+    },
+    get reads(): number {
+      return reads;
+    },
+  };
+}
+
+export const rows = (options: Option[]): unknown[][] =>
+  options.map((option) => [option.title, option.value]);
+
+export const sectionedRows = (options: Option[]): unknown[][] =>
+  options.map((option) => [option.category, option.title, option.value]);
+
+export const options = (call: { options: Option[] } | undefined): string[] =>
+  (call?.options ?? []).map((option) => option.title);
+
+export function pickRowIn(
+  section: string,
+  key: string,
+  choice: string,
+  more: Script = {},
+): ReturnType<typeof harness> {
+  return harness({ ...more, selects: [`section:${section}`, key, choice] });
+}
+
+const DEFAULTS = resolvePanelSettings({});
+export const withDefaults = (patch: PanelSettings = {}): Script => ({
+  panelFile: { status: "ok", settings: { ...DEFAULTS, ...patch } },
+});
+
+export function prompted(
+  section: string,
+  key: string,
+  input: string | undefined,
+  more: Script = {},
+): ReturnType<typeof harness> {
+  return harness({
+    ...more,
+    selects: [`section:${section}`, key],
+    prompts: [input],
+  });
+}

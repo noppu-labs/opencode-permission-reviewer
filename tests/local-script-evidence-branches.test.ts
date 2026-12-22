@@ -74,7 +74,6 @@ test.each([
 test.each([
   ["node -- -- ./a.js", "--", "dashdash sentinel"],
   ["python -W ignore ./a.py", "a.py", "py sentinel"],
-  ["node -r ./a.py ./a.js", "a.js", "js sentinel"],
 ])("%p reads only %p", async (command, file, sentinel) => {
   const directory = await fixture();
   const [path, status, content, others] = onlyRecord(

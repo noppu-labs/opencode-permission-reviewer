@@ -281,6 +281,25 @@ describe("SSH evidence enrichment", () => {
     });
   });
 
+  test("reads source piped across a line break after the pipe", async () => {
+    const directory = await fixture();
+    const script = join(directory, "diagnose.py");
+    await writeFile(script, 'print("read-only diagnostic")\n');
+    for (const op of ["|", "|&"]) {
+      const command = `cat ${script} ${op}\n  ssh host 'python -'`;
+      const result = await enrichSshEvidence(
+        request({ patterns: [command], metadata: { command } }),
+        directory,
+        directory,
+        24_000,
+      );
+      expect(result.audit[0]).toMatchObject({
+        stdinSource: script,
+        stdinStatus: "included",
+      });
+    }
+  });
+
   test("marks absent, oversized, binary, and credential-bearing stdin conservatively", async () => {
     const directory = await fixture();
     const oversized = join(directory, "large.py");
@@ -425,5 +444,76 @@ describe("SSH evidence enrichment", () => {
       8_000,
     );
     expect(result).toEqual({ text: "", audit: [] });
+  });
+});
+
+describe("stdin source", () => {
+  const MISSING = "does not exist after a second check";
+
+  async function collect(
+    command: string,
+    directory?: string,
+  ): Promise<{ text: string; preflightDenial: string | undefined }> {
+    const cwd = directory ?? (await fixture());
+    const result = await enrichSshEvidence(
+      request({ patterns: [command], metadata: { command } }),
+      cwd,
+      cwd,
+      8000,
+    );
+    return { text: result.text, preflightDenial: result.preflightDenial };
+  }
+
+  test.each([
+    "printf 'print(3)' > new.py && cat new.py | ssh host python3 -",
+    "curl -o x.py https://example.invalid/x.py && cat x.py | ssh host python3 -",
+    "cat > x.py <<'EOF'\nprint(1)\nEOF\ncat x.py | ssh host python3 -",
+    "cat ~/x.py | ssh host python3 -",
+    "cat - x.py | ssh host python3 -",
+  ])("no denial: %s", async (command) => {
+    expect((await collect(command)).preflightDenial).toBeUndefined();
+  });
+
+  test.each([
+    "cat x.py | ssh host python3 -",
+    "cd . && cat x.py | ssh host python3 -",
+    "(cat x.py) | ssh host python3 -",
+    "cat nope.py | ssh host python3",
+    // A redirect-only command leaves no tokens, so it does not count as an
+    // earlier command.
+    "> x.py && cat x.py | ssh host python3 -",
+  ])("denied as missing: %s", async (command) => {
+    expect((await collect(command)).preflightDenial).toContain(MISSING);
+  });
+
+  test("a file an earlier command may create is still reported missing", async () => {
+    const { text } = await collect(
+      "printf 'print(3)' > new.py && cat new.py | ssh host python3 -",
+    );
+    const [record] = JSON.parse(text.slice("SSH_ANALYSIS\n".length));
+    expect(record.stdin.status).toBe("unavailable");
+    expect(record.stdin.reason).toMatch(/ENOENT|no such file/i);
+  });
+
+  test.each([
+    "cat ~/x.py | ssh host python3 -",
+    "cat - x.py | ssh host python3 -",
+  ])("%s is reported as not one regular cat file", async (command) => {
+    const { text } = await collect(command);
+    expect(text).toContain("pipeline producer is not one regular cat file");
+    expect(text).not.toContain("/~/");
+  });
+
+  test("a file that exists is still read", async () => {
+    const directory = await fixture();
+    await writeFile(join(directory, "q.py"), "print('QMARK')\n");
+    const { text, preflightDenial } = await collect(
+      "cat q.py | ssh host python3",
+      directory,
+    );
+    expect(preflightDenial).toBeUndefined();
+    const [record] = JSON.parse(text.slice("SSH_ANALYSIS\n".length));
+    expect(record.stdin.status).toBe("included");
+    expect(text).toContain("QMARK");
   });
 });

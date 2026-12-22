@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,11 +9,18 @@ import type { normalizeV2Permission } from "../src/adapters/opencode/v2/permissi
 import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
 import { setupWithServices } from "../src/adapters/opencode/v2/server.ts";
 import { DEFAULT_EMERGENCY_BRAKE } from "../src/kernel/emergency-brake-settings.ts";
+import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
+import { liveSettingsOf } from "../src/modules/config/models/live-keys.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
 import { formatFailureReason } from "../src/modules/decision/failure-reason.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { config, defined, MockClient, request, runtime } from "./helpers.ts";
 import { hostEventStream } from "./v2-host-event-stream.ts";
+
+const reviewerBase = mkdtempSync(join(tmpdir(), "reviewer-isolated-v2-test-"));
+afterAll(() => {
+  rmSync(reviewerBase, { recursive: true, force: true });
+});
 
 type V2Context = Parameters<Plugin.Plugin["setup"]>[0];
 type V2Input = Parameters<typeof normalizeV2Permission>[0] & {
@@ -139,10 +147,11 @@ test("review coordination failure audits deny with phase and cause", async () =>
 
 test("v2 reviewer session call failure keeps deny and failure-safe with cause", async () => {
   const ctx = {} as unknown as V2Context;
-  const backend = new V2ReviewerBackend(
-    ctx,
-    config({ model: "fixture/reviewer", escalationMode: "deny" }),
-  );
+  const reviewerConfig = config({
+    model: "fixture/reviewer",
+    escalationMode: "deny",
+  });
+  const backend = new V2ReviewerBackend(ctx, reviewerConfig, reviewerBase);
   const attempt = new ReviewAttempt("generation_fixture", 5000);
   const envelope: ReviewEnvelope = {
     request: request(),
@@ -177,7 +186,9 @@ test("v2 reviewer session call failure keeps deny and failure-safe with cause", 
     },
   } as unknown as OpenCodeClient;
   try {
-    const result = await backend.review(envelope, attempt, client);
+    const result = await backend.review(envelope, attempt, client, undefined, {
+      config: reviewerConfig,
+    });
     expect(result.kind).toBe("deny");
     expect(result.decisionSource).toBe("failure-safe");
     expect(result.reason).toContain("reviewer session call");
@@ -245,6 +256,9 @@ test("v2 permission review hook failure denies with phase and cause", async () =
         reviewBudgetMs: 5000,
       }),
     brakeSettings: () => ({ current: () => DEFAULT_EMERGENCY_BRAKE }),
+    liveSettings: (_context: unknown, startup: () => ReviewerConfig) => ({
+      current: () => liveSettingsOf(startup()),
+    }),
     connect: async () => client,
     createBackend: () => ({
       owns: () => false,

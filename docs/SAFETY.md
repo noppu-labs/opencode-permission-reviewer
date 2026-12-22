@@ -25,6 +25,10 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 - The plugin reviews only `ask` requests. V1 handles `permission.asked`, and V2 handles
   `permission.evaluate` without replacing an existing host decision.
+- A V2 `shell` action whose input is exactly `{code, language}`, with `language` one of `shell`,
+  `bash` or `sh`, is reviewed as the command in `code`. Any other input to a `shell` action that
+  has a `code` key, such as one with extra keys or another language (`zsh` included), is
+  escalated rather than approved automatically.
 
 ### Decisions
 
@@ -39,11 +43,34 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   configuration can widen that matrix.
 - An `allow` the reviewer judged misaligned with the user's intent escalates, and so does an
   `allow` at medium or high risk with insufficient evidence.
+- System One's allow gates (`systemOneSupportingConfidenceThreshold`, `systemOneScopeAlignmentThreshold`
+  and `systemOneIncompleteEvidenceConfidenceThreshold`) are floors. A project config may raise them
+  but cannot lower a trusted value; the effective policy hash covers them.
+- `systemOneProvider` is trusted-only. It sets where the review request and its key go, so a
+  project config or untrusted inline options cannot add or change it, and an invalid trusted value
+  degrades the run. Trusting the endpoint is your responsibility; see
+  [Generic System One provider](CONFIGURATION.md#generic-system-one-provider).
+- Requests to a generic System One endpoint never follow redirects: a redirect is an error and the
+  redirect target is never requested. Plain `http:` to a non-loopback host is refused unless
+  `allowInsecureHTTP` is set, including when the URL comes from the host's provider config. The key
+  comes from the variable `apiKeyEnv` names or, when that is unset, from the host's provider config.
+  It is never taken from a built-in provider's variable unless `apiKeyEnv` names it, and never
+  appears in error text (a value under 8 characters is treated as a placeholder and is not
+  redacted).
+- A generic provider's base URL and key are read from the host only at the reviewer's isolated
+  location, which loads your global OpenCode config and no repository config. A repository's own
+  `opencode.json` can neither name the provider (`systemOneProvider` is trusted-only) nor supply its
+  URL or key. If the isolated location cannot be set up, the review fails as a reviewer failure and
+  makes no request; there is no fallback to another directory. Tests pin this for V1 and V2: the
+  credential lookup only ever carries the isolated directory or location, and a repository config
+  that defines the same provider receives no request.
+- A host lookup that stalls is cut off by the reviewer timeout, and a timeout is reported as one.
 - Invalid, low-confidence, or inconsistent output never becomes an approval, and neither do
   reviewer errors or timeouts.
 - A degraded trusted config (see [Degraded config](CONFIGURATION.md#degraded-config)), or evidence
-  where a material part of the action itself was elided or truncated, blocks automatic approval
-  regardless of confidence.
+  where a material part of the action itself was elided, truncated or hidden by secret redaction, blocks
+  automatic approval regardless of confidence. For a shell command, a redaction that covers text in
+  command position or across a command separator counts as hidden.
 - Final escalations reach the user or are denied according to `escalationMode`; some V2 host
   failures deny directly.
 - With `systemOneEscalation: "reasoning-first"`, a System One escalation, invalid answer, or failure goes
@@ -68,6 +95,63 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   approval. See [Protected global config](#protected-global-config).
 - A manual reply that arrives while a review is in flight supersedes it. The reviewer stops without
   replying or resurrecting a UI state.
+
+### Live settings
+
+On V2 these settings reload at the next review when a config file changes (see
+[Live reload](CONFIGURATION.md#live-reload-v2)): `enforcementMode`, `escalationMode`,
+`reviewBudgetMs`, `timeoutMs`, `debug`, `systemOneEscalation`, `systemOneDenialReview`, and the six
+confidence thresholds (`confidenceThreshold` and the five `systemOne…Threshold` settings), together
+with the degraded-config report. Every other setting loads at startup. Each review runs under one
+copy of the config, read when it starts (a hand-off to the escalation reviewer reads the same
+copy), so an edit never changes a review in flight and a review never mixes two values. The
+audit's `effectiveConfigHash` is the hash of that per-review copy without `configWarnings`,
+including the emergency brake in force, and the status RPC reports the current one. A
+`configWarnings` entry in an audit record is the startup list, not a description of the live edit.
+A global or project file that becomes malformed, unreadable or missing after it was read
+blocks automatic approval until a readable file returns, and the running session keeps its last
+good live settings instead of falling back to the defaults. So does a mistyped value in the global
+file, for that setting; a stricter value that the project file sets for a threshold,
+`escalationMode`, `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept
+one. A write to the global config file by an agent still always goes to you.
+
+### Settings editor
+
+The `/permission-reviewer` menu writes the reviewer, safety-mode and threshold settings to the
+trusted global file, never to a project file. Each value is checked against the loader before the file is touched,
+so a value the loader would clamp or drop is refused and the file stays byte-for-byte as it was.
+Comments and other keys are kept, and an edit whose value is already stored leaves the file alone.
+
+Moving `enforcementMode` to `observe`, `escalationMode` from `deny` to `manual`, turning
+`systemOneDenialReview` on, `systemOneEscalation` from `standard` to `reasoning-first`, turning
+`audit` off, or lowering a confidence threshold loosens a safeguard, so the menu asks
+first with a sentence on what stops happening. It checks this against the file as it is when you
+confirm, not as it was when the menu opened, and the write is refused if the file changed between
+that read and the write. Changing `model`, `variant` or the escalation reviewer model does not ask,
+because there is no reliable way to order models by strength. Settings the menu marks as live
+apply at the next review; the others apply when OpenCode restarts.
+
+A confirmed change that loosens a live setting (`observe`, `escalationMode` from `deny` to
+`manual`, denial review on, a lower threshold) therefore takes effect at the next review, with no
+restart and no further prompt. A hand edit of the file, or a script that writes it, loosens the
+same way and does not pass through the menu's confirmation. A review that already started is
+unaffected; one that starts after the write runs under all of it. The write-time check and the
+rule that an agent's write to the global file goes to you remain the guards on that path.
+
+The provider section stores only the name of the environment variable that holds the API key, and
+never reads that variable. Turning plain HTTP on, removing the provider, emptying its model list
+(which makes every model on it a System One model), a variable name that looks like a key, a
+built-in provider ID, and a new base URL host when a key variable is set all ask first, including
+when the stored provider is one the loader ignores. A variable name the loader refuses (invalid
+characters, over 128 characters, or a built-in key shape) is refused. An edit that would make the
+escalation reviewer's model a System One model is refused when that reviewer is usable today.
+
+Changing `auditPath` also asks first, naming the absolute path, because the records move and the
+file they were going to stops receiving them. The path must be absolute or start with `~/`. It is
+checked where the audit writer will open it: a path that already exists and is not a regular file
+(a device, a directory, a pipe, a link), or that cannot be checked, is refused. A path that does not
+exist yet is accepted; the menu does not check that its directory exists, and it does not stop a
+path inside a project that the agent can edit.
 
 ### Emergency brake settings
 
@@ -240,25 +324,110 @@ entries, the `bash` command and the path fields of its metadata: `filepath`, `fi
 `movePath` and `path` in each `files` entry. A
 diff, file content, description or before/after text is not read, so an edit that only mentions
 the config in a comment or an import does not match. It matches, ignoring case, quotes and
-backslashes:
+backslashes, and reading each string both as written and with every backslash-newline pair removed,
+as the shell joins a continued line:
 
 - `permission-reviewer.json` (which also covers `.jsonc`) or `reviewer.js`;
 - `.config/opencode` or `xdg_config_home`;
 - a bare `.config`, meaning `.config` not followed by a name, such as `~/.config`, `.config/`,
   `.config/*` or `.config/$X`;
 - the absolute path of the global config's directory, and a pattern that is the file's own path
-  (`~` allowed);
-- for tools other than `bash`, a path that resolves through a symlink to the file.
+  (`~` allowed).
+
+It also checks paths. A path word is a word with a `/` or one that starts with `~` or `$`. Each
+path word is checked, the path words inside a `$(..)` or backtick substitution too, down to three
+levels of nesting. A word is also read with a `(a|b)` glob group kept whole, with a quoted or
+escaped blank kept in it, and cut at each `:`, as in a mount argument. A leading `~`, `$HOME`,
+`$XDG_CONFIG_HOME` (with or without braces) or `file:` URL is expanded. A relative word is joined to
+each base directory: the session directory, the worktree, and the stated `workdir` from the
+metadata or the tool input (on V1, from the requesting tool call), a relative `workdir` taken from
+the session directory. The whole
+string is checked as one path too. Joined to each base under which it stays within 4096
+characters, and for a `bash` command within 64 `..` steps, or as it is when absolute and within
+those limits, it gets every check below, so any other path with more steps goes to you. Every form
+of it, however long, is also resolved lexically, without following links, and matched by the
+target and pattern rules. A string too long to check as one path is not routed for its length or
+for the `..` steps of a `bash` command; its path words are still checked one by one. This holds
+for every permission the rule covers, not only `bash`.
+
+The targets are the global config file, its directory, `~/.config/opencode`, and
+`$XDG_CONFIG_HOME/opencode` when that variable is an absolute path, each of these directories also
+with its symlinks resolved, and the real location of `permission-reviewer.jsonc`, `opencode.json`,
+`opencode.jsonc`, `config.json`, `tui.json`, `plugin` or `plugins` in them when that entry is a
+link to somewhere outside them. The instruction and config files the reviewer session can load are
+targets too: the reviewer's own directories, `~/.local/share/opencode/permission-reviewer-isolated`
+and `~/.local/share/opencode/permission-reviewer-isolated-v2`, and `AGENTS.md`, `CLAUDE.md`,
+`CONTEXT.md`, `opencode.json`, `opencode.jsonc` and `.opencode` in each directory from
+`~/.local/share/opencode` up to your home directory. A path reaches a target when:
+
+- its segments can expand to the target or something in it. A segment with `*`, `?` or `[..]` has
+  to match the target's segment as a wildcard, where `*` stands for any run of characters and `?`
+  or a bracket group, character classes such as `[[:alpha:]]` included, for any one character. A
+  segment with a brace group, a `$` variable, a substitution or a `(..)` glob group only has to
+  start with the same literal text, and the pieces of one that holds a `/` match any name;
+- it is relative and its first segment is a variable, a substitution, a brace group or `~name`,
+  and the rest can expand, as above, to what is left of the target once that first segment stands
+  for one or more of its leading directories. After a `..` step the first segment can stand
+  anywhere, so the part after the last `..` is matched the same way;
+- it resolves on disk to the target or something in it. Each symlink is followed, including one
+  before a `..` step, so the step goes up from the link's target. A dangling link is followed to
+  where a write through it would land, and a `..` step in a link's own target is resolved the same
+  way.
+
+These go to you without being checked in full:
+
+- a string longer than 131072 characters;
+- a string with more than 2000 path words;
+- a path word longer than 4096 characters, counting the base directory a relative word is joined
+  to;
+- a path with more than 64 `..` steps (in a `bash` command, counted per word);
+- substitutions nested more than three levels deep;
+- a path that does not fully exist and whose resolution follows more than 8 symlinks.
 
 Final escalations follow [`escalationMode`](CONFIGURATION.md#interactive-vs-autonomous), so with
 `"deny"` the request is denied instead of put to you.
 
-Text matching errs toward asking, so it has false positives. `webpack.config`, `src/reviewer.js`
-and a bare `~/.config` all match. A `bash` command that only reads the file matches too, because
-the command text cannot tell a read from a write. Spellings that hide the path, such as a name
-built from variables or pieces, a glob, or a computed path, are not recognized, and neither is
-anything else text matching cannot see. Those are left to the reviewer model, which reviews the
-request like any other.
+A write is also checked by where it lands. For a `bash` command, the directory each command runs
+in is tracked through `cd`, `pushd`, subshells, `&&`, `||` and `;`, and a relative write target
+(redirections, here-documents, `tee`, `cp`, `mv`, `ln`, `install`, `rm`, `truncate`, `sed -i`,
+`curl -o`, `curl -O`, `wget`, `sponge` and the other write forms the capability analysis knows) is
+joined to each directory the command may run in and checked against the targets above. A copy,
+move, link, install, `rsync` or `scp` also names the file it creates under its destination, and a
+download without an output name is saved under the last segment of its URL. When the session
+directory is itself a link, its real path is tried as well, because `..` may go up either one. A
+request's `workdir` is tried as well as the session directory, so a session at an ancestor with a
+`workdir` below it can be routed more often than needed.
+
+When the directory cannot be tracked (`cd -`, a bare `cd`, `popd`, a variable or substitution as
+the `cd` argument, a loop, a command string such as `sh -c '...'` that changes directory, a wrapper
+such as `env -C` or `ssh`), a target whose first name is one of `AGENTS.md`, `CLAUDE.md`,
+`CONTEXT.md`, `opencode.json`, `opencode.jsonc` or `.opencode` is routed to you, since it may land
+in any directory above. A glob such as `*` or `*.md` named from an ancestor of the reviewer
+location is routed too, whether or not a file matches. A word of only brackets, or with an unpaired
+brace or bracket, is not read as a pattern. This check does not route reads. More than 2000
+distinct write targets (counted per target and directory) in one command, or more work than the
+check allows for one request, is routed without being checked in full.
+
+The rule errs toward asking, so it has false positives. `webpack.config`, `src/reviewer.js` and a
+bare `~/.config` all match, and so does a word that starts with a variable when the rest of it
+looks like the end of the config path. A pattern or variable directly under your home directory,
+such as `ls ~/*` or `echo x > ~/$x/y`, matches as well, because it can name a file the reviewer
+session loads. A `bash` command that only reads the file matches too, because the command text
+cannot tell a read from a write. A write named after an untracked directory also matches,
+including one on a remote host. Some forms are not recognized: a new file name in the global config
+directory after a directory that cannot be tracked (including `config.json`, `tui.json`, `plugin`
+and `plugins` there), a target named by a variable, a name written by `eval`, a pipe into a shell,
+`patch`, `find -exec` or the `{}` of `xargs -I{}`, a download saved under a name from the response
+(`curl -J` is matched only by a glob from an ancestor), whole-directory writes such as `tar -x`,
+`unzip`, `rsync -a src/ ./` and `git checkout .`, git commands that name a path (`git rm`,
+`git restore`, `git checkout -- FILE`), a link made and followed in the same command, other file
+options of curl and wget not named above, a variable or substitution in the middle of a path that
+stands for several directory levels (it is matched as one level, by its position), a leading
+variable set outside the command that stands for the whole config directory, followed by a name
+in it, a pattern that names a directory above the config directory, a pattern over the name of a
+symlink, glob forms that need a shell option other than `extglob`, and anything else the rule
+cannot see in the request. Those are left to the reviewer model, which reviews the request like
+any other.
 
 ### Reviewer isolation
 
@@ -269,13 +438,98 @@ request like any other.
   and project-config `instructions`) are not part of its system prompt. If the isolated directory
   cannot be established, the review cannot auto-approve; it does not run with degraded isolation.
 
+### Where bash writes land
+
+For a `bash` request, the plugin works out the directory each command runs in and classifies
+each write it records as workspace, temporary or external by where the write lands. It follows
+`cd`, `pushd` and `popd` through conditions, loops, functions and subshells, and it treats
+`git -C` the same way. A command's directory is one of three things:
+
+- Known: the write is classified against that directory.
+- One of a few candidates, for example after `if cd /srv; then …; fi` or `cd /srv || true`:
+  every candidate counts, so no kind the write could be is ruled out.
+- Unknown: the write counts as both workspace and external. This covers commands run through
+  another shell or a wrapper that may change directory (`sh -c`, `env -C`, `sudo -D`, `ssh`,
+  containers), shells that read startup files, and directories that come from expansions.
+
+The command starts in the `workdir` the shell request states, followed to its real path, and in
+the session directory when it states none. A `workdir` that is not an existing directory (a file,
+a missing path, a value that is not a string) is an unknown start, so a relative write counts as
+both workspace and external; the session directory is never used in its place. A `workdir` inside
+the workspace is classified against the workspace, so a relative target that climbs out of it but
+stays in the workspace (`../x` from `sub`) is a workspace write. A `workdir` that is a link to
+somewhere outside the workspace is classified by where it lands: external, or temporary when it
+points into a temporary directory. `explain` applies the same start; it does no V1 tool-call lookup.
+
+A `git` command that changes a repository outside the workspace also counts as a workspace write,
+since the workspace may be a worktree of that repository.
+
+Limits:
+
+- Only the writes the analysis models are classified: redirections, here-documents, file commands
+  such as `cp`, `mv`, `tee`, `touch`, `mkdir`, `sed -i` and `perl -i`, extraction with `tar` and
+  `unzip`, and git. Other writers, such as `tar -c`, `zip`, `split`, `mktemp`, `trap` handlers or
+  a script's own file access, are not placed by directory.
+- Paths are read as text, so symlinks are not resolved.
+- A `BASH_ENV` or startup file that changes directory without appearing in the command text is
+  not seen.
+- Git settings that move the work tree (`core.worktree`, a `.git` file, `GIT_*` variables set
+  outside the command) and git options that write elsewhere (`archive -o`, `bundle create`,
+  `format-patch -o`) are not followed.
+
+### What counts as code execution
+
+For a `bash` request, a command counts as running code (`executesCode`) when it is:
+
+- an interpreter, including versioned names (`python3.12`, `node22`, `ruby3.2`, `pip3.12`, `pytest-3`),
+  which are read as the tool they version;
+- `eval`, `source` or `.`, also after `builtin` and with a process substitution as the operand
+  (`source <(cmd)`);
+- a program run by path (`./x.sh`, `/opt/tool/run`), when no classifier knows the program;
+- a package runner: `npx`, `bunx`, `uvx`, `uv run`, `pnpm dlx`, `yarn dlx`, `bun x`, `pipx run`,
+  `poetry run`, `bundle exec`, `npm x`, `npm` `start`, `restart`, `stop` and `run-script`, and
+  `pnpm`/`yarn` `start`.
+
+`eval` and a program given inline (`-c`, `-e`, `-p`, `--print`, `-r` for `php`, `deno eval`) also
+count as ad hoc code. A `source` file or program path counts as repository code when it may be
+inside the workspace; where its directory is one of several candidates or unknown, it may be, so it
+does. Runners that download what they run also set the possible-network fact. When a command also
+deletes, writes outside the workspace or mutates git, that class is reported rather than code
+execution. When the only code execution in a command is one of the forms above (a program path, a
+runner, `eval`, a versioned name), privilege escalation and persistence are reported rather than code
+execution (`sudo ./x.sh`, `nohup ./server`), the class those commands had before these forms counted.
+Commands that already ran code, such as `sudo python3 x.py`, are classed as before.
+
+A command that installs packages and also runs a program path or a runner (`npm install && ./x.sh`)
+is classed `code-execution`, as `npm install && python3 x.py` already was, so a rule keyed on the
+action class `package-management` does not match it.
+
+Limits: a runner's subcommand is read from the word right after it, so `npm --prefix dir start`
+is not seen as `npm start`; a program named by a variable (`$CMD`) has no path to read; a program
+path that is a glob or a brace expansion (`./*.sh`, `./{a,b}.sh`) is not counted. Inside a `sh -c`
+string, a command after a word that opens a substitution is read as the rest of that word, so a
+program path there (`sh -c 'echo $(date); ./x.sh'`) is not counted.
+
 ### Evidence and intent
 
 - Known common credential formats are redacted from reviewer evidence. Redaction is defense in
-  depth and does not guarantee that every possible secret is detected.
+  depth and does not guarantee that every possible secret is detected. Redaction runs on each string
+  before it is serialized and again on the final evidence text.
+  A private-key header redacts only itself unless key text follows within 256 characters. Key-like
+  text after a header, down to 16-character runs that mix upper case, lower case and digits, is
+  redacted inline, and a complete key block is redacted in place.
 - SSH commands and executable stdin receive bounded, untrusted action enrichment. Enrichment never
   makes an approval decision on its own. [Evidence enrichment](HOW-IT-WORKS.md#evidence-enrichment)
   describes what is collected.
+- When the shell request states a `workdir`, enrichment starts from that directory, followed to its
+  real path, and relative paths resolve there. On OpenCode V1 the permission request has no
+  `toolInput`, so the `workdir` is read from the requesting tool call when that call is found, is
+  a `bash` call, states a non-blank `workdir` and, if it states a command, has the command the
+  reviewer reviews. Otherwise the session directory is used, as it was before. The read roots do not move: a `workdir` outside the
+  session directory, the worktree and `/tmp/opencode` still yields blocked or unavailable evidence.
+  A `workdir` that is not an existing directory yields unavailable evidence: relative paths are
+  never resolved from the session directory in its place. An absolute path does not depend on the
+  directory and is still read under the same root checks.
 - Synthetic compaction and control messages are excluded from authorization evidence.
 
 Long-session user intent is recovered separately from recent operational context, and later

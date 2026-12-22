@@ -62,7 +62,7 @@ Text mode parses the complete response and rejects ambiguous JSON. A missing
 model or unsupported variant is an explicit failure, never a silent fallback.
 Validated low-confidence denials remain denials.
 
-V2 isolates each reviewer in a temporary location with only its owned hooks.
+V2 isolates each reviewer in a private location of its own with only its owned hooks.
 The total `reviewBudgetMs` includes context and retries; its default is
 `timeoutMs + max(timeoutMs, escalationReviewer.timeoutMs) + 60000` (see
 `docs/CONFIGURATION.md`). Cancellation and unload close the attempt, interrupt

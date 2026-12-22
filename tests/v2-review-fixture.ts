@@ -1,14 +1,19 @@
 // A V2 reviewer backend over a stub client: the host loads the isolation
 // bootstrap on its first plugin listing, and every client call is recorded.
 import { afterEach } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { OpenCodeClient } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin";
 import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
+import type { LiveKey } from "../src/modules/config/models/live-keys.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
+import type { ReviewOptions } from "../src/modules/reviewer/ports.ts";
 import { config, decision, request } from "./helpers.ts";
 
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
@@ -45,15 +50,32 @@ export interface V2ReviewFixture {
   host: ReviewHost;
   stubs: Record<string, Stub>;
   calls: Array<[string, unknown]>;
-  review: (attempt?: ReviewAttempt) => Promise<ReviewExecutionResult>;
+  review: (
+    attempt?: ReviewAttempt,
+    options?: ReviewOptions,
+  ) => Promise<ReviewExecutionResult>;
+}
+
+const scratchBases: string[] = [];
+/** Scratch base for a reviewer location, so no test writes under the real home. */
+export function scratchBase(): string {
+  const base = mkdtempSync(join(tmpdir(), "reviewer-isolated-v2-test-"));
+  scratchBases.push(base);
+  return base;
 }
 
 const backends: V2ReviewerBackend[] = [];
-afterEach(async () => {
-  await Promise.allSettled(
-    backends.splice(0).map((backend) => backend.dispose()),
-  );
-});
+/** Call once at the top of each test file: a hook registered while a shared module
+ *  loads belongs only to the first file that imports it. */
+export function cleanUpV2ReviewFixtures(): void {
+  afterEach(async () => {
+    await Promise.allSettled(
+      backends.splice(0).map((backend) => backend.dispose()),
+    );
+    for (const base of scratchBases.splice(0))
+      rmSync(base, { recursive: true, force: true });
+  });
+}
 
 /** The context reply to a review prompt: the admitted user message, then `content`. */
 export const answer = (...content: unknown[]): unknown[] => [
@@ -70,6 +92,7 @@ export const completed = (name = TOOL, status = "completed"): unknown => ({
 
 export function v2ReviewFixture(
   overrides: Partial<ReviewerConfig> = {},
+  liveKeys?: readonly LiveKey[],
 ): V2ReviewFixture {
   const host = {} as ReviewHost;
   const calls: Array<[string, unknown]> = [];
@@ -159,9 +182,16 @@ export function v2ReviewFixture(
       return (stubs[name] as Stub)(input);
     };
   }
+  const startupConfig = config({
+    model: "fixture/reviewer",
+    variant: "max",
+    ...overrides,
+  });
   const backend = new V2ReviewerBackend(
     ctx as unknown as Context,
-    config({ model: "fixture/reviewer", variant: "max", ...overrides }),
+    startupConfig,
+    scratchBase(),
+    ...(liveKeys ? [liveKeys] : []),
   );
   backends.push(backend);
   const envelope: ReviewEnvelope = {
@@ -180,7 +210,14 @@ export function v2ReviewFixture(
     calls,
     review: (
       attempt = new ReviewAttempt("generation_fixture", 5000),
+      options?: ReviewOptions,
     ): Promise<ReviewExecutionResult> =>
-      backend.review(envelope, attempt, client as unknown as OpenCodeClient),
+      backend.review(
+        envelope,
+        attempt,
+        client as unknown as OpenCodeClient,
+        undefined,
+        { ...options, config: options?.config ?? startupConfig },
+      ),
   };
 }

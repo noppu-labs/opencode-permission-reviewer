@@ -609,3 +609,159 @@ describe("capability analyzer — watch command strings", () => {
     expect(assess(command).actionClass.value).toBe(expected);
   });
 });
+
+describe("commands after condition keywords, nested headers and time", () => {
+  test.each([
+    "if rm -rf /; then :; fi",
+    "while rm -rf /; do :; done",
+    "until rm -rf /; do :; done",
+    "coproc rm -rf /",
+    "coproc NAME { rm -rf /; }",
+    "function f { rm -rf /; }",
+    "function f() { rm -rf /; }",
+    "if true; then :; elif rm -rf /; then :; fi",
+    "if ! while rm -rf /; do :; done; then :; fi",
+    "if ! rm -rf /; then :; fi",
+    "if true; then if rm -rf /; then :; fi; fi",
+    "coproc X { rm -rf /; }",
+    "coproc X if rm -rf /; then :; fi",
+    "coproc X (rm -rf /)",
+    "coproc X { coproc Y { rm -rf /; }; }",
+    "coproc X { if coproc Y { rm -rf /; }; then :; fi; }",
+    "coproc X while coproc Y { rm -rf /; }; do :; done",
+    "time if rm -rf /; then :; fi",
+    "time while rm -rf /; do :; done",
+    "time -p if rm -rf /; then :; fi",
+    "time coproc rm -rf /",
+    "! time if rm -rf /; then :; fi",
+    "time { rm -rf /; }",
+    "coproc rm '{' -rf /",
+    "coproc rm \\{ -rf /",
+    'coproc rm "(" -rf /',
+  ])("classifies %s as destruction", (command) => {
+    const facts = assess(command);
+    expect(facts.actionClass.value).toBe("destruction");
+    expect(facts.writeEffects.deletion.value).toBe(true);
+  });
+
+  test("reports privilege escalation inside a condition", () => {
+    expect(
+      assess("if sudo id; then :; fi").process.privilegeEscalation.value,
+    ).toBe(true);
+  });
+
+  test("a wrapper that runs a program named if keeps it as the program", () => {
+    expect(assess("sudo if rm -rf /").actionClass.value).not.toBe(
+      "destruction",
+    );
+  });
+});
+
+function writeScope(command: string): {
+  workspace: boolean | "unknown";
+  temporary: boolean | "unknown";
+  external: boolean | "unknown";
+} {
+  const { workspaceWrite, temporaryWrite, externalWrite } =
+    assess(command).writeEffects;
+  return {
+    workspace: workspaceWrite.value,
+    temporary: temporaryWrite.value,
+    external: externalWrite.value,
+  };
+}
+
+describe("a command that leaves the tracked directory behind", () => {
+  test.each([
+    "sudo -D /etc rm foo",
+    "env -C /etc rm foo",
+    "ssh h rm foo",
+    "chroot /r rm foo",
+    "sudo --chdir=/etc rm foo",
+    "env --chdir /etc rm foo",
+    "sudo -i rm foo",
+    "timeout 5 env -C /etc rm foo",
+    "sh -c 'sudo -D /etc rm foo'",
+    "bash -c \"sh -c 'env -C /etc rm foo'\"",
+    "sudo -D /etc bash <<'X'\nrm foo\nX",
+  ])("%s rules out neither the workspace nor outside it", (command) => {
+    const scope = writeScope(command);
+    expect(scope.workspace).toBe(true);
+    expect(scope.external).toBe(true);
+  });
+
+  test("a command run in a container records no local write", () => {
+    expect(writeScope("docker run --rm img rm foo")).toStrictEqual({
+      workspace: "unknown",
+      temporary: "unknown",
+      external: "unknown",
+    });
+  });
+
+  test.each([
+    "sudo rm foo",
+    "nice rm foo",
+    "time rm foo",
+    "timeout 5 rm foo",
+    "nohup rm foo",
+    "sudo -u builder rm foo",
+    "env FOO=1 rm foo",
+    "sh -c 'rm foo'",
+    "sh -c 'nice rm foo'",
+    "bash -c \"sh -c 'rm foo'\"",
+  ])("%s keeps the start directory", (command) => {
+    expect(writeScope(command)).toStrictEqual({
+      workspace: true,
+      temporary: "unknown",
+      external: "unknown",
+    });
+  });
+
+  test("a command string with no directory change runs where its segment does", () => {
+    const scope = writeScope("cd /tmp && sh -c 'rm foo'");
+    expect(scope.temporary).toBe(true);
+    expect(scope.workspace).not.toBe(true);
+    expect(scope.external).not.toBe(true);
+  });
+});
+
+describe("a command string that changes directory", () => {
+  test.each([
+    "sh -c 'cd /etc && rm foo'",
+    'bash -c "pushd /etc; rm foo"',
+    "sh -c 'popd; rm foo'",
+    "cd /tmp && sh -c 'eval \"cd /etc\"; rm foo'",
+    "cd /tmp && sh -c 'source ./setup; rm foo'",
+    "cd /tmp && sh -c '. ./setup; rm foo'",
+    "cd /tmp && sh -c 'go() { cd /etc; }; go; rm foo'",
+    "cd /tmp && sh -c '$MOVE /etc; rm foo'",
+    "cd /tmp && bash -c \"sh -c 'cd /etc; rm foo'\"",
+    "cd /tmp && sh -c 'cd /etc; > foo'",
+    "cd /tmp && watch 'cd /etc; rm foo'",
+    "cd /tmp && xargs -I{} sh -c 'cd {} && rm foo'",
+  ])("%s may write outside the workspace", (command) => {
+    expect(writeScope(command).external).toBe(true);
+  });
+
+  const into = (cd: string): string => `cd ${cd} && echo x > f`;
+  test.each(
+    [`${DIR}/sub`, DIR].flatMap((target) => [
+      `cd /tmp && bash -c '${into(target)}'`,
+      `cd /tmp && sh -c '${into(target)}'`,
+      `cd /tmp && su -c '${into(target)}'`,
+      `cd /tmp && env sh -c '${into(target)}'`,
+      `cd /tmp && sudo sh -c '${into(target)}'`,
+      `cd /tmp && nohup sh -c '${into(target)}'`,
+      `cd /tmp && sh -c 'cd /etc; cd ${target}; echo x > f'`,
+    ]),
+  )("%s may write into the workspace", (command) => {
+    expect(writeScope(command).workspace).toBe(true);
+  });
+
+  test("a redirection outside the command string stays in the segment's directory", () => {
+    const scope = writeScope("cd /tmp && sh -c 'cd /etc; true' > out");
+    expect(scope.temporary).toBe(true);
+    expect(scope.workspace).not.toBe(true);
+    expect(scope.external).not.toBe(true);
+  });
+});

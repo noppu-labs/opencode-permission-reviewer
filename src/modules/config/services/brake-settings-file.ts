@@ -1,6 +1,3 @@
-import { randomBytes } from "node:crypto";
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import {
   type BrakeRule,
   DEFAULT_EMERGENCY_BRAKE,
@@ -9,7 +6,6 @@ import {
 import { isRecord } from "../../../utils/is-record.ts";
 import { resolveEmergencyBrake } from "../models/config-emergency-brake.ts";
 import {
-  type Change,
   editedText,
   isNoop,
   normalizedEdit,
@@ -17,6 +13,15 @@ import {
 } from "./brake-settings-edit.ts";
 import { parseJsoncStrict } from "./jsonc.ts";
 import { readConfigText } from "./layer-read.ts";
+import {
+  configText,
+  EMPTY_OBJECT,
+  errorMessage,
+  loadChange,
+  type ReadResult,
+  replaceFile,
+  type WriteResult,
+} from "./settings-file-io.ts";
 
 export type BrakeSettingsEdit =
   | { kind: "enabled"; value: boolean }
@@ -24,28 +29,12 @@ export type BrakeSettingsEdit =
   | { kind: "addHost"; host: string }
   | { kind: "removeHost"; host: string };
 
-type ReadResult =
-  | { status: "ok" | "missing"; settings: EmergencyBrakeSettings }
-  | { status: "error"; message: string };
-
-type WriteResult =
-  | { ok: true; settings: EmergencyBrakeSettings }
-  | { ok: false; message: string };
-
-const EMPTY_OBJECT = "{}";
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function configText(text: string): string {
-  return text.trim() === "" ? EMPTY_OBJECT : text;
-}
-
 /** The brake settings stored in the global config at `path`; a missing file
  *  gives the defaults. Synchronous and free of npm imports so the TUI can
  *  call it while rendering. */
-export function readBrakeSettingsFile(path: string): ReadResult {
+export function readBrakeSettingsFile(
+  path: string,
+): ReadResult<EmergencyBrakeSettings> {
   const read = readConfigText(path);
   if (read.status === "error") return read;
   if (read.status === "missing") {
@@ -65,20 +54,6 @@ export function readBrakeSettingsFile(path: string): ReadResult {
   }
 }
 
-/** Write `text` to `path` through a fresh exclusive temp file in the same
- *  directory, then rename it over the target. */
-function replaceFile(path: string, text: string, create: boolean): void {
-  if (create) mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const temp = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
-  try {
-    writeFileSync(temp, text, { encoding: "utf8", flag: "wx", mode: 0o600 });
-    renameSync(temp, path);
-  } catch (error) {
-    rmSync(temp, { force: true });
-    throw error;
-  }
-}
-
 /** Apply one edit to the `emergencyBrake` key of the global config at `path`,
  *  leaving every byte outside the edited value (comments, trailing commas,
  *  other keys) as it was. An edit that changes nothing succeeds without
@@ -86,7 +61,7 @@ function replaceFile(path: string, text: string, create: boolean): void {
 export async function writeBrakeSettings(
   path: string,
   edit: BrakeSettingsEdit,
-): Promise<WriteResult> {
+): Promise<WriteResult<EmergencyBrakeSettings>> {
   const planned = normalizedEdit(edit);
   if (typeof planned === "string") return { ok: false, message: planned };
   try {
@@ -119,25 +94,10 @@ function loadConfig(path: string): LoadedConfig | string {
     : `${path}: ${problem}`;
 }
 
-async function loadChange(): Promise<Change> {
-  const { applyEdits, modify } = await import("jsonc-parser");
-  return (
-    source: string,
-    location: (string | number)[],
-    value: unknown,
-  ): string =>
-    applyEdits(
-      source,
-      modify(source, location, value, {
-        formattingOptions: { insertSpaces: true, tabSize: 2 },
-      }),
-    );
-}
-
 async function applyEdit(
   path: string,
   edit: BrakeSettingsEdit,
-): Promise<WriteResult> {
+): Promise<WriteResult<EmergencyBrakeSettings>> {
   const loaded = loadConfig(path);
   if (typeof loaded === "string") return { ok: false, message: loaded };
   const { exists, text, brake } = loaded;

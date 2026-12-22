@@ -112,41 +112,119 @@ raise `confidenceThreshold`.
 Every option is optional. Numeric options are clamped to the bounds below, and an invalid value
 falls back to the default.
 
-| Option                         | Default                                                            | Bounds / type                       | Description                                                                                                                     |
-| ------------------------------ | ------------------------------------------------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `model`                        | `openai/gpt-6-luna`                                                | `provider/model`                    | Reviewer model (override with any provider/model)                                                                               |
-| `variant`                      | `medium`                                                           | non-empty string                    | Reasoning variant passed to OpenCode                                                                                            |
-| `outputFormat`                 | `json_schema`                                                      | `json_schema` / `text`              | How the reviewer returns its decision (`text` for models without structured output)                                             |
-| `escalationReviewer`           | unset                                                              | trusted object                      | Optional reasoning reviewer for difficult System One decisions, and for `systemOneEscalation` and `systemOneDenialReview`       |
-| `timeoutMs`                    | `120000`                                                           | `5000` to `600000`                  | Review timeout                                                                                                                  |
-| `reviewBudgetMs`               | `timeoutMs + max(timeoutMs, escalationReviewer.timeoutMs) + 60000` | `5000` to `900000`                  | Total budget for one review, including retries; a hand-off needs 15 s of it left                                                |
-| `confidenceThreshold`          | `0.7`                                                              | `0.5` to `1`                        | Minimum confidence to auto-act; below it escalates                                                                              |
-| `systemOneConfidenceThreshold` | `0.4`                                                              | `0.3` to `1`                        | Calibrated System One outcome-confidence floor; below it escalates                                                              |
-| `systemOneReasoningThreshold`  | `0.38`                                                             | `0` to `1`                          | Combined `allow`/`deny` probability required to send an explicit System One escalation to reasoning                             |
-| `systemOneEscalation`          | `standard`                                                         | `standard` / `reasoning-first`      | `reasoning-first` sends every escalation that starts at System One to `escalationReviewer` first                                |
-| `systemOneDenialReview`        | `false`                                                            | boolean                             | Send [uncertain System One denials](REVIEWER-MODELS.md#systemonedenialreview-true) to `escalationReviewer` for a second opinion |
-| `maxContextChars`              | `32000`                                                            | `4000` to `200000`                  | Total transcript evidence budget                                                                                                |
-| `maxPartChars`                 | `8000`                                                             | `500` to `50000`                    | Per-message-part budget                                                                                                         |
-| `maxEnrichmentChars`           | `24000`                                                            | `1000` to `100000`                  | SSH / script / Git enrichment budget                                                                                            |
-| `maxIntentChars`               | `8000`                                                             | `1000` to `50000`                   | User-intent history budget                                                                                                      |
-| `transcriptMessages`           | `12`                                                               | `1` to `100`                        | Recent messages shown to the reviewer                                                                                           |
-| `intentMessages`               | `8`                                                                | `1` to `50`                         | Genuine user intents kept                                                                                                       |
-| `historyMessages`              | `200`                                                              | `20` to `500`                       | Operational messages fetched; literal user intent is recovered separately                                                       |
-| `retainReviewSessions`         | `false`                                                            | boolean                             | Keep reviewer child sessions (debug only)                                                                                       |
-| `audit`                        | `true`                                                             | boolean                             | Append one JSONL audit record per review                                                                                        |
-| `auditPath`                    | `~/.local/share/opencode/permission-reviewer-audit.jsonl`          | path                                | Audit file location                                                                                                             |
-| `policy`                       | built-in default                                                   | string                              | Full local override of the tenant policy text                                                                                   |
-| `debug`                        | `false`                                                            | boolean                             | Verbose logs to stderr                                                                                                          |
-| `enforcementMode`              | `observe`                                                          | `observe` / `enforce`               | `enforce` applies declarative policy routes; `observe` audits them only                                                         |
-| `escalationMode`               | `manual`                                                           | `manual` / `deny`                   | How final escalations are disposed (`manual` = human; `deny` = fail-closed reject)                                              |
-| `maxSessionDepth`              | `8`                                                                | `1` to `32`                         | Parent-session lineage walk depth                                                                                               |
-| `maxParentSessions`            | `8`                                                                | `0` to `32`                         | Max parent sessions resolved for actor context                                                                                  |
-| `actorProfiles`                | `{}`                                                               | name → profile map                  | Trusted agent name → profile (`read-only`, `validation`, `workspace`, …)                                                        |
-| `riskPolicy`                   | built-in conservative matrix                                       | object                              | Override `allow` cells per risk level and failure modes (`onInvalidDecision`, …)                                                |
-| `repositoryTrust`              | `unknown`                                                          | `trusted` / `untrusted` / `unknown` | Repository trust level used by the policy engine                                                                                |
-| `policyRules`                  | `[]`                                                               | array                               | Declarative rules (most-restrictive wins); project rules combine with trusted ones                                              |
-| `askDecisions`                 | `true`                                                             | boolean                             | Show the reviewer what the user answered in agent ask dialogs (scoped authorization evidence)                                   |
-| `emergencyBrake`               | everything on, no trusted hosts                                    | trusted object                      | Brake switches and trusted hosts; see [Emergency brake](#emergency-brake)                                                       |
+| Option                                           | Default                                                            | Bounds / type                       | Description                                                                                                                     |
+| ------------------------------------------------ | ------------------------------------------------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `model`                                          | `openai/gpt-6-luna`                                                | `provider/model`                    | Reviewer model (override with any provider/model)                                                                               |
+| `variant`                                        | `medium`                                                           | non-empty string                    | Reasoning variant passed to OpenCode                                                                                            |
+| `outputFormat`                                   | `json_schema`                                                      | `json_schema` / `text`              | How the reviewer returns its decision (`text` for models without structured output)                                             |
+| `escalationReviewer`                             | unset                                                              | trusted object                      | Optional reasoning reviewer for difficult System One decisions, and for `systemOneEscalation` and `systemOneDenialReview`       |
+| `timeoutMs`                                      | `120000`                                                           | `5000` to `600000`                  | Review timeout                                                                                                                  |
+| `reviewBudgetMs`                                 | `timeoutMs + max(timeoutMs, escalationReviewer.timeoutMs) + 60000` | `5000` to `900000`                  | Total budget for one review, including retries; a hand-off needs 15 s of it left                                                |
+| `confidenceThreshold`                            | `0.7`                                                              | `0.5` to `1`                        | Minimum confidence to auto-act; below it escalates                                                                              |
+| `systemOneConfidenceThreshold`                   | `0.4`                                                              | `0.3` to `1`                        | Calibrated System One outcome-confidence floor; below it escalates                                                              |
+| `systemOneReasoningThreshold`                    | `0.38`                                                             | `0` to `1`                          | Combined `allow`/`deny` probability required to send an explicit System One escalation to reasoning                             |
+| `systemOneSupportingConfidenceThreshold`         | `0.3`                                                              | `0` to `1`                          | Weakest supporting-classification confidence below which System One cannot auto-allow                                           |
+| `systemOneScopeAlignmentThreshold`               | `0.5`                                                              | `0` to `1`                          | Intent-scope signal (`withinIntentScope` in the audit's System One scores) below which System One cannot auto-allow             |
+| `systemOneIncompleteEvidenceConfidenceThreshold` | `0.7`                                                              | `0` to `1`                          | Outcome confidence System One needs to auto-allow when it rates the evidence incomplete                                         |
+| `systemOneProvider`                              | unset                                                              | trusted object                      | A System One provider you run yourself; see [Generic System One provider](#generic-system-one-provider)                         |
+| `systemOneEscalation`                            | `standard`                                                         | `standard` / `reasoning-first`      | `reasoning-first` sends every escalation that starts at System One to `escalationReviewer` first                                |
+| `systemOneDenialReview`                          | `false`                                                            | boolean                             | Send [uncertain System One denials](REVIEWER-MODELS.md#systemonedenialreview-true) to `escalationReviewer` for a second opinion |
+| `maxContextChars`                                | `32000`                                                            | `4000` to `200000`                  | Total transcript evidence budget                                                                                                |
+| `maxPartChars`                                   | `8000`                                                             | `500` to `50000`                    | Per-message-part budget                                                                                                         |
+| `maxEnrichmentChars`                             | `24000`                                                            | `1000` to `100000`                  | SSH / script / Git enrichment budget                                                                                            |
+| `maxIntentChars`                                 | `8000`                                                             | `1000` to `50000`                   | User-intent history budget                                                                                                      |
+| `transcriptMessages`                             | `12`                                                               | `1` to `100`                        | Recent messages shown to the reviewer                                                                                           |
+| `intentMessages`                                 | `8`                                                                | `1` to `50`                         | Genuine user intents kept                                                                                                       |
+| `historyMessages`                                | `200`                                                              | `20` to `500`                       | Operational messages fetched; literal user intent is recovered separately                                                       |
+| `retainReviewSessions`                           | `false`                                                            | boolean                             | Keep reviewer child sessions (debug only)                                                                                       |
+| `audit`                                          | `true`                                                             | boolean                             | Append one JSONL audit record per review                                                                                        |
+| `auditPath`                                      | `~/.local/share/opencode/permission-reviewer-audit.jsonl`          | path                                | Audit file location                                                                                                             |
+| `policy`                                         | built-in default                                                   | string                              | Full local override of the tenant policy text                                                                                   |
+| `debug`                                          | `false`                                                            | boolean                             | Verbose logs to stderr                                                                                                          |
+| `enforcementMode`                                | `observe`                                                          | `observe` / `enforce`               | `enforce` applies declarative policy routes; `observe` audits them only                                                         |
+| `escalationMode`                                 | `manual`                                                           | `manual` / `deny`                   | How final escalations are disposed (`manual` = human; `deny` = fail-closed reject)                                              |
+| `maxSessionDepth`                                | `8`                                                                | `1` to `32`                         | Parent-session lineage walk depth                                                                                               |
+| `maxParentSessions`                              | `8`                                                                | `0` to `32`                         | Max parent sessions resolved for actor context                                                                                  |
+| `actorProfiles`                                  | `{}`                                                               | name → profile map                  | Trusted agent name → profile (`read-only`, `validation`, `workspace`, …)                                                        |
+| `riskPolicy`                                     | built-in conservative matrix                                       | object                              | Override `allow` cells per risk level and failure modes (`onInvalidDecision`, …)                                                |
+| `repositoryTrust`                                | `unknown`                                                          | `trusted` / `untrusted` / `unknown` | Repository trust level used by the policy engine                                                                                |
+| `policyRules`                                    | `[]`                                                               | array                               | Declarative rules (most-restrictive wins); project rules combine with trusted ones                                              |
+| `askDecisions`                                   | `true`                                                             | boolean                             | Show the reviewer what the user answered in agent ask dialogs (scoped authorization evidence)                                   |
+| `emergencyBrake`                                 | everything on, no trusted hosts                                    | trusted object                      | Brake switches and trusted hosts; see [Emergency brake](#emergency-brake)                                                       |
+
+### Generic System One provider
+
+`systemOneProvider` marks one provider you run yourself, such as an LLM gateway, as a System One
+provider. Requests to it are enabled. The base URL and the key come from the fields below, and when
+you leave one out, from your global OpenCode provider config for `providerID`. `doctor` shows the
+setting.
+
+If neither source supplies a base URL or a key, the call fails with a message that names the
+missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
+`systemOneEscalation: "reasoning-first"` goes to the reasoning reviewer.
+
+| Field               | Type     | Required | Validation                                                                                                                                                                        |
+| ------------------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `providerID`        | string   | yes      | Letters, digits, `.`, `_` and `-` only (no `/`), not starting with `.`                                                                                                            |
+| `modelIDs`          | string[] | no       | Non-empty array of non-empty strings without surrounding spaces; duplicates are dropped                                                                                           |
+| `baseURL`           | string   | no       | `https`, or `http` to `localhost`, `127.0.0.1` or `[::1]`, or `http` with `allowInsecureHTTP`; no credentials, query or fragment; a trailing `/v1` or `/v1/systemone` is stripped |
+| `apiKeyEnv`         | string   | no       | An environment variable name (`[A-Za-z_][A-Za-z0-9_]*`, at most 128 characters); the name only, never a key. A value shaped like a built-in provider's key is refused             |
+| `allowInsecureHTTP` | boolean  | no       | Default `false`                                                                                                                                                                   |
+
+```jsonc
+// ~/.config/opencode/permission-reviewer.jsonc
+{
+  "model": "my-gateway/system-one",
+  "systemOneProvider": {
+    "providerID": "my-gateway",
+    "modelIDs": ["system-one"],
+    "baseURL": "https://llm-gateway.example.com",
+    "apiKeyEnv": "MY_GATEWAY_API_KEY",
+  },
+}
+```
+
+- Trusting the endpoint is your responsibility; set it in the global file only. A project config
+  and untrusted inline options cannot add or change `systemOneProvider`.
+- Without `modelIDs`, every model on the provider is treated as a System One decision model. A
+  config warning says so.
+- The base URL comes from `baseURL`; when that is unset, from the provider's `options.baseURL` in
+  your global OpenCode provider config. The key comes from the environment variable `apiKeyEnv`
+  names, read in the OpenCode server's environment; when `apiKeyEnv` is unset, from the provider's
+  key in the same host config. When `apiKeyEnv` is set it is the only source: an empty or missing
+  variable fails with "Missing credentials" and nothing else is tried. A built-in provider's key
+  variable is never sent to a generic endpoint unless `apiKeyEnv` names it.
+- The host lookup runs at the reviewer's own isolated location, which sees your global OpenCode
+  config and nothing from the repository. A repository's own `opencode.json` is never used, even
+  when it defines the same provider. If that location cannot be set up, the review fails as a
+  reviewer failure and no request is made. Any other error from the host lookup (including a host
+  too old to answer it) also fails the review the same way.
+- A host config value of the form `{env:NAME}` reads the variable `NAME`, including a built-in
+  provider's key variable, with no warning, because that config is your own. `{file:...}` is not
+  supported and counts as absent. A host `http:` URL is checked like `baseURL`, so it needs
+  `allowInsecureHTTP` unless it points at loopback.
+- Keys stored through `/connect` are kept in the host's credential store. On V2 the plugin cannot
+  read them, so set `apiKeyEnv`; on V1 they may not be visible either. When no key can be read, the
+  failure says so and names `apiKeyEnv`.
+- The host lookup and the request are each bounded by the reviewer `timeoutMs` (on V1 each host
+  call is also capped at 10 seconds); a call that runs out of time fails with "timed out after N
+  ms".
+- Requests never follow redirects. A redirect answer is an error ("System One endpoint answered with
+  a redirect; redirects are not followed"), and the redirect target is never requested.
+- Plain `http:` to a host other than `localhost`, `127.0.0.1` or `[::1]` is refused unless
+  `allowInsecureHTTP` is set.
+- The key never appears in error text. A value shorter than 8 characters is taken as a placeholder
+  for a server without authentication and is not redacted.
+- The response model must be the configured model or that id with a date suffix
+  (`<id>-YYYYMMDD`); any other model is rejected.
+- With `modelIDs`, only those models are System One models. Other models on the same provider stay
+  usable as an `escalationReviewer`. The built-in providers keep priority over `systemOneProvider`.
+- An invalid value in a trusted layer is ignored and degrades the run: automatic approval stays off
+  until it is fixed (see [Degraded config](#degraded-config)).
+- `doctor` prints one `system one:` line with the provider ID, the model IDs (or `all`), the base
+  URL's origin only, and the name of the key variable, then a `system one: key from ...` line that
+  says `apiKeyEnv` or `host provider settings (read at review time)`. It never prints a key or
+  the URL's path, and it does not query the host.
 
 ## Emergency brake
 
@@ -189,11 +267,14 @@ cannot be parsed gives the defaults too (everything on).
   limit reason. "Off" means the three rule groups are off.
 - **Live reload (V2).** The V2 server checks the global file on every permission request and
   re-reads `emergencyBrake` when the file changes, so an edit applies to the next request with no
-  restart. Everything else in the config still loads once at startup. V1 reads `emergencyBrake`
-  at startup like every other setting.
+  restart. The settings listed under [Live reload](#live-reload-v2) apply at the next review; the
+  rest of the config loads once at startup. V1 reads `emergencyBrake` at startup like every other
+  setting.
 - **Where to see it.** `config print-effective` and `doctor` show the resolved value, and on V2
   the `status` RPC reports the live one.
 - **Editing.** Edit the file by hand, or use [`/permission-reviewer`](TUI.md#permissions-menu-v2) on V2.
+  The menu writes only the global file, keeps its comments and other keys, and says on saving
+  whether a setting applies at the next review or when OpenCode restarts.
   An agent request that touches the global config always goes to you; see
   [Safety](SAFETY.md#protected-global-config).
 
@@ -227,9 +308,9 @@ set the same field.
 
 The project layer cannot:
 
-- Choose the reviewer `model`, `escalationReviewer`, `variant`, or `outputFormat`, or replace the
-  `policy` text. These decide where code and context travel and how the reviewer enforces and
-  reports.
+- Choose the reviewer `model`, `escalationReviewer`, `variant`, or `outputFormat`, add or change
+  `systemOneProvider`, or replace the `policy` text. These decide where code and context travel
+  and how the reviewer enforces and reports.
 - Redirect `auditPath`.
 - Flip `retainReviewSessions`, `askDecisions`, or `debug`.
 - Grant `actorProfiles`.
@@ -239,7 +320,8 @@ The project layer cannot:
 - Turn on `systemOneEscalation: "reasoning-first"` or `systemOneDenialReview: true`. It may set
   `"standard"` or `false`, which adds no hand-off to `escalationReviewer`.
 - Relax a trusted `escalationMode: "deny"`, a failure-mode deny knob, `confidenceThreshold`,
-  `systemOneConfidenceThreshold`, `systemOneReasoningThreshold`, or `riskPolicy`.
+  `systemOneConfidenceThreshold`, `systemOneReasoningThreshold`, `systemOneSupportingConfidenceThreshold`,
+  `systemOneScopeAlignmentThreshold`, `systemOneIncompleteEvidenceConfidenceThreshold`, or `riskPolicy`.
 
 The project layer cannot set the reviewer resource options at all: `timeoutMs`, `reviewBudgetMs`,
 `maxContextChars`, `maxPartChars`, `maxEnrichmentChars`, `maxIntentChars`, `transcriptMessages`,
@@ -250,14 +332,64 @@ provider and lowering them hides evidence, so only global configuration may chan
 Project and inline values of the wrong type, including `null`, are ignored. They are never
 normalized back to defaults.
 
+## Live reload (V2)
+
+On V2, these keys take effect at the next review after the global or project config file changes,
+with no restart: `enforcementMode`, `escalationMode`, `reviewBudgetMs`, `timeoutMs`, `debug`,
+`systemOneEscalation`, `systemOneDenialReview`, `confidenceThreshold`,
+`systemOneConfidenceThreshold`, `systemOneReasoningThreshold`,
+`systemOneSupportingConfidenceThreshold`, `systemOneScopeAlignmentThreshold` and
+`systemOneIncompleteEvidenceConfidenceThreshold`, plus the degraded-config report. The server
+re-runs the same loader as at startup when either file changes, so inline options, the project
+layer and the trust boundary apply as they did. Every other key, including `model`, `variant`,
+`escalationReviewer`, `systemOneProvider`, `outputFormat`, `audit`, `auditPath`, `askDecisions`,
+`retainReviewSessions`, the context budgets, `riskPolicy`, `policyRules` and `actorProfiles`, still
+loads once at startup, as does the escalation reviewer's own timeout. V1 loads everything at
+startup.
+
+- Each review keeps the config it started with. A file edit during a review applies to the next
+  one, and the review's audit record carries the hash of the config that decided it. The hash is
+  taken over the config with sorted keys and includes the `emergencyBrake` settings in force, so a
+  config reached by an edit hashes the same as that config loaded at startup, and it differs from
+  hashes in older audit records.
+- A reload never relaxes a live setting because a source stopped being usable. A global or project
+  file that is malformed or unreadable, or that was read earlier and is now missing, keeps the last
+  good value of every live key and reports a degradation, so automatic approval stays off until a
+  readable file returns. A value in the global file that the loader would replace with a default
+  (for example a mistyped `enforcementMode` or a threshold given as a string) keeps that setting's
+  last good value; a stricter value that a project file sets for a threshold, `escalationMode`,
+  `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept one. A file that
+  was absent at startup and is still absent uses the defaults. A non-integer `reviewBudgetMs` in the
+  global file is mistyped in this sense too: it keeps its last good value.
+- Removing a key from a readable file returns it to the default.
+- On V2 the `status` RPC reports the live `configDegraded` and the live hash. `configWarnings`,
+  `model` and `variant` are those of startup. The hash leaves `configWarnings` out, so a live edit
+  and a fresh load of the same file hash alike.
+- `timeoutMs` also sets the timeout of evidence collection and the derived review budget when
+  `reviewBudgetMs` is unset, so a new value applies to those at the next review as well. The
+  escalation reviewer keeps its own startup `escalationReviewer.timeoutMs`, while the derived
+  budget uses the live `timeoutMs` together with that startup value.
+- The `configWarnings` field of an audit record is the startup list, not the live one.
+- A project file can raise the confidence thresholds and set `escalationMode: "deny"`,
+  `systemOneEscalation: "standard"` and `systemOneDenialReview: false`; it cannot lower a
+  threshold or set `timeoutMs` or `reviewBudgetMs`. Deleting the project file keeps the values it
+  raised until a readable file returns.
+- A reload prints the loader's warnings about an unusable file, an invalid escalation reviewer or
+  dropped policy rules, on each edit of either file. The per-value warnings are not printed again.
+
 ## Degraded config
 
 A config file that exists but cannot be honored fails closed on the trusted side. Any of these
 marks the run as degraded:
 
-- A malformed or unreadable global config.
+- A malformed or unreadable global config. A running V2 session that meets this after an edit keeps
+  its last good live settings (see [Live reload](#live-reload-v2)) and stays degraded until the file
+  is fixed.
 - Trusted `policyRules` dropped by validation.
 - An invalid `escalationReviewer`, `enforcementMode`, or `escalationMode` in the global config.
+- An invalid `systemOneProvider` in the global config or trusted inline options.
+- An `escalationReviewer` on the `systemOneProvider`'s provider is dropped, which degrades the run,
+  when the provider has no `modelIDs` or its `modelIDs` list that model.
 
 In a degraded run, reviews still run, but automatic approval stays off and everything escalates
 until the file is fixed. The plugin reports the degradation on stderr, and `doctor` lists each
@@ -276,6 +408,10 @@ You get a warning when:
 
 - An `emergencyBrake.trustedHosts` entry in the global config is not a valid
   [host pattern](#trusted-hosts). The entry is ignored.
+- `systemOneProvider` has no `modelIDs` (every model on the provider is then a System One model),
+  its `apiKeyEnv` names the key variable of a built-in provider, or `model` is not a System One
+  model on the provider (another provider, a model `modelIDs` leaves out, or one a built-in provider
+  already covers), so it is inactive.
 - `systemOneEscalation` or `systemOneDenialReview` has an invalid value in the global config or
   trusted inline options. It falls back to `"standard"` or `false`, which adds no hand-off to
   `escalationReviewer`, so unlike an invalid `escalationMode` it does not degrade the run. A

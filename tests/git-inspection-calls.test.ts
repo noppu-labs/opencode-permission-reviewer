@@ -45,7 +45,11 @@ const HARDENING = [
 ];
 const SCAN = "config -z --get-regexp ^(filter|diff)\\.";
 const TOPLEVEL = "rev-parse --show-toplevel";
-const STATUS = "status --porcelain=v1 --branch --untracked-files=normal";
+const STATUS =
+  "status --porcelain=v1 --branch --untracked-files=normal --ignore-submodules=dirty";
+const LS_FILES = "ls-files --stage -z";
+const TARGET_LS_FILES =
+  "ls-files --stage -z --full-name -- staged.txt gone.txt";
 const INSPECTION_ENV = {
   GIT_OPTIONAL_LOCKS: "0",
   GIT_TERMINAL_PROMPT: "0",
@@ -191,7 +195,10 @@ const FULL_RESPONSES: Record<string, string> = {
   "rev-parse --abbrev-ref HEAD": "main\n",
   "config --get remote.pushDefault": "upstream\n",
   "config --get branch.main.remote": "origin\n",
-  "diff --numstat --no-ext-diff -- staged.txt gone.txt": "1\t0\tstaged.txt\n",
+  "diff --numstat --no-ext-diff --ignore-submodules=dirty -- staged.txt gone.txt":
+    "1\t0\tstaged.txt\n",
+  [LS_FILES]: "100644 aaa 0\tstaged.txt\u0000160000 bbb 0\tvendor/lib\0",
+  [TARGET_LS_FILES]: "100644 aaa 0\tstaged.txt\0",
 };
 
 describe("git inspection calls", () => {
@@ -211,6 +218,8 @@ describe("git inspection calls", () => {
         ...[
           TOPLEVEL,
           STATUS,
+          LS_FILES,
+          TARGET_LS_FILES,
           "rev-parse --verify --quiet MERGE_HEAD",
           "rev-parse --verify --end-of-options main^{commit}",
           `rev-list --count ${BASE}..HEAD`,
@@ -229,7 +238,7 @@ describe("git inspection calls", () => {
           "config --get remote.pushDefault",
           "rev-parse --abbrev-ref HEAD",
           "config --get branch.main.remote",
-          "diff --numstat --no-ext-diff -- staged.txt gone.txt",
+          "diff --numstat --no-ext-diff --ignore-submodules=dirty -- staged.txt gone.txt",
         ].map((args) => hardened(NEUTRALIZATION, args)),
       ]
         .map((argv) => JSON.stringify(argv))
@@ -242,6 +251,13 @@ describe("git inspection calls", () => {
       "branch",
       "plannedCommands",
       "commitRequested",
+      "remoteTargets",
+      "remoteTargetsOmitted",
+      "defaultRemotes",
+      "configuredRemotes",
+      "discardTargets",
+      "removeTargets",
+      "unresolvedPlannedPaths",
       "plannedAdd",
       "preexistingStaged",
       "indexContext",
@@ -251,14 +267,8 @@ describe("git inspection calls", () => {
       "rewrite",
       "unstaged",
       "untracked",
-      "discardTargets",
-      "removeTargets",
-      "remoteTargets",
-      "remoteTargetsOmitted",
-      "defaultRemotes",
-      "configuredRemotes",
-      "unresolvedPlannedPaths",
       "affectedTargetNumstat",
+      "submodulesNotInspected",
     ]);
     const list = (values: string[]): { values: string[]; omitted: number } => ({
       values,
@@ -307,6 +317,7 @@ describe("git inspection calls", () => {
       },
       unstaged: list(["unstaged.txt", "both.txt"]),
       untracked: list(["new.txt"]),
+      submodulesNotInspected: list(["vendor/lib"]),
       discardTargets: list(["staged.txt"]),
       removeTargets: list(["gone.txt"]),
       remoteTargets: [
@@ -332,7 +343,7 @@ describe("git inspection calls", () => {
           source: "remote.pushDefault",
           name: "upstream",
           pushUrls: [
-            "https://<redacted>@gitlab.example.invalid/up.git",
+            "https://[REDACTED:userinfo]@gitlab.example.invalid/up.git",
             "https://second.example.invalid/up.git",
           ],
           note: "fetch URL resolution failed",
@@ -372,7 +383,7 @@ describe("git inspection calls", () => {
         ...names.slice(0, filters).map((name) => `filter.${name}.smudge\nx\0`),
         ...names.slice(0, drivers).map((name) => `diff.${name}.textconv\nx\0`),
       ].join("");
-    const allowed = await inspect("git checkout main", {
+    const allowed = await inspect("git switch main", {
       [SCAN]: scan(50, 50),
       [STATUS]: "## main\n",
     });
@@ -395,6 +406,7 @@ describe("git inspection calls", () => {
       SCAN.split(" "),
       hardened(neutralization, TOPLEVEL),
       hardened(neutralization, STATUS),
+      hardened(neutralization, LS_FILES),
     ]);
     expect(record(allowed.text).status).toBe("available");
     const refused = await inspect("git add x", { [SCAN]: scan(0, 51) });
@@ -445,6 +457,62 @@ describe("git inspection calls", () => {
     });
   }, 30_000);
 
+  test("only gitlink entries are listed as submodules not inspected, once each", async () => {
+    const { text } = await inspect("git add x", {
+      [STATUS]: "## main\n",
+      [LS_FILES]:
+        "100644 a 0\tf.txt\u0000160000 b 1\tsub\u0000160000 c 2\tsub\u0000160000 d 3\tsub\u0000120000 e 0\tlink\u0000160000 f 0\tdir with space/inner\0",
+    });
+    expect(record(text).submodulesNotInspected).toEqual({
+      values: ["sub", "dir with space/inner"],
+      omitted: 0,
+    });
+  }, 30_000);
+
+  test("the field is omitted without gitlinks and marked unavailable when the listing fails", async () => {
+    const none = await inspect("git add x", {
+      [STATUS]: "## main\n",
+      [LS_FILES]: "100644 a 0\tf.txt\0",
+    });
+    expect(record(none.text)).not.toHaveProperty("submodulesNotInspected");
+    const failed = await inspect("git add x", { [STATUS]: "## main\n" }, [
+      LS_FILES,
+    ]);
+    expect(record(failed.text).submodulesNotInspected).toBe(
+      `<unavailable: fatal: synthetic failure of ${LS_FILES}>`,
+    );
+  }, 30_000);
+
+  test("a submodule that a discard or remove target covers is marked as not inspected", async () => {
+    const { text } = await inspect("git restore -- sub", {
+      [STATUS]: "## main\n",
+      [LS_FILES]: "100644 a 0\tf.txt\u0000160000 b 0\tsub\0",
+      "ls-files --stage -z --full-name -- sub": "160000 b 0\tsub\0",
+      "diff --numstat --no-ext-diff --ignore-submodules=dirty -- sub": "",
+    });
+    expect(record(text)).toMatchObject({
+      affectedTargetNumstat: "<no unstaged diff>",
+      affectedSubmodulesNotInspected: { values: ["sub"], omitted: 0 },
+      submodulesNotInspected: { values: ["sub"], omitted: 0 },
+    });
+  }, 30_000);
+
+  test("a failed target listing marks the affected submodules unavailable", async () => {
+    const targets = "ls-files --stage -z --full-name -- sub";
+    const { text } = await inspect(
+      "git restore -- sub",
+      {
+        [STATUS]: "## main\n",
+        [LS_FILES]: "160000 b 0\tsub\0",
+        "diff --numstat --no-ext-diff --ignore-submodules=dirty -- sub": "",
+      },
+      [targets],
+    );
+    expect(record(text).affectedSubmodulesNotInspected).toBe(
+      `<unavailable: fatal: synthetic failure of ${targets}>`,
+    );
+  }, 30_000);
+
   test("a failed remote listing leaves the remote evidence unresolved", async () => {
     const { text, calls } = await inspect(
       "git push origin",
@@ -455,6 +523,7 @@ describe("git inspection calls", () => {
       SCAN.split(" "),
       hardened([], TOPLEVEL),
       hardened([], STATUS),
+      hardened([], LS_FILES),
       hardened([], "remote"),
     ]);
     expect(record(text)).toMatchObject({

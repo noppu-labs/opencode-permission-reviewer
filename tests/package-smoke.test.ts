@@ -202,6 +202,11 @@ type AuditVulnerabilities = Record<string, { via?: AuditVia[] }>;
 
 // Judge advisories, not affected packages: every dependent of a
 // vulnerable package is itself reported at the same severity.
+/** Consumer-tree advisories with no fixed release reachable from our
+ *  dependencies. Each entry is explained in docs/SUPPLY-CHAIN.md
+ *  (Known residual exposure); remove it once a fixed version resolves. */
+const IGNORED_CONSUMER_ADVISORIES = new Set(["GHSA-wp8c-jm64-5g84"]);
+
 function severeAdvisoryIds(vulnerabilities: AuditVulnerabilities): Set<string> {
   const severe = new Set<string>();
   const vias = Object.values(vulnerabilities).flatMap((v) => v.via ?? []);
@@ -564,7 +569,7 @@ describe("npm install dedupe shape", () => {
 
     // npm audit over the CONSUMER tree (registry reachability required; the
     // repository's own overrides never apply here). No high or critical
-    // advisories.
+    // advisories beyond those ignored by ID in IGNORED_CONSUMER_ADVISORIES.
     const audit = Bun.spawnSync({
       cmd: ["npm", "audit", "--prefix", installDir, "--json"],
       cwd: installDir,
@@ -582,7 +587,10 @@ describe("npm install dedupe shape", () => {
       // checks above rather than failing the suite offline.
     }
     if (vulnerabilities !== undefined) {
-      expect([...severeAdvisoryIds(vulnerabilities)]).toEqual([]);
+      const severe = [...severeAdvisoryIds(vulnerabilities)];
+      expect(
+        severe.filter((id) => !IGNORED_CONSUMER_ADVISORIES.has(id)),
+      ).toEqual([]);
     }
   }, 240_000);
 });

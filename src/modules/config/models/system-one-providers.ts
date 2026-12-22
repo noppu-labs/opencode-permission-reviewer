@@ -1,12 +1,16 @@
 // The providers that serve System One decision models: which model IDs each
 // accepts, where its endpoint lives and which key it reads.
+import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
 import {
   OPENROUTER_DECISION_MODELS,
   type OpenRouterDecisionModels,
 } from "./openrouter-decision-models.ts";
 
 export interface SystemOneProvider {
-  readonly keyEnv: string;
+  /** Set only on the provider built from the `systemOneProvider` setting. */
+  readonly generic?: true;
+  /** Undefined only for a generic provider without `apiKeyEnv`. */
+  readonly keyEnv: string | undefined;
   readonly baseURL?: string;
   /** The key is never sent unless it matches; `message` is the thrown error, never the key. */
   readonly keyShape?: { readonly pattern: RegExp; readonly message: string };
@@ -33,12 +37,15 @@ const returnsJev = (_modelID: string, returned: string): boolean =>
   isJev(returned);
 const sameModel = (modelID: string, returned: string): boolean =>
   returned === modelID;
+// A dated echo (`<modelID>-YYYYMMDD`) names the same model as the id asked for.
+export const sameOrDatedModel = (modelID: string, returned: string): boolean =>
+  new RegExp(`^${escapeRegExp(modelID)}(?:-\\d{8})?$`).test(returned);
 
-// New Jev and d1 releases count before the weekly list picks them up. A `~`
+// New Jev and Liquid d-family releases count before the weekly list picks them up. A `~`
 // goes only with a `-latest` alias, the only form acceptsResponse can answer.
 const OPENROUTER_FAMILIES: readonly RegExp[] = [
   /^(?:typesafe\/jev-\d[a-z0-9.-]*(?<!-latest)|~typesafe\/jev-latest)$/,
-  /^(?:liquid\/d1(?:[-.][a-z0-9.-]*)?(?<!-latest)|~liquid\/d1(?:[-.][a-z0-9.-]*)?-latest)$/,
+  /^(?:liquid\/d\d(?:[-.][a-z0-9.-]*)?(?<!-latest)|~liquid\/d\d(?:[-.][a-z0-9.-]*)?-latest)$/,
 ];
 const OPENROUTER_ROUTING_SUFFIX = /:[a-z0-9-]+$/;
 const OPENROUTER_ALIAS = /^~(.+)-latest$/;
@@ -130,14 +137,14 @@ export const SYSTEM_ONE_PROVIDERS: Readonly<Record<string, SystemOneProvider>> =
       },
       accepts: (modelID: string): boolean =>
         LIQUID_DECISION_MODEL.test(modelID),
-      acceptsResponse: sameModel,
+      acceptsResponse: sameOrDatedModel,
     },
     baseten: {
       keyEnv: "BASETEN_API_KEY",
       baseURL: "https://inference.baseten.co",
       accepts: (modelID: string): boolean =>
         BASETEN_DECISION_MODEL.test(modelID),
-      acceptsResponse: sameModel,
+      acceptsResponse: sameOrDatedModel,
     },
     subq: {
       keyEnv: "SUBQ_API_KEY",
@@ -159,3 +166,19 @@ export const SYSTEM_ONE_PROVIDERS: Readonly<Record<string, SystemOneProvider>> =
       configWarning: openRouterConfigWarning,
     },
   };
+
+/** The `systemOneProvider` setting as a provider: it serves the listed model
+ *  IDs, or every model on it when `modelIDs` is absent. */
+export const genericSystemOneProvider = (
+  config: SystemOneProviderConfig,
+): SystemOneProvider => {
+  const { modelIDs } = config;
+  return {
+    generic: true,
+    keyEnv: config.apiKeyEnv,
+    ...(config.baseURL === undefined ? {} : { baseURL: config.baseURL }),
+    accepts: (modelID: string): boolean =>
+      modelIDs === undefined || modelIDs.includes(modelID),
+    acceptsResponse: sameOrDatedModel,
+  };
+};

@@ -109,6 +109,13 @@ export function hashEffectivePolicy(
     .join("|");
   const decisionConfig = JSON.stringify({
     confidenceThreshold: config.confidenceThreshold,
+    systemOneConfidenceThreshold: config.systemOneConfidenceThreshold,
+    systemOneReasoningThreshold: config.systemOneReasoningThreshold,
+    systemOneSupportingConfidenceThreshold:
+      config.systemOneSupportingConfidenceThreshold,
+    systemOneScopeAlignmentThreshold: config.systemOneScopeAlignmentThreshold,
+    systemOneIncompleteEvidenceConfidenceThreshold:
+      config.systemOneIncompleteEvidenceConfidenceThreshold,
     minimumConfidence: config.riskPolicy.minimumConfidence,
     riskPolicyAllow: config.riskPolicy.allow,
     onInvalidDecision: config.riskPolicy.onInvalidDecision,

@@ -12,9 +12,7 @@ import type { ReviewerConfig } from "../../kernel/reviewer-config.ts";
  * manual, context failures, …).
  */
 export type EscalationCategory =
-  | "general"
-  | "invalid-decision"
-  | "reviewer-failure";
+  "general" | "invalid-decision" | "reviewer-failure";
 
 /**
  * Resolve the effective disposition for an internal escalate.

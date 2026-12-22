@@ -1,8 +1,17 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
+import type { ParsedCommand } from "../../analysis/capability/models/capability-types.ts";
+import { baseDirectories } from "./protected-config-bases.ts";
+import { LINKED_ENTRIES } from "./protected-config-entries.ts";
+import { physicalPath } from "./protected-config-reach.ts";
+import { textReaches } from "./protected-config-text.ts";
+import { relativeWritesReach } from "./protected-config-writes.ts";
+import { reviewerLocationTargets } from "./reviewer-location-targets.ts";
+import { joinContinuedLines } from "./shell-path-words.ts";
+import { within } from "./shell-pattern-segments.ts";
 
 export const PROTECTED_CONFIG_REASON =
   "This request touches the permission reviewer's global config, which controls the emergency brake. Only you can approve it.";
@@ -25,7 +34,6 @@ const FILE_PATH_KEYS = ["filePath", "file", "movePath", "path"];
 // `.config/*`, `.config/{a,b}`, `.config/$X`. `.config/git` and `.configure`
 // do not match.
 const BARE_CONFIG_DIR = /\.config(?![\w.-])(?!\/\w)/;
-
 /** Whether a non-read request names the reviewer's global config or its
  *  directory, directly or through a command or argument that merely mentions
  *  it. A `bash` command that only reads the file is routed to the user as
@@ -35,17 +43,58 @@ const BARE_CONFIG_DIR = /\.config(?![\w.-])(?!\/\w)/;
 export function touchesProtectedConfig(
   request: PermissionRequest,
   protectedPath: string,
+  directories: readonly string[] = [],
+  parsed?: ParsedCommand,
 ): boolean {
   if (READ_ONLY_PERMISSIONS.has(request.permission)) return false;
   const protectedPaths = protectedPathForms(protectedPath);
-  const directories = protectedDirectories(protectedPaths);
-  const resolvesThroughLinks = request.permission !== "bash";
-  return candidateStrings(request).some(
-    (text) =>
-      namesProtectedConfig(unquoted(text), directories) ||
-      protectedPaths.has(expandHome(text)) ||
-      (resolvesThroughLinks && linksToProtected(text, protectedPaths)),
+  const protectedDirs = protectedDirectories(protectedPaths);
+  const texts = [
+    ...new Set(
+      candidateStrings(request).flatMap((text) => [
+        text,
+        joinContinuedLines(text),
+      ]),
+    ),
+  ];
+  if (
+    texts.some(
+      (text) =>
+        namesProtectedConfig(unquoted(text), protectedDirs) ||
+        protectedPaths.has(expandHome(text)),
+    )
+  ) {
+    return true;
+  }
+  const targets = reachTargets(protectedPaths);
+  const bases = baseDirectories(request, directories);
+  const command = request.permission === "bash";
+  return (
+    texts.some((text) => textReaches(text, bases, targets, command)) ||
+    relativeWritesReach(request, targets, directories, parsed)
   );
+}
+
+/** The protected directory in its stated and physical forms, OpenCode's own
+ *  config directory, the real location of each linked entry that lives
+ *  outside it, and what a reviewer session loads from its location. */
+function reachTargets(protectedPaths: Set<string>): string[] {
+  const targets = new Set<string>();
+  for (const path of protectedPaths) targets.add(dirname(path));
+  targets.add(join(homedir(), CONFIG_DIR_SUFFIX));
+  const xdg = process.env.XDG_CONFIG_HOME;
+  if (xdg && isAbsolute(xdg)) targets.add(join(xdg, "opencode"));
+  for (const directory of [...targets]) targets.add(physicalPath(directory));
+  const directories = [...targets];
+  for (const directory of directories) {
+    for (const name of LINKED_ENTRIES) {
+      const real = physicalPath(join(directory, name));
+      if (!directories.some((known) => within(real, known))) targets.add(real);
+    }
+  }
+  for (const path of reviewerLocationTargets()) targets.add(path);
+  for (const path of protectedPaths) targets.add(path);
+  return [...targets];
 }
 
 function unquoted(text: string): string {
@@ -61,15 +110,6 @@ function namesProtectedConfig(text: string, directories: string[]): boolean {
     BARE_CONFIG_DIR.test(text) ||
     directories.some((directory) => text.includes(directory))
   );
-}
-
-function linksToProtected(text: string, protectedPaths: Set<string>): boolean {
-  if (!text.startsWith("/") && !text.startsWith("~")) return false;
-  try {
-    return protectedPaths.has(realpathSync(expandHome(text)));
-  } catch {
-    return false;
-  }
 }
 
 function protectedPathForms(protectedPath: string): Set<string> {

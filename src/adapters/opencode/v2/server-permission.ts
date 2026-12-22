@@ -4,9 +4,12 @@
 // review ends.
 import { randomUUID } from "node:crypto";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
+import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import type { ReviewAuditRecord } from "../../../modules/audit/models/audit-record.ts";
+import { applyLive } from "../../../modules/config/models/live-keys.ts";
 import { reviewBudgetMs } from "../../../modules/config/services/config.ts";
 import { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
+import { reviewConfig, reviewConfigHash } from "./review-config.ts";
 import type { AuditScope } from "./server-audit.ts";
 import { runReview } from "./server-review-run.ts";
 import type { PendingReview } from "./server-state.ts";
@@ -64,15 +67,49 @@ function refuseOverload(
     notify(server, () => audit(overloadAuditRecord(server, input, reviewID)));
 }
 
+/** The config a review falls back to when building it failed: the startup
+ *  config with the live values last published, so a setting tightened since
+ *  startup is not lost. A source that cannot report them leaves the startup
+ *  config. */
+function fallbackConfig(server: ServerRuntime): ReviewerConfig {
+  try {
+    const last = server.liveSettings.lastPublished?.();
+    return last ? applyLive(server.config, last) : server.config;
+  } catch {
+    return server.config;
+  }
+}
+
+/** A failure to read the live settings fails the review safe, on the fallback
+ *  config, instead of rejecting the hook. */
+function buildReviewConfig(server: ServerRuntime): {
+  config: ReviewerConfig;
+  setupError?: unknown;
+} {
+  try {
+    return { config: reviewConfig(server) };
+  } catch (error) {
+    return { config: fallbackConfig(server), setupError: error };
+  }
+}
+
 function startReview(
   server: ServerRuntime,
   input: PermissionEvaluation,
 ): Promise<void> {
-  const budget = reviewBudgetMs(server.config);
+  const { config, setupError } = buildReviewConfig(server);
+  const budget = reviewBudgetMs(config);
   const attempt = new ReviewAttempt(server.generation, budget);
   const pending: PendingReview = { attempt, sessionID: input.sessionID };
   server.requests.set(attempt.id, pending);
-  const work = runReview(server, { input, attempt, budget }).finally(() => {
+  const work = runReview(server, {
+    input,
+    attempt,
+    budget,
+    config,
+    configHash: reviewConfigHash(config),
+    ...(setupError === undefined ? {} : { setupError }),
+  }).finally(() => {
     attempt.close("cancelled");
     server.requests.delete(attempt.id);
   });

@@ -11,6 +11,7 @@ import {
   type CapabilityFacts,
   recordWrite,
 } from "./capability-facts.ts";
+import { directoryDestinationWrites } from "./directory-destination-writes.ts";
 import {
   isRemoteMutationOperand,
   mutationOperands,
@@ -24,6 +25,8 @@ export function classifyFileWrite(
 ): void {
   if (!FILE_WRITE_TOOLS.has(base)) return;
   for (const output of fileWriteOutputs(cmd, base))
+    recordWrite(facts, output, roots);
+  for (const output of directoryDestinationWrites(base, cmd))
     recordWrite(facts, output, roots);
 }
 
@@ -50,6 +53,10 @@ export function classifyFileMutation(
   facts: CapabilityFacts,
   roots: AnalysisRoots,
 ): void {
+  if (base === "scp") {
+    for (const output of directoryDestinationWrites(base, cmd))
+      recordWrite(facts, output, roots);
+  }
   if (!FILE_MUTATION_TOOLS.has(base)) return;
   const { sources, destinations, sawOperand } = mutationOperands(base, cmd);
   const writeOperands = mutatesSources(cmd, base)
@@ -60,7 +67,10 @@ export function classifyFileMutation(
       facts.externalWrite = true;
     else recordWrite(facts, operand, roots);
   }
-  if (!sawOperand) facts.workspaceWrite = true;
+  for (const output of directoryDestinationWrites(base, cmd))
+    recordWrite(facts, output, roots);
+  // With no operand the tool works where it runs.
+  if (!sawOperand) recordWrite(facts, ".", roots);
 }
 
 function mutatesSources(cmd: ShellToken[], base: string): boolean {
@@ -87,5 +97,5 @@ export function classifyDeletion(
     anyTarget = true;
     recordWrite(facts, v, roots);
   }
-  if (!anyTarget) facts.workspaceWrite = true;
+  if (!anyTarget) recordWrite(facts, ".", roots);
 }

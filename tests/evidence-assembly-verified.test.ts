@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PermissionRequest } from "../src/kernel/permission-request.ts";
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
+import {
+  assembleEvidence,
+  defaultEvidenceProviders,
+  type EvidenceAssemblyContext,
+} from "../src/modules/context/services/evidence-assembler.ts";
 import { REVIEWER_PROMPT_VERSION } from "../src/modules/context/services/prompt/policy.ts";
 import type { EvidenceFragment } from "../src/modules/evidence/providers/provider.ts";
 import { renderVerifiedSshScriptCommand } from "../src/modules/evidence/ssh/verified-ssh-command.ts";
@@ -12,7 +17,7 @@ import {
   configFingerprint,
   ScriptAnalysisRegistry,
 } from "../src/modules/evidence/ssh/verified-ssh-script.ts";
-import { CURRENT, PARENT } from "./evidence-assembly-fakes.ts";
+import { CURRENT, PARENT, reader } from "./evidence-assembly-fakes.ts";
 import { assemble, delegatedSessions } from "./evidence-assembly-fixtures.ts";
 import { request } from "./helpers.ts";
 
@@ -122,4 +127,76 @@ describe("assembleEvidence verified scripts", () => {
       expect(envelope.verifiedScript?.cacheKey).toBe(key(CURRENT));
     },
   );
+});
+
+describe("assembleEvidence with the shell workdir", () => {
+  async function workdirRoot(): Promise<string> {
+    const directory = await realpath(
+      await mkdtemp(join(tmpdir(), "evidence-assembly-workdir-")),
+    );
+    directories.push(directory);
+    await mkdir(join(directory, "sub"));
+    await writeFile(join(directory, "z.sh"), "echo ROOT_SENTINEL\n");
+    await writeFile(join(directory, "sub", "z.sh"), "echo SUB_SENTINEL\n");
+    return directory;
+  }
+
+  function context(directory: string): EvidenceAssemblyContext {
+    return {
+      reader: reader({}, []),
+      directory,
+      worktree: directory,
+      config: DEFAULT_CONFIG,
+    };
+  }
+
+  test("script evidence starts in the stated workdir", async () => {
+    const directory = await workdirRoot();
+    const command = "bash z.sh";
+    const envelope = await assembleEvidence(
+      request({
+        patterns: [command],
+        metadata: { command, toolInput: { command, workdir: "sub" } },
+      }),
+      defaultEvidenceProviders(),
+      context(directory),
+    );
+    expect(envelope.enrichment).toContain("SUB_SENTINEL");
+    expect(envelope.enrichment).not.toContain("ROOT_SENTINEL");
+  });
+
+  test("a verified script is read from the stated workdir", async () => {
+    const directory = await workdirRoot();
+    const command = renderVerifiedSshScriptCommand({
+      path: "z.sh",
+      destination: "deploy@host.invalid",
+      sha256: createHash("sha256").update("echo SUB_SENTINEL\n").digest("hex"),
+      shell: "bash",
+    });
+    const envelope = await assembleEvidence(
+      request({
+        patterns: [command],
+        metadata: { command, toolInput: { command, workdir: "sub" } },
+      }),
+      defaultEvidenceProviders(),
+      context(directory),
+    );
+    expect(envelope.verifiedScript?.status).toBe("full");
+    expect(envelope.verifiedScript?.text).toContain("SUB_SENTINEL");
+  });
+
+  test("an unusable workdir gives unavailable script evidence", async () => {
+    const directory = await workdirRoot();
+    const command = "bash z.sh";
+    const envelope = await assembleEvidence(
+      request({
+        patterns: [command],
+        metadata: { command, toolInput: { command, workdir: "missing" } },
+      }),
+      defaultEvidenceProviders(),
+      context(directory),
+    );
+    expect(envelope.enrichment).not.toContain("ROOT_SENTINEL");
+    expect(envelope.enrichment).toContain("unavailable");
+  });
 });

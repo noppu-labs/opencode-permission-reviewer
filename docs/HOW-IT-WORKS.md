@@ -85,6 +85,9 @@ It catches all of these:
 - `ssh host rm -rf /`
 - `busybox rm -rf /`
 
+It also reads the command that follows `if`, `elif`, `while`, `until`, `coproc`, `function name {`
+and `time`, including nested conditions.
+
 A live root glob (`rm -rf /*`) and redirections onto real block devices (`> /dev/sda`,
 `tee /dev/sda`) count as root destruction.
 
@@ -131,9 +134,10 @@ After the brake, the preflight denial and any enforce-mode deny or manual route,
 reviewer call, a request that touches the reviewer's global config file or its directory (any
 permission but `read`, `glob`, `grep` and `list`) is escalated, so it reaches you or, under
 `escalationMode: "deny"`, is denied. Only its patterns, the command and its path fields are read,
-not diffs or file content. It is a text match with
-known false positives, such as `webpack.config` and `src/reviewer.js`, and it leaves obfuscated
-spellings to the reviewer model. See [Safety](SAFETY.md#protected-global-config).
+not diffs or file content. It matches the text, expands shell patterns in path words, and resolves
+symlinks on disk. It has known false positives, such as `webpack.config` and `src/reviewer.js`,
+sends input too long or too deeply nested to check in full to you, and leaves forms it cannot see
+to the reviewer model. See [Safety](SAFETY.md#protected-global-config).
 
 ### 3. Evidence
 
@@ -150,7 +154,8 @@ Intent attribution uses a single origin rule:
 
 Recognized common credential formats are redacted from this evidence: `Bearer`, AWS, GitHub,
 OpenAI, Anthropic, Slack, Google, Stripe, and GitLab keys, JWTs, private keys, URL userinfo,
-cookies, and credential-bearing assignments. [Safety](SAFETY.md#evidence-and-intent) states the
+cookies, and credential-bearing assignments. Redaction runs on each string before it is serialized
+and again on the final evidence text. [Safety](SAFETY.md#evidence-and-intent) states the
 limits of redaction.
 
 ### 4. Reviewer backend
@@ -241,20 +246,32 @@ The CLI and the plugin must use the same installed package version.
 Local interpreter commands (Python, Node, Bun, shell, Ruby, Perl, and compound commands that first
 activate an environment) get the same bounded inspection when they name an explicit script. Inline
 code, modules, stdin programs, dynamic paths, and remote-only SSH arguments are not misidentified as
-local files.
+local files. Versioned names such as `python3.12` or `node22` count as their interpreter. Shell and
+Node options are followed using each interpreter's own option rules, so an option value such as
+`bash -o pipefail` is not taken as the script, and local files preloaded with
+`node -r`/`--require`/`--import` or `bun`/`deno --preload`, the `node --test-global-setup` file, and
+the files passed to `node --test` or `tsx --test` are inspected too. Preloads named as packages, and
+`node --test` glob patterns, are not. When the scripts together exceed the evidence limit, every
+script keeps its record: a long script is shortened to its head, after redaction, and marked with
+how many characters were left out. Only when the records alone are over the limit are middle records
+replaced by a count, keeping the first and the last.
 
 ### Package scripts
 
 Package scripts (`bun run`, `npm run`, `pnpm run`, and `yarn run`) include the selected manifest
 definition, defined conditional lifecycle hooks, and bounded literal calls to other local scripts.
-Inspection never executes package code. Cycles, unsupported workspace selection, unavailable files,
-and expansion limits remain explicit gaps. Running a local script is reported as possible network
-access, never as an observed network operation.
+Inspection never executes package code. A call that selects a workspace or another directory
+(`--prefix`, `--dir`, `--cwd`, `-w`, `--workspace`, `-ws`, `--ws`, `--filter`, `--filter-prod`,
+`-r` and similar, and for
+npm also after the script name, up to `--`) is reported as unresolved instead of showing the root
+manifest's script. Cycles, workspace selection, unavailable files, and expansion limits remain
+explicit gaps. Running a local script is reported as possible network access, never as an observed
+network operation.
 
 ### Git operations
 
-Git operations (`add`, `commit`, `checkout`, `restore`, `rm`, `merge`, `rebase`, and `stash`) get
-a read-only pre-command snapshot with:
+Git operations (`add`, `commit`, `checkout`, `restore`, `rm`, `merge`, `rebase`, `stash`, `reset`,
+`clean`, and `switch`) get a read-only pre-command snapshot with:
 
 - the current branch
 - files already staged before the command
@@ -266,12 +283,31 @@ a read-only pre-command snapshot with:
 Snapshots use fixed non-interactive Git queries with locking and hooks disabled, a two-second
 timeout, and bounded output. The repository is never modified.
 
+The targets of `restore` and `checkout` are read with or without `--`. Without `--`, every
+`checkout` operand is reported as a possible target, since it may name a revision, a branch or a
+path. With `-f`, the target list also covers the whole repository, because a forced checkout
+discards every unstaged change, including one that creates or detaches a branch. Paths read with
+`--pathspec-from-file` appear as a `<pathspec-from-file>` marker among the unresolved planned
+paths. For `reset`, `clean` and `switch`, the snapshot lists the repository's unstaged and
+untracked files as a whole, not only the paths the command names. `git clean -x` and
+`git clean -X` also remove ignored files, which the record does not list. In the snapshot, push
+destinations and the planned targets are listed before the file lists, so a long list does not cut
+them off.
+
 Repository-configured conversion filters (`clean`, `smudge`, `process`) and diff `textconv` drivers
 are enumerated before every snapshot and neutralized with config overrides, including dotted names.
 If the configuration cannot be fully verified, because there are too many filters or the config
 scan itself fails, the snapshot is withheld rather than risk running repository-configured commands.
 A filter configured between the scan and the snapshot is not caught; this race is known and
 accepted.
+
+Snapshots skip submodule worktrees (`--ignore-submodules=dirty` on status and diff), because a
+submodule carries its own configuration. A submodule still shows as modified when its
+checked-out commit differs from the one the parent repository records, and as deleted when its
+directory is gone, but uncommitted work inside it does not show. The snapshot lists every
+submodule in the index under `submodulesNotInspected`, and the ones a discard or remove target
+covers under `affectedSubmodulesNotInspected`, since the target diff cannot show what their
+worktrees would lose.
 
 Merge snapshots identify the in-progress merge index and unresolved paths. Rebase snapshots describe
 the literal commit range and its presence in local remote-tracking refs. Those refs may be stale
@@ -288,6 +324,18 @@ Only regular text files inside the working directory, the worktree, or `/tmp/ope
 included. A `cd` inside the reviewed command can move the resolution base for relative paths, but
 it never creates new approved roots: `cd /outside && python x.py` resolves in `/outside` and stays
 blocked.
+The directory follows `cd` and `pushd` through conditions, loops, braces and pipelines. When the
+command text cannot tell which directory a later command runs in (a function, `eval` or `source`,
+a here-document after a `cd`), its relative paths are reported as unresolved instead of being read
+from a guessed directory.
+When the shell request states a `workdir`, that directory (followed to its real path) is where the
+command starts, and relative paths in script, ssh, package-script and Git evidence resolve from it.
+A `workdir` that is not an existing directory leaves relative paths unresolved (an absolute path is
+still read under the root checks). The `workdir` is read from `toolInput.workdir`, then from
+`metadata.workdir`. On OpenCode V1 the request has no `toolInput`, so the `workdir` is taken from the requesting
+`bash` call when that call is found in the transcript, states a non-blank `workdir` and, if it
+states a command, has the command the reviewer reviews; otherwise the session directory is used. The
+capability analysis and `explain` start from the same directory.
 
 Git state inspection is contained to the same roots. A `cd /other/repo && git …` or
 `git -C /other/repo …` yields an explicitly unavailable snapshot instead of reading an unrelated
@@ -299,6 +347,8 @@ safe.
 ### SSH preflight rejection
 
 The only deterministic SSH preflight rejection is an executable stdin file that still does not
-exist after a 100 ms recheck. The primary agent gets an actionable instruction to create it and
-retry. Every other SSH case (sensitive, binary, blocked, or truncated evidence) remains a reviewer
-decision.
+exist after a 100 ms recheck, when no earlier command in the line other than `cd` could have created
+it. A command that is only a redirection does not count. When one could, the stdin record still reports the file as missing and the reviewer decides. A
+`~` source or a `cat -` input is reported as unresolved, not looked up under the working directory.
+The primary agent gets an actionable instruction to create the file and retry. Every other SSH
+case (sensitive, binary, blocked, or truncated evidence) remains a reviewer decision.

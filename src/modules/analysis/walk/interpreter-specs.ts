@@ -38,6 +38,14 @@ export interface InterpreterSpec {
   // A subcommand-less invocation still executes a file operand: require the
   // path-like shape so unrecognized subcommands gather nothing.
   directRequiresPathLike?: boolean;
+  // Options whose value is a file the runtime loads and runs before the
+  // script (`node -r ./setup.js`).
+  preloadOptions?: ReadonlySet<string>;
+  // A POSIX-style shell: short flags cluster (`-eo pipefail`), `+` spells an
+  // option off, and `-o`/`-O` take the next token as a value.
+  shellOptions?: true;
+  // `--test` runs node's test runner over the operands (`tsx` passes it on).
+  testRunner?: true;
 }
 
 // Deno permission shorts and require-equals flags never consume the next
@@ -68,11 +76,46 @@ const NODE_VALUE_OPTIONS = new Set([
   "--openssl-config",
   "--redirect-warnings",
   "--heapsnapshot-signal",
+  "--title",
+  "--allow-fs-read",
+  "--allow-fs-write",
+  "--disable-warning",
+  "--max-old-space-size",
+  "--stack-size",
+  "--report-dir",
+  "--report-filename",
+  "--watch-path",
+  "--unhandled-rejections",
+  "--dns-result-order",
+  "--trace-event-categories",
+  "--test-global-setup",
+  "--test-coverage-include",
+  "--test-coverage-exclude",
+  "--test-rerun-failures",
 ]);
 
+const NODE_PRELOAD_OPTIONS = new Set([
+  "-r",
+  "--require",
+  "--import",
+  "--loader",
+  "--experimental-loader",
+  "--test-global-setup",
+]);
+
+const SHELL_SPEC: InterpreterSpec = { shellOptions: true };
+
 export const INTERPRETER_SPECS: Readonly<Record<string, InterpreterSpec>> = {
+  bash: SHELL_SPEC,
+  sh: SHELL_SPEC,
+  zsh: SHELL_SPEC,
+  dash: SHELL_SPEC,
+  ksh: SHELL_SPEC,
+  ash: SHELL_SPEC,
   node: {
     valueOptions: NODE_VALUE_OPTIONS,
+    preloadOptions: NODE_PRELOAD_OPTIONS,
+    testRunner: true,
   },
   bun: {
     fileTargetSubcommands: new Set(["run"]),
@@ -85,6 +128,7 @@ export const INTERPRETER_SPECS: Readonly<Record<string, InterpreterSpec>> = {
       "--preload",
       "--tsconfig-override",
     ]),
+    preloadOptions: new Set(["-r", "--preload", "--require", "--import"]),
     bailOptions: new Set(["--cwd", "--config"]),
     nonFileSubcommands: BUN_SUBCOMMANDS,
   },
@@ -113,11 +157,14 @@ export const INTERPRETER_SPECS: Readonly<Record<string, InterpreterSpec>> = {
       "--port",
       "--host",
     ]),
+    preloadOptions: new Set(["--preload"]),
     noConsumeOptions: DENO_NO_CONSUME,
     directRequiresPathLike: true,
   },
   tsx: {
     fileTargetSubcommands: new Set(["watch"]),
+    preloadOptions: NODE_PRELOAD_OPTIONS,
+    testRunner: true,
     valueOptions: new Set([
       "--tsconfig",
       "--include",

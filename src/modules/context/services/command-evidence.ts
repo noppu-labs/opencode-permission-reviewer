@@ -8,6 +8,7 @@ import type {
   ParsedCommand,
 } from "../../analysis/capability/models/capability-types.ts";
 import { reviewedCommand } from "../../analysis/reviewed-command.ts";
+import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import { collectVerifiedSshScript } from "../../evidence/ssh/verified-script-evidence.ts";
 import type { VerifiedScriptCommand } from "../../evidence/ssh/verified-ssh-command.ts";
 import {
@@ -25,6 +26,7 @@ export function collectVerifiedScript(
   request: PermissionRequest,
   actor: ActorResolution,
   ctx: EvidenceAssemblyContext,
+  start: StartDirectory,
 ): Promise<VerifiedScriptEvidence> {
   return collectVerifiedSshScript(
     command,
@@ -38,16 +40,19 @@ export function collectVerifiedScript(
       prompt: REVIEWER_PROMPT_VERSION,
     }),
     ctx.scriptRegistry ?? new ScriptAnalysisRegistry(),
+    start,
   );
 }
 
 /**
  * Only bash requests have a command to analyze. A parser failure leaves
- * capability absent rather than failing the review.
+ * capability absent rather than failing the review. `start` is where the
+ * command starts; omitted, relative writes are read from `ctx.directory`.
  */
 export function analyzeBashCommand(
   request: PermissionRequest,
   ctx: { directory: string; worktree: string },
+  start?: StartDirectory,
 ): {
   parsed?: ParsedCommand | undefined;
   capability?: CapabilityAssessment | undefined;
@@ -60,7 +65,12 @@ export function analyzeBashCommand(
     parsed = parseCommand(command);
     return {
       parsed,
-      capability: analyzeCapability(parsed, ctx.directory, ctx.worktree),
+      capability: analyzeCapability(
+        parsed,
+        ctx.directory,
+        ctx.worktree,
+        start === undefined ? {} : { start },
+      ),
     };
   } catch {
     // Static analysis is best-effort; absence is non-fatal.

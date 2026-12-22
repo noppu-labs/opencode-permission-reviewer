@@ -66,7 +66,7 @@ function responseAnswers(
   if (!isRecord(response)) return;
   const raw = response;
   if (typeof raw.model !== "string") return;
-  const resolved = systemOneProviderFor(config.model);
+  const resolved = systemOneProviderFor(config.model, config.systemOneProvider);
   if (!resolved?.provider.acceptsResponse(resolved.modelID, raw.model)) return;
   if (!isRecord(raw.answers)) return;
   const answers = raw.answers;

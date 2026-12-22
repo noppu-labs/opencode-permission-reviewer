@@ -79,18 +79,18 @@ export function reviewerVariant(
 
 function finalStatus(
   server: ServerRuntime,
+  run: ReviewRun,
   request: PermissionRequest,
   result: ReviewExecutionResult,
-  budget: number,
 ): ReviewUiStatus {
   return createServerUiStatus(request, finalPhase(result.kind), {
     model: result.reviewerModel ?? server.config.model,
     variant: reviewerVariant(server, result.reviewerModel),
-    timeoutMs: budget,
+    timeoutMs: run.budget,
     reason: result.reason,
     ...(result.decision ? { decision: result.decision } : {}),
-    ...statusRouting(result, server.config),
-    ...decidedByField(result, server.config),
+    ...statusRouting(result, run.config),
+    ...decidedByField(result, run.config),
   });
 }
 
@@ -105,7 +105,7 @@ function queueReport(
     notify(server, () =>
       publishStatus(
         server,
-        finalStatus(server, normalized.request, result, run.budget),
+        finalStatus(server, run, normalized.request, result),
       ),
     );
   const audit = server.audit;

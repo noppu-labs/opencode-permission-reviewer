@@ -7,6 +7,11 @@ import {
   enrichSshEvidence,
   type SshEnrichmentResult,
 } from "../src/modules/evidence/ssh/ssh-evidence.ts";
+import {
+  evidenceWith,
+  QUOTED_ASSIGNMENT,
+  QUOTED_SECRET,
+} from "./evidence-redaction-fixtures.ts";
 import { request } from "./helpers.ts";
 
 let directory = "";
@@ -182,19 +187,26 @@ describe("ssh evidence records and result shape", () => {
     });
   });
 
-  test("missing stdin files each add a denial, joined in command order", async () => {
+  test("a missing stdin file is denied, and a later pipeline's missing file is reported", async () => {
+    // The first pipeline is an earlier command that may create m2.py, so
+    // only m1.py is denied; m2.py's record still reports it missing.
     const first = join(directory, "m1.py");
     const second = join(directory, "m2.py");
     const result = await enrich(
       `cat ${first} | ssh h 'bash -'; cat ${second} | ssh h 'bash -'`,
     );
     expect(result.preflightDenial).toBe(
-      `The file sent over stdin does not exist after a second check: ${first}. Create it and retry the command. The file sent over stdin does not exist after a second check: ${second}. Create it and retry the command.`,
+      `The file sent over stdin does not exist after a second check: ${first}. Create it and retry the command.`,
     );
     expect(result.audit.map((entry) => entry.stdinSource)).toEqual([
       first,
       second,
     ]);
+    expect(result.audit.map((entry) => entry.stdinStatus)).toEqual([
+      "unavailable",
+      "unavailable",
+    ]);
+    expect(result.audit[1]?.stdinReason).toMatch(/ENOENT|no such file/i);
   });
 
   test("the serialized records are cut at maxChars with a marker", async () => {
@@ -224,5 +236,34 @@ describe("ssh evidence records and result shape", () => {
         24_000,
       ),
     ).toStrictEqual({ text: "", audit: [] });
+  });
+});
+
+describe("ssh evidence redaction", () => {
+  test("a quoted credential in the remote command is redacted before serialization", async () => {
+    const command = `ssh host 'echo ${QUOTED_ASSIGNMENT}'`;
+    const result = await enrich(command);
+    expect(result.text).toContain("SSH_ANALYSIS");
+    expect(result.text).not.toContain(QUOTED_SECRET);
+    expect(result.text).toContain("[REDACTED:credential]");
+    const evidence = evidenceWith(result.text);
+    expect(evidence).not.toContain(QUOTED_SECRET);
+  });
+});
+
+describe("ssh stdin signal for versioned interpreters", () => {
+  test.each([
+    ["cat p.py | ssh h 'python3.12 -'", true],
+    ["cat p.py | ssh h 'node22 -'", true],
+    ["cat p.py | ssh h 'ruby3.2 -'", true],
+    ["cat p.sh | ssh h 'dash -'", true],
+    ["cat p.sh | ssh h 'ksh -'", true],
+    ["cat p.sh | ssh h 'ash -'", true],
+    ["cat p.py | ssh h 'pypy3 -'", true],
+    ["cat p.py | ssh h 'cat > run.sh'", false],
+  ])("%s", async (command, executesStdin) => {
+    expect((await enrich(command)).text).toContain(
+      `"executesStdin": ${executesStdin}`,
+    );
   });
 });

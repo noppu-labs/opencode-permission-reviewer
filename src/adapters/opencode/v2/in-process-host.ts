@@ -2,6 +2,7 @@ import type {
   McpListInput,
   ModelListInput,
   PluginListInput,
+  ProviderGetInput,
   SessionContextInput,
   SessionCreateInput,
   SessionGetInput,
@@ -41,6 +42,16 @@ export function createInProcessHost(ctx: Context): V2HostApi {
         if (!isolated)
           throw new Error("Reviewer isolated location is not active");
         return isolated.model.list();
+      },
+    },
+    provider: {
+      get: async (input: ProviderGetInput) => {
+        if (!input.location?.directory)
+          throw new Error("Reviewer host call requires the isolated location");
+        const isolated = isolatedContext(input.location.directory);
+        if (!isolated)
+          throw new Error("Reviewer isolated location is not active");
+        return isolated.provider.get({ providerID: input.providerID });
       },
     },
     plugin: {

@@ -62,6 +62,9 @@ such as the `liquid` inference router in OpenCode's model catalog, also read `LI
 plugin refuses to send a key that is not shaped like a Liquid AI key, and the review follows the
 failure settings instead. The error message never contains the key.
 
+Liquid AI and Baseten models may answer with a release-date suffix (`-YYYYMMDD`) on the model name;
+the plugin accepts it as the same model.
+
 ### Choosing a decision model
 
 These results are from this project's PRB-600 benchmark on a synthetic corpus, run with the
@@ -210,7 +213,8 @@ config notice that the model has not been benchmarked as a reviewer.
 - Routing suffixes such as `:free` and `:nitro` work on listed models, for example
   `openrouter/typesafe/jev-1.14:nitro`.
 - New models reach the list through a weekly pull request and arrive as unbenchmarked. Releases of
-  the `typesafe/jev-<n>` and `liquid/d1…` families work before that pull request lands.
+  the `typesafe/jev-<n>` and `liquid/d1…` families work before that pull request lands. Later
+  Liquid families (`liquid/d2…`) work the same way.
 - Four models are known to be incompatible with the reviewer's request: `respan/span-01`,
   `respan/span-01-lite`, `scaledown/classify-1` and `cloudflare/clairic`, which OpenRouter serves
   only as an extraction model. Every review with them fails, and the config notice says so.
@@ -241,6 +245,9 @@ OpenCode as `escalationReviewer`:
   "timeoutMs": 120000,
   "systemOneConfidenceThreshold": 0.4,
   "systemOneReasoningThreshold": 0.38,
+  "systemOneSupportingConfidenceThreshold": 0.3,
+  "systemOneScopeAlignmentThreshold": 0.5,
+  "systemOneIncompleteEvidenceConfidenceThreshold": 0.7,
   "escalationReviewer": {
     "model": "openai/gpt-6-luna",
     "variant": "medium",
@@ -324,12 +331,62 @@ signals:
 
 This calibration is separate from the chat-reviewer `confidenceThreshold`.
 
+Three gates apply to an `allow`, each with its own key and a `0` to `1` range:
+
+- `systemOneSupportingConfidenceThreshold` (default `0.3`): the weakest confidence among the
+  five supporting classifications; below it, an `allow` is restricted.
+- `systemOneScopeAlignmentThreshold` (default `0.5`): the intent-scope signal
+  (`withinIntentScope` in the audit's System One scores); below it, an `allow` is restricted.
+- `systemOneIncompleteEvidenceConfidenceThreshold` (default `0.7`): when System One rates the
+  evidence incomplete, the outcome confidence must reach it.
+
+Project configuration may raise these gates but cannot lower a trusted value.
+
 `systemOneReasoningThreshold` controls how much traffic explicit System One escalations send to the
 secondary reviewer in `standard` mode. Raising it sends fewer cases to the reasoning reviewer.
 Project configuration may raise this value but cannot lower a trusted threshold. Under
 `reasoning-first` it is ignored: every System One escalation goes to the reasoning reviewer.
 
 Audit records include System One's own scores; see [System One scores](CONFIGURATION.md#system-one-scores).
+
+### Adding your own System One provider
+
+To use a System One model served by your own provider, such as an LLM gateway, add
+`systemOneProvider` to the global file and point `model` at it:
+
+```jsonc
+// ~/.config/opencode/permission-reviewer.jsonc
+{
+  "model": "my-gateway/system-one",
+  "systemOneProvider": {
+    "providerID": "my-gateway",
+    "modelIDs": ["system-one"],
+    "baseURL": "https://llm-gateway.example.com",
+    "apiKeyEnv": "MY_GATEWAY_API_KEY",
+  },
+}
+```
+
+List the System One models in `modelIDs`; without it, every model on the provider is treated as a
+System One decision model. Other models on that provider stay usable as `escalationReviewer`. The
+built-in providers above keep priority. The setting is read from the global file only. Its fields,
+a gateway example and the order in which the base URL and key are found (the setting, then your
+global OpenCode provider config) are under
+[Generic System One provider](CONFIGURATION.md#generic-system-one-provider).
+
+For a gateway that serves a System One model next to other models, list only the System One model
+in `modelIDs` and use another model on the same provider as the escalation reviewer, next to the
+`systemOneProvider` above:
+
+```jsonc
+{
+  "model": "my-gateway/system-one",
+  "escalationReviewer": {
+    "model": "my-gateway/reasoning-model",
+    "variant": "medium",
+  },
+}
+```
 
 ## Reviewer models without structured-output support
 

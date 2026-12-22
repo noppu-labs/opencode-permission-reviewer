@@ -239,3 +239,38 @@ test("literal remote matches use expanded fetch and push URLs without changing c
   expect(target.pushUrls).toBeUndefined();
   expect(target.note).toContain("ambiguous");
 }, 30000);
+
+test("reset --hard and clean -fd report what the working tree holds", async () => {
+  const directory = await repository();
+  await writeFile(join(directory, "target.txt"), "changed\n");
+  await writeFile(join(directory, "scratch.txt"), "scratch\n");
+  const reset = await evidence(directory, "git reset --hard");
+  expect(reset.plannedCommands).toEqual(["reset"]);
+  expect(reset.unstaged.values).toContain("target.txt");
+  expect(reset.untracked.values).toContain("scratch.txt");
+  const clean = await evidence(directory, "git clean -fd");
+  expect(clean.plannedCommands).toEqual(["clean"]);
+  expect(clean.unstaged.values).toContain("target.txt");
+  expect(clean.untracked.values).toContain("scratch.txt");
+});
+
+test("restore without a separator reports the diff of its targets", async () => {
+  const directory = await repository();
+  await writeFile(join(directory, "target.txt"), "changed\n");
+  const record = await evidence(directory, "git restore target.txt");
+  expect(record.discardTargets.values).toEqual(["target.txt"]);
+  expect(record.affectedTargetNumstat).toBe("1\t1\ttarget.txt\n");
+});
+
+test("checkout -f reports every unstaged change it would discard", async () => {
+  const directory = await repository();
+  await writeFile(join(directory, "other.txt"), "base\n");
+  await git(directory, "add", "other.txt");
+  await git(directory, "commit", "-m", "second file");
+  await writeFile(join(directory, "target.txt"), "changed\n");
+  await writeFile(join(directory, "other.txt"), "changed\n");
+  const record = await evidence(directory, "git checkout -f dev");
+  expect(record.discardTargets.values).toEqual(["dev", ":/"]);
+  expect(record.affectedTargetNumstat).toContain("1\t1\ttarget.txt");
+  expect(record.affectedTargetNumstat).toContain("1\t1\tother.txt");
+});

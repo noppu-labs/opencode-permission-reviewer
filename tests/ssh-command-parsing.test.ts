@@ -143,6 +143,11 @@ const CAT_CASES: ReadonlyArray<[string[], string | undefined]> = [
   [["cat", "-"], undefined],
   [["cat", "--", "-"], undefined],
   [["cat", "a*"], undefined],
+  [["cat", "-", "a"], undefined],
+  [["cat", "a", "-"], undefined],
+  [["cat", "~/a.py"], undefined],
+  [["cat", "~user/a.py"], undefined],
+  [["cat", "a~"], "a~"],
 ];
 
 describe("ssh invocation parsing", () => {

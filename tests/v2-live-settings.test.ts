@@ -1,0 +1,335 @@
+import { expect, test } from "bun:test";
+import {
+  reviewConfig,
+  reviewConfigHash,
+} from "../src/adapters/opencode/v2/review-config.ts";
+import { DEFAULT_EMERGENCY_BRAKE } from "../src/kernel/emergency-brake-settings.ts";
+import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
+import {
+  applyLive,
+  type LiveSettings,
+  liveSettingsOf,
+} from "../src/modules/config/models/live-keys.ts";
+import {
+  resolveConfig,
+  reviewBudgetMs,
+} from "../src/modules/config/services/config.ts";
+import type { LiveSettingsSource } from "../src/modules/config/services/live-settings-source.ts";
+import { decision } from "./helpers.ts";
+import { until } from "./poll-until.ts";
+import {
+  type FixtureOptions,
+  lifecycle,
+  type ServerFixture,
+} from "./v2-server-fixture.ts";
+
+const { start, held, release, quietErrors } = lifecycle();
+
+type LiveChange = Partial<
+  Omit<LiveSettings, "reviewBudgetMs" | "configDegraded">
+> & {
+  reviewBudgetMs?: number | undefined;
+  configDegraded?: string[] | undefined;
+};
+
+/** The audit records once `count` have been written (the writer runs after the hook). */
+async function auditRecords(
+  harness: ServerFixture,
+  count: number,
+): Promise<Record<string, unknown>[]> {
+  let records: Record<string, unknown>[] = [];
+  await until(async () => {
+    records = await harness.records().catch(() => []);
+    return records.length >= count;
+  }, "audit records");
+  return records;
+}
+
+/** A live source the test edits between reviews. */
+function editable(startup: Partial<ReviewerConfig>): {
+  source: LiveSettingsSource;
+  set: (change: LiveChange) => void;
+  options: FixtureOptions;
+} {
+  let live = liveSettingsOf({ ...resolveConfig({}), ...startup });
+  const source = { current: (): LiveSettings => live };
+  return {
+    source,
+    set: (change: LiveChange): void => {
+      live = { ...live, ...change };
+    },
+    options: { config: startup, liveSettings: source },
+  };
+}
+
+const DENY_RULE: Partial<ReviewerConfig> = {
+  policyRules: [
+    {
+      id: "always-deny",
+      source: "global",
+      effect: "deny",
+      reason: "rule says deny",
+      when: { always: true },
+    },
+  ],
+};
+
+test("an enforcementMode changed between two reviews applies to the second", async () => {
+  const live = editable({ enforcementMode: "observe", ...DENY_RULE });
+  const harness = await start(live.options);
+  const first = harness.input();
+  await harness.evaluate(first);
+  expect(first.effect).toBe("allow");
+  live.set({ enforcementMode: "enforce" });
+  const second = harness.input();
+  await harness.evaluate(second);
+  expect(second.effect).toBe("deny");
+});
+
+test("a review in flight keeps its config when the file changes mid-review", async () => {
+  const live = editable({
+    configDegraded: ["global config file is malformed and was ignored"],
+  });
+  const harness = await start({ ...live.options, delay: held() });
+  const input = harness.input();
+  const work = harness.evaluate(input);
+  await harness.started(1);
+  live.set({ configDegraded: undefined });
+  release();
+  await work;
+  expect(input.effect).toBe("ask");
+  const next = harness.input();
+  await harness.evaluate(next);
+  expect(next.effect).toBe("allow");
+  const [first, second] = await auditRecords(harness, 2);
+  expect(first?.effectiveConfigHash).not.toBe(second?.effectiveConfigHash);
+});
+
+test("a failure to build the review config falls back to the last published live values, not the startup ones", async () => {
+  quietErrors();
+  const startup = resolveConfig({ escalationMode: "manual" });
+  const published = {
+    ...liveSettingsOf(startup),
+    escalationMode: "deny",
+  } as LiveSettings;
+  const harness = await start({
+    config: { escalationMode: "manual" },
+    liveSettings: {
+      current: (): LiveSettings => {
+        throw new Error("live settings unreadable");
+      },
+      lastPublished: (): LiveSettings => published,
+    },
+  });
+  const input = harness.input();
+  await harness.evaluate(input);
+  expect(input.effect).toBe("deny");
+  expect(harness.reviews()).toBe(0);
+});
+
+test("a failure to read the live settings fails the review safe instead of rejecting the hook", async () => {
+  quietErrors();
+  const harness = await start({
+    config: { escalationMode: "deny" },
+    liveSettings: {
+      current: (): LiveSettings => {
+        throw new Error("live settings unreadable");
+      },
+    },
+  });
+  const input = harness.input();
+  await harness.evaluate(input);
+  expect(input.effect).toBe("deny");
+  expect(harness.reviews()).toBe(0);
+  const [record] = await auditRecords(harness, 1);
+  expect(record).toMatchObject({
+    outcome: "deny",
+    decisionSource: "failure-safe",
+  });
+});
+
+test("the audit hash is the same for two reviews of one config and differs after a change", async () => {
+  const live = editable({ enforcementMode: "observe" });
+  const harness = await start(live.options);
+  await harness.evaluate(harness.input());
+  await harness.evaluate(harness.input());
+  live.set({ enforcementMode: "enforce" });
+  await harness.evaluate(harness.input());
+  const hashes = (await auditRecords(harness, 3)).map(
+    (record) => record.effectiveConfigHash,
+  );
+  expect(hashes[0]).toBe(hashes[1]);
+  expect(hashes[2]).not.toBe(hashes[0]);
+});
+
+test("the status RPC reports the live value on every call", async () => {
+  const live = editable({});
+  const harness = await start(live.options);
+  const before = await harness.rpc.status();
+  expect(before.configDegraded).toEqual([]);
+  live.set({
+    configDegraded: ["global config file is malformed and was ignored"],
+  });
+  const after = await harness.rpc.status();
+  expect(after.configDegraded).toEqual([
+    "global config file is malformed and was ignored",
+  ]);
+  expect(after.effectiveConfigHash).not.toBe(before.effectiveConfigHash);
+  live.set({ configDegraded: undefined });
+  expect((await harness.rpc.status()).effectiveConfigHash).toBe(
+    before.effectiveConfigHash,
+  );
+});
+
+test("clearing configDegraded and unsetting reviewBudgetMs reach the review copy", async () => {
+  const statuses: number[] = [];
+  const live = editable({
+    configDegraded: ["global config file is malformed and was ignored"],
+    reviewBudgetMs: 5000,
+  });
+  const harness = await start({
+    ...live.options,
+    result: {
+      kind: "allow",
+      reason: "ok",
+      decision: decision("allow"),
+      decisionSource: "llm-reviewer",
+    },
+    emit: async (name: string, payload: unknown): Promise<void> => {
+      if (name !== "review.updated") return;
+      const status = (
+        payload as { status: { phase: string; timeoutMs?: number } }
+      ).status;
+      if (status.phase === "reviewing" && status.timeoutMs !== undefined)
+        statuses.push(status.timeoutMs);
+    },
+  });
+  const first = harness.input();
+  await harness.evaluate(first);
+  expect(first.effect).toBe("ask");
+  live.set({ configDegraded: undefined, reviewBudgetMs: undefined });
+  const second = harness.input();
+  await harness.evaluate(second);
+  expect(second.effect).toBe("allow");
+  expect(statuses[0]).toBe(5000);
+  expect(statuses[1]).toBe(120_000 * 2 + 60_000);
+});
+
+test("a debug switched on between reviews logs a failed status publication", async () => {
+  const errors = quietErrors();
+  const live = editable({ debug: false });
+  const harness = await start({
+    ...live.options,
+    emit: async (): Promise<void> => {
+      throw new Error("emit failed");
+    },
+  });
+  await harness.evaluate(harness.input());
+  expect(
+    errors.mock.calls.some((call) => String(call[0]).includes("UI event")),
+  ).toBe(false);
+  live.set({ debug: true });
+  await harness.evaluate(harness.input());
+  expect(
+    errors.mock.calls.some((call) => String(call[0]).includes("UI event")),
+  ).toBe(true);
+});
+
+test("a config reached by a live edit hashes equal to the same config loaded at startup", () => {
+  const startup = resolveConfig({ enforcementMode: "observe" });
+  const edited = reviewConfig({
+    config: startup,
+    brakeSettings: { current: () => DEFAULT_EMERGENCY_BRAKE },
+    liveSettings: {
+      current: () => ({
+        ...liveSettingsOf(startup),
+        enforcementMode: "enforce",
+        reviewBudgetMs: 90_000,
+        debug: true,
+      }),
+    },
+  });
+  const loaded = resolveConfig({
+    enforcementMode: "enforce",
+    reviewBudgetMs: 90_000,
+    debug: true,
+  });
+  expect(JSON.stringify(edited)).not.toBe(JSON.stringify(loaded));
+  expect(reviewConfigHash(edited)).toBe(reviewConfigHash(loaded));
+});
+
+test("an unset reviewBudgetMs deletes the key and never serializes undefined", () => {
+  const startup = resolveConfig({ reviewBudgetMs: 90_000 });
+  const merged = applyLive(startup, {
+    ...liveSettingsOf(startup),
+    reviewBudgetMs: undefined,
+  });
+  expect("reviewBudgetMs" in merged).toBe(false);
+  expect(reviewConfigHash(merged)).toBe(reviewConfigHash(resolveConfig({})));
+});
+
+const SYSTEM_ONE_BASE: Record<string, unknown> = {
+  model: "opencode/jev-1.13-free",
+  escalationReviewer: { model: "openai/gpt-6-luna" },
+  reviewBudgetMs: 100_000,
+  timeoutMs: 30_000,
+};
+
+const EDITS: readonly [key: string, value: unknown][] = [
+  ["confidenceThreshold", 0.9],
+  ["systemOneConfidenceThreshold", 0.8],
+  ["systemOneReasoningThreshold", 0.7],
+  ["systemOneSupportingConfidenceThreshold", 0.6],
+  ["systemOneScopeAlignmentThreshold", 0.65],
+  ["systemOneIncompleteEvidenceConfidenceThreshold", 0.95],
+  ["systemOneEscalation", "reasoning-first"],
+  ["systemOneDenialReview", true],
+  ["timeoutMs", 90_000],
+  ["escalationMode", "deny"],
+];
+
+for (const [key, value] of EDITS) {
+  test(`a live edit of ${key} hashes equal to a fresh load of the same file`, () => {
+    const startup = resolveConfig(SYSTEM_ONE_BASE);
+    const edited = reviewConfig({
+      config: startup,
+      brakeSettings: { current: () => DEFAULT_EMERGENCY_BRAKE },
+      liveSettings: {
+        current: () => ({ ...liveSettingsOf(startup), [key]: value }),
+      },
+    });
+    const loaded = resolveConfig({ ...SYSTEM_ONE_BASE, [key]: value });
+    expect(reviewConfigHash(edited)).toBe(reviewConfigHash(loaded));
+  });
+}
+
+test("a live timeoutMs that adds a budget-floor warning leaves the hash equal and the status warnings at the startup list", () => {
+  const startup = resolveConfig(SYSTEM_ONE_BASE);
+  const loaded = resolveConfig({ ...SYSTEM_ONE_BASE, timeoutMs: 90_000 });
+  expect(startup.configWarnings).toBeUndefined();
+  expect(loaded.configWarnings?.join(" ")).toContain("reviewBudgetMs");
+  const edited = reviewConfig({
+    config: startup,
+    brakeSettings: { current: () => DEFAULT_EMERGENCY_BRAKE },
+    liveSettings: {
+      current: () => ({ ...liveSettingsOf(startup), timeoutMs: 90_000 }),
+    },
+  });
+  expect(edited.configWarnings).toBeUndefined();
+  expect(reviewConfigHash(edited)).toBe(reviewConfigHash(loaded));
+});
+
+test("a live timeoutMs changes the derived budget for the next review", () => {
+  const startup = resolveConfig({ timeoutMs: 30_000 });
+  const edited = reviewConfig({
+    config: startup,
+    brakeSettings: { current: () => DEFAULT_EMERGENCY_BRAKE },
+    liveSettings: {
+      current: () => ({ ...liveSettingsOf(startup), timeoutMs: 90_000 }),
+    },
+  });
+  expect(reviewBudgetMs(edited)).not.toBe(reviewBudgetMs(startup));
+  expect(reviewBudgetMs(edited)).toBe(
+    reviewBudgetMs(resolveConfig({ timeoutMs: 90_000 })),
+  );
+});

@@ -111,13 +111,33 @@ export const PACKAGE_SUBCOMMANDS: Record<string, Set<string>> = {
     "exec",
     "x",
   ]),
-  pnpm: new Set(["install", "add", "update", "upgrade", "exec", "run", "dlx"]),
+  pnpm: new Set([
+    "install",
+    "i",
+    "add",
+    "update",
+    "up",
+    "upgrade",
+    "exec",
+    "run",
+    "dlx",
+  ]),
   yarn: new Set(["add", "install", "upgrade", "remove", "run", "exec"]),
-  bun: new Set(["add", "install", "update", "upgrade", "remove", "run", "x"]),
+  bun: new Set([
+    "add",
+    "a",
+    "install",
+    "i",
+    "update",
+    "upgrade",
+    "remove",
+    "run",
+    "x",
+  ]),
   pip: new Set(["install", "download"]),
   pip3: new Set(["install", "download"]),
   poetry: new Set(["install", "add", "update", "upgrade"]),
-  uv: new Set(["pip install", "add", "sync"]),
+  uv: new Set(["pip install", "tool install", "add", "sync"]),
   pipx: new Set(["install", "inject", "upgrade"]),
   conda: new Set(["install", "create", "update"]),
   gem: new Set(["install", "update"]),
@@ -133,6 +153,50 @@ export const PACKAGE_SUBCOMMANDS: Record<string, Set<string>> = {
   pacman: new Set(["-S", "-Sy", "-Syu", "-R", "-Rs"]),
   brew: new Set(["install", "upgrade", "reinstall"]),
 };
+
+/** Shell builtins that run code: `eval` runs its words as a command line,
+ *  `source` and `.` run a file in the current shell. */
+export const CODE_BUILTINS = new Set(["eval", "source", "."]);
+
+/** Programs that run another program: every invocation (`null`) or the listed
+ *  subcommands. */
+export const PROGRAM_RUNNERS: ReadonlyMap<string, ReadonlySet<string> | null> =
+  new Map([
+    ["npx", null],
+    ["bunx", null],
+    ["uvx", null],
+    ["npm", new Set(["start", "restart", "stop", "run-script", "x"])],
+    ["pnpm", new Set(["dlx", "start"])],
+    ["yarn", new Set(["dlx", "start"])],
+    ["bun", new Set(["x"])],
+    ["pipx", new Set(["run"])],
+    ["uv", new Set(["run"])],
+    ["poetry", new Set(["run"])],
+    ["bundle", new Set(["exec"])],
+  ]);
+
+/** The runners that may download what they run. */
+export const FETCHING_RUNNERS: ReadonlyMap<string, ReadonlySet<string> | null> =
+  new Map([
+    ["npx", null],
+    ["bunx", null],
+    ["uvx", null],
+    ["npm", new Set(["x"])],
+    ["pnpm", new Set(["dlx"])],
+    ["yarn", new Set(["dlx"])],
+    ["bun", new Set(["x"])],
+    ["pipx", new Set(["run"])],
+  ]);
+
+/** Runner subcommands that run a script of the repository's manifest. */
+export const MANIFEST_RUNNERS: ReadonlyMap<
+  string,
+  ReadonlySet<string>
+> = new Map([
+  ["npm", new Set(["start", "restart", "stop", "run-script"])],
+  ["pnpm", new Set(["start"])],
+  ["yarn", new Set(["start"])],
+]);
 
 export const NETWORK_CLIENTS = new Set([
   "curl",
@@ -185,6 +249,19 @@ export const MUTATION_VALUE_OPTIONS: Record<string, Set<string>> = {
   cp: new Set(["-t", "--target-directory", "-S", "--suffix"]),
   mv: new Set(["-t", "--target-directory", "-S", "--suffix"]),
   ln: new Set(["-t", "--target-directory", "-S", "--suffix"]),
+  install: new Set([
+    "-t",
+    "--target-directory",
+    "-m",
+    "--mode",
+    "-o",
+    "--owner",
+    "-g",
+    "--group",
+    "-S",
+    "--suffix",
+  ]),
+  scp: new Set(["-P", "-i", "-F", "-o", "-c", "-l", "-S", "-J", "-D"]),
   rsync: new Set([
     "--backup-dir",
     "-e",

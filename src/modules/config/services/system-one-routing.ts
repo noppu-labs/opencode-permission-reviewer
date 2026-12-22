@@ -1,4 +1,8 @@
-import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import type {
+  ReviewerConfig,
+  SystemOneProviderConfig,
+} from "../../../kernel/reviewer-config.ts";
+import { systemOneProviderWarnings } from "../models/system-one-provider-config.ts";
 import {
   isSystemOneReviewerModel,
   systemOneProviderFor,
@@ -18,7 +22,8 @@ export interface SystemOneRouting {
 function inertCause(
   config: ReviewerConfig,
 ): "not-jev" | "no-reviewer" | undefined {
-  if (!isSystemOneReviewerModel(config.model)) return "not-jev";
+  if (!isSystemOneReviewerModel(config.model, config.systemOneProvider))
+    return "not-jev";
   if (config.escalationReviewer === undefined) return "no-reviewer";
   return undefined;
 }
@@ -68,9 +73,32 @@ function budgetFloorWarnings(config: ReviewerConfig): string[] {
 
 /** System One is never the escalation reviewer, so only `model` is checked. */
 export function systemOneModelWarnings(config: ReviewerConfig): string[] {
-  const target = systemOneProviderFor(config.model);
+  const target = systemOneProviderFor(config.model, config.systemOneProvider);
   const warning = target?.provider.configWarning?.(target.modelID);
   return warning === undefined ? [] : [warning];
+}
+
+function inactiveProviderWarning(
+  model: string,
+  provider: SystemOneProviderConfig,
+): string | undefined {
+  if (systemOneProviderFor(model, provider)?.provider.generic === true) return;
+  const cause =
+    systemOneProviderFor(model)?.providerID === provider.providerID
+      ? "is served by a built-in System One provider, which takes priority"
+      : `is not a System One model on provider "${provider.providerID}"`;
+  return `systemOneProvider is inactive: config.model "${model}" ${cause}`;
+}
+
+/** The provider's own warnings, then whether it is inert. */
+function systemOneProviderConfigWarnings(config: ReviewerConfig): string[] {
+  const provider = config.systemOneProvider;
+  if (provider === undefined) return [];
+  const inactive = inactiveProviderWarning(config.model, provider);
+  return [
+    ...systemOneProviderWarnings(provider),
+    ...(inactive === undefined ? [] : [inactive]),
+  ];
 }
 
 const PREVIEW_CHARS = 80;
@@ -115,6 +143,7 @@ export function withSystemOneRoutingWarnings(
     ...invalidValueWarnings(config, source),
     ...systemOneRoutingWarnings(config),
     ...systemOneModelWarnings(config),
+    ...systemOneProviderConfigWarnings(config),
     ...budgetFloorWarnings(config),
     ...extraWarnings,
   ];

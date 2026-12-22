@@ -85,9 +85,8 @@ function hasGluedWord({ segment }: SegmentFeedParts): boolean {
 /** For each effective command of `segments` (`counts[k]` of them in segment
  *  `k`), the index of the effective command whose stdout feeds it through a
  *  `|` or `|&`, or `undefined`. The producer is the one command of the
- *  segment right before it, when that segment ended in a pipe: the segment
- *  after a pipe that ends a line starts after a newline, and the shell still
- *  reads it as the pipe's consumer. */
+ *  segment right before it, when that segment ended in a pipe, a line break
+ *  after the pipe included. */
 export function pipedFromSegments(
   segments: readonly Pick<ShellSegment, "endedBy">[],
   counts: readonly number[],

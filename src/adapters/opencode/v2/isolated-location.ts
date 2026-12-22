@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
+import { V2_REVIEWER_BASE } from "../../../kernel/reviewer-locations.ts";
+import { expandHome } from "../../../utils/expand-home.ts";
+import { ensurePrivateDirectory } from "../../../utils/private-directory.ts";
+import { removeAbandonedLocations } from "./abandoned-locations.ts";
 
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
 type Activate = (ctx: Context) => Promise<() => Promise<void>>;
+export const DEFAULT_REVIEWER_BASE: string = V2_REVIEWER_BASE;
 const KEY = "opencode-permission-reviewer.isolated-activation";
 const symbol = Symbol.for(KEY);
 const globals = globalThis as typeof globalThis & {
@@ -15,13 +19,15 @@ const globals = globalThis as typeof globalThis & {
 const activations: Map<string, Activate> =
   globals[symbol] ?? new Map<string, Activate>();
 globals[symbol] = activations;
-const directories = new Set<string>();
+export const REFRESH_INTERVAL_MS = 60 * 60 * 1000;
+const directories = new Map<string, ReturnType<typeof setInterval>>();
 process.once("exit", () => {
-  for (const directory of directories) {
+  for (const [directory, timer] of directories) {
+    clearInterval(timer);
     try {
       rmSync(directory, { recursive: true, force: true });
     } catch {
-      // Temporary files can be reclaimed by the operating system.
+      // Nothing else removes this directory until a later scan finds it abandoned.
     }
   }
 });
@@ -29,8 +35,23 @@ process.once("exit", () => {
 /** A host-loaded bootstrap registers only this backend's isolated hooks. */
 export async function createIsolatedLocation(
   activate: Activate,
+  base: string = DEFAULT_REVIEWER_BASE,
+  refreshMs: number = REFRESH_INTERVAL_MS,
 ): Promise<{ directory: string; pluginID: string; release(): void }> {
-  const directory = await mkdtemp(join(tmpdir(), "opencode-reviewer-"));
+  const root = await ensurePrivateDirectory(expandHome(base));
+  // Not awaited: a slow scan must not delay a review. It never rejects.
+  void removeAbandonedLocations(root).catch(() => {});
+  const directory = await mkdtemp(
+    join(root, `opencode-reviewer-${process.pid}-`),
+  );
+  // Refreshes the timestamp until the process exits, since a released
+  // location stays on disk, so a scan in another PID namespace sharing this
+  // base does not treat it as abandoned.
+  const timer = setInterval(() => {
+    const now = new Date();
+    utimes(directory, now, now).catch(() => {});
+  }, refreshMs);
+  timer.unref();
   const key = randomUUID();
   const pluginID = `permission-reviewer-isolation-${key}`;
   activations.set(key, async (ctx) => {
@@ -70,7 +91,7 @@ export async function createIsolatedLocation(
       JSON.stringify({ plugins: ["-opencode.config.mcp", directory] }),
       { flag: "wx", mode: 0o600 },
     );
-    directories.add(directory);
+    directories.set(directory, timer);
     return {
       directory,
       pluginID,
@@ -79,6 +100,7 @@ export async function createIsolatedLocation(
       },
     };
   } catch (error) {
+    clearInterval(timer);
     activations.delete(key);
     await rm(directory, { recursive: true, force: true });
     throw error;

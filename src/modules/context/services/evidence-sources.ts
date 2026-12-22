@@ -1,6 +1,7 @@
 // The evidence reads the assembler starts: both transcript reads, every provider, and the lineage-scoped ask decisions.
 
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
+import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import type {
   EvidenceFragment,
   EvidenceProvider,
@@ -54,6 +55,7 @@ export function collectFragments(
   providers: EvidenceProvider[],
   verifiedScript: VerifiedScriptEvidence | undefined,
   ctx: EvidenceAssemblyContext,
+  start: StartDirectory,
 ): Promise<EvidenceFragment[]> {
   return Promise.all(
     providers
@@ -64,6 +66,7 @@ export function collectFragments(
           directory: ctx.directory,
           worktree: ctx.worktree,
           maxChars: ctx.config.maxEnrichmentChars,
+          start,
         }),
       ),
   );

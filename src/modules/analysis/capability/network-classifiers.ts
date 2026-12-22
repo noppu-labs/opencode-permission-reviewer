@@ -11,10 +11,12 @@ import {
 } from "./bash-command-tables.ts";
 import { destinationFromTokens } from "./bash-mutation.ts";
 import type { CapabilityFacts } from "./capability-facts.ts";
+import type { CommandContext } from "./execution-classifiers.ts";
 import {
   gitSubcommandMutates,
   gitSubcommandOf,
 } from "./git-subcommand-forms.ts";
+import { recordGitWrites } from "./git-write-scope.ts";
 
 export function classifyNetworkClient(
   cmd: ShellToken[],
@@ -60,6 +62,7 @@ export function classifyGit(
   cmd: ShellToken[],
   base: string,
   facts: CapabilityFacts,
+  context: CommandContext,
 ): void {
   if (base !== "git") return;
   facts.gitObserved = true;
@@ -70,7 +73,7 @@ export function classifyGit(
   if (index !== undefined && gitSubcommandMutates(cmd, sub, index)) {
     facts.gitMutation = true;
     if (sub === "push") facts.externalWrite = true;
-    else facts.workspaceWrite = true;
+    else recordGitWrites(cmd, sub, index, facts, context);
   } else if (network) {
     claimClass(facts, "network");
   }

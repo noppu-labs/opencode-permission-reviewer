@@ -117,7 +117,14 @@ function beforeReview(
   const routed = enforcedRoute(trace, config);
   if (routed !== undefined) return routed;
   if (!ports.active()) return superseded();
-  if (touchesProtectedConfig(envelope.request, globalConfigPath())) {
+  if (
+    touchesProtectedConfig(
+      envelope.request,
+      globalConfigPath(),
+      [envelope.directory, envelope.worktree],
+      envelope.parsedCommand,
+    )
+  ) {
     return escalate(PROTECTED_CONFIG_REASON, config);
   }
   // Static-analysis limits gate BEFORE the model runs: a command whose

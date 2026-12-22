@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { toJsonl } from "./helpers.ts";
@@ -60,6 +60,121 @@ describe("doctor", () => {
       rmSync(home, { recursive: true });
     }
   }, 15_000);
+
+  describe("systemOneProvider", () => {
+    function withGlobalConfig(config: Record<string, unknown>): {
+      home: string;
+    } {
+      const home = mkdtempSync(join(tmpdir(), "reviewer-doc-"));
+      const dir = join(home, ".config", "opencode");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "permission-reviewer.jsonc"),
+        JSON.stringify(config),
+      );
+      return { home };
+    }
+
+    test("shows the configured provider with the base URL origin only", async () => {
+      const keyValue = "synthetic-doctor-key-value";
+      const { home } = withGlobalConfig({
+        systemOneProvider: {
+          providerID: "omniroute",
+          modelIDs: ["decision-1"],
+          baseURL: "https://gw.example.com/secret-token/v1",
+          apiKeyEnv: "SYNTHETIC_DOCTOR_KEY",
+        },
+      });
+      try {
+        const env = { HOME: home, SYNTHETIC_DOCTOR_KEY: keyValue };
+        const json = await run(["doctor", "--json"], env);
+        expect(json.exitCode).toBe(0);
+        expect(JSON.parse(json.stdout).config.systemOneProvider).toEqual({
+          providerID: "omniroute",
+          modelIDs: ["decision-1"],
+          baseURLOrigin: "https://gw.example.com",
+          baseURLSource: "systemOneProvider.baseURL",
+          apiKeyEnv: "SYNTHETIC_DOCTOR_KEY",
+          keySource: "apiKeyEnv",
+          allowInsecureHTTP: false,
+        });
+        const human = await run(["doctor"], env);
+        expect(human.stderr).toContain(
+          "  system one: omniroute  models: decision-1  base URL: https://gw.example.com  key env: SYNTHETIC_DOCTOR_KEY",
+        );
+        expect(human.stderr).toContain("  system one: key from apiKeyEnv\n");
+        for (const out of [
+          json.stdout,
+          json.stderr,
+          human.stdout,
+          human.stderr,
+        ]) {
+          expect(out).not.toContain("secret-token");
+          expect(out).not.toContain(keyValue);
+        }
+      } finally {
+        rmSync(home, { recursive: true });
+      }
+    }, 20_000);
+
+    test("names the host provider config when no baseURL or key variable is set", async () => {
+      const { home } = withGlobalConfig({
+        systemOneProvider: { providerID: "omniroute" },
+      });
+      try {
+        const json = await run(["doctor", "--json"], { HOME: home });
+        expect(JSON.parse(json.stdout).config.systemOneProvider).toEqual({
+          providerID: "omniroute",
+          modelIDs: null,
+          baseURLOrigin: null,
+          baseURLSource: "host provider config (read at review time)",
+          apiKeyEnv: null,
+          keySource: "host provider settings (read at review time)",
+          allowInsecureHTTP: false,
+        });
+        const human = await run(["doctor"], { HOME: home });
+        expect(human.stderr).toContain(
+          "  system one: omniroute  models: all  base URL: host provider config  key env: host provider config",
+        );
+        expect(human.stderr).toContain(
+          "  system one: key from host provider settings (read at review time)",
+        );
+        expect(human.stderr).not.toContain("key from none");
+      } finally {
+        rmSync(home, { recursive: true });
+      }
+    }, 20_000);
+
+    test("says when plain http is allowed", async () => {
+      const { home } = withGlobalConfig({
+        systemOneProvider: {
+          providerID: "omniroute",
+          baseURL: "http://10.0.0.5:8080",
+          allowInsecureHTTP: true,
+        },
+      });
+      try {
+        const human = await run(["doctor"], { HOME: home });
+        expect(human.stderr).toContain(
+          "base URL: http://10.0.0.5:8080  key env: host provider config\n  system one: plain http allowed",
+        );
+      } finally {
+        rmSync(home, { recursive: true });
+      }
+    }, 20_000);
+
+    test("is null and prints no line when unset", async () => {
+      const home = mkdtempSync(join(tmpdir(), "reviewer-doc-"));
+      try {
+        const json = await run(["doctor", "--json"], { HOME: home });
+        expect(JSON.parse(json.stdout).config.systemOneProvider).toBeNull();
+        const human = await run(["doctor"], { HOME: home });
+        expect(human.stderr).not.toContain("system one:");
+      } finally {
+        rmSync(home, { recursive: true });
+      }
+    }, 20_000);
+  });
 
   test("rejects an unknown flag with exit 2", async () => {
     const { exitCode } = await run(["doctor", "--bogus"]);

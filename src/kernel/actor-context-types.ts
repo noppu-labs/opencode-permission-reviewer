@@ -9,11 +9,7 @@ import type { ActorProfile } from "./reviewer-config.ts";
 
 /** Reliability of a derived fact. */
 export type EvidenceConfidence =
-  | "confirmed"
-  | "high"
-  | "medium"
-  | "low"
-  | "unknown";
+  "confirmed" | "high" | "medium" | "low" | "unknown";
 
 /** Every non-trivial derived fact carries provenance so the LLM and audit can
  *  weigh claims by how reliably they were established. */

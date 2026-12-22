@@ -28,6 +28,11 @@ type KnobBounds<K extends NumericKey> = Readonly<
   Record<K, readonly [min: number, max: number]>
 >;
 
+/** The bounds the total review deadline is clamped to, in ms. */
+export const REVIEW_BUDGET_BOUNDS: readonly [min: number, max: number] = [
+  5_000, 900_000,
+];
+
 /** The total review deadline: absent when the source omits it, otherwise an
  *  integer clamped to [5 s, 15 min], or 3 min when the value is not one. */
 export function reviewBudgetKnob(
@@ -39,8 +44,7 @@ export function reviewBudgetKnob(
         reviewBudgetMs: boundedInteger(
           source.reviewBudgetMs,
           180_000,
-          5_000,
-          900_000,
+          ...REVIEW_BUDGET_BOUNDS,
         ),
       };
 }
@@ -71,10 +75,16 @@ export const CONFIDENCE_FLOORS: KnobBounds<
   | "confidenceThreshold"
   | "systemOneConfidenceThreshold"
   | "systemOneReasoningThreshold"
+  | "systemOneSupportingConfidenceThreshold"
+  | "systemOneScopeAlignmentThreshold"
+  | "systemOneIncompleteEvidenceConfidenceThreshold"
 > = {
   confidenceThreshold: [0.5, 1],
   systemOneConfidenceThreshold: [0.3, 1],
   systemOneReasoningThreshold: [0, 1],
+  systemOneSupportingConfidenceThreshold: [0, 1],
+  systemOneScopeAlignmentThreshold: [0, 1],
+  systemOneIncompleteEvidenceConfidenceThreshold: [0, 1],
 };
 
 export const LINEAGE_LIMITS: KnobBounds<

@@ -5,7 +5,6 @@ import json
 import os
 import shutil
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -258,10 +257,11 @@ def assert_reviewer_offered_only_its_result_tool(model_server):
 
 
 def retained_location(host, reviewer_id):
-    """Check the retained reviewer session ran in its own temporary location, and return that location."""
+    """Check the retained reviewer session ran in its own private location, and return that location."""
     retained = request(host, "/api/session/" + reviewer_id)["data"]
     isolated = Path(retained["location"]["directory"])
-    assert isolated.parent == Path(tempfile.gettempdir())
+    private_base = Path(host["env"]["HOME"]) / ".local/share/opencode/permission-reviewer-isolated-v2"
+    assert isolated.parent.resolve() == private_base.resolve()
     assert isolated.name.startswith("opencode-reviewer-")
     assert isolated != host["project"]
     assert (isolated / "index.js").exists()

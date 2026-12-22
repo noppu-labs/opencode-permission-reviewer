@@ -49,7 +49,7 @@ on Noppu Labs' AI Toolkit site.
 
 - [Bun](https://bun.sh) >= 1.3.14
 - [OpenCode](https://opencode.ai) V1 `>=1.18.29 <2` (tested up to 1.19.6) or V2 `>=2.0.22 <3`
-  (tested up to 2.6.4)
+  (tested up to 2.6.6)
 - `git` on `PATH`, used only for read-only Git enrichment. Without it, the reviewer gets no Git
   snapshot.
 - A reviewer model: either a model configured in OpenCode that follows JSON schemas reliably, or
@@ -116,8 +116,12 @@ OpenCode V2:
 }
 ```
 
-Reviewer settings go in the trusted global `~/.config/opencode/permission-reviewer.jsonc`. The
-default reviewer is `openai/gpt-6-luna` at `medium` reasoning. To change it:
+Reviewer settings go in the trusted global `~/.config/opencode/permission-reviewer.jsonc`. On
+OpenCode V2 the `/permission-reviewer` menu edits the emergency brake and, under Settings, the
+enforcement and escalation modes, the reviewer and escalation reviewer models, the System One provider,
+the confidence thresholds, timing and audit settings; it writes only this file. When you save, it says
+whether the change applies at the next review or after OpenCode restarts. The default reviewer is
+`openai/gpt-6-luna` at `medium` reasoning. To change it:
 
 ```jsonc
 // ~/.config/opencode/permission-reviewer.jsonc
@@ -128,8 +132,27 @@ Restart OpenCode fully after installing or rebuilding, because the host loads pl
 startup. Then ask the agent to run something safe, such as `printf hello`; it should run
 normally. A denied action returns a short reason the agent can act on.
 
+On V2, `enforcementMode`, `escalationMode`, `reviewBudgetMs`, `timeoutMs`, `debug`,
+`systemOneEscalation`, `systemOneDenialReview` and the six confidence thresholds apply at the next
+review after you edit the config file, with no restart; the other settings apply after OpenCode
+restarts. See [Live reload](docs/CONFIGURATION.md#live-reload-v2).
+
 Every `ask` costs one reviewer call, so model spend grows with how much your policy asks. A
 lower reasoning `variant` or a higher `confidenceThreshold` reduces it.
+
+With a System One reviewer, `systemOneSupportingConfidenceThreshold` (default `0.3`),
+`systemOneScopeAlignmentThreshold` (default `0.5`) and
+`systemOneIncompleteEvidenceConfidenceThreshold` (default `0.7`) set the gates for an automatic
+allow. Raising a gate sends more allows on for review, so it adds prompts and escalation calls. A
+project config can raise the gates but not lower them.
+
+A System One provider you run yourself, such as an LLM gateway, is configured with
+`systemOneProvider` in the global file. Requests to that provider are enabled. The endpoint and key
+come from `baseURL` and the environment variable `apiKeyEnv` names, or, when you leave them out,
+from your global OpenCode provider config, read at the reviewer's own isolated location so a
+repository's `opencode.json` is never used. Redirects are errors, and plain `http:` to a non-loopback
+host needs `allowInsecureHTTP`. `doctor` shows the provider and where its key comes from, never the
+key. See [Generic System One provider](docs/CONFIGURATION.md#generic-system-one-provider).
 
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md) covers TUI registration, V2 server connections,
 every option, the trust rules between global and project config, unattended (fail-closed) mode,
