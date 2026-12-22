@@ -217,13 +217,19 @@ the finding, or suppress it on the line with a reason.
 
 ### Audit advisories
 
-The `audit` script ignores one advisory by ID, so the hook still fails on anything new:
+The `audit` script ignores two advisories by ID, so the hook still fails on anything new:
 
 - `GHSA-chp3-j5qr-2vfr` (moderate): cookie attribute injection in `effect` before 4.0.0-beta.103.
   The dev dependency `@opencode-ai/plugin` pins `effect` 4.0.0-beta.83 exactly, up to its latest
   release (1.19.6), and an override would fork the runtime the V1 host shares
   ([Supply chain](SUPPLY-CHAIN.md#the-effect-runtime)). Remove the ignore once
   `@opencode-ai/plugin` ships a fixed `effect`.
+- `GHSA-wp8c-jm64-5g84` (high): denial of service in `parse5` before 8.1.1. It reaches the
+  consumer tree through `@opentui/solid`, `babel-preset-solid` and
+  `babel-plugin-jsx-dom-expressions`, which asks for `parse5` `^7.1.2`, and no 7.x release has the
+  fix. The package smoke test ignores it by the same ID
+  ([Supply chain](SUPPLY-CHAIN.md#known-residual-exposure)). Remove both ignores once
+  `@opentui/solid` resolves a fixed `parse5`.
 
 These root `overrides` exist only to keep the audit passing. Each one sits at the first release
 that fixes its advisories, and issue #128 tracks removing them once upstream allows the fixed
@@ -240,6 +246,9 @@ versions:
   have no 7.x fix. This override crosses the `^7` ranges that `pacote` and `node-gyp` ask for.
   Both come in through the npm install code in `@opencode/util`, which nothing in this repository
   runs: `src/` imports only types from `@opencode/plugin`.
+- `http-cache-semantics` 4.3.0: GHSA-f27v-pv5m-c5g6 (high). `make-fetch-happen`, which the dev
+  dependency `@opencode/plugin` brings in through `pacote` and `sigstore`, asks for `^4.1.1`, so the
+  override stays inside its range.
 
 Overrides apply to this repository's tree only. A consumer install doesn't pull in
 `@opencode-ai/plugin` or `@opencode/plugin`, so none of these packages reaches it

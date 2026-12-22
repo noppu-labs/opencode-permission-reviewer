@@ -42,7 +42,8 @@ actually gets:
 - the exact `@babel/core` version `@opentui/solid` pins (7.29.7, past GHSA-4x5r-pxfx-6jf8), and the
   exact `solid-js` version (1.9.18, whose `seroval` is past every advisory that 1.9.12 carried),
   with nothing importing the SSR renderer `solid-js/web`
-- an `npm audit` gate that fails on any high or critical advisory
+- an `npm audit` gate that fails on any high or critical advisory, except the one listed under
+  [Known residual exposure](#known-residual-exposure)
 
 The root `overrides` in this repository protect the development tree only. npm never applies a
 dependency's overrides to the installing application, which is why the consumer-side guarantees
@@ -50,7 +51,14 @@ are tests against the installed tree itself.
 
 ## Known residual exposure
 
-`npm audit` over a consumer install of the tarball reports no advisory.
+`npm audit` over a consumer install of the tarball reports one advisory: the high
+GHSA-wp8c-jm64-5g84, a denial of service in `parse5` before 8.1.1. `parse5` 7.3.0 comes in through
+`@opentui/solid`, `babel-preset-solid` and `babel-plugin-jsx-dom-expressions`, which asks for
+`^7.1.2`, and no 7.x release has the fix. The plugin uses `parse5` only to check the HTML of JSX
+templates while it compiles TSX source, so the text it parses is source code, never a command, a
+file or a model reply. OpenCode compiles the shipped TSX with its own `babel-preset-solid`. The
+package smoke test and the `audit` script ignore the advisory by ID until `@opentui/solid` resolves
+a fixed `parse5` ([Development](DEVELOPMENT.md#audit-advisories)).
 
 Through 3.6.0, `@opentui/solid` brought `glob` 9.3.5 and `minimatch` 8.0.7 into the consumer tree
 by way of `babel-plugin-module-resolver`, with the moderate GHSA-3g3m-2fjr-6pw4 and

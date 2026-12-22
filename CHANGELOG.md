@@ -184,6 +184,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   requesting tool call, for evidence, the capability analysis and the protected-config check.
 - `explain` reads the stated `workdir`.
 
+### Security
+
+- A root override moves `http-cache-semantics` to 4.3.0, clearing GHSA-f27v-pv5m-c5g6 (high) from
+  the development tree. It comes in only through the dev dependency `@opencode/plugin` and never
+  reaches a consumer install.
+- GHSA-wp8c-jm64-5g84 (`parse5` before 8.1.1, high) is ignored by ID in the audit and in the
+  consumer audit of the package smoke test. `parse5` 7.3.0 reaches consumer installs through
+  `@opentui/solid`'s JSX compiler, which no released version moves to a fixed `parse5`, and it
+  only parses JSX template HTML from TSX source
+  ([Supply chain](docs/SUPPLY-CHAIN.md#known-residual-exposure)).
+
 ## [3.9.3] - 2026-12-19
 
 ### Changed
