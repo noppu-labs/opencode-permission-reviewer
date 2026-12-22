@@ -45,12 +45,12 @@ function continuation(
 ): number | undefined {
   if (segments[index]?.endedBy !== "(") return;
   let depth = 0;
-  for (const [offset, { endedBy }] of segments.slice(index).entries()) {
+  for (let at = index; at < segments.length; at += 1) {
+    const endedBy = segments[at]?.endedBy;
     if (endedBy === "(") depth += 1;
     if (endedBy === ")") depth -= 1;
-    if (depth > 0) continue;
-    const next = index + offset + 1;
-    return segments[next]?.preceding === ")" ? next : undefined;
+    if (depth === 0)
+      return segments[at + 1]?.preceding === ")" ? at + 1 : undefined;
   }
   return;
 }
