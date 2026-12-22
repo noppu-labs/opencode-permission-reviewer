@@ -32,7 +32,7 @@ where it approves something it should not. In scope:
   [docs/CONFIGURATION.md](CONFIGURATION.md)).
 - The reviewer session gaining tools, MCP servers, or repository instructions.
 - Credentials leaking into reviewer evidence, the audit log, or the TUI.
-- The release pipeline: npm publishing, provenance, checksums, and the SBOM.
+- The release pipeline: npm publishing, provenance, the GitHub attestation, checksums, and the SBOM.
 
 A reviewer model that misjudges an action's risk is a known limit of the design, not a
 vulnerability on its own. The plugin checks a decision's consistency, not its semantic
@@ -53,6 +53,14 @@ or `npm ci` (npm 8.15.0 or later), run this in the installing project:
 
 ```sh
 npm audit signatures
+```
+
+From 3.10.1, each release's tarball also has a GitHub build provenance attestation, and its Sigstore
+bundle (`.intoto.jsonl`) is attached to the GitHub Release. To check a tarball downloaded from the
+release, run:
+
+```sh
+gh attestation verify noppu-labs-opencode-permission-reviewer-*.tgz --repo noppu-labs/opencode-permission-reviewer
 ```
 
 The provenance of a release made by this workflow at the tag (automatic, a pushed tag, or a retry

@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - An OpenSSF Scorecard workflow (`.github/workflows/scorecard.yml`) and its README badge.
+- Release tarballs carry a GitHub build provenance attestation, checked with
+  `gh attestation verify`, and the GitHub Release has its Sigstore bundle. The plugin's page shows
+  the command.
 
 ### Changed
 

@@ -437,8 +437,8 @@ Releases are tagged by `.github/workflows/release.yml`; nobody runs `git tag` by
    if `vX.Y.Z` already exists. Otherwise it runs the `quality` and `build` jobs against the merge
    commit as a pre-check. The `tag` job then creates the annotated tag `vX.Y.Z` on that commit
    and dispatches `release.yml` at the tag. This run publishes nothing.
-3. The dispatched run at the tag is the one that publishes to npm with provenance and creates the
-   GitHub Release. Provenance records `refs/tags/vX.Y.Z`.
+3. The dispatched run at the tag is the one that attests the tarball on GitHub, publishes it to npm
+   with provenance and creates the GitHub Release. Provenance records `refs/tags/vX.Y.Z`.
 
 If the pre-check fails, no tag exists. Fix the problem on `develop` and promote again with the same
 version.
