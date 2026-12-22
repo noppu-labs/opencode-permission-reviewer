@@ -175,7 +175,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-effective-commands.ts":
     "5fd0caefe421882d5faa367f9baa7a2b56701f4b",
   "src/modules/analysis/walk/effective-command-walk.ts":
-    "d051de395999de2b5722de221639fb7ed018ef5f",
+    "a1e6a3b3e5fb83b77f36648e23755900201033b9",
   "src/modules/analysis/shell/shell-wrapper-options.ts":
     "22217f6cd35fed60890077e75307f7db4b23d0eb",
   "src/modules/analysis/shell/command-header.ts":
@@ -324,7 +324,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/heredoc/heredoc-operator-scan.ts":
     "575f60cec3ceac759dcbf84741a4707bfae9efb3",
   "src/modules/analysis/capability/command-walk.ts":
-    "1316d495a97965de3d6e971c859ee06ef81f870c",
+    "1711c4c2bbf997d757ba807de75e41679cac82ab",
   "src/modules/analysis/capability/heredoc/heredoc-body-commands.ts":
     "9dd3b6796daabab97c397e5b8ab53c56c4f79b16",
   "src/modules/analysis/capability/heredoc/heredoc-sanitized.ts":

@@ -442,6 +442,23 @@ describe("program paths after a substitution in a command string", () => {
   });
 });
 
+describe("a path that ends a word inside a nested substitution", () => {
+  test.each<[string, CapabilityActionClass]>([
+    ['x="$(cat $(dirname $0)/lib/a.txt)"', "unknown"],
+    ['npm install "$(cat $(pwd)/pkgs.txt)"', "package-management"],
+    ["cat `cat $(pwd)/x.txt`", "unknown"],
+    [`sh -c 'npm install "$(cat $(pwd)/pkgs.txt)"'`, "package-management"],
+  ])("%s runs no program and is %s", (command, actionClass) => {
+    const assessed = assess(command);
+    expect(executes(assessed)).toBe("unknown");
+    expect(assessed.actionClass.value).toBe(actionClass);
+  });
+
+  test("a program path after it, in the same substitution, is counted", () => {
+    expect(executes(assess('x="$(cat $(pwd)/x.txt; ./y.sh)"'))).toBe(true);
+  });
+});
+
 describe("known limits of the program path rule", () => {
   test("a program path as a later word of the command that holds a substitution is not counted", () => {
     expect(executes(assess("sh -c 'echo $(date); x=$(date) ./x.sh'"))).toBe(

@@ -18,7 +18,7 @@ import {
 import { remoteCommandTexts } from "../ssh/ssh-remote-command.ts";
 import { peelEnv } from "./env-readings.ts";
 import { operandTailIndex } from "./operand-tail-index.ts";
-import { commandStringTails } from "./substitution-tail-segments.ts";
+import { continuedSegments } from "./substitution-tail-segments.ts";
 import { walkLimitReached } from "./walk-limits.ts";
 import { reanalysisSegments } from "./walk-reanalysis.ts";
 import type { EnvOptionsReading, WalkLevel, WalkSink } from "./walk-sink.ts";
@@ -133,7 +133,7 @@ function reanalyzeIfPresent(text: string | null, level: WalkLevel): boolean {
 /** Re-lex a command string and walk each of its segments one level deeper. */
 function reanalyze(text: string, level: WalkLevel): void {
   const segments = reanalysisSegments(text, level.sink) ?? [];
-  const tails = commandStringTails(segments);
+  const tails = continuedSegments(segments);
   segments.forEach((segment, index) => {
     const tail = tails.has(segment) || (index === 0 && level.tail);
     walkDeeper(segment.tokens, { ...level, tail });

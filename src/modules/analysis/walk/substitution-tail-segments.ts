@@ -15,7 +15,7 @@ interface LineSegment {
  *  closes. In `cat $(dirname $0)/x.txt` the lexer reads `/x.txt` as a segment
  *  of its own, though it is the rest of an argument. A segment with words
  *  that ends at `(` opens a substitution. The segments lexed from a
- *  substitution's body must be left out. */
+ *  substitution's body must be left out, or be the only ones. */
 export function substitutionTails(
   segments: readonly LineSegment[],
 ): ReadonlySet<number> {
@@ -35,18 +35,24 @@ export function substitutionTails(
   return tails;
 }
 
-/** The same for the segments of a command string, as the segments
- *  themselves. */
-export function commandStringTails(
+/** The segments of one lexed line that continue a word after a substitution.
+ *  Those lexed from the bodies of substitutions follow the segment that holds
+ *  them, so they are read apart from the line's own. */
+export function continuedSegments(
   segments: readonly ShellSegment[],
 ): ReadonlySet<ShellSegment> {
   const line = segments.filter((segment) => !isSubstitutionSegment(segment));
+  const bodies = segments.filter(isSubstitutionSegment);
+  return new Set([...tailsAmong(line), ...tailsAmong(bodies)]);
+}
+
+function tailsAmong(segments: readonly ShellSegment[]): ShellSegment[] {
   const tails = substitutionTails(
-    line.map((segment) => ({
+    segments.map((segment) => ({
       tokens: normalizeShellRedirections(segment.tokens).tokens,
       preceding: segment.precededBy,
       endedBy: segment.endedBy,
     })),
   );
-  return new Set(line.filter((_, index) => tails.has(index)));
+  return segments.filter((_, index) => tails.has(index));
 }
