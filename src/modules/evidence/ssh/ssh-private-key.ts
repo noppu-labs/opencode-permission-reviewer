@@ -1,6 +1,7 @@
 // What the ssh evidence leaves out of redirected files because of private keys.
 
 import { REDACT } from "../../../utils/redact.ts";
+import { isSensitiveContent } from "../files/evidence-content.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
 import type { StdinEvidence } from "./ssh-stdin-source.ts";
 
@@ -8,8 +9,10 @@ import type { StdinEvidence } from "./ssh-stdin-source.ts";
  *  end of the evidence, so a marker in one file could hide the next one. */
 const KEY_MARKER = /-----(?:BEGIN|END) [A-Z ]*PRIVATE KEY/g;
 
+const MARKER_REASON = "private key marker";
+/** Not longer than the content fields it stands for. */
 const HELD_BACK =
-  "the content is not shown because the command involves a private key header";
+  "the content is not shown because a private key or credential may be involved";
 
 /** Whether a private key header or end marker is in the command or a record,
  *  before redaction. The rest of that key may be in a redirected file, where
@@ -30,15 +33,24 @@ export function withoutKeyMarkers(file: FileEvidence): FileEvidence {
     source: "file",
     path: file.path.replace(KEY_MARKER, REDACT("pem")),
     status: "blocked",
-    reason: "private key marker",
+    reason: MARKER_REASON,
   };
+}
+
+/** Whether the file was blocked for its content, which may be a part of a
+ *  private key. The evidence does not tell a key from another credential. */
+export function mayHoldPrivateKey(found: StdinEvidence | undefined): boolean {
+  if (found?.path === undefined) return false;
+  return isSensitiveContent(found) || found.reason === MARKER_REASON;
 }
 
 /** What is known of the file without its content, its size or its hash. */
 export function withoutContent(found: StdinEvidence): StdinEvidence {
   if (found.path === undefined) return found;
-  const { source, path, status, reason } = found;
-  return status === "included" || status === "truncated"
-    ? { source, path, status: "blocked", reason: HELD_BACK }
-    : { source, path, status, ...(reason === undefined ? {} : { reason }) };
+  const { source, path, status, reason, times } = found;
+  const known =
+    status === "included" || status === "truncated"
+      ? { status: "blocked" as const, reason: HELD_BACK }
+      : { status, ...(reason === undefined ? {} : { reason }) };
+  return { source, path, ...known, ...(times === undefined ? {} : { times }) };
 }
