@@ -7,6 +7,14 @@ import { type FileEvidence, sha256 } from "./file-evidence.ts";
 const SENSITIVE_CONTENT =
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\b(?:sk|nvapi)-[A-Za-z0-9_-]{16,}|\b(?:ghp|gho|ghs|ghr|ghu)_[A-Za-z0-9_-]{16,}|\bgithub_pat_[A-Za-z0-9_-]{16,}|\b(?:api[_-]?key|access[_-]?token|password)\s*[:=]\s*["'][^"'\n]{8,}["']/i;
 
+const SENSITIVE_REASON = "possible literal credential or private key";
+
+/** Whether the file was blocked because its content may hold a credential or a
+ *  private key. */
+export function isSensitiveContent({ status, reason }: FileEvidence): boolean {
+  return status === "blocked" && reason === SENSITIVE_REASON;
+}
+
 // A single read is not guaranteed to fill the buffer, so loop until
 // full or EOF. A short total means the file shrank mid-read; the status
 // then reports truncation instead of silently covering fewer
@@ -60,7 +68,7 @@ export function contentEvidence(
       source: "file",
       path,
       status: "blocked",
-      reason: "possible literal credential or private key",
+      reason: SENSITIVE_REASON,
       size,
       includedSha256: sha256(included),
     };

@@ -2,7 +2,7 @@
 
 import { evidenceJson } from "../../../utils/evidence-json.ts";
 import { recordOf, type SshCallEvidence } from "./ssh-call-evidence.ts";
-import { involvesPrivateKey } from "./ssh-private-key.ts";
+import { involvesPrivateKey, mayHoldPrivateKey } from "./ssh-private-key.ts";
 import {
   markedRecordOf,
   REDIRECTED_NOTE,
@@ -31,7 +31,10 @@ export async function evidenceText(
   const room = head.includes(REDIRECTED_NOTE.text) ? maxChars - head.length : 0;
   const notShown = await addRedirected(sources, command, readFile, {
     room,
-    holdBack: room > 0 && involvesPrivateKey(command, records),
+    holdBack:
+      room > 0 &&
+      (involvesPrivateKey(command, records) ||
+        calls.some(({ stdin }) => mayHoldPrivateKey(stdin.piped))),
   });
   const entries = calls.flatMap(redirectedEntries);
   const text = bounded(

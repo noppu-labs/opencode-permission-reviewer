@@ -224,10 +224,13 @@ for one request. Once one does not fit, no more files are opened, and a last lin
 `ssh_redirections_not_shown`, gives the number of redirections left out. When none fits, that line is all
 that is added. The audit holds that number too. Each file is read once for a request.
 
-When a private key header or end marker is in the command or in a record, the redirected files are listed
-without their content, size, hash and signals: the rest of the key may be in one of them, and in a separate
-file it is not always recognised as part of a key. A file that would have been shown has the status
-`blocked` with that reason, and any other keeps its own. When a record holds a header and a part of the
+When a private key header or end marker is in the command, in a record or in a redirected file that is
+read, no redirected file of the request is shown with its content, size, hash or signals: the rest of the
+key may be in one of them, and in a separate file it is not always recognised as part of a key. The same
+goes for a piped or redirected file that is blocked as a possible literal credential or private key, since
+the evidence does not tell the two apart. A file blocked for its path or location does not count. A file
+that would have been shown has the status `blocked` with that reason, and any other keeps its own. When a
+record holds a header and a part of the
 key, the redaction runs to the end of the evidence, so the redirections are only counted.
 
 A redirection is read only when ssh is the command and uses its stdin. It is not read when it is a line

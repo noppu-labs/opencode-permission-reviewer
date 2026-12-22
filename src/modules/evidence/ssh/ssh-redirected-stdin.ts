@@ -8,7 +8,11 @@ import { sentLines } from "../../analysis/ssh/ssh-heredoc-lines.ts";
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import { contentEvidence } from "../files/evidence-content.ts";
 import type { SshCallEvidence } from "./ssh-call-evidence.ts";
-import { withoutContent, withoutKeyMarkers } from "./ssh-private-key.ts";
+import {
+  mayHoldPrivateKey,
+  withoutContent,
+  withoutKeyMarkers,
+} from "./ssh-private-key.ts";
 import { entryOf } from "./ssh-redirected-entries.ts";
 import type { StdinFileReader } from "./ssh-stdin-files.ts";
 import type { StdinEvidence, UnresolvedStdin } from "./ssh-stdin-source.ts";
@@ -32,8 +36,8 @@ const NOT_THE_COMMAND: UnresolvedStdin = {
 /** Adds the redirected sources to their calls while they fit in `room`
  *  characters, and returns the number of redirections left out. After the
  *  first source that does not fit, no more files are opened and the rest are
- *  only counted. With `holdBack` no content is shown. None is a ground for
- *  `deterministicDenial`. */
+ *  only counted. No content is shown with `holdBack`, or when one of the files
+ *  opened may hold a private key. None is a ground for `deterministicDenial`. */
 export async function addRedirected(
   pending: readonly CallSource[],
   command: string,
@@ -42,6 +46,8 @@ export async function addRedirected(
 ): Promise<number> {
   const isSent = sentLines(command);
   let left = room;
+  let held = holdBack;
+  let notShown = 0;
   for (const [shown, one] of pending.entries()) {
     const { call } = one;
     const found =
@@ -49,14 +55,15 @@ export async function addRedirected(
         ? // biome-ignore lint/performance/noAwaitInLoops: a file is opened only when the ones before it left room
           await sourceEvidence(one.source, call.segment, readFile, isSent)
         : undefined;
+    held ||= mayHoldPrivateKey(found);
     const evidence =
-      found && fitted(holdBack ? withoutContent(found) : found, one, left);
+      found && fitted(held ? withoutContent(found) : found, one, left);
     if (evidence === undefined) {
-      const notShown = pending
+      notShown = pending
         .slice(shown)
         .reduce((sum, { times }) => sum + times, 0);
       call.notShown = notShown;
-      return notShown;
+      break;
     }
     // A file is cut only to fill the room.
     left =
@@ -65,7 +72,15 @@ export async function addRedirected(
         : left - sizeOf(call.number, evidence);
     call.redirected.push(evidence);
   }
-  return 0;
+  if (held) holdBackShown(pending);
+  return notShown;
+}
+
+/** Takes the content also from the files before the one that may hold a key.
+ *  The room this frees is not used. */
+function holdBackShown(pending: readonly CallSource[]): void {
+  for (const { call } of pending.slice(0, MAX_SOURCES))
+    call.redirected = call.redirected.map(withoutContent);
 }
 
 /** One source of a call, with the number of redirections that name it. */

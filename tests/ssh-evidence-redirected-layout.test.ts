@@ -22,7 +22,7 @@ const SCRIPT = "echo redirected-text\n";
 const HELD_BACK = {
   status: "blocked",
   reason:
-    "the content is not shown because the command involves a private key header",
+    "the content is not shown because a private key or credential may be involved",
 };
 
 /** Text with the characters of a key body, the same in every run. */
@@ -339,6 +339,118 @@ describe("a private key header in a record", () => {
         stdinReason: "redirections into ssh that the evidence does not show: 2",
       },
     ]);
+  });
+});
+
+describe("a file that is blocked for its content", () => {
+  const SENSITIVE = {
+    status: "blocked",
+    reason: "possible literal credential or private key",
+  };
+  const HEADERS: Array<[string, string]> = [
+    ["RSA", header("RSA ")],
+    ["EC", header("EC ")],
+    ["OPENSSH", header("OPENSSH ")],
+    ["plain", header("")],
+    // The evidence does not tell a credential from a key.
+    ["credential", `password="${"x".repeat(12)}"`],
+  ];
+  const cases = HEADERS.flatMap(([name, text]) =>
+    [
+      "cat header | ssh h1 bash < body",
+      "cat header | ssh h1 bash; ssh h2 bash < body",
+      "ssh h2 bash < body; cat header | ssh h1 bash",
+      "ssh h1 bash < header < body",
+      "ssh h1 bash < body < header",
+      "ssh h1 bash < header; ssh h2 bash < body",
+      "ssh h2 bash < body; ssh h1 bash < header",
+      "cat z.sh | ssh h1 bash < body < body < z.sh < header",
+    ].map((command) => ({ name, text, command })),
+  );
+
+  test.each(cases)(
+    "$name in $command: no redirected content is shown",
+    async ({ text: headerText, command }) => {
+      await write("header", `${headerText}\n`);
+      const plain = await enrich(command.replaceAll(/ < [^\s;]+/g, ""));
+      for (const lines of Object.values(BODIES)) {
+        await write("body", `${lines.join("\n")}\n`);
+        const { text, audit } = await enrich(command);
+        expect(lines.filter((line) => line && text.includes(line))).toEqual([]);
+        const { records, redirected } = split(text);
+        const ofRecord = ({ signals: _signals, ...record }: Entry): unknown =>
+          record;
+        expect(unmarked(records).map(ofRecord)).toEqual(
+          split(plain.text).records.map(ofRecord),
+        );
+        for (const entry of redirected) {
+          const isHeader = entry.path?.endsWith("header") === true;
+          const shown = isHeader ? SENSITIVE : HELD_BACK;
+          expect(entry).toEqual({
+            kind: "ssh-redirected-stdin",
+            call: expect.any(Number),
+            source: "file",
+            path: expect.any(String),
+            ...shown,
+            ...(command.includes("< body < body") &&
+            entry.path?.endsWith("body")
+              ? { times: 2 }
+              : {}),
+          });
+        }
+        const sources = audit.flatMap((one) => [
+          one,
+          ...(one.otherStdin ?? []),
+        ]);
+        expect(
+          sources.find(({ stdinSource }) => stdinSource?.endsWith("/body")),
+        ).toMatchObject({
+          stdinStatus: HELD_BACK.status,
+          stdinReason: HELD_BACK.reason,
+        });
+      }
+    },
+  );
+
+  test("a file with a marker of another kind holds back the ones before it", async () => {
+    await write("body", `${LINES.join("\n")}\n`);
+    const { redirected } = split(
+      (await enrich("ssh h1 bash < body; ssh h2 bash < PGP.sh < z.sh")).text,
+    );
+    expect(redirected.map(({ reason }) => reason)).toEqual([
+      HELD_BACK.reason,
+      "private key marker",
+      HELD_BACK.reason,
+    ]);
+  });
+
+  test("it counts also where its own entry does not fit", async () => {
+    await write("header", `${header("RSA ")}\n`);
+    await write("body", `${LINES.join("\n")}\n`);
+    const fits = (await enrich("ssh h1 bash < body")).text.length;
+    const seen = new Set<string>();
+    for (let max = fits - 300; max < fits + 400; max += 10) {
+      const { text, audit } = await enrich("ssh h1 bash < body < header", max);
+      const [json = "", count = ""] = text.split("\n<");
+      const [entry] = split(json).redirected;
+      seen.add(`${entry?.status ?? "none"}${count === "" ? "" : ", counted"}`);
+      expect(json.length).toBeLessThanOrEqual(max + "SSH_ANALYSIS\n".length);
+      expect(audit[0]?.stdinStatus).toBe(entry?.status ?? "truncated");
+    }
+    expect(seen).toContain("blocked, counted");
+    expect(seen).toContain("blocked");
+  });
+
+  test.each([
+    "cat .env | ssh h1 bash < deploy.sh",
+    "ssh h1 bash < deploy.sh < .env",
+    "ssh h1 bash < .env < deploy.sh",
+    "ssh h1 bash < deploy.sh < /etc/hosts < missing.sh < folder",
+  ])("%s: a file blocked for its path holds nothing back", async (command) => {
+    const { redirected } = split((await enrich(command)).text);
+    expect(redirected).toContainEqual(
+      expect.objectContaining({ status: "included", content: SCRIPT }),
+    );
   });
 });
 
