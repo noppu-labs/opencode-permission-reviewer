@@ -218,10 +218,10 @@ command, which starts a login shell. It is not set when another command or a red
 remote command supplies the interpreter's stdin, or when ssh does not pass its stdin on (`-n`, `-f`,
 `-N`).
 
-Some forms are not read: a nested command string with several commands (`sh -c 'cd /srv && bash'`),
-and a redirection into a group around ssh (`(ssh h bash) < p.sh`, `{ ssh h bash; } < p.sh`). A remote
-command that ends in an interpreter and `-` always counts when something supplies the stdin or a
-`cat` pipes a file into ssh.
+Some forms are not read: a nested command string with several commands (`sh -c 'cd /srv && bash'`), a
+remote interpreter that takes a process substitution (`bash -s <(cmd)`), and a redirection into a
+group around ssh (`(ssh h bash) < p.sh`, `{ ssh h bash; } < p.sh`). A remote command that ends in an
+interpreter and `-` always counts when something supplies the stdin or a `cat` pipes a file into ssh.
 
 ### Verified remote shell scripts
 
