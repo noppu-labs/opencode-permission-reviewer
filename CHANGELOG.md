@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A built-in System One provider, `opencode-go`, reviews with OpenCode Go's decision models on a Go
+  subscription, for example `opencode-go/jev-1.16`
+  ([#244](https://github.com/noppu-labs/opencode-permission-reviewer/issues/244)). Set
+  `OPENCODE_API_KEY` in the OpenCode server environment. `jev-<n>`, `gemini-decision-<n>` and
+  `gpt-…-decision` models are matched by family; other Go models stay chat reviewers.
 - A fifth benchmark round (2026-12-22) adds `liquid/d1.3`, `typesafe/jev-1.16`,
   `google/gemini-decision-2`, `perplexity/guardian-1-decider`, `nvidia/nemotron-3.5-decision-8b`,
   `celeris/celeris-1.1-decision` and `levanto/sage2`, alone and with DeepSeek V4.1 Flash high, to
@@ -21,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A `systemOneProvider` with `providerID: "opencode-go"`, the only way to use OpenCode Go's decision
+  models before, no longer applies to them: the built-in provider takes priority, and a config
+  warning says the setting is inactive. If its key came from another variable or from OpenCode's own
+  provider settings, reviews fail with "Missing OPENCODE_API_KEY" until you set that variable. You
+  can then remove `systemOneProvider`.
+- When `systemOneProvider.apiKeyEnv` is `OPENCODE_API_KEY`, the config warning names both built-in
+  providers that use it, `opencode` and `opencode-go`.
 - Benchmark costs use regular prices, without temporary discounts. This raises the published cost of
   `cloudflare/clef`, `heygen/heygen-decision-1` and `upstage/solar-decide-flash`.
 - The README shows the decision-model chart in a new Benchmarks section.
