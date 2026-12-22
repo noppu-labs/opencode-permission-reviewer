@@ -95,15 +95,24 @@ function isForSsh(words: readonly ShellToken[], depth = 0): boolean {
   analyzeSegmentRedirections({ tokens: [...words] }, undefined, heads);
   const here = heads.filter(({ remote }) => !remote);
   const last = here.at(-1);
-  if (last === undefined || here.some(({ head }) => head === "ssh"))
-    return true;
+  if (last === undefined || here.some(startsOrMayStartSsh)) return true;
   const command = last.tokens.slice(last.index);
   const inside = depth < MAX_INSIDE ? commandInside(command) : undefined;
   if (inside !== undefined) return isForSsh(inside, depth + 1);
   return !(readsItself(last.head, command) || sudoStartsShell(last));
 }
 
-/** Whether the command is known to start no other with its stdin. */
+/** An interpreter with a script or code of its own may start its arguments:
+ *  `bash retry.sh ssh h bash`. A last word ssh has no host to go to. */
+function startsOrMayStartSsh({ head, tokens, index }: PeeledHead): boolean {
+  if (head === "ssh") return true;
+  if (!INTERPRETERS.has(interpreterFamily(head))) return false;
+  const command = tokens.slice(index);
+  return command.slice(1, -1).some(isSsh) && !runsStdinAsCode(command);
+}
+
+/** Whether the command reads its stdin itself, once it is known to start no ssh
+ *  among its words. */
 function readsItself(head: string, command: readonly ShellToken[]): boolean {
   return (
     INTERPRETERS.has(interpreterFamily(head)) ||
