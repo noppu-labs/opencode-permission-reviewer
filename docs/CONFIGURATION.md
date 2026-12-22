@@ -474,6 +474,9 @@ Any other key, `description` and `enabled` included, is not recognised:
   there. A warning on stderr says how many such rules there are, and the run is not degraded. Plugin
   options in `opencode.json` are treated the same way, without the warning.
 
+Rules load at startup. On V2, an edit to a rule is checked and reported at once, but the rules in force
+stay those of startup until you restart OpenCode; see [Live reload](#live-reload-v2).
+
 `source` is `"global"` in the global config and `"inline"` in trusted inline options, and a rule
 without it is dropped there. In the project config you can leave it out: it is always set to
 `"project"`.

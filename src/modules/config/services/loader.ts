@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import {
   countProjectRuleIssues,
-  UNKNOWN_KEY_KEPT,
+  UNKNOWN_KEY_IGNORED,
 } from "../models/config-policy-rules.ts";
 import { resolveSystemOneProvider } from "../models/system-one-provider-config.ts";
 import { DEFAULT_CONFIG, resolveConfig } from "./config.ts";
@@ -91,7 +91,7 @@ export function loadResolvedConfig(
   }
   if (projectRules.unknownKey > 0) {
     console.warn(
-      `permission-reviewer: ${projectRules.unknownKey} policy rule(s) in the project config ${UNKNOWN_KEY_KEPT}`,
+      `permission-reviewer: ${projectRules.unknownKey} policy rule(s) in the project config ${UNKNOWN_KEY_IGNORED}`,
     );
   }
   if (degraded.length > 0) out.configDegraded = degraded;

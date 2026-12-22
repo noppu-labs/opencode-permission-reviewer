@@ -101,13 +101,14 @@ export function resolvePolicyRules(value: unknown): PolicyRule[] {
     .filter((rule): rule is PolicyRule => rule !== null);
 }
 
-/** Ends each message about the `unknownKey` count. */
-export const UNKNOWN_KEY_KEPT =
-  "have a key that is not recognised; each applies as if the key were not there";
+/** Ends each message about the `unknownKey` count. It does not say that the
+ *  rules apply: a live reload reports them, but rules load at startup. */
+export const UNKNOWN_KEY_IGNORED =
+  "have a key that is not recognised and was ignored";
 
 export interface RuleIssues {
   dropped: number;
-  /** Rules that apply despite an unrecognised key. */
+  /** Rules kept despite an unrecognised key. */
   unknownKey: number;
 }
 
@@ -125,8 +126,10 @@ export function countRuleIssues(value: unknown): RuleIssues {
 }
 
 /** The degradation entries for a trusted layer's policyRules. */
-export function ruleDegradation(value: unknown, layer: string): string[] {
-  const { dropped, unknownKey } = countRuleIssues(value);
+export function ruleDegradation(
+  { dropped, unknownKey }: RuleIssues,
+  layer: string,
+): string[] {
   const entries: string[] = [];
   if (dropped > 0)
     entries.push(
@@ -134,7 +137,7 @@ export function ruleDegradation(value: unknown, layer: string): string[] {
     );
   if (unknownKey > 0)
     entries.push(
-      `${unknownKey} policy rule(s) from ${layer} ${UNKNOWN_KEY_KEPT}`,
+      `${unknownKey} policy rule(s) from ${layer} ${UNKNOWN_KEY_IGNORED}`,
     );
   return entries;
 }

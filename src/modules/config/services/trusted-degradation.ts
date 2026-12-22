@@ -5,7 +5,7 @@ import type {
 import {
   countRuleIssues,
   ruleDegradation,
-  UNKNOWN_KEY_KEPT,
+  UNKNOWN_KEY_IGNORED,
 } from "../models/config-policy-rules.ts";
 import { systemOneProviderIssue } from "../models/system-one-provider-config.ts";
 import type { ConfigLayer } from "./layer-read.ts";
@@ -162,20 +162,20 @@ export function globalLayerDegradation(
       invalidEscalationReviewer(layer.raw, "global", systemOneProvider),
     ),
   ];
-  const { dropped, unknownKey } = countRuleIssues(layer.raw.policyRules);
-  if (dropped > 0) {
+  const rules = countRuleIssues(layer.raw.policyRules);
+  if (rules.dropped > 0) {
     console.warn(
-      `permission-reviewer: ${dropped} policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed`,
+      `permission-reviewer: ${rules.dropped} policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed`,
     );
   }
-  if (unknownKey > 0) {
+  if (rules.unknownKey > 0) {
     console.warn(
-      `permission-reviewer: ${unknownKey} policy rule(s) in the global config ${UNKNOWN_KEY_KEPT}, and automatic approval stays disabled until they are fixed`,
+      `permission-reviewer: ${rules.unknownKey} policy rule(s) in the global config ${UNKNOWN_KEY_IGNORED}; automatic approval stays disabled until they are fixed`,
     );
   }
   return [
     ...degraded,
-    ...ruleDegradation(layer.raw.policyRules, "the global config"),
+    ...ruleDegradation(rules, "the global config"),
     ...warnUntilFixed(invalidSystemOneProvider(layer.raw, "global")),
     ...warnUntilFixed(invalidModes(layer.raw, "global")),
   ];
@@ -192,7 +192,10 @@ export function inlineDegradation(
   if (inlineTrust !== "trusted") return [];
   if (inlineOptions === undefined) return [];
   return [
-    ...ruleDegradation(inlineOptions.policyRules, "inline config"),
+    ...ruleDegradation(
+      countRuleIssues(inlineOptions.policyRules),
+      "inline config",
+    ),
     ...invalidModel(inlineOptions, "inline"),
     ...invalidEscalationReviewer(inlineOptions, "inline", systemOneProvider),
     ...invalidSystemOneProvider(inlineOptions, "inline"),

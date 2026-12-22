@@ -12,10 +12,9 @@ const GLOBAL_WARNING =
 const INLINE_ENTRY =
   "1 policy rule(s) from inline config were dropped by validation";
 
-const KEPT =
-  "a key that is not recognised; each applies as if the key were not there";
+const KEPT = "a key that is not recognised and was ignored";
 const GLOBAL_KEPT_ENTRY = `1 policy rule(s) from the global config have ${KEPT}`;
-const GLOBAL_KEPT_WARNING = `permission-reviewer: 1 policy rule(s) in the global config have ${KEPT}, and automatic approval stays disabled until they are fixed`;
+const GLOBAL_KEPT_WARNING = `permission-reviewer: 1 policy rule(s) in the global config have ${KEPT}; automatic approval stays disabled until they are fixed`;
 const INLINE_KEPT_ENTRY = `1 policy rule(s) from inline config have ${KEPT}`;
 
 function rule(source: string, effect = "deny", id = "r"): object {
@@ -27,7 +26,7 @@ function projectDropped(count: number): string {
 }
 
 function projectUnknownKey(count: number): string {
-  return `permission-reviewer: ${count} policy rule(s) in the project config have a key that is not recognised; each applies as if the key were not there`;
+  return `permission-reviewer: ${count} policy rule(s) in the project config have ${KEPT}`;
 }
 
 /** The route for a request that deletes nothing. */

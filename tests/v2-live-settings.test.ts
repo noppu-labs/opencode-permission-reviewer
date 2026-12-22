@@ -24,6 +24,7 @@ import {
   loadResolvedConfig,
   setGlobalConfigPathForTests,
 } from "../src/modules/config/services/loader.ts";
+import { evaluatePolicy } from "../src/modules/policy/policy-engine.ts";
 import type { ReviewUiStatus } from "../src/modules/status/models/ui-protocol.ts";
 import { decision } from "./helpers.ts";
 import { until } from "./poll-until.ts";
@@ -492,4 +493,64 @@ test("a live timeoutMs changes the derived budget for the next review", () => {
   expect(reviewBudgetMs(edited)).toBe(
     reviewBudgetMs(resolveConfig({ timeoutMs: 90_000 })),
   );
+});
+
+test("a rule with an unrecognised key is reported on reload and used after a restart", () => {
+  const directory = tempDir("v2-rule-reload-");
+  const path = join(directory, "global.jsonc");
+  const { warnings, restore } = captureWarnings();
+  setGlobalConfigPathForTests(path);
+  const write = (policyRules: object[]): void =>
+    writeFileSync(
+      path,
+      JSON.stringify({ enforcementMode: "enforce", policyRules }),
+    );
+  /** One server run: its startup config with the live settings applied. */
+  const run = (): (() => ReviewerConfig) => {
+    const load = (): ReviewerConfig => loadResolvedConfig({}, directory);
+    const startup = load();
+    const source = createLiveSettingsSource(
+      load,
+      [{ label: "global", path }],
+      () => startup,
+    );
+    const server = {
+      config: startup,
+      brakeSettings: { current: () => DEFAULT_EMERGENCY_BRAKE },
+      liveSettings: source,
+    };
+    return () => reviewConfig(server);
+  };
+  const route = (config: ReviewerConfig): string =>
+    evaluatePolicy(undefined, undefined, config, config.policyRules).finalRoute;
+  try {
+    write([]);
+    const running = run();
+    expect(route(running())).toBe("review");
+    expect(running().configDegraded).toBeUndefined();
+    write([
+      {
+        id: "r",
+        source: "global",
+        effect: "deny",
+        reason: "why",
+        description: "text",
+      },
+    ]);
+    const edited = running();
+    const entry =
+      "1 policy rule(s) from the global config have a key that is not recognised and was ignored";
+    expect(edited.configDegraded).toEqual([entry]);
+    expect(warnings).toEqual([
+      "permission-reviewer: 1 policy rule(s) in the global config have a key that is not recognised and was ignored; automatic approval stays disabled until they are fixed",
+    ]);
+    expect(route(edited)).toBe("review");
+    const restarted = run()();
+    expect(route(restarted)).toBe("deny");
+    expect(restarted.configDegraded).toEqual([entry]);
+  } finally {
+    restore();
+    setGlobalConfigPathForTests(undefined);
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
