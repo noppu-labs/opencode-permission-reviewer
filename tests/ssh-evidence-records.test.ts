@@ -267,3 +267,18 @@ describe("ssh stdin signal for versioned interpreters", () => {
     );
   });
 });
+
+describe("secretReadHint after a reader's spaces", () => {
+  test.each([
+    ["cat   /srv/app-token", true],
+    ["cat \t credentials", true],
+    ["cat a; cat   secret.txt", true],
+    ["cat    notes.txt", false],
+    ["cat   a; echo token", false],
+    ["cat   a\necho token", false],
+  ])("%p", async (remote, secretReadHint) => {
+    expect((await enrich(`ssh h '${remote}'`)).text).toContain(
+      `"secretReadHint": ${secretReadHint}`,
+    );
+  });
+});
