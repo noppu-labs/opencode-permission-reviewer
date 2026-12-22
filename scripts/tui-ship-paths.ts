@@ -1,7 +1,6 @@
-/** The raw TypeScript sources under src/ that ship in dist/tui, read by both
- *  scripts/copy-tui.ts and the package test. The host compiles them at runtime,
- *  so every runtime module they import must be listed here as well. Importing
- *  this file has no side effects. */
+/** The raw TypeScript sources under `src/` that ship in `dist/tui`. The host
+ *  compiles them at runtime, so their relative runtime imports must be listed
+ *  too. Kept apart from `copy-tui.ts`, which rebuilds `dist/tui` on import. */
 export const TUI_SHIP_PATHS: readonly string[] = [
   "tui.tsx",
   "ui/components.tsx",
