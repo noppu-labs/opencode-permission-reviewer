@@ -51,11 +51,10 @@ export function sshStdinUse(
 
 /** Whether an expansion in `word` may go on in the next words, which are then
  *  no options. Quotes and escapes are gone from the words, so where it ends
- *  is not known: any backtick counts, and any bracket but a plain `${NAME}`
- *  or a `$(…)` of one word. The `}` of `${X:-}` may be a quoted one. */
+ *  is not known: a bracket that seems to close it may be a quoted one. Only
+ *  `$NAME` and `${NAME}` are sure to be whole. */
 function mayBeSplit(word: string): boolean {
-  const open = word.replace(/\$\{\w+\}|\$\([^()]*\)/g, "");
-  return open.includes("`") || /\$[{[(]/.test(open);
+  return /`|\$[[(]|\$\{(?!\w+\})/.test(word);
 }
 
 /** An empty command starts a login shell, which runs its stdin. A command

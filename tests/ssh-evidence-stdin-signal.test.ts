@@ -385,7 +385,6 @@ describe("options of ssh that hold an expansion", () => {
     ["-$QUIET", true],
     ["-$W", true],
     ["-$O$n", true],
-    ['"-v$(echo N)"', true],
     ["-p$PORT", true],
     ["-l$USER", true],
     ["-o$SETTING", true],
@@ -432,6 +431,11 @@ describe("options of ssh that hold an expansion", () => {
     "ssh ${X:-\\} -n } h",
     'ssh "${X:-"a -n"}" h',
     'ssh "a$(echo "b -n c")"',
+    'ssh "$(cat host)"',
+    'ssh "-v$(echo N)" h',
+    'ssh h "-v$(echo N)"',
+    'ssh "$(echo \\)"a -n x -f y -f")" -T h',
+    `ssh -T$N h -o"$(a \\)'-f -W a:1' "x -f y b c echo")"`,
   ])("%s: only an interpreter with a - counts", async (ssh) => {
     const dash = await executesStdin(`cat p.sh | ${ssh} python3 -`);
     const bare = await executesStdin(`cat p.sh | ${ssh} bash`);
@@ -442,7 +446,7 @@ describe("options of ssh that hold an expansion", () => {
     ["ssh h -v$(echo N) python3 -", true],
     ["ssh h -v$(echo -n x) bash", true],
     ["ssh $(head -n 1 hosts) bash", true],
-    ['ssh "$(head -n 1 hosts)" bash', true],
+    ["ssh $(head -n 1 hosts) python3 -", true],
     ["ssh ${HOST} bash", true],
     ["ssh -p${PORT} h bash", true],
     ["ssh -n ${HOST} python3 -", false],
