@@ -229,6 +229,13 @@ describe("System One providers", () => {
     ).toBe("opencode-go/deepseek-v4-flash");
   });
 
+  test("OpenCode Go accepts a dated response model", () => {
+    const config = resolveConfig({ model: "opencode-go/jev-1.16" });
+    expect(
+      parseSystemOneReview(withModel("jev-1.16-20261201"), config),
+    ).toBeDefined();
+  });
+
   test("accepts Liquid and Baseten models by family", () => {
     for (const model of [
       "liquid-ai/d1",
