@@ -341,6 +341,7 @@ describe("a redirection in a heredoc body sent to the far side", () => {
     "sudo bash retry.sh ssh h bash",
     "sh wait-for-it.sh db:5432 -- ssh h bash",
     "python3 retry.py ssh h bash",
+    "python3.12 retry.py ssh h bash",
     "python3 -m retry ssh h bash",
     "node run.js ssh h bash",
     "perl -e 'alarm shift; exec @ARGV' 10 ssh h bash",
