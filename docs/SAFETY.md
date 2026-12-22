@@ -411,16 +411,23 @@ without `--worktree`, `git rm --cached`, a dry run, or `git checkout -b`. A path
 work tree (`:/AGENTS.md`, `:(top)AGENTS.md`) is checked as if the directory were unknown, because the
 command does not say where the top is. So `git restore :/AGENTS.md` goes to you inside a project too.
 The same holds when something may move the work tree: `--git-dir`, `--work-tree`, a `core.worktree`
-setting, or `GIT_DIR` or `GIT_WORK_TREE` set for the command. Where the text cannot show that one of
-these is only mentioned, it counts as set: anywhere in the line except in another plain `git` command
-that is not `git config`, so `echo $GIT_DIR; git restore AGENTS.md` goes to you and
-`git commit -m 'explain GIT_DIR' && git restore AGENTS.md` does not.
+setting, or `GIT_DIR` or `GIT_WORK_TREE` set for the command. Where the text cannot show that a
+variable or the setting is only mentioned, it counts as set for every command in the line. Only a
+plain `git` command is read more closely: a variable set before it is for that command, and a mention
+in its arguments is ignored. So `echo $GIT_DIR; git restore AGENTS.md` goes to you and
+`git commit -m 'explain GIT_DIR' && git restore AGENTS.md` does not. `git config`, `git init` and
+`git clone` can save the work tree, and `git rebase`, `git bisect`, `git submodule` and
+`git filter-branch` can run commands that do. A variable, option or setting in one of those counts for
+every command in the line, even if it only reads (`git config --get core.worktree`). A work tree that
+the same command writes straight into `.git/config` or another configuration file, and a Git alias
+given with `-c alias.x=...`, are not seen.
 
 A pathspec is read as Git reads it: `'AGENTS\.md'` names `AGENTS.md`, unless `:(literal)` or
-`--literal-pathspecs` is used (the variable `GIT_LITERAL_PATHSPECS` is not taken into account). A
-glob is matched as a shell glob, where `*` stays within one directory level; in Git it can cross
-levels. In `git -C ~/x`, as in any path written with `~`, the home directory is the real one, even if
-the command changed `HOME`.
+`--literal-pathspecs` is used (the variable `GIT_LITERAL_PATHSPECS` is not taken into account). With
+those, only a glob the shell expands, one that is not quoted, counts as a glob. A glob is matched as
+a shell glob, where `*` stays within one directory level; in Git it can cross levels. In `git -C
+~/x`, as in any path written with `~`, the home directory is the real one, even if the command
+changed `HOME`.
 
 When the directory cannot be tracked (`cd -`, a bare `cd`, `popd`, a variable or substitution as
 the `cd` argument, a loop, a command string such as `sh -c '...'` that changes directory, a wrapper

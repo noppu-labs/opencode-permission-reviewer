@@ -5,8 +5,8 @@ import { directoryDestinationWrites } from "./directory-destination-writes.ts";
 import { longOption } from "./getopt-long-option.ts";
 import {
   type GitNamedPath,
-  literalPath,
   pathspecPath,
+  pathspecWord,
 } from "./git-pathspec.ts";
 import { literalWord, type OptionSpec, scanOptions } from "./option-scan.ts";
 
@@ -46,7 +46,7 @@ const REMOVE_AND_MOVE: OptionSpec = {
 };
 const PATHSPEC_TARGETS: ReadonlyMap<
   string,
-  (args: readonly ShellToken[]) => readonly string[]
+  (words: readonly string[]) => readonly string[]
 > = new Map([
   ["restore", restoreTargets],
   ["checkout", checkoutTargets],
@@ -62,22 +62,19 @@ export function gitNamedPaths(
   const args = cmd.slice(index + 1);
   if (sub === "mv")
     return moveTargets(args).map((path) => ({ path, top: false }));
-  const pathspecs = PATHSPEC_TARGETS.get(sub)?.(args) ?? [];
-  if (literalPathspecs(valuesOf(cmd.slice(0, index))))
-    return pathspecs.map((path) => ({ path: literalPath(path), top: false }));
+  const literal = literalPathspecs(cmd.slice(0, index));
+  const words = args.map((token) => pathspecWord(token, literal));
+  const pathspecs = PATHSPEC_TARGETS.get(sub)?.(words) ?? [];
+  if (literal) return pathspecs.map((path) => ({ path, top: false }));
   return pathspecs.flatMap((pathspec) => pathspecPath(pathspec) ?? []);
 }
 
-function literalPathspecs(globals: readonly string[]): boolean {
+function literalPathspecs(before: readonly ShellToken[]): boolean {
+  const globals = before.map(({ value }) => value);
   return (
     globals.lastIndexOf("--literal-pathspecs") >
     globals.lastIndexOf("--no-literal-pathspecs")
   );
-}
-
-/** Git expands a quoted glob in a pathspec itself, so the words keep it. */
-function valuesOf(tokens: readonly ShellToken[]): string[] {
-  return tokens.map(({ value }) => value);
 }
 
 /** `scanOptions` for git, where every word after `--end-of-options` is an
@@ -94,15 +91,14 @@ function scanGitOptions(
   return { operands: [...operands, ...words.slice(end + 1)], seen };
 }
 
-function restoreTargets(args: readonly ShellToken[]): readonly string[] {
-  const { operands, seen } = scanGitOptions(valuesOf(args), RESTORE);
+function restoreTargets(words: readonly string[]): readonly string[] {
+  const { operands, seen } = scanGitOptions(words, RESTORE);
   return seen.has("S") && !seen.has("W") ? [] : operands;
 }
 
 /** Without `--` the first operand may be a branch or a path, and is read as
  *  both. Git takes no path with an option that makes or detaches a branch. */
-function checkoutTargets(args: readonly ShellToken[]): readonly string[] {
-  const words = valuesOf(args);
+function checkoutTargets(words: readonly string[]): readonly string[] {
   const end = words.indexOf("--");
   const before = end === -1 ? words : words.slice(0, end);
   const { operands, seen } = scanGitOptions(before, CHECKOUT);
@@ -128,8 +124,8 @@ function staysOn(
   return scanGitOptions(words.slice(off + 1), CHECKOUT).seen.has(key);
 }
 
-function removeTargets(args: readonly ShellToken[]): readonly string[] {
-  const { operands, seen } = scanGitOptions(valuesOf(args), REMOVE_AND_MOVE);
+function removeTargets(words: readonly string[]): readonly string[] {
+  const { operands, seen } = scanGitOptions(words, REMOVE_AND_MOVE);
   const indexOnly = seen.has("cached") && !seen.has("no-cached");
   return indexOnly || isDryRun(seen) ? [] : operands;
 }

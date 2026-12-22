@@ -455,6 +455,69 @@ describe("pathspec escapes, negated options and what moves the work tree", () =>
   });
 });
 
+describe("saved work trees, shell globs and variable names", () => {
+  test.each([
+    "cd ../.. && git --literal-pathspecs restore AGENT*.md",
+    "cd ../.. && git --literal-pathspecs restore AGENT[S].md",
+    "cd ../.. && git --literal-pathspecs restore A?ENTS.md",
+    "git -C ../.. --literal-pathspecs checkout HEAD~1 -- {AGENTS,CLAUDE}.md",
+    "git -C ../.. checkout HEAD~1 -- ':(literal)'{AGENTS,CLAUDE}.md",
+    "git restore ':(top,literal)'{AGENTS,CLAUDE}.md",
+    "GIT_DIR=.git git config core.worktree ~; git restore -s HEAD AGENTS.md",
+    "GIT_WORK_TREE=x git config core.worktree ~ && git restore AGENTS.md",
+    "GIT_DIR=.git GIT_WORK_TREE=~ git init -q && git checkout HEAD -- AGENTS.md",
+    "GIT_DIR=.git GIT_WORK_TREE=~ git init-db && git restore AGENTS.md",
+    "git --git-dir=.git --work-tree=~ init -q && git restore AGENTS.md",
+    "git --git-dir=.git --work-tree=~ init -q && GIT_CONFIG_GLOBAL=/dev/null git restore AGENTS.md",
+    "sudo git --git-dir .git --work-tree ~ init -q && git restore AGENTS.md",
+    "sh -c 'git --git-dir=.git --work-tree=~ init -q; git restore AGENTS.md'",
+    "GIT_WORK_TREE=/h/u/n git clone u x && git restore AGENTS.md",
+    "git config Core.WorkTree /h/u && git restore AGENTS.md",
+    "git $OPTIONS config core.worktree /h/u && git restore AGENTS.md",
+    "git rebase --exec 'GIT_DIR=.git git config core.worktree ~' x; git restore AGENTS.md",
+    "git submodule foreach 'git config core.worktree ~'; git restore AGENTS.md",
+    "git bisect run git config core.worktree ~; git restore AGENTS.md",
+    "git filter-branch --tree-filter 'git config core.worktree ~'; git restore AGENTS.md",
+    "git submodule foreach 'git --git-dir=.git --work-tree=~ init'; git restore AGENTS.md",
+  ])("routed: %s", (command) => {
+    expect(reaches(command)).toBe(true);
+  });
+
+  test.each([
+    [
+      "cd ../.. && git --literal-pathspecs restore 'AGENT*.md'",
+      "cd ../.. && git --literal-pathspecs restore 'AGENT'*.md",
+    ],
+    [
+      "cd ../.. && git --literal-pathspecs restore 'AGENT[S].md'",
+      "cd ../.. && git --literal-pathspecs restore AGENT[S].md",
+    ],
+    [
+      "git restore ':(top,literal)'AGENT*.md",
+      "git restore ':(top,literal)'AGENTS.md",
+    ],
+    [
+      "cd ../.. && git restore ':(literal){AGENTS,CLAUDE}.md'",
+      "cd ../.. && git restore ':(literal)'{AGENTS,CLAUDE}.md",
+    ],
+    ...[
+      "GIT_DIR=.git GIT_WORK_TREE=~ git add x && git checkout AGENTS.md",
+      "git --git-dir=.git --work-tree=~ add x && git checkout AGENTS.md",
+      "git config user.name x && git checkout AGENTS.md",
+      "git init -q && git checkout AGENTS.md",
+      "git_dir=$(git rev-parse --git-dir); git checkout AGENTS.md",
+      "x=$(git rev-parse --git-common-dir); git checkout AGENTS.md",
+      "pytest tests/test_git_dir.py; git restore CLAUDE.md",
+      "rm src/git_directory.py && git checkout HEAD -- AGENTS.md",
+      "export GIT_DIRTY=1; git checkout AGENTS.md",
+      "export MY_GIT_DIR=/x; git checkout AGENTS.md",
+    ].map((command) => [command, `export GIT_WORK_TREE=/h/u; ${command}`]),
+  ])("not routed: %s", (command, routed) => {
+    expect(reaches(command as string)).toBe(false);
+    expect(reaches(routed as string)).toBe(true);
+  });
+});
+
 function request(command: string): PermissionRequest {
   return {
     permission: "bash",
