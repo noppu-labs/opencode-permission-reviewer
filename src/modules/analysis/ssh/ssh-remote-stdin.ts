@@ -10,6 +10,7 @@ import { withScanBudget } from "../capability/heredoc/heredoc-scan-budget.ts";
 import { separatePlaceholders } from "../capability/heredoc/heredoc-scripts.ts";
 import { runsStdinAsCode } from "../capability/stdin-interpreters.ts";
 import { COMPOUND_STARTS } from "../shell/command-header.ts";
+import { opensInputSubstitution } from "../shell/shell-input-redirection.ts";
 import { lexSegmentsBounded, newAnalysisBudget } from "../shell/shell-lexer.ts";
 import type { ShellRedirection } from "../shell/shell-redirections.ts";
 import type { SegmentFeedParts } from "../shell/shell-script-feed-input.ts";
@@ -81,6 +82,8 @@ function stdinReader(
 ): StdinReader | undefined {
   // A background command reads from /dev/null.
   if (part.segment.endedBy === "&") return;
+  // `<(cmd)` is its script or its stdin.
+  if (opensInputSubstitution(part.segment)) return;
   if (!headsPassStdin(heads) || !heads.every(nestedSshPassesStdin)) return;
   const [command, ...others] = part.effective;
   if (command === undefined)

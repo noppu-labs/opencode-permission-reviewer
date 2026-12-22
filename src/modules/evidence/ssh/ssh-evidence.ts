@@ -1,8 +1,6 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { evidenceJson } from "../../../utils/evidence-json.ts";
-import { sshRunsStdin } from "../../analysis/ssh/ssh-remote-stdin.ts";
 import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
-import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import { type FileEvidence, sha256 } from "../files/file-evidence.ts";
 import { startDirectoryFor } from "../files/shell-workdir.ts";
 import { startSegments } from "../files/start-segments.ts";
@@ -13,13 +11,12 @@ import {
   parseSsh,
   type SshInvocation,
 } from "./ssh-command-segments.ts";
-import { type SshStdin, sshRecord } from "./ssh-record.ts";
+import { sshRecord } from "./ssh-record.ts";
 import {
   deterministicDenial,
   earlierSegments,
-  isPiped,
   pipelineProducer,
-  redirectedEvidence,
+  sshStdin,
   stdinEvidence,
 } from "./ssh-stdin-source.ts";
 
@@ -69,7 +66,7 @@ export async function enrichSshEvidence(
     const producer = found?.producer;
     // biome-ignore lint/performance/noAwaitInLoops: kept sequential on the evidence trust path: the segment count comes from the reviewed command, so one stdin evidence file is open at a time; records, audit entries and preflight denials are appended in command order
     const piped = await stdinEvidence(segment, producer, scope);
-    const stdin = piped ?? (await redirectedEvidence(segment, scope));
+    const stdin = await sshStdin(segment, piped, scope);
     const remoteCommandSha256 = remoteCommandDigest(parsed);
     const denial = deterministicDenial(
       piped,
@@ -77,9 +74,9 @@ export async function enrichSshEvidence(
     );
     if (denial) preflightDenials.push(denial);
     records.push(
-      sshRecord(parsed, sshStdin(segment, stdin), remoteCommandSha256),
+      sshRecord(parsed, stdin, piped !== undefined, remoteCommandSha256),
     );
-    audit.push(auditEntry(parsed, stdin, remoteCommandSha256));
+    audit.push(auditEntry(parsed, stdin.file, remoteCommandSha256));
   }
 
   if (records.length === 0) return { text: "", audit: [] };
@@ -96,22 +93,6 @@ function sshInvocation(tokens: string[]): SshInvocation | undefined {
   const sshIndex = findSshIndex(tokens);
   if (sshIndex < 0) return;
   return parseSsh(tokens, sshIndex);
-}
-
-function sshStdin(
-  segment: ShellCommandSegmentWithDirectory,
-  file: FileEvidence | undefined,
-): SshStdin {
-  const piped = isPiped(segment);
-  const supplied =
-    file !== undefined || piped || segment.stdinRedirected === true;
-  const { tokens } = segment;
-  return {
-    file,
-    piped,
-    supplied,
-    runs: supplied && sshRunsStdin(tokens, findSshIndex(tokens)),
-  };
 }
 
 function remoteCommandDigest(parsed: SshInvocation): string | undefined {

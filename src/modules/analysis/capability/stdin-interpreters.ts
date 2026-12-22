@@ -5,6 +5,7 @@ import { shellReadsStdin } from "../shell/shell-script-readers.ts";
 import type { ShellToken } from "../shell/shell-token.ts";
 import { interpreterFamily } from "../walk/executable-family.ts";
 import { interpreterReadsStdin } from "../walk/interpreter-stdin.ts";
+import { containerCommand } from "./container-exec.ts";
 
 const SHELLS: ReadonlySet<string> = new Set([
   "bash",
@@ -25,34 +26,9 @@ const NOT_FROM_STDIN: ReadonlyMap<string, RegExp> = new Map([
   ["perl", /^-(?:[?hvV]|[acflnpsStTuUwWX\d]*[eE])/],
 ]);
 
-const CONTAINER_TOOLS: ReadonlySet<string> = new Set([
-  "docker",
-  "podman",
-  "kubectl",
-]);
-
-/** The options of those tools' `exec` that take the next word as a value. */
-const CONTAINER_VALUE_OPTIONS: ReadonlySet<string> = new Set([
-  "-e",
-  "--env",
-  "--env-file",
-  "-u",
-  "--user",
-  "-w",
-  "--workdir",
-  "--detach-keys",
-  "--index",
-  "-c",
-  "--container",
-  "-n",
-  "--namespace",
-  "--context",
-  "--pod-running-timeout",
-]);
-
 /** Whether `words`, one command without its wrappers, runs its stdin as code. */
 export function runsStdinAsCode(words: readonly ShellToken[]): boolean {
-  return interpreterRunsStdin(words.slice(containerCommandIndex(words)));
+  return interpreterRunsStdin(containerCommand(words));
 }
 
 function interpreterRunsStdin(words: readonly ShellToken[]): boolean {
@@ -73,22 +49,4 @@ function hasOption(words: readonly ShellToken[], option: RegExp): boolean {
   return words
     .slice(0, end < 0 ? undefined : end)
     .some(({ value }) => option.test(value));
-}
-
-/** Where the command inside the container starts: after `--` for kubectl,
- *  otherwise after `exec`, its options and the container's name. 0 when
- *  `words` are not such an `exec`. */
-function containerCommandIndex(words: readonly ShellToken[]): number {
-  const tool = shellBasename(words[0]?.value ?? "");
-  if (!CONTAINER_TOOLS.has(tool)) return 0;
-  const exec = words.findIndex(({ value }) => value === "exec");
-  if (exec < 0) return 0;
-  const separator = words.findIndex(
-    ({ value }, index) => index > exec && value === "--",
-  );
-  if (tool === "kubectl" && separator >= 0) return separator + 1;
-  let index = exec + 1;
-  while (words[index]?.value.startsWith("-"))
-    index += CONTAINER_VALUE_OPTIONS.has(words[index]?.value ?? "") ? 2 : 1;
-  return index + 1;
 }

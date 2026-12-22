@@ -1,47 +1,57 @@
-// The redirection that supplies a command's stdin: a file, a heredoc or a here-string.
+// What a command's own redirections put on its stdin: a file, a heredoc or here-string, nothing, or something they do not name.
 
 import type { ShellRedirection } from "./shell-redirections.ts";
+import type { ShellSegment, ShellToken } from "./shell-token.ts";
+
+export type StdinRedirection =
+  /** A file, as the command names it. */
+  | { kind: "file"; path: string }
+  /** A heredoc or here-string. */
+  | { kind: "text" }
+  /** `/dev/null` or a closed descriptor. */
+  | { kind: "nothing" }
+  /** A process substitution or a copied descriptor. */
+  | { kind: "unnamed" };
 
 const STDIN_OPERATOR = /^0*</;
 const FILE_OPERATOR = /^0*<>?$/;
+/** An unquoted `<` on descriptor 0 with no target, at the end of a word. */
+const OPEN_INPUT = /(?:^|[^\d<>&\\])0*<$/;
 
-/** The last redirection on descriptor 0, which decides what stdin is.
- *  `undefined` when there is none, when it copies another descriptor and when
- *  it is `/dev/null`, which supplies nothing. */
-function inputRedirection(
+/** The last redirection of descriptor 0 decides. `undefined` when `segment`
+ *  has none, and so keeps the stdin it was given. */
+export function stdinRedirection(
+  segment: ShellSegment,
   redirections: readonly ShellRedirection[],
-): ShellRedirection | undefined {
-  const last = redirections
-    .filter(({ operator }) => STDIN_OPERATOR.test(operator))
-    .at(-1);
-  if (last === undefined || last.operator.endsWith("<&")) return;
-  return last.target === "/dev/null" ? undefined : last;
+): StdinRedirection | undefined {
+  // In `< <(cmd)` the second `<` belongs to the substitution.
+  if (opensInputSubstitution(segment) && isOpenInput(segment.tokens.at(-2)))
+    return { kind: "unnamed" };
+  const last = redirections.filter(replacesStdin).at(-1);
+  if (last === undefined) return;
+  const { operator, target } = last;
+  if (operator.endsWith("<&"))
+    return { kind: target === "-" ? "nothing" : "unnamed" };
+  if (!FILE_OPERATOR.test(operator)) return { kind: "text" };
+  return target === "/dev/null"
+    ? { kind: "nothing" }
+    : { kind: "file", path: target };
 }
 
-/** What a segment's own redirections say about its stdin. A segment without
- *  such a redirection has neither key. */
-export interface RedirectedStdin {
-  /** A file, a heredoc or a here-string supplies it. */
-  stdinRedirected?: true;
-  /** The file, as the command names it. */
-  inputFile?: string;
+/** Whether the lexer ended the segment at the `(` of a `<(cmd)`. */
+export function opensInputSubstitution({
+  tokens,
+  endedBy,
+}: ShellSegment): boolean {
+  return endedBy === "(" && isOpenInput(tokens.at(-1));
 }
 
-export function redirectedStdin(
-  redirections: readonly ShellRedirection[],
-): RedirectedStdin {
-  const input = inputRedirection(redirections);
-  if (input === undefined) return {};
-  return FILE_OPERATOR.test(input.operator)
-    ? { stdinRedirected: true, inputFile: input.target }
-    : { stdinRedirected: true };
+function isOpenInput(token: ShellToken | undefined): boolean {
+  return token !== undefined && OPEN_INPUT.test(token.raw);
 }
 
-/** Only those keys of `segment`, for a copy that leaves its others out. */
-export function pickRedirectedStdin(segment: RedirectedStdin): RedirectedStdin {
-  const { stdinRedirected, inputFile } = segment;
-  return {
-    ...(stdinRedirected === undefined ? {} : { stdinRedirected }),
-    ...(inputFile === undefined ? {} : { inputFile }),
-  };
+/** `<&0` copies stdin onto itself. */
+function replacesStdin({ operator, target }: ShellRedirection): boolean {
+  if (!STDIN_OPERATOR.test(operator)) return false;
+  return !(operator.endsWith("<&") && target === "0");
 }
