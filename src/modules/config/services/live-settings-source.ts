@@ -65,9 +65,9 @@ function unusableGlobalFile(reads: readonly LayerRead[]): string[] {
  *  readable file returns; and a value of the global file that the loader would
  *  replace with a default keeps its last good value. An invalid value that is
  *  read at startup only stays reported until a load that reads the global file
- *  gives a valid one. One that was invalid at startup keeps the settings
- *  degraded until OpenCode restarts, and so does a global file that was unusable
- *  then; `alreadyLoaded` has the exceptions. */
+ *  gives a valid one. One that was invalid at startup, or a global file that was
+ *  unusable then, keeps the settings degraded until OpenCode restarts or a
+ *  readable file asks for what is loaded (`alreadyLoaded`). */
 export function createLiveSettingsSource(
   load: () => ReviewerConfig,
   layers: readonly WatchedLayer[],

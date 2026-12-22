@@ -245,11 +245,52 @@ describe("evaluateReview", () => {
     expect(result).toEqual({
       kind: "escalate",
       reason:
-        "Automatic approval is disabled: the reviewer configuration is degraded (global config is malformed). Fix the trusted config to restore auto-approval.",
+        "Automatic approval is disabled: the reviewer configuration is degraded (global config is malformed). Fix the trusted config, and restart OpenCode if it started with the problem, to restore auto-approval.",
       reviewSessionID: "ses_review",
       decisionSource: "deterministic-policy",
       escalationDisposition: "manual",
     });
+  });
+
+  const POLICY_RESTART =
+    "policyRules was invalid when OpenCode started; restart OpenCode to load the current config";
+  const FIX =
+    "Fix the trusted config, and restart OpenCode if it started with the problem, to restore auto-approval.";
+  test.each([
+    [[POLICY_RESTART], "Restart OpenCode to restore auto-approval."],
+    [[POLICY_RESTART, "global config is malformed"], FIX],
+    [
+      ["1 policy rule(s) from the global config were dropped by validation"],
+      FIX,
+    ],
+  ])(
+    "%j blocks an approval and says what restores it",
+    async (entries, fix) => {
+      const result = await evaluateReview(
+        request(),
+        { ...DEFAULT_CONFIG, configDegraded: entries },
+        loggedPorts([]),
+      );
+      expect(result.reason).toEndWith(`(${entries.join("; ")}). ${fix}`);
+    },
+  );
+
+  test("an unusable file is named before a carried invalid model", async () => {
+    const file = "global config file is malformed and was ignored";
+    const result = await evaluateReview(
+      request(),
+      {
+        ...DEFAULT_CONFIG,
+        configDegraded: [
+          "global config model is invalid and was ignored",
+          file,
+        ],
+      },
+      loggedPorts([]),
+    );
+    expect(result.reason).toBe(
+      `No model reviewed this request: ${file}. Fix the global config file, and restart OpenCode if it started with a problem in it.`,
+    );
   });
 
   describe("with an invalid model", () => {
@@ -287,9 +328,9 @@ describe("evaluateReview", () => {
 
     test.each([
       "inline config model is invalid and was ignored",
-      "the model was invalid when OpenCode started; restart OpenCode to use the corrected one",
-      "the model and policyRules were invalid when OpenCode started; restart OpenCode to use the corrected ones",
-      "the global config file was invalid when OpenCode started; restart OpenCode to use the corrected one",
+      "the model was invalid when OpenCode started; restart OpenCode to load the current config",
+      "the model and policyRules were invalid when OpenCode started; restart OpenCode to load the current config",
+      "the global config file was unusable when OpenCode started; restart OpenCode to load the current config",
       "global config file is malformed and was ignored",
       "global config file exists but could not be read",
     ])("%j skips the model too", async (entry) => {
@@ -309,8 +350,8 @@ describe("evaluateReview", () => {
       "global config file is missing or unusable since it was last read; the last good live settings stay in force",
       "project config file is missing or unusable since it was last read; the last good live settings stay in force",
       "1 policy rule(s) from the global config were dropped by validation",
-      "policyRules was invalid when OpenCode started; restart OpenCode to use the corrected one",
-      'global config escalationMode "the model was invalid when OpenCode started; restart OpenCode to use the corrected one" is invalid and was ignored',
+      "policyRules was invalid when OpenCode started; restart OpenCode to load the current config",
+      'global config escalationMode "the model was invalid when OpenCode started; restart OpenCode to load the current config" is invalid and was ignored',
     ])("%j still lets the model review, without approving", async (entry) => {
       const log: string[] = [];
       const result = await evaluateReview(

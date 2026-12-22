@@ -28,6 +28,40 @@ function isUnusableFileEntry(entry: string): boolean {
   );
 }
 
+/** The entry of `count` rules that have `problem`, dropped or not. */
+export function policyRulesEntry(
+  count: number,
+  source: string,
+  problem: string,
+): string {
+  return `${count} policy rule(s) from ${source} ${problem}`;
+}
+
+function isPolicyRulesEntry(entry: string): boolean {
+  return /^\d+ policy rule\(s\) from /.test(entry);
+}
+
+type IgnoredSetting = "escalationReviewer" | "systemOneProvider";
+
+/** The entry of a setting that was ignored; `problem` says why. */
+export function ignoredSettingEntry(
+  layer: "global" | "inline",
+  setting: IgnoredSetting,
+  problem: string,
+): string {
+  return `${layer} config ${setting} ${problem}`;
+}
+
+function isIgnoredSettingEntry(
+  entry: string,
+  setting: IgnoredSetting,
+): boolean {
+  return (
+    entry.startsWith(ignoredSettingEntry("global", setting, "")) ||
+    entry.startsWith(ignoredSettingEntry("inline", setting, ""))
+  );
+}
+
 /** What is read at startup only and can be reported as degraded. */
 export type StartupSubject =
   | "the global config file"
@@ -42,12 +76,11 @@ const STARTUP_SUBJECTS: Readonly<
 > = {
   "the global config file": isUnusableFileEntry,
   "the model": isInvalidModelEntry,
-  policyRules: (entry: string): boolean =>
-    /^\d+ policy rule\(s\) from /.test(entry),
+  policyRules: isPolicyRulesEntry,
   escalationReviewer: (entry: string): boolean =>
-    /^(global|inline) config escalationReviewer is /.test(entry),
+    isIgnoredSettingEntry(entry, "escalationReviewer"),
   systemOneProvider: (entry: string): boolean =>
-    /^(global|inline) config systemOneProvider is /.test(entry),
+    isIgnoredSettingEntry(entry, "systemOneProvider"),
 };
 
 const SUBJECT_NAMES = Object.keys(STARTUP_SUBJECTS) as StartupSubject[];
@@ -57,19 +90,37 @@ function startupSubjects(entries: readonly string[]): StartupSubject[] {
   return SUBJECT_NAMES.filter((name) => entries.some(STARTUP_SUBJECTS[name]));
 }
 
-/** A restart entry that also stops reviews: it names the file or the model,
- *  which decide what reviews and always come first. */
-const RESTART_WITHOUT_MODEL =
-  /^the (global config file|model)\b.* invalid when OpenCode started; restart OpenCode to use the corrected ones?$/;
+const NEEDS_RESTART =
+  " when OpenCode started; restart OpenCode to load the current config";
 
-/** The one entry that stands in for the entries of `subjects` once the file is
- *  fixed, because what OpenCode loaded at startup stays in use. */
+/** The one entry that stands in for the entries of `subjects` while what
+ *  OpenCode loaded at startup is not what the config asks for. */
 function restartEntry(subjects: readonly StartupSubject[]): string {
-  const several = subjects.length > 1;
-  const names = several
-    ? `${subjects.slice(0, -1).join(", ")} and ${subjects.at(-1)}`
-    : subjects.join("");
-  return `${names} ${several ? "were" : "was"} invalid when OpenCode started; restart OpenCode to use the corrected ${several ? "ones" : "one"}`;
+  const invalid = subjects.filter((name) => name !== "the global config file");
+  const names = [invalid.slice(0, -1).join(", "), ...invalid.slice(-1)]
+    .filter((part) => part !== "")
+    .join(" and ");
+  const parts = [
+    ...(invalid.length < subjects.length
+      ? ["the global config file was unusable"]
+      : []),
+    ...(names === ""
+      ? []
+      : [`${names} ${invalid.length > 1 ? "were" : "was"} invalid`]),
+  ];
+  return `${parts.join(" and ")}${NEEDS_RESTART}`;
+}
+
+export function isRestartEntry(entry: string): boolean {
+  return entry.endsWith(NEEDS_RESTART);
+}
+
+/** The file and the model decide what reviews. An entry that waits for either
+ *  names it first. */
+function isRestartWithoutModel(entry: string): boolean {
+  return (
+    isRestartEntry(entry) && /^the (global config file|model)\b/.test(entry)
+  );
 }
 
 /** The entries about values that a readable file holds and that are read at
@@ -94,19 +145,20 @@ export function withRestartEntry(
   return waiting.length === 0 ? now : [...(now ?? []), restartEntry(waiting)];
 }
 
-/** Why no model may review under `config`, or undefined when one may.
- *  `config.model` then holds a model the user's file does not ask for: the
- *  default, or the one a running session started with. */
+/** Why no model may review under `config`, or undefined when one may: the
+ *  global file is unusable, the `model` is invalid, or either was at startup
+ *  and a restart is due. `config.model` is then not known to be the user's
+ *  choice. An unusable file comes first, because it is the one to fix now. */
 export function noModelReason(
   config: Pick<ReviewerConfig, "configDegraded">,
 ): string | undefined {
   const entries = config.configDegraded ?? [];
+  const unusable = entries.find(isUnusableFileEntry);
+  if (unusable !== undefined)
+    return `${unusable}. Fix the global config file, and restart OpenCode if it started with a problem in it.`;
   const invalid = entries.find(isInvalidModelEntry);
   if (invalid !== undefined)
     return `${invalid}. Set model to a provider/model ID in the trusted config, and restart OpenCode if it started with the invalid one.`;
-  const unusable = entries.find(isUnusableFileEntry);
-  if (unusable !== undefined)
-    return `${unusable}. Fix the global config file, and restart OpenCode if it started without a usable one.`;
-  const restart = entries.find((entry) => RESTART_WITHOUT_MODEL.test(entry));
+  const restart = entries.find(isRestartWithoutModel);
   return restart === undefined ? undefined : `${restart}.`;
 }

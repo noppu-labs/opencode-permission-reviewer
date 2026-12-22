@@ -112,10 +112,13 @@ describe("trusted layers that cannot be honored degrade the config", () => {
     expect(config.configDegraded).toEqual([
       "global config file is malformed and was ignored",
     ]);
-    expect(warnings).toHaveLength(2);
+    expect(warnings).toHaveLength(3);
     expect(warnings[0]).toContain("global.jsonc is malformed and was ignored");
     expect(warnings[1]).toContain(
       "permission-reviewer.jsonc is malformed and was ignored",
+    );
+    expect(warnings[2]).toBe(
+      `permission-reviewer: global config file is malformed and was ignored; requests are not reviewed and ${UNTIL_RELOADED}`,
     );
   });
 });
@@ -342,11 +345,14 @@ describe("a message about an invalid setting does not repeat its value", () => {
       global: `{"model": ${VALUE.replaceAll("-", "_")}}`,
       project: "[]",
     });
-    expect(warnings).toHaveLength(2);
+    expect(warnings).toHaveLength(3);
     expect(warnings[0]).toEndWith(
       "global.jsonc is malformed and was ignored (JSON Parse error: Unexpected identifier …)",
     );
     expect(warnings[1]).toEndWith("(top-level value is not a JSON object)");
+    expect(warnings[2]).toBe(
+      `permission-reviewer: global config file is malformed and was ignored; requests are not reviewed and ${UNTIL_RELOADED}`,
+    );
   });
 });
 
@@ -436,7 +442,7 @@ describe("config warnings reach stderr without degrading", () => {
       global: "{not json",
       printConfigWarnings: false,
     });
-    expect(warnings).toHaveLength(1);
+    expect(warnings).toHaveLength(2);
     expect(warnings[0]).toContain("is malformed and was ignored");
   });
 

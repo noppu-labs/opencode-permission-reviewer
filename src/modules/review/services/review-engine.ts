@@ -35,7 +35,8 @@ export async function evaluateReview(
   const envelope = await ports.collect(request);
   const routed = beforeReview(envelope, config, ports);
   if (routed !== undefined) return routed;
-  // The model in `config` is not the user's choice, so it must not get the
+  // With an unusable global file or an invalid model, at startup or now, the
+  // model in `config` may not be the user's choice, so it must not get the
   // review context. The deterministic denials and routes above still apply.
   const noModel = noModelReason(config);
   if (noModel !== undefined)

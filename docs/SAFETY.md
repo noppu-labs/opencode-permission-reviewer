@@ -114,13 +114,13 @@ A global or project file that becomes malformed, unreadable or missing after it 
 blocks automatic approval until a readable file returns, and the running session keeps its last
 good live settings instead of falling back to the defaults. While the global file is malformed or
 unreadable, no model reviews either, and requests that the fixed checks do not decide go to you, or
-are denied with `escalationMode: "deny"`. A setting read only at startup that was invalid then keeps
-automatic approval off until OpenCode restarts with the corrected value; see
-[Degraded config](CONFIGURATION.md#degraded-config) for the exceptions. A mistyped live value in
-the global file also keeps the last good one; a stricter value that the project file sets for a
-threshold, `escalationMode`, `systemOneEscalation` or `systemOneDenialReview` stays in force over the
-kept one. With `protectedConfigEscalation: true` (the default), a write to the global config file by
-an agent still goes to you.
+are denied with `escalationMode: "deny"`. A setting read only at startup that was invalid at startup
+keeps automatic approval off until OpenCode restarts, or until the config asks for the value already
+in use; see [Live reload](CONFIGURATION.md#live-reload-v2). A mistyped live value in the global file
+also keeps the last good one; a stricter value that the project file sets for a threshold,
+`escalationMode`, `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept one.
+With `protectedConfigEscalation: true` (the default), a write to the global config file by an agent
+still goes to you.
 
 ### Settings editor
 

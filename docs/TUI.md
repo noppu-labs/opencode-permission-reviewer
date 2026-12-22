@@ -77,8 +77,9 @@ reasoning reviewer".
 
 A setting that is on but cannot take effect, such as `systemOneEscalation: "reasoning-first"`
 without an `escalationReviewer`, raises a warning toast. A degraded config, which keeps automatic
-approval off until it is fixed, raises an error toast. Each distinct warning is shown once per TUI
-session. On V2 the warnings arrive when the TUI connects; on V1 they arrive with the first review.
+approval off until it is fixed and, if OpenCode started with the problem, OpenCode is restarted,
+raises an error toast. Each distinct warning is shown once per TUI session. On V2 the warnings arrive
+when the TUI connects; on V1 they arrive with the first review.
 
 The sidebar keeps a line for as long as a warning applies. With several warnings it shows the
 count and the first one; `opencode-permission-reviewer doctor` lists them all. A healthy config

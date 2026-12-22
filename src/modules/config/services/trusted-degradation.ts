@@ -13,6 +13,7 @@ import {
 import type { InlineOptionsTrust } from "./sources.ts";
 import {
   INVALID_MODEL,
+  ignoredSettingEntry,
   invalidModelEntry,
   isInvalidModelEntry,
   UNUSABLE_GLOBAL_FILE,
@@ -63,9 +64,19 @@ function invalidEscalationReviewer(
     return [];
   return systemOneProvider !== undefined && isValidEscalationReviewer(reviewer)
     ? [
-        `${layer} config escalationReviewer is a System One model on systemOneProvider "${systemOneProvider.providerID}" and was ignored`,
+        ignoredSettingEntry(
+          layer,
+          "escalationReviewer",
+          `is a System One model on systemOneProvider "${systemOneProvider.providerID}" and was ignored`,
+        ),
       ]
-    : [`${layer} config escalationReviewer is invalid and was ignored`];
+    : [
+        ignoredSettingEntry(
+          layer,
+          "escalationReviewer",
+          "is invalid and was ignored",
+        ),
+      ];
 }
 
 function invalidSystemOneProvider(
@@ -77,7 +88,11 @@ function invalidSystemOneProvider(
   return issue === undefined
     ? []
     : [
-        `${layer} config systemOneProvider is invalid and was ignored: ${issue}`,
+        ignoredSettingEntry(
+          layer,
+          "systemOneProvider",
+          `is invalid and was ignored: ${issue}`,
+        ),
       ];
 }
 
@@ -97,6 +112,7 @@ function invalidModes(
 
 const UNTIL_RELOADED =
   "automatic approval stays disabled until it is fixed and, if OpenCode started with it, OpenCode is restarted";
+const NOT_REVIEWED = `requests are not reviewed and ${UNTIL_RELOADED}`;
 
 const RULES_UNTIL_RELOADED =
   "automatic approval stays disabled until they are fixed and, if OpenCode started with them, OpenCode is restarted";
@@ -115,19 +131,16 @@ function warnUntilFixed(
  *  restrictions it was supposed to carry (deny rules, enforce mode, stricter
  *  thresholds). That must degrade the config — automatic approval stays off
  *  until the file is fixed — instead of quietly reactivating defaults. Each
- *  reason found in a readable global file is also warned about. */
+ *  reason is also warned about. */
 export function globalLayerDegradation(
   layer: ConfigLayer,
   systemOneProvider?: SystemOneProviderConfig,
 ): string[] {
   if (layer.status === "malformed" || layer.status === "read-error")
-    return [UNUSABLE_GLOBAL_FILE[layer.status]];
+    return warnUntilFixed([UNUSABLE_GLOBAL_FILE[layer.status]], NOT_REVIEWED);
   if (layer.status !== "ok") return [];
   const degraded = [
-    ...warnUntilFixed(
-      invalidModel(layer.raw, "global"),
-      `requests are not reviewed and ${UNTIL_RELOADED}`,
-    ),
+    ...warnUntilFixed(invalidModel(layer.raw, "global"), NOT_REVIEWED),
     ...warnUntilFixed(
       invalidEscalationReviewer(layer.raw, "global", systemOneProvider),
       UNTIL_RELOADED,

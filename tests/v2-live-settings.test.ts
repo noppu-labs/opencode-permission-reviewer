@@ -298,8 +298,12 @@ test("an invalid model still keeps the reviewer off once the file is lost or can
   ]);
   for (const { shown, record } of seen.slice(1, -1)) {
     expect(shown).toEqual(NOT_SHOWN);
-    expect(record?.reason).toContain("model is invalid");
+    expect(record?.reason).toContain("No model reviewed this request");
   }
+  const reasons = seen.map(({ record }) => record?.reason);
+  expect(reasons[2]).toContain("file is malformed");
+  for (const index of [1, 3, 4, 5])
+    expect(reasons[index]).toContain("model is invalid");
 });
 
 const effects = (seen: readonly Seen[]): unknown[] =>
@@ -311,12 +315,17 @@ test("a deny rule that was invalid at startup keeps approval off after it is fix
     { enforcementMode: "enforce", policyRules: [{ ...rule, effect: "dney" }] },
     { enforcementMode: "enforce", policyRules: [rule] },
     { enforcementMode: "enforce", policyRules: [rule], debug: false },
+    { enforcementMode: "enforce" },
   ]);
   expect(effects(seen)).toEqual([
     ["ask", 1],
     ["ask", 2],
     ["ask", 3],
+    ["allow", 4],
   ]);
+  expect(seen[1]?.record?.reason).toContain(
+    "Restart OpenCode to restore auto-approval.",
+  );
   expect(seen[1]?.record?.reason).toContain(
     "policyRules was invalid when OpenCode started; restart OpenCode",
   );
@@ -391,7 +400,7 @@ test.each([
   "global config model is invalid and was ignored",
   "global config file is malformed and was ignored",
   "global config file exists but could not be read",
-  "the global config file was invalid when OpenCode started; restart OpenCode to use the corrected one",
+  "the global config file was unusable when OpenCode started; restart OpenCode to load the current config",
 ])("the status RPC names no reviewer while %j applies", async (entry) => {
   const live = editable({ model: "a/b", variant: "high" });
   const harness = await start(live.options);

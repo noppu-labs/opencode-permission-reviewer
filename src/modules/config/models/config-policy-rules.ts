@@ -1,6 +1,7 @@
 import type { PolicyRule } from "../../../kernel/reviewer-config.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
 import { validateCondition } from "../../policy/config-rule-condition.ts";
+import { policyRulesEntry } from "../services/startup-reasons.ts";
 
 const VALID_EFFECTS: ReadonlySet<string> = new Set([
   "review",
@@ -136,12 +137,10 @@ export function ruleDegradation(
   const entries: string[] = [];
   if (invalid > 0)
     entries.push(
-      `${invalid} policy rule(s) from ${layer} were dropped by validation`,
+      policyRulesEntry(invalid, layer, "were dropped by validation"),
     );
   if (unknownKey > 0)
-    entries.push(
-      `${unknownKey} policy rule(s) from ${layer} ${HAVE_UNKNOWN_KEY}`,
-    );
+    entries.push(policyRulesEntry(unknownKey, layer, HAVE_UNKNOWN_KEY));
   return entries;
 }
 

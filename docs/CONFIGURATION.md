@@ -385,18 +385,23 @@ own timeout. V1 loads everything at startup.
   OpenCode: until then no model reviews, and requests go to you or are denied with
   `escalationMode: "deny"`. `doctor` loads the file afresh, so it does not list this reason. No
   restart is needed if you remove `model` or set it to the default, because the default is what
-  OpenCode loaded. If the global config file is later broken or deleted, no model reviews until it is
-  readable again.
+  OpenCode loaded. In a session that started with an invalid `model`, no model reviews either if the
+  global config file is later broken or deleted, until it is readable again.
 - `policyRules`, `escalationReviewer` and `systemOneProvider` are read at startup too. If one was
-  invalid when OpenCode started, automatic approval stays off until you restart OpenCode, even after
-  you correct or remove it. Reviews go on.
+  invalid when OpenCode started, automatic approval stays off until you correct it and restart
+  OpenCode. Reviews go on. No restart is needed if the file now gives the value OpenCode is running
+  with, for example after you remove the invalid setting or only the invalid rule.
 - While the global config file is malformed or unreadable, no model reviews. If it was fine when
   OpenCode started, reviews resume at the next request after you fix it. If it was already broken at
   startup, OpenCode runs on defaults: after you fix or delete it, no model reviews until you restart
-  OpenCode. The exception is a readable file that asks for no startup value other than those
-  defaults, which needs no restart.
-- One degraded entry asks for the restart and names what needs it. A value that becomes invalid while
-  OpenCode runs, and is then corrected, needs no restart, because the startup value stayed in use.
+  OpenCode. A readable file needs no restart while every startup value is the one OpenCode loaded.
+  Startup values in the project file count as well.
+- After a startup with one of these problems, a later edit can bring the restart back: one that gives
+  the setting a value that is not loaded, or, if the file was unusable, one that changes any startup
+  value in the global or project file.
+- One degraded entry asks for the restart and names what was wrong at startup. A value that
+  becomes invalid while OpenCode runs, and is then corrected, needs no restart, because the startup
+  value stayed in use.
 - Removing a key from a readable file returns it to the default.
 - On V2 the `status` RPC reports the live `configDegraded` and the live hash. `configWarnings`,
   `model` and `variant` are those of startup, except that while no model may review they are

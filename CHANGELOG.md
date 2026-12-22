@@ -52,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   emergency brake and policy rules do not decide go to you, or are denied with
   `escalationMode: "deny"`. Before, the default model or the one loaded at startup still reviewed them.
   If the file breaks while OpenCode V2 runs, reviews resume once it is fixed. If it was broken at
-  startup, restart OpenCode after you fix it, unless it sets nothing that is read only at startup.
+  startup, restart OpenCode after you fix it, unless its startup settings are the ones already in use.
 
 ### Fixed
 
@@ -106,7 +106,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the work tree (`:/AGENTS.md`), even inside a project.
 - On V2, automatic approval stays off until a restart when `policyRules`, `escalationReviewer` or
   `systemOneProvider` was invalid at startup, or the global config file was unusable then. Before, it
-  came back as soon as the file was fixed, although these settings are read only at startup.
+  came back as soon as the file was fixed, although these settings are read only at startup. No
+  restart is needed when the file asks for what OpenCode is already running with, for example after
+  you remove the invalid setting.
+- When a degraded config blocks an approval, the request reason now says when OpenCode has to be
+  restarted. The warning on stderr for an unusable global config file says that no model reviews.
 
 ## [3.11.0] - 2026-12-22
 

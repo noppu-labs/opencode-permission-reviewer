@@ -12,15 +12,24 @@ function startupValuesOf(config: ReviewerConfig): object {
   );
 }
 
+const SETTINGS: readonly (StartupSubject & keyof ReviewerConfig)[] = [
+  "policyRules",
+  "escalationReviewer",
+  "systemOneProvider",
+];
+
 /** The subjects for which `loaded` asks for what `running` already uses, so
- *  that no restart is needed. A dropped rule, escalation reviewer or provider
- *  is never one: approval stays off until a restart. */
+ *  that no restart is needed. After an unusable file that is every startup-only
+ *  value, a project file's included. */
 export function alreadyLoaded(
   loaded: ReviewerConfig,
   running: ReviewerConfig,
 ): StartupSubject[] {
-  if (loaded.model !== running.model) return [];
-  return isDeepStrictEqual(startupValuesOf(loaded), startupValuesOf(running))
-    ? ["the model", "the global config file"]
-    : ["the model"];
+  const settled: StartupSubject[] = SETTINGS.filter((name) =>
+    isDeepStrictEqual(loaded[name], running[name]),
+  );
+  if (loaded.model === running.model) settled.push("the model");
+  if (isDeepStrictEqual(startupValuesOf(loaded), startupValuesOf(running)))
+    settled.push("the global config file");
+  return settled;
 }
