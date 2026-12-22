@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
-import { countInvalidPolicyRules } from "../models/config-policy-rules.ts";
+import { countProjectRuleIssues } from "../models/config-policy-rules.ts";
 import { resolveSystemOneProvider } from "../models/system-one-provider-config.ts";
 import { DEFAULT_CONFIG, resolveConfig } from "./config.ts";
 import { type ConfigLayer, readConfigLayer } from "./layer-read.ts";
@@ -77,15 +77,18 @@ export function loadResolvedConfig(
     ...globalLayerDegradation(globalLayer, trustedProvider),
     ...inlineDegradation(inlineOptions, inlineTrust, trustedProvider),
   ];
-  // Dropped project rules are warned about but never degrade the config:
+  // Problems in project rules are warned about but never degrade the config:
   // configDegraded describes trusted sources only, and project rules cannot
   // weaken trusted restrictions anyway.
-  const invalidProjectRules = countInvalidPolicyRules(
-    projectLayer.raw.policyRules,
-  );
-  if (invalidProjectRules > 0) {
+  const projectRules = countProjectRuleIssues(projectLayer.raw.policyRules);
+  if (projectRules.dropped > 0) {
     console.warn(
-      `permission-reviewer: ${invalidProjectRules} policy rule(s) in the project config are invalid and were dropped`,
+      `permission-reviewer: ${projectRules.dropped} policy rule(s) in the project config are invalid and were dropped`,
+    );
+  }
+  if (projectRules.unknownKey > 0) {
+    console.warn(
+      `permission-reviewer: ${projectRules.unknownKey} policy rule(s) in the project config have a key that is not recognised; each applies as if the key were not there`,
     );
   }
   if (degraded.length > 0) out.configDegraded = degraded;

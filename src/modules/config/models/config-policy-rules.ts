@@ -14,6 +14,14 @@ const VALID_SOURCES: ReadonlySet<string> = new Set([
   "inline",
 ]);
 
+const RULE_KEYS: ReadonlySet<string> = new Set([
+  "id",
+  "source",
+  "when",
+  "effect",
+  "reason",
+]);
+
 /** The fields every rule needs, already checked against their closed sets. */
 interface RuleFields {
   id: string;
@@ -37,6 +45,14 @@ function hasRuleFields(r: Record<string, unknown>): r is RuleFields & {
     typeof r.effect === "string" &&
     VALID_EFFECTS.has(r.effect) &&
     isNonEmptyString(r.reason)
+  );
+}
+
+/** An unrecognised key may be a misspelled `when`, without which the rule
+ *  would match every request. */
+function hasUnknownKey(rule: object): boolean {
+  return Object.entries(rule).some(
+    ([key, value]) => value !== undefined && !RULE_KEYS.has(key),
   );
 }
 
@@ -64,23 +80,51 @@ function parsePolicyRule(raw: unknown): PolicyRule | null {
   };
 }
 
-/** Parse declarative policy rules. Malformed entries are dropped. */
+/** Tag a project layer's entries as project rules, whatever `source` they
+ *  declare. */
+export function asProjectRules(rules: readonly unknown[]): object[] {
+  return rules.map((rule) => ({ ...(rule as object), source: "project" }));
+}
+
+/** Parse declarative policy rules. Malformed entries are dropped, and so is a
+ *  rule with an unrecognised key, unless it is a project rule: those can only
+ *  tighten, so dropping one would lose a restriction. */
 export function resolvePolicyRules(value: unknown): PolicyRule[] {
   if (!Array.isArray(value)) return [];
   const out: PolicyRule[] = [];
   for (const raw of value) {
     const rule = parsePolicyRule(raw);
-    if (rule !== null) out.push(rule);
+    if (rule === null) continue;
+    if (rule.source === "project" || !hasUnknownKey(raw as object))
+      out.push(rule);
   }
   return out;
 }
 
-/** How many entries a policyRules array would silently drop under
- *  `resolvePolicyRules`. Trusted layers use this to refuse silent degradation:
- *  an admin rule that vanishes on a typo must block auto-approval, not just
- *  disappear. */
+/** How many entries of a trusted layer's policyRules are invalid. Trusted
+ *  layers use this to refuse silent degradation: an admin rule that vanishes on
+ *  a typo must block auto-approval, not just disappear. An unrecognised key
+ *  counts even in a rule that calls itself a project rule. */
 export function countInvalidPolicyRules(value: unknown): number {
   if (value === undefined) return 0;
   if (!Array.isArray(value)) return 1;
-  return value.filter((raw) => parsePolicyRule(raw) === null).length;
+  return value.filter(
+    (raw) => parsePolicyRule(raw) === null || hasUnknownKey(raw),
+  ).length;
+}
+
+/** How many project entries are dropped, and how many apply despite an
+ *  unrecognised key. */
+export function countProjectRuleIssues(value: unknown): {
+  dropped: number;
+  unknownKey: number;
+} {
+  if (!Array.isArray(value))
+    return { dropped: value === undefined ? 0 : 1, unknownKey: 0 };
+  const rules = asProjectRules(value);
+  const applied = rules.filter((rule) => parsePolicyRule(rule) !== null);
+  return {
+    dropped: rules.length - applied.length,
+    unknownKey: applied.filter(hasUnknownKey).length,
+  };
 }

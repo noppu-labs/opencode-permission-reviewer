@@ -397,8 +397,8 @@ own timeout. V1 loads everything at startup.
   threshold or set `timeoutMs` or `reviewBudgetMs`. Deleting the project file keeps the values it
   raised until a readable file returns.
 - A reload prints the loader's warnings about an unusable file, an invalid model or escalation
-  reviewer, or dropped policy rules, on each edit of either file. The per-value warnings are not
-  printed again.
+  reviewer, or policy rules that were dropped or have an unrecognised key, on each edit of either
+  file. The per-value warnings are not printed again.
 
 ## Degraded config
 
@@ -408,7 +408,8 @@ marks the run as degraded:
 - A malformed or unreadable global config. A running V2 session that meets this after an edit keeps
   its last good live settings (see [Live reload](#live-reload-v2)) and stays degraded until the file
   is fixed.
-- Trusted `policyRules` dropped by validation.
+- Trusted `policyRules` dropped by validation, including a rule with an
+  [unrecognised key](#declarative-policy-rules).
 - An invalid `model` in the global config or trusted inline options: a value that is not text in
   `provider/model` form, with text on both sides of the first slash, no spaces around either part and
   no second slash right after the first. No model reviews a request then, and nothing is sent to the
@@ -463,7 +464,20 @@ You get a warning when:
 
 ## Declarative policy rules
 
-In `policyRules`, a `when` condition drops the whole rule if it has an unknown key (a typo), a
+A rule in `policyRules` has the keys `id`, `source`, `effect` and `reason`, and optionally `when`.
+Any other key, `description` and `enabled` included, is not recognised:
+
+- In the global config or trusted inline options, the rule is dropped and the run is
+  [degraded](#degraded-config), so automatic approval stays off until the key is fixed or removed.
+- In the project config, the rule applies as if the key were not there, and a warning on stderr says
+  how many rules have one. Project rules can only add restrictions, so none is dropped for this.
+  Plugin options in `opencode.json` are treated the same way, without the warning.
+
+`source` is `"global"` in the global config and `"inline"` in trusted inline options, and a rule
+without it is dropped there. In the project config you can leave it out: it is always set to
+`"project"`.
+
+A `when` condition drops the whole rule if it has an unknown key (a typo), a
 `false` flag, or is an empty object. This keeps a mistyped rule from turning into a universal
 match.
 

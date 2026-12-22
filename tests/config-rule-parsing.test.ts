@@ -31,6 +31,38 @@ describe("policy rule parsing", () => {
     expect(countInvalidPolicyRules([rule, RULE])).toBe(1);
   });
 
+  test.each([
+    ["a misspelled when", { wen: { deletion: true } }],
+    [
+      "a misspelled when beside a valid one",
+      { when: { deletion: true }, If: 1 },
+    ],
+    ["a description", { description: "text" }],
+    ["enabled: false", { enabled: false }],
+    ["a null value", { note: null }],
+    ["__proto__", JSON.parse('{"__proto__": {"deletion": true}}')],
+  ])("a key outside the rule's five drops it: %s", (_label, extra) => {
+    // Spread keeps `__proto__` as an own key.
+    const rule = { ...RULE, ...extra };
+    for (const source of ["global", "inline", "builtin"]) {
+      expect(rules([{ ...rule, source }, RULE])).toEqual([RULE]);
+    }
+    expect(countInvalidPolicyRules([rule, RULE])).toBe(1);
+  });
+
+  test("a rule tagged project keeps applying, and still counts as invalid in a trusted layer", () => {
+    const rule = { ...RULE, source: "project" };
+    expect(rules([{ ...rule, wen: { deletion: true } }])).toEqual([rule]);
+    expect(countInvalidPolicyRules([{ ...rule, wen: {} }])).toBe(1);
+  });
+
+  test("an undefined value or an inherited key does not drop the rule", () => {
+    const inherited = Object.assign(Object.create({ wen: {} }), RULE);
+    const list = [{ ...RULE, wen: undefined }, inherited];
+    expect(rules(list)).toEqual([RULE, RULE]);
+    expect(countInvalidPolicyRules(list)).toBe(0);
+  });
+
   test("a non-array rule list resolves to no rules and counts as one invalid entry", () => {
     expect(rules({ 0: RULE })).toEqual([]);
     expect(countInvalidPolicyRules({ 0: RULE })).toBe(1);
