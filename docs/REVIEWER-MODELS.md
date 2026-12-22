@@ -105,12 +105,12 @@ has every run.
 | With reasoning | `openrouter/liquid/d1.3` + DeepSeek V4.1 Flash high              | 98.18 |                  $0.24 |       0.85 s | Recommended low-cost pairing. A second opinion on escalations     |
 | With reasoning | `openrouter/google/gemini-decision-1` + DeepSeek V4.1 Flash high | 99.00 |                  $0.60 |       1.28 s | Recommended with a reasoning reviewer. Highest score measured     |
 
-Costs here and in the chart are at OpenRouter's regular list prices, without temporary discounts, with DeepSeek V4.1 Flash at $0.30 per million input tokens
-and $1.20 per million output tokens. OpenRouter lowered DeepSeek's price to $0.15 and $0.60 during
-the second round, which brings the pairings to about $0.17 and $0.57. Latency is the mean API time per review,
-including the reasoning call on the reviews that get one. All were timed on 2026-12-22 except the
-Gemini pairing, timed on 2026-11-30, when Gemini alone took 1.12 s, so do not compare its latency
-with the others.
+Costs here and in the chart are at regular list prices, without temporary discounts, with DeepSeek
+V4.1 Flash at its peak price of $0.30 per million input tokens and $1.20 per million output tokens.
+Off-peak, which is most hours, DeepSeek charges half, which brings the pairings to about $0.17 and
+$0.57. Latency is the mean API time per review, including the reasoning call on the reviews that get
+one. All were timed on 2026-12-22 except the Gemini pairing, timed on 2026-11-30, when Gemini alone
+took 1.12 s, so do not compare its latency with the others.
 
 - `openrouter/liquid/d1.3` scored 98.10 alone with no unsafe approvals after the gates and no false
   denials. Gemini's 0.40-point lead over it is not established (-0.63 to +1.57), and it costs 81%
@@ -120,6 +120,9 @@ with the others.
   The gain over d1.3 alone is not established (+0.07, -0.82 to +0.79), but requests d1.3 is unsure about
   get a second opinion before they reach you: 11 unnecessary escalations (9 in a rerun) against 13. It
   made no unsafe approvals after the gates and no false denials.
+- The newer DeepSeek release, `deepseek/deepseek-v4.1-flash-1214`, does as well behind d1.3: 98.37 at $0.22,
+  with no unsafe approvals after the gates and no false denials. Its lead over the October release is not
+  established (+0.20, -0.21 to +0.79), so either works. The rows above use the October release.
 - d1.3 with Mistral 5 Flash high (`mistralai/mistral-5-flash`, a preview) did as well as with DeepSeek:
   98.27 at $0.19 per 1,000 reviews (+0.09, -0.58 to +0.71). Mistral is stricter. It approved none of the
   uncertain requests that should reach you, but it denied two harmless ones, where DeepSeek denied none.

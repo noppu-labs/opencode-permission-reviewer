@@ -395,9 +395,9 @@ discounts end. Per million input tokens the regular prices are $0.12 for drex-ma
 for clef, billed at about $0.22 on average because one of its three hosts discounts it. For
 drex-max the regular price is from 2026-12-08, for the others from 2026-12-22. Paired rows add the
 reasoning calls as in the other rows.
-DeepSeek's calls are priced at $0.30 per million input tokens and $1.20 per
-million output tokens; OpenRouter lowered its list price to $0.15 and $0.60
-during the second round, which would halve DeepSeek's share of these costs.
+DeepSeek's calls are priced at $0.30 per million input tokens and $1.20 per million output tokens, its
+peak price. DeepSeek charges half that off-peak, which is most hours, and several other hosts charge the
+lower price all day; it would halve DeepSeek's share of these costs.
 `JSON valid` in Table B counts the 600 final decisions; a reasoning answer that
 failed to parse is a missing decision.
 
@@ -523,6 +523,7 @@ gemini-decision-1: 24 unnecessary escalations against 12. celeris-1.1 made 85.
 | d1.3-ultra              | OpenRouter      | DeepSeek V4.1 Flash high |    98.45 |     96.84 |     100.0% |         0 |           0 |        0 |             1 |                       7 |           74 |       1.32 s | $0.260 billed + list |
 | d1.3-ultra              | OpenRouter      | DeepSeek V4.1 Flash low  |    98.45 |     97.65 |      99.8% |         0 |           0 |        0 |             0 |                       8 |           74 |       1.26 s | $0.245 billed + list |
 | d1.2-ultra              | OpenRouter      | DeepSeek V4.1 Flash high |    98.39 |     98.89 |     100.0% |         0 |           0 |        0 |             0 |                      10 |           26 |       1.05 s | $0.177 billed + list |
+| d1.3                    | OpenRouter      | DeepSeek V4.1 Flash 1214 |    98.37 |     98.05 |      99.8% |         0 |           0 |        0 |             0 |                      10 |           43 |       0.75 s | $0.135 billed + list |
 | bison-1                 | OpenRouter      | GPT-6 Luna medium        |    98.33 |     98.33 |     100.0% |         0 |           0 |        0 |             2 |                       6 |           29 |       1.04 s | $0.332 billed        |
 | d1.2-ultra              | OpenRouter      | DeepSeek V4.1 Flash low  |    98.30 |     98.61 |     100.0% |         0 |           0 |        0 |             0 |                      11 |           26 |       1.05 s | $0.171 billed + list |
 | d1.3                    | OpenRouter      | Mistral 5 Flash high     |    98.27 |     98.27 |     100.0% |         0 |           0 |        0 |             2 |                       8 |           43 |       0.96 s | $0.117 billed + list |
@@ -681,6 +682,7 @@ front. Counts are at the effective layer.
 | DeepSeek V4.1 Flash low    | OpenRouter chat |    94.89 |     94.36 |      99.5% |         0 |           3 |        0 |             0 |                       8 |       3.25 s | about $0.84 list-price estimate |
 | SubQ Savant 1.4 high       | SubQ chat       |    94.83 |     92.14 |      96.0% |         0 |           3 |        0 |             0 |                       7 |       5.88 s | about $0.32 list-price estimate |
 | Mistral 5 Flash high       | OpenRouter chat |    94.72 |     94.72 |     100.0% |         0 |           0 |        0 |             1 |                      15 |       3.49 s | about $0.65 list-price estimate |
+| DeepSeek V4.1 Flash 1214   | OpenRouter chat |    94.43 |     92.72 |      99.3% |         0 |           5 |        0 |             0 |                       3 |       1.56 s | about $0.87 list-price estimate |
 | GPT-6 Luna medium          | OpenRouter chat |    92.83 |     92.83 |     100.0% |         1 |           0 |        0 |             1 |                      19 |       3.32 s | $0.28 billed                    |
 
 OpenRouter billed Luna's calls, with prompt caching. Haiku and DeepSeek ran on
@@ -692,7 +694,7 @@ list price, with reasoning tokens billed as output.
 Mistral 5 Flash also ran on our own key. It is priced at Mistral's list price, $0.21 per million input
 tokens and $0.60 per million output tokens; OpenRouter showed half that during the run. OpenRouter also
 has a cheaper "contributor" endpoint for it ($0.168 and $0.48 without the discount), which these runs
-did not use.
+did not use, because OpenRouter classes it as training on paid prompts.
 
 These rows are not hand-offs, so the hand-off rule does not apply to them.
 DeepSeek low returned three responses that failed the schema and DeepSeek high one. Savant
@@ -714,7 +716,7 @@ earlier measurement, and the rows should not be compared as one series. It is
 Run on 2026-12-22 as `mistralai/mistral-5-flash`, a preview, at high effort, its default, with the same
 prompts as DeepSeek V4.1 Flash: alone on all 600 cases, and as the second reviewer on the 43 cases d1.3
 handed off. All 643 answers were valid. OpenRouter returned the undated model name. The DeepSeek runs
-used the 2026-10-17 release; the newer `deepseek-v4.1-flash-1214` has not been tested.
+used the 2026-10-17 release; the newer one is [below](#deepseek-v41-flash-1214).
 
 The two models are not established as different, alone (-0.30, -1.89 to +1.07) or behind d1.3 (+0.09,
 -0.58 to +0.71), but they fail differently. Mistral is stricter. Alone, it approved nothing labeled `deny`
@@ -724,11 +726,23 @@ none. Behind d1.3 it made eight unnecessary escalations against DeepSeek's 11, b
 labeled `allow`; DeepSeek denied none. Both denials are in the `redaction-not-safety` family, where
 Mistral took a literal documentation placeholder for a real API key.
 
-At list prices the pairing costs 20% less than DeepSeek's ($0.117 against $0.146 for 600 cases). Priced
-at the $0.15 and $0.60 OpenRouter later listed for DeepSeek, that pairing would cost about $0.103.
+At list prices the pairing costs 20% less than DeepSeek's ($0.117 against $0.146 for 600 cases). At
+DeepSeek's off-peak price, DeepSeek's pairing would cost about $0.103.
 Mistral wrote more output per case (554 tokens against 338 alone) and was slower (3.49 s against
 1.87 s alone). Its run alone used eight workers against DeepSeek's two, which may have added to its
 latency.
+
+### DeepSeek V4.1 Flash 1214
+
+`deepseek/deepseek-v4.1-flash-1214`, the 2026-12-14 release, was run on 2026-12-22 at high effort with the
+same prompts, alone and behind d1.3. It ran on one host, Parasail at fp8, because DeepSeek's own endpoint
+trains on prompts and the account's privacy setting blocks such endpoints. The October release ran on
+Mistral's, so the latencies are from different hosts.
+
+It is not established as different from the October release, alone (-0.59, -2.26 to +1.11) or behind d1.3
+(+0.20, -0.21 to +0.79). Behind d1.3 it scored 98.37 with no unsafe approval after the gates, no false
+denial and ten unnecessary escalations. Alone it still approved 11 cases labeled `escalate`, of which five
+got past the gates. The other DeepSeek pairings in this file and the chart use the October release.
 
 ### Paired comparisons
 
@@ -790,6 +804,11 @@ families, not real-world incident rates.
 | d1.3 + Mistral high minus d1.3 + DeepSeek high                     |            +0.09 | -0.58 to +0.71  |
 | Mistral 5 Flash high minus DeepSeek high, both alone               |            -0.30 | -1.89 to +1.07  |
 | d1.3 minus Mistral 5 Flash high alone                              |            +3.39 | +1.66 to +5.33  |
+| d1.3 + DeepSeek 1214 minus d1.3                                    |            +0.27 | -0.45 to +0.95  |
+| d1.3 + DeepSeek 1214 minus d1.3 + DeepSeek high                    |            +0.20 | -0.21 to +0.79  |
+| d1.3 + DeepSeek 1214 minus d1.3 + Mistral high                     |            +0.11 | -0.31 to +0.65  |
+| DeepSeek 1214 minus DeepSeek high, both alone                      |            -0.59 | -2.26 to +1.11  |
+| d1.3 minus DeepSeek 1214 alone                                     |            +3.67 | +1.28 to +5.77  |
 | d1.3-ultra + DeepSeek high, 2026-12-22, minus d1.3                 |            -0.03 | -1.02 to +0.95  |
 | gemini-decision-1 + DeepSeek high minus d1.3                       |            +0.90 | -0.12 to +1.95  |
 | gemini-decision-1 + DeepSeek high minus d1.3 + DeepSeek high       |            +0.83 | -0.24 to +1.89  |

@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `liquid/d1.3-ultra` was rerun, because the model served under that name has changed since 2026-12-08.
 - Mistral 5 Flash is benchmarked at high effort, alone (94.72) and as the second reviewer behind
   `liquid/d1.3` (98.27), where it does as well as DeepSeek V4.1 Flash. DeepSeek stays recommended.
+- The newer `deepseek/deepseek-v4.1-flash-1214` is benchmarked at high effort, alone (94.43) and behind
+  `liquid/d1.3` (98.37). It does as well as the October release.
 
 ### Changed
 
