@@ -229,12 +229,13 @@ another command or a redirection inside the remote command supplies the interpre
 ssh does not pass its stdin on (`-n`, `-f`, `-N` and the `-o` settings `StdinNull`,
 `ForkAfterAuthentication` and `SessionType=none`).
 
-Some forms are not read: a nested command string with several commands (`sh -c 'cd /srv && bash'`), a
-remote interpreter that takes a process substitution (`bash -s <(cmd)`), a pipe or a redirection into a
-group or loop around ssh (`cat p.sh | (ssh h bash)`, `{ ssh h bash; } < p.sh`), and a redirection of a
-group or loop inside the remote command (`{ bash; } < /srv/x`), where the signal is set although the
-interpreter reads something else. When the reading of a remote command does not tell, one that ends in
-an interpreter and `-` counts.
+Some forms are not read: a nested command string with several commands (`sh -c 'cd /srv && bash'`),
+a remote interpreter that takes a process substitution (`bash -s <(cmd)`), a pipe or a redirection
+into a group or loop around ssh (`cat p.sh | (ssh h bash)`, `{ ssh h bash; } < p.sh`), and a
+redirection of a group or loop inside the remote command (`{ bash; } < /srv/x`), where the signal is
+set although the interpreter reads something else. After a wrapper that the analysis does not know
+(`flock lock ssh h bash < p.sh`), ssh is taken for an operand, and a redirected file is not shown.
+When the reading of a remote command does not tell, one that ends in an interpreter and `-` counts.
 
 ### Verified remote shell scripts
 

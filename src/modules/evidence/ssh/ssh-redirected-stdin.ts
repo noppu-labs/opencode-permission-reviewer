@@ -5,6 +5,7 @@ import { evidenceJson } from "../../../utils/evidence-json.ts";
 import { UNRESOLVED_EXPANSION } from "../../analysis/git/git-execution-directory.ts";
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import { includeEvidenceFile } from "../files/evidence-file-reader.ts";
+import { stdinSignals } from "../files/evidence-signals.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
 import type { SshCall } from "./ssh-call.ts";
@@ -44,7 +45,7 @@ export async function redirectedEvidence(
         ? // biome-ignore lint/performance/noAwaitInLoops: each file is read within the room the ones before it left
           await fileWithin(source.path, segment, scope, room.left - FIELD_CHARS)
         : unavailable(source.path, reason);
-    room.left -= evidenceJson(file).length + FIELD_CHARS;
+    room.left -= sizeOf(file) + FIELD_CHARS;
     found.push(file);
   }
   return found;
@@ -66,6 +67,12 @@ function unavailable(path: string, reason: string): FileEvidence {
   return { source: "file", path, status: "unavailable", reason };
 }
 
+/** What the file adds to its record: its evidence, and its signals, which
+ *  repeat URLs of the text. */
+function sizeOf(file: FileEvidence): number {
+  return evidenceJson([file, stdinSignals([file])]).length;
+}
+
 /** The file, cut so that its evidence takes at most `room` characters: JSON
  *  escapes make it longer than the text read. */
 async function fileWithin(
@@ -82,7 +89,7 @@ async function fileWithin(
     scope.worktree,
     limit,
   );
-  const size = evidenceJson(file).length;
+  const size = sizeOf(file);
   if (file.content === undefined || size <= room || limit === 1) return file;
   const read = file.includedBytes ?? limit;
   const smaller = Math.min(read - (size - room), (read * room) / size);

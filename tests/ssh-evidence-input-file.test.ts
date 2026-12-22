@@ -239,6 +239,10 @@ describe("the size budget the sources share", () => {
   beforeAll(async () => {
     await writeFile(join(directory, "big.sh"), 'echo "big"\n'.repeat(2000));
     await writeFile(join(directory, "wide.sh"), "\u00e9\u00e9\n".repeat(3000));
+    const url = (at: number): string =>
+      `https://u${at}.test/${"a".repeat(600)}\n`;
+    const urls = Array.from({ length: 8 }, (_, at) => url(at)).join("");
+    await writeFile(join(directory, "urls.sh"), urls);
   });
 
   test.each([
@@ -246,6 +250,7 @@ describe("the size budget the sources share", () => {
     "ssh h bash < big.sh; cat p.sh | ssh h2 bash",
     "ssh h bash < big.sh < big.sh; cat p.sh | ssh h2 bash",
     "ssh h bash < wide.sh; cat p.sh | ssh h2 bash",
+    "ssh h bash < urls.sh; cat p.sh | ssh h2 bash",
   ])("%s keeps the piped file and stays inside it", async (command) => {
     const { text, audit } = await run(command);
     expect(text).toContain("from-p");
