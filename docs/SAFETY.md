@@ -514,26 +514,20 @@ Limits: a runner's subcommand is read from the word right after it, so `npm --pr
 is not seen as `npm start`; a program named by a variable (`$CMD`) has no path to read; a program
 path that is a glob or a brace expansion (`./*.sh`, `./{a,b}.sh`) is not counted.
 
-A program path that comes after a substitution is judged by its position, so some commands are misread.
-A "string" below is a command string (`sh -c '...'`) or a double-quoted substitution.
+Substitutions and parentheses can make a command misread. These are examples, not a full list. A
+"string" is a command string (`sh -c '...'`) or a double-quoted substitution.
 
-- Not counted: a program path later in a simple command that already holds a substitution
-  (`echo $(date) ./x.sh`). That is right for an argument, but a program that follows an assignment or a
-  keyword is missed too (`x=$(date) ./x.sh`, `{ > $(mktemp) ./x.sh; }`).
-- Not counted: a program after a `)` in `if (test $(date)) then ./x.sh; fi`, in a function body
-  (`f() { ./x.sh; }`), in `while (true) do ./x.sh; done` and after a `case` pattern written `(a)`. In a
-  string, neither is one that follows `case` pattern `a)` and a redirection to a substitution when the
-  `case` is in a group.
-- In a string, the programs missed above are counted while no earlier word or command there, apart from
-  assignments and redirections, holds a substitution: `sh -c 'x=$(date) ./x.sh'` is.
-- Counted, though no program path runs: a command that starts with a redirection to a path that begins
-  with a substitution, with or without words after it (`> $(pwd)/x.log`, `> $(pwd)/x.log ls`), and the
-  end of a word after a substitution that holds a `case` (`cat $(case x in a) ls;; esac)/x.txt`).
-- Counted at the top level, though no program path runs: a redirection to such a path right after a
-  `)` (`echo $(date) > $(pwd)/x.log`, `npm install $(cat p) > $(pwd)/x.log`, `(ls) > $(pwd)/x.log`), and
-  an argument after it (`echo $(date) > $(mktemp) ./x.sh`).
-- Counted in a string, though no program path runs: a redirection to such a path when no earlier
-  word or command there holds a substitution (`sh -c 'ls > $(pwd)/x.log'`).
+- Some programs are missed, so the command keeps another class, usually `unknown` or
+  `workspace-write`: after an assignment that holds a substitution (`x=$(date) ./x.sh` at the top
+  level), right after `f() {` or a `case` pattern written `(a)` at the top level, and in
+  `if (test $(date)) then ./x.sh; fi`.
+- Some commands count as `code-execution` though no program path runs, mostly when a redirection
+  target holds an unquoted `$(...)` followed by a path: `> $(pwd)/x.log`,
+  `echo $(date) > $(pwd)/x.log` at the top level, `sh -c 'ls > $(pwd)/x.log'`. Quoting the target
+  (`> "$(pwd)/x.log"`) avoids this.
+
+A policy rule that must cover such workspace writes should therefore use the `writesWorkspace`
+condition, which matches them in either class, and not the action class `workspace-write`.
 
 ### Evidence and intent
 

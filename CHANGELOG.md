@@ -80,10 +80,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as part of the word, as the shells do, and a `#` right after an array (`x=(…)`), as bash does. This
   can only add a stop. The action class, the evidence and the TUI's list of commands are unchanged.
 - A program path that comes after a substitution in a command string (`sh -c 'echo $(date); ./x.sh'`)
-  now counts as running code, as it does outside one. The rest of an argument
-  (`sh -c 'cat $(dirname $0)/x.txt'`) still does not. Commands that now count and were classed as
-  package management, a workspace or temporary write, or unknown are now classed as code execution, so
-  in `enforce` mode a policy rule on their former class no longer matches them.
+  now counts as running code, as it does outside one. An argument
+  such as the one in `sh -c 'cat $(dirname $0)/x.txt'` still does not. A redirection such as
+  `> $(pwd)/x.log` after an earlier substitution in the string now counts too, though it runs no
+  program. Commands that now count and were classed as package management, a workspace or temporary
+  write, or unknown are now classed as code execution, so in `enforce` mode a policy rule on their
+  former class no longer matches them.
 
 ## [3.11.0] - 2026-12-22
 
