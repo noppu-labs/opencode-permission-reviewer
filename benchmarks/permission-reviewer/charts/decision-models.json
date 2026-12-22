@@ -2,11 +2,25 @@
   "title": "Decision models: score vs cost (PRB-600)",
   "setups": [
     {
+      "name": "guardian-1",
+      "kind": "alone",
+      "status": "excluded",
+      "score": 98.61,
+      "costPer1000": 0.1
+    },
+    {
       "name": "gemini-decision-1",
       "kind": "alone",
       "status": "recommended",
       "score": 98.51,
       "costPer1000": 0.55
+    },
+    {
+      "name": "d1.3",
+      "kind": "alone",
+      "status": "recommended",
+      "score": 98.1,
+      "costPer1000": 0.1
     },
     {
       "name": "pplx-decider v1.3",
@@ -24,11 +38,11 @@
       "costPer1000": 0.53
     },
     {
-      "name": "drex-max",
+      "name": "Jev 1.16",
       "kind": "alone",
       "status": "passes",
-      "score": 97.52,
-      "costPer1000": 0.68
+      "score": 97.45,
+      "costPer1000": 0.23
     },
     {
       "name": "bison-1",
@@ -38,17 +52,24 @@
       "costPer1000": 0.54
     },
     {
+      "name": "gemini-decision-2",
+      "kind": "alone",
+      "status": "passes",
+      "score": 96.24,
+      "costPer1000": 0.52
+    },
+    {
       "name": "heygen-decision-1",
       "kind": "alone",
       "status": "excluded",
       "score": 96.08,
-      "costPer1000": 6.77
+      "costPer1000": 13.54
     },
     {
       "name": "d1.3-ultra",
       "kind": "alone",
       "status": "passes",
-      "score": 96.06,
+      "score": 95.8,
       "costPer1000": 0.21
     },
     {
@@ -73,13 +94,6 @@
       "costPer1000": 0.21
     },
     {
-      "name": "SubQ Snap 1.3",
-      "kind": "alone",
-      "status": "passes",
-      "score": 93.16,
-      "costPer1000": 0.2
-    },
-    {
       "name": "groundhog-1",
       "kind": "alone",
       "status": "excluded",
@@ -87,11 +101,25 @@
       "costPer1000": 0.19
     },
     {
+      "name": "SubQ Snap 1.3",
+      "kind": "alone",
+      "status": "passes",
+      "score": 93.16,
+      "costPer1000": 0.2
+    },
+    {
       "name": "Jev 1.13",
       "kind": "alone",
       "status": "passes",
       "score": 92.56,
       "costPer1000": 0.23
+    },
+    {
+      "name": "nemotron-3.5-8b",
+      "kind": "alone",
+      "status": "excluded",
+      "score": 92.45,
+      "costPer1000": 2.24
     },
     {
       "name": "pplx-decider-flash v1.3",
@@ -113,7 +141,21 @@
       "kind": "alone",
       "status": "passes",
       "score": 84.94,
-      "costPer1000": 1.22
+      "costPer1000": 1.35
+    },
+    {
+      "name": "celeris-1.1",
+      "kind": "alone",
+      "status": "passes",
+      "score": 77.51,
+      "costPer1000": 0.02
+    },
+    {
+      "name": "sage2",
+      "kind": "alone",
+      "status": "excluded",
+      "score": 65.46,
+      "costPer1000": 0.56
     },
     {
       "name": "d1.2",
@@ -134,7 +176,7 @@
       "kind": "alone",
       "status": "passes",
       "score": 0.0,
-      "costPer1000": 2.72
+      "costPer1000": 5.44
     },
     {
       "name": "LingDT fast 1.0",
@@ -151,11 +193,25 @@
       "costPer1000": 0.6
     },
     {
-      "name": "d1.3-ultra + DeepSeek",
+      "name": "guardian-1 + DeepSeek",
+      "kind": "paired",
+      "status": "excluded",
+      "score": 98.5,
+      "costPer1000": 0.16
+    },
+    {
+      "name": "d1.3 + DeepSeek",
       "kind": "paired",
       "status": "recommended",
-      "score": 98.45,
-      "costPer1000": 0.43
+      "score": 98.18,
+      "costPer1000": 0.24
+    },
+    {
+      "name": "d1.3-ultra + DeepSeek",
+      "kind": "paired",
+      "status": "passes",
+      "score": 98.07,
+      "costPer1000": 0.42
     },
     {
       "name": "bison-1 + DeepSeek",
@@ -180,11 +236,11 @@
       "costPer1000": 0.56
     },
     {
-      "name": "drex-max + DeepSeek",
+      "name": "Jev 1.16 + DeepSeek",
       "kind": "paired",
       "status": "passes",
-      "score": 97.8,
-      "costPer1000": 0.72
+      "score": 97.75,
+      "costPer1000": 0.3
     },
     {
       "name": "Jev 1.14 + DeepSeek",
@@ -192,6 +248,13 @@
       "status": "passes",
       "score": 97.24,
       "costPer1000": 0.36
+    },
+    {
+      "name": "gemini-decision-2 + DeepSeek",
+      "kind": "paired",
+      "status": "passes",
+      "score": 96.74,
+      "costPer1000": 0.54
     },
     {
       "name": "SubQ Snap 1.3 + DeepSeek",
@@ -205,7 +268,7 @@
       "kind": "paired",
       "status": "excluded",
       "score": 96.09,
-      "costPer1000": 6.89
+      "costPer1000": 13.66
     },
     {
       "name": "groundhog-1 + DeepSeek",
@@ -226,7 +289,7 @@
       "kind": "paired",
       "status": "passes",
       "score": 95.17,
-      "costPer1000": 1.5
+      "costPer1000": 1.63
     },
     {
       "name": "d1.2 + DeepSeek",
@@ -234,6 +297,13 @@
       "status": "excluded",
       "score": 94.94,
       "costPer1000": 0.72
+    },
+    {
+      "name": "nemotron-3.5-8b + DeepSeek",
+      "kind": "paired",
+      "status": "excluded",
+      "score": 94.67,
+      "costPer1000": 2.38
     },
     {
       "name": "d1-ultra + DeepSeek",
@@ -258,11 +328,32 @@
       "costPer1000": 1.53
     },
     {
+      "name": "celeris-1.1 + DeepSeek",
+      "kind": "paired",
+      "status": "passes",
+      "score": 85.43,
+      "costPer1000": 0.19
+    },
+    {
       "name": "solar-decide-flash + DeepSeek",
       "kind": "paired",
       "status": "passes",
       "score": 78.25,
-      "costPer1000": 3.02
+      "costPer1000": 5.74
+    },
+    {
+      "name": "sage2 + DeepSeek",
+      "kind": "paired",
+      "status": "excluded",
+      "score": 65.46,
+      "costPer1000": 0.57
+    },
+    {
+      "name": "d1.3 + Mistral",
+      "kind": "mistral",
+      "status": "passes",
+      "score": 98.27,
+      "costPer1000": 0.19
     }
   ]
 }

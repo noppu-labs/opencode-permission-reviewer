@@ -70,9 +70,9 @@ test("recommended labels do not share a position", () => {
   const rec = plotGeometry(data).points.filter(
     (p) => p.status === "recommended",
   );
-  assert.equal(rec.length, 3);
+  assert.equal(rec.length, 4);
   const spots = new Set(rec.map((p) => `${p.labelX},${p.labelY}`));
-  assert.equal(spots.size, 3);
+  assert.equal(spots.size, 4);
   assert.ok(rec.every((p) => p.labelX !== null));
 });
 
@@ -85,7 +85,7 @@ test("every plotted point has a label", () => {
 test("the cost note names the basis of each row", () => {
   assert.ok(
     renderChart(data).includes(
-      "Cost per 1,000 reviews as billed or listed (the basis of each row is in RESULTS.md)",
+      "Cost per 1,000 reviews at regular prices, without temporary discounts (the basis of each row is in RESULTS.md)",
     ),
   );
 });
@@ -100,7 +100,8 @@ test("recommended points are labelled in the SVG", () => {
   for (const name of [
     "gemini-decision-1",
     "gemini-decision-1 + DeepSeek",
-    "d1.3-ultra + DeepSeek",
+    "d1.3",
+    "d1.3 + DeepSeek",
   ])
     assert.ok(svg.includes(`>${name}</text>`), name);
 });

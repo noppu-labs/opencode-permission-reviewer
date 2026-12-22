@@ -5,6 +5,11 @@ import {
   OPENROUTER_DECISION_MODELS,
   type OpenRouterDecisionModels,
 } from "./openrouter-decision-models.ts";
+import {
+  escapeRegExp,
+  OPENROUTER_ROUTING_SUFFIX,
+  openRouterAcceptsResponse,
+} from "./openrouter-response.ts";
 
 export interface SystemOneProvider {
   /** Set only on the provider built from the `systemOneProvider` setting. */
@@ -47,12 +52,6 @@ const OPENROUTER_FAMILIES: readonly RegExp[] = [
   /^(?:typesafe\/jev-\d[a-z0-9.-]*(?<!-latest)|~typesafe\/jev-latest)$/,
   /^(?:liquid\/d\d(?:[-.][a-z0-9.-]*)?(?<!-latest)|~liquid\/d\d(?:[-.][a-z0-9.-]*)?-latest)$/,
 ];
-const OPENROUTER_ROUTING_SUFFIX = /:[a-z0-9-]+$/;
-const OPENROUTER_ALIAS = /^~(.+)-latest$/;
-
-const escapeRegExp = (value: string): string =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 const OPENROUTER_MODELS: OpenRouterDecisionModels["models"] =
   OPENROUTER_DECISION_MODELS.models;
 const OPENROUTER_INCOMPATIBLE: OpenRouterDecisionModels["incompatible"] =
@@ -90,22 +89,6 @@ const openRouterAccepts = (modelID: string): boolean =>
       Object.hasOwn(OPENROUTER_DECISION_MODELS.models, id) ||
       OPENROUTER_FAMILIES.some((family) => family.test(id)),
   );
-
-// OpenRouter answers with the dated canonical slug, and an alias with the
-// slug of whichever release it points at.
-const openRouterAcceptsResponse = (
-  modelID: string,
-  returned: string,
-): boolean => {
-  const base = modelID.replace(OPENROUTER_ROUTING_SUFFIX, "");
-  const alias = OPENROUTER_ALIAS.exec(base)?.[1];
-  if (alias !== undefined)
-    return new RegExp(`^${escapeRegExp(alias)}(?:$|[-.])`).test(returned);
-  return (
-    returned === base ||
-    new RegExp(`^${escapeRegExp(base)}-\\d{8}$`).test(returned)
-  );
-};
 
 export const SYSTEM_ONE_PROVIDERS: Readonly<Record<string, SystemOneProvider>> =
   {

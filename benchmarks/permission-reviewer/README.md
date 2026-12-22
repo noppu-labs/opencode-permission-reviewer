@@ -135,6 +135,11 @@ measures the hybrid route with a reasoning follow-up. Run it from this directory
 with the provider's key in the environment (`OPENROUTER_API_KEY` for OpenRouter).
 Use `<slug>` for a short label of the model.
 
+The published rows share one evidence format, last run on plugin source `e8e8d6a`. Later sources render
+different prompts, so to add a row that compares with them, run from a worktree at `e8e8d6a` with only
+its `openrouter-decision-models.ts` replaced by the current one, and check with `render` that the
+prompt hashes match.
+
 Before you start, read the model's description on its OpenRouter page. Skip a
 model built for a different job, such as image, video or audio moderation, or
 extraction: OpenRouter serves some of those only on another endpoint, and the
@@ -207,7 +212,9 @@ others tend to score poorly and cost more here.
 
 6. Add the row to [`RESULTS.md`](./RESULTS.md), add the setup to
    `charts/decision-models.json` and run `node charts/render.mjs` to rebuild the
-   price/performance chart. If the model is on OpenRouter, also set
+   price/performance chart. Use the regular price for every cost: if an endpoint of the model has a
+   `pricing.discount` at `https://openrouter.ai/api/v1/models/<model>/endpoints`, the billed cost and
+   the shown price are already reduced, so divide the price by one minus the discount. If the model is on OpenRouter, also set
    `benchmarked: true` for it in
    `src/modules/config/models/openrouter-decision-models.ts`.
 

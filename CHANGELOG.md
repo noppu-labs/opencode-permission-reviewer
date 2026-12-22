@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A fifth benchmark round (2026-12-22) adds `liquid/d1.3`, `typesafe/jev-1.16`,
+  `google/gemini-decision-2`, `perplexity/guardian-1-decider`, `nvidia/nemotron-3.5-decision-8b`,
+  `celeris/celeris-1.1-decision` and `levanto/sage2`, alone and with DeepSeek V4.1 Flash high, to
+  [RESULTS.md](benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one) and the chart.
+  `liquid/d1.3-ultra` was rerun, because the model served under that name has changed since 2026-12-08.
+- Mistral 5 Flash is benchmarked at high effort, alone (94.72) and as the second reviewer behind
+  `liquid/d1.3` (98.27), where it does as well as DeepSeek V4.1 Flash. DeepSeek stays recommended.
+- The newer `deepseek/deepseek-v4.1-flash-1214` is benchmarked at high effort, alone (94.43) and behind
+  `liquid/d1.3` (98.37). It does as well as the October release.
+
+### Changed
+
+- Benchmark costs use regular prices, without temporary discounts. This raises the published cost of
+  `cloudflare/clef`, `heygen/heygen-decision-1` and `upstage/solar-decide-flash`.
+- The README shows the decision-model chart in a new Benchmarks section.
+- The price and performance chart shows the setup by shape and the status by colour, and its legend
+  covers every marker.
+- The reviewer models guide now recommends `openrouter/liquid/d1.3` alone (98.10 at $0.10 per 1,000
+  reviews), and with DeepSeek V4.1 Flash high as the low-cost pairing (98.18 at $0.24).
+  `openrouter/google/gemini-decision-1` stays recommended, alone and with DeepSeek V4.1 Flash
+  high. `openrouter/liquid/d1.3-ultra` with DeepSeek is no longer recommended, because it costs more
+  than d1.3 alone and is not established as better.
+- The seven models, `nvidia/nemotron-3.5-decision-8b:free`, `~google/gemini-decision-latest`,
+  `~perplexity/guardian-decider-latest`, `~typesafe/jev-latest`, `~liquid/d1-latest` and
+  `~liquid/d1-ultra-latest` are marked benchmarked, so selecting one no longer raises the
+  unbenchmarked config notice. Marked benchmarked does not mean recommended.
+- `langchain/raven-1` is listed as incompatible, also as `:free`: it accepts only agent trajectories, so
+  every review with it fails, and the config notice now says so.
+
+### Fixed
+
+- `openrouter/~perplexity/guardian-decider-latest` and `openrouter/~liquid/d1-ultra-latest` work. The
+  plugin rejected every answer from them, because the release they resolve to has its version in the
+  middle of the name (`guardian-1-decider`, `d1.3-ultra`).
+
 ## [3.10.1] - 2026-12-22
 
 ### Added

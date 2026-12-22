@@ -411,6 +411,50 @@ describe("OpenRouter System One provider", () => {
   });
 
   test.each([
+    // Slugs OpenRouter returned for these aliases on 2026-12-22 (v1.3: 2026-12-08).
+    [
+      "~perplexity/guardian-decider-latest",
+      "perplexity/guardian-1-decider-20261216",
+      true,
+    ],
+    ["~liquid/d1-ultra-latest", "liquid/d1.3-ultra-20261130", true],
+    ["~liquid/d1-latest", "liquid/d1.3-20261210", true],
+    [
+      "~google/gemini-decision-latest",
+      "google/gemini-decision-2-20261215",
+      true,
+    ],
+    ["~typesafe/jev-latest", "typesafe/jev-1.16-20261216", true],
+    [
+      "~perplexity/pplx-decider-flash-latest:free",
+      "perplexity/pplx-decider-flash-v1.3-20261112",
+      true,
+    ],
+    // Another model of the same vendor, or the same name at another vendor.
+    ["~liquid/d1-ultra-latest", "liquid/d1.3-20261210", false],
+    ["~liquid/d1-ultra-latest", "liquid/d10-ultra-20261210", false],
+    [
+      "~perplexity/guardian-decider-latest",
+      "perplexity/pplx-decider-v1.3-20261112",
+      false,
+    ],
+    [
+      "~perplexity/guardian-decider-latest",
+      "perplexity/guardian-lite-decider-20261216",
+      false,
+    ],
+    [
+      "~perplexity/guardian-decider-latest",
+      "other/guardian-1-decider-20261216",
+      false,
+    ],
+  ])("the alias %s answered by %s is accepted: %p", (alias, returned, ok) =>
+    expect(
+      SYSTEM_ONE_PROVIDERS.openrouter?.acceptsResponse(alias, returned),
+    ).toBe(ok),
+  );
+
+  test.each([
     "openrouter/scaledown/classify-1",
     "openrouter/scaledown/classify-1:nitro",
   ])("incompatible model %s never reaches the network", async (model) => {
