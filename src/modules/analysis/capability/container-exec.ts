@@ -5,34 +5,27 @@ import type { ShellToken } from "../shell/shell-token.ts";
 import {
   EXEC_TOOLS,
   type ExecTool,
-  type OptionEffect,
   type OptionTable,
 } from "./container-exec-options.ts";
 
 /** The values Go's flags read as false. */
 const FALSE = /^(?:0|f|F|false|FALSE|False)$/;
 
-/** What an `exec` runs inside the container. */
-export type ContainerCommand =
-  | readonly ShellToken[]
-  /** Its command, if any, does not get the stdin of the `exec`. */
-  | "no-stdin";
-
 /** `undefined` when `words` are not such an `exec`, or when an option before
- *  its command is not a known one. */
+ *  its command is not a known one. The options that decide whether the command
+ *  gets stdin (`-i`, `-d`) are not weighed: a variable may hold one. */
 export function containerCommand(
   words: readonly ShellToken[],
-): ContainerCommand | undefined {
+): readonly ShellToken[] | undefined {
   const start = execOptions(words);
   if (start === undefined) return;
   const { tool } = start;
-  const state = newState(tool.attachesStdin === true);
+  const state: OptionState = { namesContainer: false };
   let end = readOptions(words, start.index, tool.exec, state);
   if (end === undefined) return;
-  if (!state["names-container"]) end += 1;
+  if (!state.namesContainer) end += 1;
   if (tool.interspersed) end = readOptions(words, end, tool.exec, state);
   if (end === undefined) return;
-  if (state.detach || !state.stdin) return "no-stdin";
   return words.slice(words[end]?.value === "--" ? end + 1 : end);
 }
 
@@ -54,17 +47,9 @@ function execOptions(
     : undefined;
 }
 
-/** What the options read so far say. The last one of a kind counts. */
-type OptionState = Record<OptionEffect, boolean>;
-
-function newState(stdin: boolean): OptionState {
-  return {
-    stdin,
-    detach: false,
-    "names-container": false,
-    value: false,
-    none: false,
-  };
+interface OptionState {
+  /** An option takes the place of the container's name. */
+  namesContainer: boolean;
 }
 
 /** The index after the options that start at `start`, which it notes in
@@ -73,7 +58,7 @@ function readOptions(
   words: readonly ShellToken[],
   start: number,
   table: OptionTable,
-  state: OptionState = newState(false),
+  state: OptionState = { namesContainer: false },
 ): number | undefined {
   let index = start;
   for (; index < words.length; index += 1) {
@@ -96,10 +81,11 @@ function readOption(
     const effect = table.get(option);
     if (effect === undefined) return;
     const isLast = at === options.length - 1;
-    // `-ti=false` gives the value to its last letter.
-    state[effect] = !isLast || !FALSE.test(value ?? "");
+    // `-tl=false` gives the value to its last letter.
+    if (effect === "names-container")
+      state.namesContainer = !isLast || !FALSE.test(value ?? "");
     if (effect !== "value") continue;
-    state["names-container"] ||= option === "--cidfile";
+    state.namesContainer ||= option === "--cidfile";
     return isLast && value === undefined ? "takes-next" : "whole";
   }
   return "whole";

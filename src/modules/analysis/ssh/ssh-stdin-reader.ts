@@ -17,9 +17,9 @@ import type { ShellToken } from "../shell/shell-token.ts";
 import type { PeeledHead } from "../walk/walk-sink.ts";
 import { headsPassStdin, stdinRoute } from "./ssh-stdin-options.ts";
 
-/** What reads the stdin a segment was given: the words of one command, a
- *  login shell, or a container that does not get it. */
-export type StdinReader = readonly ShellToken[] | "login-shell" | "no-stdin";
+/** What reads the stdin a segment was given: the words of one command, or a
+ *  login shell. */
+export type StdinReader = readonly ShellToken[] | "login-shell";
 
 type CommandParts = Omit<SegmentFeedParts, "segment" | "stdinShells">;
 
@@ -51,7 +51,6 @@ function stdinReader(
   if (others.length > 0 || !keepsStdin(part.redirections[0] ?? [])) return;
   const inside = containerCommand(command);
   if (inside === undefined) return command;
-  if (inside === "no-stdin") return inside;
   if (containers >= MAX_CONTAINERS) return;
   const innerHeads: PeeledHead[] = [];
   const { commands, ...walked } = analyzeSegmentRedirections(
@@ -94,7 +93,7 @@ function keepsStdin(redirections: readonly ShellRedirection[]): boolean {
 }
 
 export function runsStdin(reader: StdinReader | undefined): boolean {
-  if (reader === undefined || reader === "no-stdin") return false;
+  if (reader === undefined) return false;
   return reader === "login-shell" || runsStdinAsCode(reader);
 }
 
