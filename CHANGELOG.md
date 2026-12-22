@@ -90,7 +90,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   management, a workspace or temporary write, or unknown are now classed as code execution, so in
   `enforce` mode a policy rule on their former class no longer matches them.
 - `npm --prefi`, which npm 10 and 11 read as `--prefix`, now counts as choosing a directory, so the
-  package script is left unresolved.
+  package script is left unresolved. So do npm's directory and workspace options written with one
+  dash, such as `npm -prefix app`, and `-C` or `-w` run together with other flags, such as `-sC app`.
 
 ## [3.11.0] - 2026-12-22
 

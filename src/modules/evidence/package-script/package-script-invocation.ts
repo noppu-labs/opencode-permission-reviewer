@@ -33,21 +33,30 @@ const VALUED_MANAGER_OPTIONS = [
   "-C",
 ];
 
-// npm 10 and 11 also read `--prefi` as `--prefix`.
-const NPM_SHORT_PREFIX = /^--prefi(?:=|$)/;
+// npm's one-letter flags, which it lets run together: `-sC app`.
+const NPM_FLAGS: string = /[acdfghlmnpqsvwyBCDEHLOPS?]/.source;
+const NPM_LAST_SELECTOR = new RegExp(`^-+${NPM_FLAGS}*([Cw])(?==|$)`);
+const NPM_EARLIER_SELECTOR = new RegExp(
+  `^-+${NPM_FLAGS}*([Cw])${NPM_FLAGS}+(?==|$)`,
+);
 
-function selectsDirectory(manager: string, option: string): boolean {
-  return (
-    DIRECTORY_SELECTION.test(option) ||
-    (manager === "npm" && NPM_SHORT_PREFIX.test(option))
-  );
+/** An npm option as DIRECTORY_SELECTION spells it. npm takes a name with any
+ *  number of dashes. In a run of flags only a `C` or `w` in last place takes
+ *  the next token; earlier, its value is the flag after it. npm 10 and 11
+ *  also read `prefi` as `prefix`. */
+function npmOption(option: string): string {
+  return option
+    .replace(NPM_LAST_SELECTOR, "-$1")
+    .replace(NPM_EARLIER_SELECTOR, "-$1=")
+    .replace(/^-+(?=[^-=]{2})/, "--")
+    .replace(/^--prefi(?==|$)/, "--prefix");
 }
 
 // npm's `-w <name>` takes a value; pnpm's `-w` (`--workspace-root`) does not.
 function takesValue(manager: string, option: string): boolean {
   return (
     VALUED_MANAGER_OPTIONS.includes(option) ||
-    (manager === "npm" && (option === "-w" || option === "--prefi"))
+    (manager === "npm" && option === "-w")
   );
 }
 
@@ -62,9 +71,10 @@ function skipManagerOptions(
   scan: OptionScan,
 ): void {
   while (tokens[scan.cursor]?.startsWith("-")) {
-    const option = elementAt(tokens, scan.cursor, "tokens");
+    const written = elementAt(tokens, scan.cursor, "tokens");
+    const option = manager === "npm" ? npmOption(written) : written;
     scan.cursor += 1;
-    if (selectsDirectory(manager, option)) scan.ambiguous = true;
+    if (DIRECTORY_SELECTION.test(option)) scan.ambiguous = true;
     if (takesValue(manager, option)) scan.cursor += 1;
   }
 }
@@ -74,7 +84,7 @@ function skipManagerOptions(
 function npmSelectsAfterScript(scriptArguments: string[]): boolean {
   const end = scriptArguments.indexOf("--");
   return (end < 0 ? scriptArguments : scriptArguments.slice(0, end)).some(
-    (token) => selectsDirectory("npm", token),
+    (token) => DIRECTORY_SELECTION.test(npmOption(token)),
   );
 }
 

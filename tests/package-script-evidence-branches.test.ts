@@ -46,6 +46,8 @@ test.each([
   "npm run check.ts",
   // Only npm reads `--prefi`, so here `app` is not taken as its value.
   "pnpm --prefi app run check",
+  "pnpm -prefix app run check",
+  "pnpm -sC app run check",
 ])("%p gathers nothing", async (command) => {
   const directory = await manifestFixture(SCRIPTS);
   expect(await packageEvidence(directory, command)).toBe("");
@@ -167,6 +169,31 @@ describe("workspace selection", () => {
     "npm --prefi app run t",
     "npm run t --prefi=app",
     "npm run t --prefi app",
+    "npm run --prefi app t",
+    // npm reads a name with any number of dashes.
+    "npm -prefix=app run t",
+    "npm -prefix app run t",
+    "npm run -prefix app t",
+    "npm run t -prefix app",
+    "npm -prefi=app run t",
+    "npm -prefi app run t",
+    "npm run t -prefi=app",
+    "npm ---prefix=app run t",
+    "npm -workspace app run t",
+    "npm run t -workspaces",
+    "npm -include-workspace-root run t",
+    "npm -C app run t",
+    "npm --C app run t",
+    "npm --w app run t",
+    // One-letter flags run together.
+    "npm -sC app run t",
+    "npm -dC=app run t",
+    "npm run -gC app t",
+    "npm run t -sw app",
+    // Ahead of another flag, `C` or `w` takes that flag as its value.
+    "npm -Cg run t",
+    "npm run t -Cg",
+    "npm -wa run t",
   ])("%s is not resolved to the root manifest", async (command) => {
     const text = await packageEvidence(await rootManifest(), command);
     expect(text).not.toContain("echo ROOT");
@@ -182,6 +209,13 @@ describe("workspace selection", () => {
     "yarn run t --prefi=app",
     "pnpm --prefi=app run t",
     "bun --prefi=app run t",
+    "npm -s run t",
+    "npm run t -s",
+    "npm -iwr run t",
+    "pnpm -prefix=app run t",
+    "yarn -prefix=app run t",
+    "yarn run t -prefix=app",
+    "bun -prefix=app run t",
   ])("%s still shows the root script", async (command) => {
     const text = await packageEvidence(await rootManifest(), command);
     expect(text).toContain("echo ROOT");
