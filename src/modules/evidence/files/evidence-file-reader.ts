@@ -37,8 +37,8 @@ function blocked(path: string, reason: string): FileEvidence {
   return { source: "file", path, status: "blocked", reason };
 }
 
-/** One attempt, for a file whose absence is reported and not a ground for a
- *  denial. */
+/** One read attempt, without the retry for a missing file that
+ *  `includeEvidenceFile` adds. */
 export async function includeFileOnce(
   source: string,
   directory: string,

@@ -16,7 +16,7 @@ const NO_STDIN_FLAGS = /[nfNGV]/;
 /** `-O` and `-Q` ask ssh itself. */
 const NO_SESSION_OPTIONS: ReadonlySet<string> = new Set(["-O", "-Q"]);
 
-/** Wrappers whose command does not get the stdin they were given. */
+/** Wrappers whose command may not get the stdin they were given. */
 const STDIN_TAKERS: ReadonlySet<string> = new Set(["xargs", "watch"]);
 
 /** Whether the commands `heads` start leave stdin to the last of them. */
@@ -24,7 +24,6 @@ export function headsPassStdin(heads: readonly PeeledHead[]): boolean {
   return heads.every(({ head }) => !STDIN_TAKERS.has(head));
 }
 
-/** The options of sshpass that take a value. */
 const SSHPASS_VALUE_OPTIONS: ReadonlySet<string> = new Set([
   "-f",
   "-d",
@@ -81,7 +80,6 @@ function isLastWord(head: PeeledHead | undefined): boolean {
  *  on the far side, with `-W` to an address, or nowhere. */
 export type StdinRoute = "session" | "address" | "nowhere";
 
-/** The route of the ssh whose arguments start at `start`. */
 export function stdinRoute(
   words: readonly string[],
   start: number,

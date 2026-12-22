@@ -16,7 +16,7 @@ import {
   parseSsh,
   type SshInvocation,
 } from "./ssh-command-segments.ts";
-import { evidenceText } from "./ssh-evidence-text.ts";
+import { readRedirectedAndRender } from "./ssh-evidence-text.ts";
 import { stdinFileReader } from "./ssh-stdin-files.ts";
 import {
   deterministicDenial,
@@ -24,7 +24,8 @@ import {
   stdinEvidence,
 } from "./ssh-stdin-source.ts";
 
-/** One file that may reach ssh's stdin. */
+/** One file that may reach ssh's stdin or, without a source, the number of
+ *  redirections that the evidence does not show. */
 interface SshStdinAudit {
   stdinSource?: string;
   stdinStatus?: string;
@@ -35,7 +36,7 @@ export interface SshAuditSummary extends SshStdinAudit {
   destination: string;
   port?: string;
   remoteCommandSha256?: string;
-  /** The files after the first. */
+  /** The files after the first, then the number of those not shown, if any. */
   otherStdin?: SshStdinAudit[];
 }
 
@@ -91,7 +92,12 @@ export async function enrichSshEvidence(
   }
 
   if (calls.length === 0) return { text: "", audit: [] };
-  const text = await evidenceText(calls, command, readFile, maxChars);
+  const text = await readRedirectedAndRender(
+    calls,
+    command,
+    readFile,
+    maxChars,
+  );
   return {
     text: `SSH_ANALYSIS\n${text}`,
     audit: calls.map(auditEntry),

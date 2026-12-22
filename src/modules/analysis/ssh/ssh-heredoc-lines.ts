@@ -1,19 +1,29 @@
 // Which segments of a command are lines of a heredoc body that an ssh sends to the far side.
 
+import {
+  INTERPRETERS,
+  READ_ONLY_TOOLS,
+} from "../capability/bash-command-tables.ts";
 import { extractHeredocs } from "../capability/heredoc/heredoc-extractor.ts";
 import { withScanBudget } from "../capability/heredoc/heredoc-scan-budget.ts";
 import { separatePlaceholders } from "../capability/heredoc/heredoc-scripts.ts";
+import { sudoStartsShell } from "../capability/login-shells.ts";
+import { runsStdinAsCode } from "../capability/stdin-interpreters.ts";
+import { analyzeSegmentRedirections } from "../shell/shell-effective-commands.ts";
 import { shellBasename } from "../shell/shell-lexer.ts";
 import { STDIN_SCRIPT_SHELLS } from "../shell/shell-lexer-tables.ts";
 import { heredocPlaceholders } from "../shell/shell-redirections.ts";
 import { lexSegments } from "../shell/shell-scanner.ts";
-import type { ShellSegment } from "../shell/shell-token.ts";
+import type { ShellSegment, ShellToken } from "../shell/shell-token.ts";
 import {
   type CommandSegment,
   type DirectorySegment,
   directorySegment,
   directorySegments,
 } from "../walk/command-segments.ts";
+import { interpreterFamily } from "../walk/executable-family.ts";
+import type { PeeledHead } from "../walk/walk-sink.ts";
+import { commandInside, MAX_INSIDE } from "./ssh-stdin-reader.ts";
 
 type SegmentText = Pick<CommandSegment, "tokens"> &
   Pick<DirectorySegment, "stdinFrom">;
@@ -58,8 +68,8 @@ function bodies(segments: readonly ShellSegment[]): {
   let pipedOn = false;
   for (const segment of [...segments].reverse()) {
     const toSsh: boolean =
-      names(segment, isSsh) ||
-      (pipedOn && nextIsSsh && !names(segment, isShell));
+      isForSsh(segment.tokens) ||
+      (pipedOn && nextIsSsh && !segment.tokens.some(isShell));
     const own = heredocPlaceholders(segment.tokens).filter(
       (body) => body !== undefined,
     );
@@ -71,14 +81,35 @@ function bodies(segments: readonly ShellSegment[]): {
   return { sent, kept };
 }
 
-const isSsh = (program: string): boolean => program === "ssh";
-const isShell = (program: string): boolean => STDIN_SCRIPT_SHELLS.has(program);
+const isSsh = ({ value }: ShellToken): boolean =>
+  shellBasename(value) === "ssh";
+const isShell = ({ value }: ShellToken): boolean =>
+  STDIN_SCRIPT_SHELLS.has(shellBasename(value));
 
-function names(
-  { tokens }: ShellSegment,
-  matches: (program: string) => boolean,
-): boolean {
-  return tokens.some(({ value }) => matches(shellBasename(value)));
+/** Whether an ssh gets the stdin of the command `words`. A word named ssh may
+ *  be only an operand (`bash -s ssh`), but after a program that is not known
+ *  it is taken for the command. */
+function isForSsh(words: readonly ShellToken[], depth = 0): boolean {
+  if (!words.some(isSsh)) return false;
+  const heads: PeeledHead[] = [];
+  analyzeSegmentRedirections({ tokens: [...words] }, undefined, heads);
+  const here = heads.filter(({ remote }) => !remote);
+  const last = here.at(-1);
+  if (last === undefined || here.some(({ head }) => head === "ssh"))
+    return true;
+  const command = last.tokens.slice(last.index);
+  const inside = depth < MAX_INSIDE ? commandInside(command) : undefined;
+  if (inside !== undefined) return isForSsh(inside, depth + 1);
+  return !(readsItself(last.head, command) || sudoStartsShell(last));
+}
+
+/** Whether the command is known to start no other with its stdin. */
+function readsItself(head: string, command: readonly ShellToken[]): boolean {
+  return (
+    INTERPRETERS.has(interpreterFamily(head)) ||
+    (READ_ONLY_TOOLS.has(head) && head !== "find") ||
+    runsStdinAsCode(command)
+  );
 }
 
 function keyOf({ tokens, stdinFrom }: SegmentText): string {

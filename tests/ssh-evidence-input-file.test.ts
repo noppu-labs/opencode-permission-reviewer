@@ -262,6 +262,46 @@ describe("a line of a heredoc body that runs here", () => {
   });
 });
 
+describe("a heredoc for a command that only has a word named ssh", () => {
+  test.each([
+    "bash -s ssh",
+    "bash deploy.sh ssh",
+    "GIT_SSH=/usr/bin/ssh bash",
+    "sudo -u ssh bash",
+    "sudo -u ssh -i",
+    "su - ssh",
+    "runuser -u ssh -- bash",
+    "python3 run.py ssh",
+  ])("%s runs its body here", async (reader) => {
+    const { audit } = await enrich(`${reader} <<E\nssh h2 bash < p.sh\nE`);
+    expect(audit.at(-1)).toMatchObject({
+      destination: "h2",
+      stdinStatus: "included",
+    });
+  });
+
+  test.each([
+    "docker exec -i app bash",
+    "docker exec -i ssh bash",
+    "docker exec -i -- ssh bash",
+  ])("%s runs its body in the container", async (reader) => {
+    const { audit } = await enrich(`${reader} <<E\nssh h2 bash < p.sh\nE`);
+    expect(audit.at(-1)).toMatchObject({
+      stdinReason: "a here-document may hide the working directory",
+    });
+  });
+
+  test("so does one that a pipeline without ssh reads", async () => {
+    const { audit } = await enrich(
+      "cat <<E | grep ssh | wc -l\nssh h2 bash < p.sh\nE",
+    );
+    expect(audit.at(-1)).toMatchObject({
+      destination: "h2",
+      stdinStatus: "included",
+    });
+  });
+});
+
 test("a relative path in a substitution of a heredoc is not looked up", async () => {
   const { audit } = await enrich("ssh h1 bash <<E\n$(ssh h2 bash < p.sh)\nE");
   expect(audit[1]).toMatchObject({
@@ -280,10 +320,18 @@ describe("a redirection in a heredoc body sent to the far side", () => {
     "(cat <<E) | ssh h bash\nssh h2 bash < p.sh\nE",
     "ssh h bash <<E\nssh h2 bash < p.sh",
     "ssh h bash <<'E'\n$(ssh h2 bash < p.sh)\nE",
+    "sudo -u app ssh h bash <<E\nssh h2 bash < p.sh\nE",
+    "sshpass -p x ssh h bash <<E\nssh h2 bash < p.sh\nE",
+    "GIT_SSH=/usr/bin/ssh ssh h bash <<E\nssh h2 bash < p.sh\nE",
+    "docker exec -i app ssh h bash <<E\nssh h2 bash < p.sh\nE",
+    "bash -c 'ssh h bash' ssh <<E\nssh h2 bash < p.sh\nE",
+    // A wrapper that is not known.
+    "flock lock ssh h bash <<E\nssh h2 bash < p.sh\nE",
+    "cat <<E | grep ssh | ssh h bash\nssh h2 bash < p.sh\nE",
   ])("%p does not read the local file", async (command) => {
     const { text, audit } = await enrich(command);
     expect(text).not.toContain("from-p");
-    expect(audit[1]).toMatchObject({
+    expect(audit.at(-1)).toMatchObject({
       destination: "h2",
       stdinSource: "p.sh",
       stdinStatus: "unavailable",
