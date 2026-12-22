@@ -5,7 +5,7 @@ const PLOT = { left: 80, right: 1060, top: 56, bottom: 620 };
 const Y_MIN = 85;
 const Y_MAX = 100;
 const STATUSES = new Set(["recommended", "passes", "excluded"]);
-const KINDS = new Set(["alone", "paired"]);
+const KINDS = new Set(["alone", "paired", "mistral"]);
 
 function check(s) {
   if (!STATUSES.has(s.status))

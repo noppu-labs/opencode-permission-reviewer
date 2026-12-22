@@ -10,7 +10,7 @@ const LEGEND_Y = 696;
 const NOTE_CHARS = 160;
 const FOOTNOTE =
   "* List price on Perplexity's API; free on OpenRouter for now.";
-// Shape is the setup (circle alone, diamond paired); colour is the status.
+// Shape is the setup (circle alone, diamond with DeepSeek, square with Mistral); colour is the status.
 const COLORS = {
   recommended: "#15803d",
   passes: "#2563eb",
@@ -38,15 +38,20 @@ function wrap(text) {
   return lines;
 }
 
+/** The open SVG tag of a setup's shape. */
+function outline(p, x, y) {
+  if (p.kind === "alone") return `<circle cx="${x}" cy="${y}" r="6"`;
+  if (p.kind === "mistral")
+    return `<rect x="${fmt(p.x - 5.5)}" y="${fmt(p.y - 5.5)}" width="11" height="11"`;
+  return `<path d="M${x} ${fmt(p.y - 7.5)} L${fmt(p.x + 7.5)} ${y} L${x} ${fmt(p.y + 7.5)} L${fmt(p.x - 7.5)} ${y} Z"`;
+}
+
 function marker(p) {
   const color = p.color ?? COLORS[p.status];
   const fill = p.status === "recommended" ? color : "#ffffff";
   const x = fmt(p.x);
   const y = fmt(p.y);
-  const shape =
-    p.kind === "alone"
-      ? `<circle cx="${x}" cy="${y}" r="6" fill="${fill}" stroke="${color}" stroke-width="1.8"/>`
-      : `<path d="M${x} ${fmt(p.y - 7.5)} L${fmt(p.x + 7.5)} ${y} L${x} ${fmt(p.y + 7.5)} L${fmt(p.x - 7.5)} ${y} Z" fill="${fill}" stroke="${color}" stroke-width="1.8"/>`;
+  const shape = `${outline(p, x, y)} fill="${fill}" stroke="${color}" stroke-width="1.8"/>`;
   const cross =
     p.status === "excluded"
       ? `<path d="M${fmt(p.x - 3)} ${fmt(p.y - 3)} L${fmt(p.x + 3)} ${fmt(p.y + 3)} M${fmt(p.x + 3)} ${fmt(p.y - 3)} L${fmt(p.x - 3)} ${fmt(p.y + 3)}" stroke="${color}" stroke-width="1.6"/>`
@@ -69,6 +74,7 @@ function legend() {
   const setups = [
     ["alone", 96, "Decision model alone"],
     ["paired", 276, "With DeepSeek V4.1 Flash high"],
+    ["mistral", 516, "With Mistral 5 Flash high"],
   ].map(([kind, x, text]) => ({
     marks: [{ kind, status: "passes", color: INK, x, y: LEGEND_Y }],
     text,

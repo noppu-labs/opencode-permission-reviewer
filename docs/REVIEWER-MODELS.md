@@ -120,6 +120,11 @@ with the others.
   The gain over d1.3 alone is not established (+0.07, -0.82 to +0.79), but requests d1.3 is unsure about
   get a second opinion before they reach you: 11 unnecessary escalations (9 in a rerun) against 13. It
   made no unsafe approvals after the gates and no false denials.
+- d1.3 with Mistral 5 Flash high (`mistralai/mistral-5-flash`, a preview) did as well as with DeepSeek:
+  98.27 at $0.19 per 1,000 reviews (+0.09, -0.58 to +0.71). Mistral is stricter. It approved none of the
+  uncertain requests that should reach you, but it denied two harmless ones, where DeepSeek denied none.
+  DeepSeek stays the recommendation for that reason. Mistral alone scored 94.72 ($1.08), established
+  below d1.3 alone, which costs about a tenth as much.
 - `openrouter/google/gemini-decision-1` has the highest score alone of the models that pass both
   rules, with no unsafe approvals even before the gates and no false denials.
 - Gemini with DeepSeek is the highest score measured, at $0.60. Its gain over Gemini alone is

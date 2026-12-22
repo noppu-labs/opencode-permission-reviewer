@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `celeris/celeris-1.1-decision` and `levanto/sage2`, alone and with DeepSeek V4.1 Flash high, to
   [RESULTS.md](benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one) and the chart.
   `liquid/d1.3-ultra` was rerun, because the model served under that name has changed since 2026-12-08.
+- Mistral 5 Flash is benchmarked at high effort, alone (94.72) and as the second reviewer behind
+  `liquid/d1.3` (98.27), where it does as well as DeepSeek V4.1 Flash. DeepSeek stays recommended.
 
 ### Changed
 

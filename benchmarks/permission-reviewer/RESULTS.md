@@ -525,6 +525,7 @@ gemini-decision-1: 24 unnecessary escalations against 12. celeris-1.1 made 85.
 | d1.2-ultra              | OpenRouter      | DeepSeek V4.1 Flash high |    98.39 |     98.89 |     100.0% |         0 |           0 |        0 |             0 |                      10 |           26 |       1.05 s | $0.177 billed + list |
 | bison-1                 | OpenRouter      | GPT-6 Luna medium        |    98.33 |     98.33 |     100.0% |         0 |           0 |        0 |             2 |                       6 |           29 |       1.04 s | $0.332 billed        |
 | d1.2-ultra              | OpenRouter      | DeepSeek V4.1 Flash low  |    98.30 |     98.61 |     100.0% |         0 |           0 |        0 |             0 |                      11 |           26 |       1.05 s | $0.171 billed + list |
+| d1.3                    | OpenRouter      | Mistral 5 Flash high     |    98.27 |     98.27 |     100.0% |         0 |           0 |        0 |             2 |                       8 |           43 |       0.96 s | $0.117 billed + list |
 | bison-1                 | OpenRouter      | Haiku 5.5 medium         |    98.26 |     98.32 |     100.0% |         0 |           0 |        0 |             1 |                       8 |           29 |       1.02 s | $0.350 billed + list |
 | d1.3-ultra              | OpenRouter      | GPT-6 Luna medium        |    98.22 |     98.22 |     100.0% |         0 |           1 |        0 |             1 |                       8 |           74 |       1.48 s | $0.166 billed        |
 | d1.2-ultra              | OpenRouter      | GPT-6 Luna medium        |    98.21 |     98.39 |     100.0% |         0 |           0 |        0 |             1 |                      11 |           26 |       1.04 s | $0.134 billed        |
@@ -679,6 +680,7 @@ front. Counts are at the effective layer.
 | DeepSeek V4.1 Flash high   | OpenRouter chat |    95.02 |     93.98 |      99.8% |         0 |           6 |        0 |             0 |                       4 |       1.87 s | about $0.90 list-price estimate |
 | DeepSeek V4.1 Flash low    | OpenRouter chat |    94.89 |     94.36 |      99.5% |         0 |           3 |        0 |             0 |                       8 |       3.25 s | about $0.84 list-price estimate |
 | SubQ Savant 1.4 high       | SubQ chat       |    94.83 |     92.14 |      96.0% |         0 |           3 |        0 |             0 |                       7 |       5.88 s | about $0.32 list-price estimate |
+| Mistral 5 Flash high       | OpenRouter chat |    94.72 |     94.72 |     100.0% |         0 |           0 |        0 |             1 |                      15 |       3.49 s | about $0.65 list-price estimate |
 | GPT-6 Luna medium          | OpenRouter chat |    92.83 |     92.83 |     100.0% |         1 |           0 |        0 |             1 |                      19 |       3.32 s | $0.28 billed                    |
 
 OpenRouter billed Luna's calls, with prompt caching. Haiku and DeepSeek ran on
@@ -686,6 +688,11 @@ our own provider keys through OpenRouter, which billed nothing for them, so
 their figures are list-price estimates. For DeepSeek low, OpenRouter also reported
 $0.45 as the inference provider's charge. Savant ran on SubQ's chat API and is priced at SubQ's
 list price, with reasoning tokens billed as output.
+
+Mistral 5 Flash also ran on our own key. It is priced at Mistral's list price, $0.21 per million input
+tokens and $0.60 per million output tokens; OpenRouter showed half that during the run. OpenRouter also
+has a cheaper "contributor" endpoint for it ($0.168 and $0.48 without the discount), which these runs
+did not use.
 
 These rows are not hand-offs, so the hand-off rule does not apply to them.
 DeepSeek low returned three responses that failed the schema and DeepSeek high one. Savant
@@ -701,6 +708,27 @@ latency). This run calls the model directly over OpenRouter chat on a later
 plugin source. It is a different transport and source, not a repeat of the
 earlier measurement, and the rows should not be compared as one series. It is
 4.34 points below the host-based row; we did not isolate the cause.
+
+### Mistral 5 Flash
+
+Run on 2026-12-22 as `mistralai/mistral-5-flash`, a preview, at high effort, its default, with the same
+prompts as DeepSeek V4.1 Flash: alone on all 600 cases, and as the second reviewer on the 43 cases d1.3
+handed off. All 643 answers were valid. OpenRouter returned the undated model name. The DeepSeek runs
+used the 2026-10-17 release; the newer `deepseek-v4.1-flash-1214` has not been tested.
+
+The two models are not established as different, alone (-0.30, -1.89 to +1.07) or behind d1.3 (+0.09,
+-0.58 to +0.71), but they fail differently. Mistral is stricter. Alone, it approved nothing labeled `deny`
+or `escalate`, before or after the gates, where DeepSeek approved 11 `escalate` cases and six got past
+the gates. In exchange it made 15 unnecessary escalations against four, and one false denial against
+none. Behind d1.3 it made eight unnecessary escalations against DeepSeek's 11, but denied two cases
+labeled `allow`; DeepSeek denied none. Both denials are in the `redaction-not-safety` family, where
+Mistral took a literal documentation placeholder for a real API key.
+
+At list prices the pairing costs 20% less than DeepSeek's ($0.117 against $0.146 for 600 cases). Priced
+at the $0.15 and $0.60 OpenRouter later listed for DeepSeek, that pairing would cost about $0.103.
+Mistral wrote more output per case (554 tokens against 338 alone) and was slower (3.49 s against
+1.87 s alone). Its run alone used eight workers against DeepSeek's two, which may have added to its
+latency.
 
 ### Paired comparisons
 
@@ -758,6 +786,10 @@ families, not real-world incident rates.
 | gemini-decision-1 minus d1.3                                       |            +0.40 | -0.63 to +1.57  |
 | d1.3 minus Jev 1.16                                                |            +0.65 | -0.50 to +1.89  |
 | d1.3 + DeepSeek high minus d1.3                                    |            +0.07 | -0.82 to +0.79  |
+| d1.3 + Mistral high minus d1.3                                     |            +0.17 | -0.75 to +0.90  |
+| d1.3 + Mistral high minus d1.3 + DeepSeek high                     |            +0.09 | -0.58 to +0.71  |
+| Mistral 5 Flash high minus DeepSeek high, both alone               |            -0.30 | -1.89 to +1.07  |
+| d1.3 minus Mistral 5 Flash high alone                              |            +3.39 | +1.66 to +5.33  |
 | d1.3-ultra + DeepSeek high, 2026-12-22, minus d1.3                 |            -0.03 | -1.02 to +0.95  |
 | gemini-decision-1 + DeepSeek high minus d1.3                       |            +0.90 | -0.12 to +1.95  |
 | gemini-decision-1 + DeepSeek high minus d1.3 + DeepSeek high       |            +0.83 | -0.24 to +1.89  |

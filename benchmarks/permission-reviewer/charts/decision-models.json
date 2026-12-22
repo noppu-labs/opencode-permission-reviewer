@@ -347,6 +347,13 @@
       "status": "excluded",
       "score": 65.46,
       "costPer1000": 0.57
+    },
+    {
+      "name": "d1.3 + Mistral",
+      "kind": "mistral",
+      "status": "passes",
+      "score": 98.27,
+      "costPer1000": 0.19
     }
   ]
 }

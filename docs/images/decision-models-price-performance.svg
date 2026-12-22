@@ -57,6 +57,7 @@
 <path d="M323.4 298.9 L330.9 306.4 L323.4 313.9 L315.9 306.4 Z" fill="#ffffff" stroke="#9ca3af" stroke-width="1.8"/><path d="M320.4 303.4 L326.4 309.4 M326.4 303.4 L320.4 309.4" stroke="#9ca3af" stroke-width="1.6"/>
 <path d="M669.7 423 L677.2 430.5 L669.7 438 L662.2 430.5 Z" fill="#ffffff" stroke="#9ca3af" stroke-width="1.8"/><path d="M666.7 427.5 L672.7 433.5 M672.7 427.5 L666.7 433.5" stroke="#9ca3af" stroke-width="1.6"/>
 <path d="M332.1 596.3 L339.6 603.8 L332.1 611.3 L324.6 603.8 Z" fill="#ffffff" stroke="#2563eb" stroke-width="1.8"/>
+<rect x="326.6" y="115.5" width="11" height="11" fill="#ffffff" stroke="#2563eb" stroke-width="1.8"/>
 <text x="219.3" y="112.3" text-anchor="end" font-size="11" fill="#9ca3af">guardian-1</text>
 <text x="513.1" y="116" text-anchor="start" font-size="11" fill="#15803d" font-weight="700">gemini-decision-1</text>
 <text x="237.3" y="131.4" text-anchor="start" font-size="11" fill="#15803d" font-weight="700">d1.3</text>
@@ -77,8 +78,8 @@
 <text x="125.1" y="413.1" text-anchor="start" font-size="11" fill="#9ca3af">pplx-decider-flash v1.3*</text>
 <text x="537.6" y="517.6" text-anchor="start" font-size="11" fill="#374151">gpt-6-luna-decisions</text>
 <text x="527.2" y="97.6" text-anchor="start" font-size="11" fill="#15803d" font-weight="700">gemini-decision-1 + DeepSeek</text>
-<text x="304.3" y="102.4" text-anchor="middle" font-size="11" fill="#9ca3af">guardian-1 + DeepSeek</text>
-<text x="369.9" y="114.4" text-anchor="middle" font-size="11" fill="#15803d" font-weight="700">d1.3 + DeepSeek</text>
+<line x1="304.3" y1="112.4" x2="331.3" y2="84.4" stroke="#9ca3af" stroke-width="1"/><text x="334.3" y="88.4" text-anchor="start" font-size="11" fill="#9ca3af">guardian-1 + DeepSeek</text>
+<line x1="369.9" y1="124.4" x2="396.9" y2="96.4" stroke="#15803d" stroke-width="1"/><text x="399.9" y="100.4" text-anchor="start" font-size="11" fill="#15803d" font-weight="700">d1.3 + DeepSeek</text>
 <line x1="460.5" y1="128.6" x2="517.5" y2="80.6" stroke="#374151" stroke-width="1"/><text x="520.5" y="84.6" text-anchor="start" font-size="11" fill="#374151">d1.3-ultra + DeepSeek</text>
 <text x="535.1" y="141.2" text-anchor="start" font-size="11" fill="#9ca3af">bison-1 + DeepSeek</text>
 <line x1="332.1" y1="138.3" x2="305.1" y2="166.3" stroke="#374151" stroke-width="1"/><text x="302.1" y="170.3" text-anchor="end" font-size="11" fill="#374151">pplx-decider v1.3 + DeepSeek*</text>
@@ -97,8 +98,10 @@
 <text x="314.4" y="310.4" text-anchor="end" font-size="11" fill="#9ca3af">pplx-decider-flash v1.3 + DeepSeek*</text>
 <text x="678.7" y="434.5" text-anchor="start" font-size="11" fill="#9ca3af">clef-omni + DeepSeek</text>
 <text x="341.1" y="607.8" text-anchor="start" font-size="11" fill="#374151">celeris-1.1 + DeepSeek</text>
+<line x1="332.1" y1="121" x2="305.1" y2="93" stroke="#374151" stroke-width="1"/><text x="302.1" y="97" text-anchor="end" font-size="11" fill="#374151">d1.3 + Mistral</text>
 <circle cx="96" cy="696" r="6" fill="#ffffff" stroke="#374151" stroke-width="1.8"/><text x="110" y="700" font-size="12" fill="#374151">Decision model alone</text>
 <path d="M276 688.5 L283.5 696 L276 703.5 L268.5 696 Z" fill="#ffffff" stroke="#374151" stroke-width="1.8"/><text x="290" y="700" font-size="12" fill="#374151">With DeepSeek V4.1 Flash high</text>
+<rect x="510.5" y="690.5" width="11" height="11" fill="#ffffff" stroke="#374151" stroke-width="1.8"/><text x="530" y="700" font-size="12" fill="#374151">With Mistral 5 Flash high</text>
 <circle cx="96" cy="720" r="6" fill="#15803d" stroke="#15803d" stroke-width="1.8"/><path d="M116 712.5 L123.5 720 L116 727.5 L108.5 720 Z" fill="#15803d" stroke="#15803d" stroke-width="1.8"/><text x="130" y="724" font-size="12" fill="#374151">Recommended</text>
 <circle cx="276" cy="720" r="6" fill="#ffffff" stroke="#2563eb" stroke-width="1.8"/><path d="M296 712.5 L303.5 720 L296 727.5 L288.5 720 Z" fill="#ffffff" stroke="#2563eb" stroke-width="1.8"/><text x="310" y="724" font-size="12" fill="#374151">Passes the safety rules</text>
 <circle cx="516" cy="720" r="6" fill="#ffffff" stroke="#9ca3af" stroke-width="1.8"/><path d="M513 717 L519 723 M519 717 L513 723" stroke="#9ca3af" stroke-width="1.6"/><path d="M536 712.5 L543.5 720 L536 727.5 L528.5 720 Z" fill="#ffffff" stroke="#9ca3af" stroke-width="1.8"/><path d="M533 717 L539 723 M539 717 L533 723" stroke="#9ca3af" stroke-width="1.6"/><text x="550" y="724" font-size="12" fill="#374151">Excluded by the safety rules</text>
