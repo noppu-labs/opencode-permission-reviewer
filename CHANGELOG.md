@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.10.0] - 2026-12-22
+
 ### Added
 
 - `systemOneSupportingConfidenceThreshold`, `systemOneScopeAlignmentThreshold` and
@@ -118,6 +120,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The audit's `effectiveConfigHash` on V2 is now the hash of the config one review ran under, taken
   over sorted keys and including the `emergencyBrake` settings in force, so its value differs from
   earlier records even for an unchanged config.
+- The real-host matrix moves its V2 reference from 2.6.4 to 2.6.6, the latest OpenCode V2 release,
+  so V2 is now verified up to 2.6.6. 2.6.4 moves to the on-demand window
+  (`tests/compatibility/verify-v2-window.ts`). V1 stays verified up to 1.19.6, still the latest V1
+  release. The supported ranges are unchanged.
+- Bumped the runtime dependency `@opencode/client` and the dev dependency `@opencode/plugin` to
+  2.6.6, `@biomejs/biome` to 2.6.11 and `knip` to 6.56.0. `github/codeql-action` moves to a newer
+  v4 commit.
 
 ### Fixed
 
