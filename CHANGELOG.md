@@ -93,6 +93,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   package script is left unresolved. So do npm's directory and workspace options written with one
   dash, such as `npm -prefix app`, and `-C` or `-w` run together with other flags, such as `-sC app`.
   Options after `npm run --` belong to the script and no longer count.
+- `git restore`, `git checkout`, `git rm`, `git mv` and `patch` commands that name a protected config
+  file outside the project now go to you, as `rm` and `cp` do.
 
 ## [3.11.0] - 2026-12-22
 

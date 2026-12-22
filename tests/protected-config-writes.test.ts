@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { PermissionRequest } from "../src/kernel/permission-request.ts";
-import { collectWrites } from "../src/modules/analysis/capability/bash-analyzer.ts";
+import {
+  analyzeCapability,
+  collectWrites,
+} from "../src/modules/analysis/capability/bash-analyzer.ts";
 import { parseCommand } from "../src/modules/analysis/capability/command-parser.ts";
 import { SESSION_LOADED_ENTRIES } from "../src/modules/review/services/protected-config-entries.ts";
 import {
@@ -164,6 +167,186 @@ describe("writes named after a directory change", () => {
   test("a write the analysis recorded past its cap routes", () => {
     const names = Array.from({ length: 2100 }, (_, i) => `f${i}`).join(" ");
     expect(reaches(`${UP}touch ${names}`)).toBe(true);
+  });
+});
+
+describe("git and patch commands that name the file they write", () => {
+  test.each([
+    `${UP}git restore AGENTS.md`,
+    `${UP}git restore -s HEAD AGENTS.md`,
+    `${UP}git restore -sHEAD -- AGENTS.md`,
+    `${UP}git restore --source HEAD~1 AGENTS.md`,
+    `${UP}git restore --staged --worktree AGENTS.md`,
+    `${UP}git restore -SW AGENTS.md`,
+    `${UP}git restore AGENTS.md --staged -W`,
+    `${UP}git restore -s --staged AGENTS.md`,
+    `${UP}git restore -- AGENTS.md --staged`,
+    `${UP}git restore notes.md .opencode/x`,
+    `${UP}git restore '*.md'`,
+    `${UP}git restore ':(glob)*.md'`,
+    `${UP}git restore ':(icase)agents.md'`,
+    `${UP}git restore ':(literal)AGENTS.md'`,
+    `${UP}git checkout AGENTS.md`,
+    `${UP}git checkout -- AGENTS.md`,
+    `${UP}git checkout main -- AGENTS.md`,
+    `${UP}git checkout HEAD AGENTS.md`,
+    `${UP}git checkout --ours AGENTS.md`,
+    `${UP}git checkout --conflict merge AGENTS.md`,
+    `${UP}git checkout AGENTS.md -f`,
+    `${UP}git rm AGENTS.md`,
+    `${UP}git rm -r .opencode`,
+    `${UP}git rm --cached --no-cached AGENTS.md`,
+    `${UP}git rm -- AGENTS.md -n`,
+    `${UP}git mv a AGENTS.md`,
+    `${UP}git mv AGENTS.md b`,
+    `${UP}git mv a/AGENTS.md .`,
+    `${UP}git mv -k a.md a/CLAUDE.md ./`,
+    `${UP}git mv x.md .opencode/`,
+    "git restore ../../AGENTS.md",
+    "git checkout HEAD ../../AGENTS.md",
+    "git restore /h/u/AGENTS.md",
+    "git -C ../.. restore AGENTS.md",
+    "git -C .. -C .. checkout -- AGENTS.md",
+    "git -C /h/u -c core.pager=cat rm AGENTS.md",
+    `cd / && git -C "$DIR" restore AGENTS.md`,
+    "git --git-dir=/x/.git --work-tree=/h/u restore AGENTS.md",
+    "git restore :/AGENTS.md",
+    "git restore ':/:AGENTS.md'",
+    "git restore ':(top)AGENTS.md'",
+    "git restore ':(icase,top)agents.md'",
+    "git checkout -- :/.opencode/x",
+    "git rm ':(top)opencode.json'",
+    `${UP}sudo git restore AGENTS.md`,
+    `${UP}env A=b git checkout -- AGENTS.md`,
+    "sh -c 'cd ../.. && git restore AGENTS.md'",
+    `${UP}sh -c 'git rm AGENTS.md'`,
+    "sh -c 'git -C ../.. mv a AGENTS.md'",
+    `${UP}patch AGENTS.md p.diff`,
+    `${UP}patch AGENTS.md < p.diff`,
+    `${UP}gpatch AGENTS.md p.diff`,
+    `${UP}patch -- AGENTS.md p.diff`,
+    `${UP}patch -o AGENTS.md a p.diff`,
+    `${UP}patch -oAGENTS.md a p.diff`,
+    `${UP}patch -sNo AGENTS.md a p.diff`,
+    `${UP}patch --output=AGENTS.md a p.diff`,
+    `${UP}patch --out AGENTS.md a p.diff`,
+    `${UP}patch -r AGENTS.md a p.diff`,
+    `${UP}patch --reject-file=AGENTS.md a p.diff`,
+    `${UP}patch -p1 -i p.diff AGENTS.md`,
+    `${UP}patch AGENTS.md -i p.diff`,
+    `${UP}patch -p 1 -F 3 -V none -z .bak -x 1 -g 0 AGENTS.md p.diff`,
+    `${UP}patch -B bak/ -Y b_ -D SYM AGENTS.md p.diff`,
+    `${UP}patch --strip 1 --fuzz 3 --version-control none AGENTS.md p.diff`,
+    `${UP}patch --suffix .bak --debug 1 --get 0 --ifdef SYM AGENTS.md p.diff`,
+    `${UP}patch --prefix bak/ --basename-prefix b_ --input p.diff AGENTS.md`,
+    `${UP}patch --quoting-style shell --read-only warn AGENTS.md p.diff`,
+    `${UP}patch --reject-format unified --merge AGENTS.md p.diff`,
+    `${UP}patch --merge=diff3 AGENTS.md p.diff`,
+    "patch -d ../.. AGENTS.md p.diff",
+    "patch -d../.. AGENTS.md p.diff",
+    "patch -d .. -d .. AGENTS.md p.diff",
+    "patch --directory=../.. AGENTS.md p.diff",
+    "patch --dir ../.. -o AGENTS.md a p.diff",
+    `patch -d "$DIR" AGENTS.md p.diff`,
+    `cd "$DIR" && patch -d ../a -d .. AGENTS.md p.diff`,
+    "patch ../../AGENTS.md p.diff",
+    "patch -d /tmp /h/u/AGENTS.md p.diff",
+    `${UP}sudo patch AGENTS.md p.diff`,
+    `${UP}env A=b patch AGENTS.md p.diff`,
+    "sh -c 'cd ../.. && patch AGENTS.md p.diff'",
+    `${UP}sh -c 'patch AGENTS.md p.diff'`,
+  ])("routed: %s", (command) => {
+    expect(reaches(command)).toBe(true);
+  });
+
+  // Each has a routed form above or here that differs only in what keeps it unrouted.
+  test.each([
+    [`${UP}git restore --staged AGENTS.md`, `${UP}git restore AGENTS.md`],
+    [`${UP}git restore AGENTS.md -S`, `${UP}git restore AGENTS.md -W`],
+    [`${UP}git restore --st AGENTS.md`, `${UP}git restore --so x AGENTS.md`],
+    [`${UP}git restore -s AGENTS.md x`, `${UP}git restore -s x AGENTS.md`],
+    [
+      `${UP}git restore --pathspec-from-file AGENTS.md`,
+      `${UP}git restore -q AGENTS.md`,
+    ],
+    [`${UP}git restore ':!AGENTS.md'`, `${UP}git restore ':(top)AGENTS.md'`],
+    [`${UP}git restore ':^AGENTS.md'`, `${UP}git restore ':/AGENTS.md'`],
+    [
+      `${UP}git restore ':(exclude,top)AGENTS.md'`,
+      `${UP}git restore ':(icase,top)AGENTS.md'`,
+    ],
+    [
+      `${UP}git restore ':(literal)AGENTS.m?'`,
+      `${UP}git restore ':(glob)AGENTS.m?'`,
+    ],
+    ["git restore ':(top)*.md'", "git restore ':(top)AGENTS.md'"],
+    ["git restore :/sub/AGENTS.md", "git restore :/AGENTS.md"],
+    [`${UP}git rm --cached AGENTS.md`, `${UP}git rm -f AGENTS.md`],
+    [`${UP}git rm -rn AGENTS.md`, `${UP}git rm -rf AGENTS.md`],
+    [`${UP}git rm --dry-run AGENTS.md`, `${UP}git rm --quiet AGENTS.md`],
+    [`${UP}git mv -n a AGENTS.md`, `${UP}git mv -v a AGENTS.md`],
+    [`${UP}git mv '*.md' b`, `${UP}git mv *.md b`],
+    [`${UP}git mv ':/AGENTS.md' b`, `${UP}git mv AGENTS.md b`],
+    [`${UP}git checkout main`, `${UP}git checkout AGENTS.md`],
+    [`${UP}git checkout AGENTS.md -- x`, `${UP}git checkout x -- AGENTS.md`],
+    [`${UP}git checkout -b AGENTS.md`, `${UP}git checkout -f AGENTS.md`],
+    [
+      `${UP}git checkout --orphan x AGENTS.md`,
+      `${UP}git checkout --theirs x AGENTS.md`,
+    ],
+    [`${UP}git diff AGENTS.md`, `${UP}git restore AGENTS.md`],
+    [`${UP}git add AGENTS.md`, `${UP}git rm AGENTS.md`],
+    ["git -C .. restore AGENTS.md", "git -C ../.. restore AGENTS.md"],
+    ["git restore AGENTS.md", `${UP}git restore AGENTS.md`],
+    ["git checkout -- '*.md'", `${UP}git checkout -- '*.md'`],
+    ["git mv a/AGENTS.md .", "git mv a/AGENTS.md ../.."],
+    ["cd .. && git rm opencode.json", `${UP}git rm opencode.json`],
+    [`${UP}patch --dry-run AGENTS.md p`, `${UP}patch --force AGENTS.md p`],
+    [`${UP}patch AGENTS.md p --dry-run`, `${UP}patch AGENTS.md p --silent`],
+    [`${UP}patch -sC AGENTS.md p`, `${UP}patch -sN AGENTS.md p`],
+    [`${UP}patch --check AGENTS.md p`, `${UP}patch --context AGENTS.md p`],
+    [`${UP}patch -o out AGENTS.md p`, `${UP}patch -i p AGENTS.md`],
+    [`${UP}patch notes.md AGENTS.md`, `${UP}patch AGENTS.md notes.md`],
+    [`${UP}patch -i AGENTS.md notes.md`, `${UP}patch -r AGENTS.md notes.md`],
+    ["patch AGENTS.md p.diff", `${UP}patch AGENTS.md p.diff`],
+    ["patch -d .. AGENTS.md p.diff", "patch -d ../.. AGENTS.md p.diff"],
+    [`${UP}patch -d a AGENTS.md p`, `${UP}patch -d a -d .. AGENTS.md p`],
+  ])("not routed: %s", (command, routed) => {
+    expect(reaches(command)).toBe(false);
+    expect(reaches(routed)).toBe(true);
+  });
+
+  test.each([
+    `${UP}git checkout .`,
+    `${UP}git restore :/`,
+    `${UP}git restore ':!x'`,
+    `${UP}git restore --pathspec-from-file=list`,
+    `${UP}patch -p1 < p.diff`,
+    `${UP}git apply p.diff`,
+    `${UP}find . -exec git restore AGENTS.md +`,
+  ])("the file is not named, or not seen: %s", (command) => {
+    expect(reaches(command)).toBe(false);
+  });
+
+  test.each([
+    "git restore AGENTS.md",
+    `${UP}git checkout main -- AGENTS.md`,
+    "git mv AGENTS.md /etc/AGENTS.md",
+    "git restore :/AGENTS.md",
+    `${UP}patch AGENTS.md p.diff`,
+    "patch -o /etc/x a p.diff",
+  ])("the capability facts do not depend on the named file: %s", (command) => {
+    const facts = (text: string): unknown => {
+      const { parseCoverage: _, ...rest } = analyzeCapability(
+        parseCommand(text),
+        START,
+        START,
+      ) as unknown as Record<string, unknown>;
+      return rest;
+    };
+    expect(facts(command)).toEqual(
+      facts(command.replaceAll(/\S*AGENTS\.md|\/etc\/x/g, "notes")),
+    );
   });
 });
 

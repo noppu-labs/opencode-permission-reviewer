@@ -404,6 +404,17 @@ directory is itself a link, its real path is tried as well, because `..` may go 
 request's `workdir` is tried as well as the session directory, so a session at an ancestor with a
 `workdir` below it can be routed more often than needed.
 
+Files named by `git restore`, `git checkout`, `git rm`, `git mv` and `patch` (its original file,
+`-o` and `-r`) are checked the same way, after `git -C` and `patch -d` are applied. This check adds
+nothing to the action class. A form that leaves the file alone is not a write: `git restore --staged`
+without `--worktree`, `git rm --cached`, a dry run, or `git checkout -b`. A path from the top of the
+work tree (`:/AGENTS.md`, `:(top)AGENTS.md`) is checked as if the directory were unknown, because the
+command does not say where the top is. So `git restore :/AGENTS.md` goes to you inside a project too.
+The same holds when `--git-dir`, `--work-tree` or a `GIT_*` location variable is used. A glob is
+matched as a shell glob, where `*` stays within one directory level; in Git it can cross levels.
+In `git -C ~/x`, as in any path written with `~`, the home directory is the real one, even if the
+command changed `HOME`.
+
 When the directory cannot be tracked (`cd -`, a bare `cd`, `popd`, a variable or substitution as
 the `cd` argument, a loop, a command string such as `sh -c '...'` that changes directory, a wrapper
 such as `env -C` or `ssh`), a target whose first name is one of `AGENTS.md`, `CLAUDE.md`,
@@ -415,25 +426,27 @@ distinct write targets (counted per target and directory) in one command, or mor
 check allows for one request, is routed without being checked in full.
 
 The rule errs toward asking, so it has false positives. `webpack.config`, `src/reviewer.js` and a
-bare `~/.config` all match, and so does a word that starts with a variable when the rest of it
-looks like the end of the config path. A pattern or variable directly under your home directory,
-such as `ls ~/*` or `echo x > ~/$x/y`, matches as well, because it can name a file the reviewer
-session loads. A `bash` command that only reads the file matches too, because the command text
-cannot tell a read from a write. A write named after an untracked directory also matches,
-including one on a remote host. Some forms are not recognized: a new file name in the global config
-directory after a directory that cannot be tracked (including `config.json`, `tui.json`, `plugin`
-and `plugins` there), a target named by a variable, a name written by `eval`, a pipe into a shell,
-`patch`, `find -exec` or the `{}` of `xargs -I{}`, a download saved under a name from the response
-(`curl -J` is matched only by a glob from an ancestor), whole-directory writes such as `tar -x`,
-`unzip`, `rsync -a src/ ./` and `git checkout .`, git commands that name a path (`git rm`,
-`git restore`, `git checkout -- FILE`), a link made and followed in the same command, other file
-options of curl and wget not named above, a variable or substitution in the middle of a path that
-stands for several directory levels (it is matched as one level, by its position), a leading
-variable set outside the command that stands for the whole config directory, followed by a name
-in it, a pattern that names a directory above the config directory, a pattern over the name of a
-symlink, glob forms that need a shell option other than `extglob`, and anything else the rule
-cannot see in the request. Those are left to the reviewer model, which reviews the request like
-any other.
+bare `~/.config` all match, and so does a word that starts with a variable when the rest of it looks
+like the end of the config path. A pattern or variable directly under your home directory, such as
+`ls ~/*` or `echo x > ~/$x/y`, matches as well, because it can name a file the reviewer session
+loads. A `bash` command that only reads the file matches too, because the command text cannot tell a
+read from a write. A write named after an untracked directory also matches, including one on a
+remote host. Some forms are not recognized: a new file name in the global config directory after a
+directory that cannot be tracked (including `config.json`, `tui.json`, `plugin` and `plugins`
+there), a target named by a variable, a name written by `eval`, a pipe into a shell, `find -exec` or
+the `{}` of `xargs -I{}`, a download saved under a name from the response (`curl -J` is matched only
+by a glob from an ancestor), whole-directory writes such as `tar -x`, `unzip`, `rsync -a src/ ./`
+and `git checkout .`, a Git pathspec that only excludes (`:!x`) or that is a glob from the top of
+the work tree (`:/*.md`), Git paths read from a file (`--pathspec-from-file`), other git commands
+that write files (`git apply`, `git clean`, `git stash`, `git reset --hard`, `git checkout BRANCH`),
+a `patch` that takes the file name from the diff (`patch -p1 < p.diff`) and the backups `patch`
+makes, a link made and followed in the same command, other file options of curl and wget not named
+above, a variable or substitution in the middle of a path that stands for several directory levels
+(it is matched as one level, by its position), a leading variable set outside the command that
+stands for the whole config directory, followed by a name in it, a pattern that names a directory
+above the config directory, a pattern over the name of a symlink, glob forms that need a shell
+option other than `extglob`, and anything else the rule cannot see in the request. Those are left to
+the reviewer model, which reviews the request like any other.
 
 ### Reviewer isolation
 

@@ -254,7 +254,7 @@ export const PINNED_BLOBS = {
   "src/modules/reviewer/services/system-one-results.ts":
     "5b83675ff9e26453bbd32633bb9c27b58e108315",
   "src/modules/analysis/capability/capability-facts.ts":
-    "b8ec6a414a9a18cbbc9babc674a414212d389cbd",
+    "9c6c75ee6bd37bfe90daa966b3b6c647bb118392",
   "src/modules/analysis/capability/capability-report.ts":
     "af5c6ddf1ee9e541ec9a83f60805f6d5514d4c81",
   "src/modules/analysis/capability/segment-heads.ts":
@@ -264,7 +264,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/sensitive-path-reads.ts":
     "ce931101b619252f9373ef1af89e0a00f1e51cdc",
   "src/modules/analysis/capability/effective-command-classifiers.ts":
-    "fb10e3a87aa44886be7dd595d8cea2db1156b559",
+    "533d3a894844fa98cccaf0ef718a63e275d64bc3",
   "src/modules/analysis/capability/executable-recognition.ts":
     "93424a543900b294eaa396430b200fd10661342b",
   "src/modules/analysis/capability/execution-classifiers.ts":
@@ -382,7 +382,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/detached-segments.ts":
     "807fface91516e0bc65f332fc62b27de0c822f1b",
   "src/modules/analysis/capability/git-write-scope.ts":
-    "799233cfefe17791c28388fd803b297ed3962e8e",
+    "232989f1da52f69c58c79ecd890d2800b79e465c",
   "src/modules/analysis/capability/operand-writes.ts":
     "82cfaabb2752c42b32329c132d3e4d80faddbaa0",
   "src/modules/analysis/capability/option-scan.ts":
