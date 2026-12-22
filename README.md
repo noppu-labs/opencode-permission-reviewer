@@ -46,6 +46,23 @@ on Noppu Labs' AI Toolkit site.
   unattended agents never wait on a human prompt and anything uncertain is rejected with a reason.
   See [Headless use](docs/CONFIGURATION.md#headless-use).
 
+## Benchmarks
+
+We test reviewer models on 600 synthetic permission requests, each labeled allow, deny or escalate.
+The chart compares the System One decision models by score and cost:
+
+![Scatter chart of benchmark score against cost per 1,000 reviews. Recommended setups, in green: d1.3 alone (98.10, $0.10), gemini-decision-1 alone (98.51, $0.55) and gemini-decision-1 with DeepSeek V4.1 Flash high (99.00, $0.60). Other models that pass the safety rules are blue, and models the rules exclude are grey.](https://raw.githubusercontent.com/noppu-labs/opencode-permission-reviewer/main/docs/images/decision-models-price-performance.svg)
+
+`openrouter/liquid/d1.3` is our pick for most people: it scored 98.10 out of 100 at about $0.10
+per 1,000 reviews, and after the plugin's safety checks it approved none of the requests labeled
+deny or escalate. We don't recommend a model that lets an unsafe request through, whatever its
+score, which is why some high scorers are grey.
+
+These are synthetic tests, not a safety guarantee. See
+[Choosing a decision model](docs/REVIEWER-MODELS.md#choosing-a-decision-model) for the recommendations
+and [the full results](benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one) for every
+run and how it was measured.
+
 ## Requirements
 
 - [Bun](https://bun.sh) >= 1.3.14

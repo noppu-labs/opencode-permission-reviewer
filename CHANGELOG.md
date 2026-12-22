@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Benchmark costs use regular prices, without temporary discounts. This raises the published cost of
   `cloudflare/clef`, `heygen/heygen-decision-1` and `upstage/solar-decide-flash`.
+- The README shows the decision-model chart in a new Benchmarks section.
 - The price and performance chart shows the setup by shape and the status by colour, and its legend
   covers every marker.
 - The reviewer models guide now recommends `openrouter/liquid/d1.3` alone (98.10 at $0.10 per 1,000
