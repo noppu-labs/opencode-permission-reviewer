@@ -412,15 +412,17 @@ work tree (`:/AGENTS.md`, `:(top)AGENTS.md`) is checked as if the directory were
 command does not say where the top is. So `git restore :/AGENTS.md` goes to you inside a project too.
 The same holds when something may move the work tree: `--git-dir`, `--work-tree`, a `core.worktree`
 setting, or `GIT_DIR` or `GIT_WORK_TREE` set for the command. Where the text cannot show that a
-variable or the setting is only mentioned, it counts as set for every command in the line. Only a
-plain `git` command is read more closely: a variable set before it is for that command, and a mention
-in its arguments is ignored. So `echo $GIT_DIR; git restore AGENTS.md` goes to you and
-`git commit -m 'explain GIT_DIR' && git restore AGENTS.md` does not. `git config`, `git init` and
-`git clone` can save the work tree, and `git rebase`, `git bisect`, `git submodule` and
-`git filter-branch` can run commands that do. A variable, option or setting in one of those counts for
-every command in the line, even if it only reads (`git config --get core.worktree`). A work tree that
-the same command writes straight into `.git/config` or another configuration file, and a Git alias
-given with `-c alias.x=...`, are not seen.
+variable or the setting is only mentioned, it counts as set for every command in the line. That
+includes a longer name that ends in one of the two (`MY_GIT_DIR`), but not one that goes on after it
+(`GIT_DIRTY`). Only a plain `git` command is read more closely: a variable set before it is for that
+command, and a mention in its arguments is ignored. So `echo $GIT_DIR; git restore AGENTS.md` goes
+to you and `git commit -m 'explain GIT_DIR' && git restore AGENTS.md` does not. `git config`,
+`git init` and `git clone` can save the work tree, and `git rebase`, `git bisect`, `git submodule` and
+`git filter-branch` can run commands that do. A variable, option or setting in one of those counts
+for every command in the line, even if it only reads (`git config --get core.worktree`). A work tree
+that the same command writes straight into `.git/config` or another configuration file, and a Git
+alias given with `-c alias.x=...`, are not seen. Nor is any other command handed to Git through an
+option or a `-c` setting, such as `git difftool -x`, `git grep -O` or `-c diff.external=...`.
 
 A pathspec is read as Git reads it: `'AGENTS\.md'` names `AGENTS.md`, unless `:(literal)` or
 `--literal-pathspecs` is used (the variable `GIT_LITERAL_PATHSPECS` is not taken into account). With

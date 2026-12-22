@@ -6,7 +6,7 @@ import type { ShellToken } from "../shell/shell-token.ts";
 import { gitSubcommandOf } from "./git-subcommand-forms.ts";
 import type { ParsedCommand } from "./models/capability-types.ts";
 
-const VARIABLE = /\bGIT_(?:DIR|WORK_TREE)\b/;
+const VARIABLE = /GIT_(?:DIR|WORK_TREE)\b/;
 /** Git reads configuration keys without regard to case. */
 const SETTING = /core\.worktree/i;
 const OPTION = /--(?:git-dir|work-tree)\b/;
@@ -36,8 +36,8 @@ const BEFORE_A_COMMAND: ReadonlySet<string> = new Set([
   "time",
 ]);
 
-function mentions({ raw, value }: ShellToken): boolean {
-  return [raw, value].some((text) => VARIABLE.test(text) || SETTING.test(text));
+function mentions({ value }: ShellToken): boolean {
+  return VARIABLE.test(value) || SETTING.test(value);
 }
 
 /** Whether a segment sets the variable for its own commands, for the whole

@@ -474,6 +474,9 @@ describe("saved work trees, shell globs and variable names", () => {
     "GIT_WORK_TREE=/h/u/n git clone u x && git restore AGENTS.md",
     "git config Core.WorkTree /h/u && git restore AGENTS.md",
     "git $OPTIONS config core.worktree /h/u && git restore AGENTS.md",
+    "env -SGIT_WORK_TREE=$HOME git restore AGENTS.md",
+    "printf 'A=1\\nGIT_WORK_TREE=%s\\n' \"$HOME\" > .env && export $(cat .env) && git restore AGENTS.md",
+    "export MY_GIT_DIR=/x; git checkout AGENTS.md",
     "git rebase --exec 'GIT_DIR=.git git config core.worktree ~' x; git restore AGENTS.md",
     "git submodule foreach 'git config core.worktree ~'; git restore AGENTS.md",
     "git bisect run git config core.worktree ~; git restore AGENTS.md",
@@ -510,7 +513,6 @@ describe("saved work trees, shell globs and variable names", () => {
       "pytest tests/test_git_dir.py; git restore CLAUDE.md",
       "rm src/git_directory.py && git checkout HEAD -- AGENTS.md",
       "export GIT_DIRTY=1; git checkout AGENTS.md",
-      "export MY_GIT_DIR=/x; git checkout AGENTS.md",
     ].map((command) => [command, `export GIT_WORK_TREE=/h/u; ${command}`]),
   ])("not routed: %s", (command, routed) => {
     expect(reaches(command as string)).toBe(false);
