@@ -50,8 +50,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   project config or untrusted inline options cannot add or change it, and an invalid trusted value
   degrades the run. Trusting the endpoint is your responsibility; see
   [Generic System One provider](CONFIGURATION.md#generic-system-one-provider).
-- Requests to a generic System One endpoint never follow redirects: a redirect is an error and the
-  redirect target is never requested. Plain `http:` to a non-loopback host is refused unless
+- System One requests never follow redirects, for built-in providers and for a generic endpoint: a
+  redirect is an error and the redirect target is never requested.
+- For a generic System One endpoint, plain `http:` to a non-loopback host is refused unless
   `allowInsecureHTTP` is set, including when the URL comes from the host's provider config. The key
   comes from the variable `apiKeyEnv` names or, when that is unset, from the host's provider config.
   It is never taken from a built-in provider's variable unless `apiKeyEnv` names it, and never

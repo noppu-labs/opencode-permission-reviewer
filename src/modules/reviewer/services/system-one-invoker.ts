@@ -175,7 +175,7 @@ export function createSystemOneInvoker(
   const client = buildClient(
     config,
     { apiKey, baseURL: provider.baseURL, modelID },
-    fetchImpl,
+    withoutRedirects(fetchImpl),
   );
   return async (state: SystemOneState, signal: AbortSignal) => {
     const bounded = boundedSignal(config, signal);

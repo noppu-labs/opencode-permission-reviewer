@@ -72,6 +72,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   records go to the default path. Use the absolute path of a file or one under `~/`.
 - The settings menu shows a stored `model`, `variant`, `auditPath` or escalation reviewer model that
   is invalid, and can replace it with the default or remove the optional ones.
+- Requests to built-in System One providers no longer follow redirects, as was already the case for a
+  `systemOneProvider`. A redirect fails the review call, so the evidence is never sent on to another
+  address. If you set `TYPESAFE_BASE_URL`, it must be the final address.
 
 ### Fixed
 
