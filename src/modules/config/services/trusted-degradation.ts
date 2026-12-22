@@ -17,13 +17,25 @@ const MODE_FIELDS = [
   ["escalationMode", ["manual", "deny"]],
 ] as const;
 
+function invalidModelEntry(layer: "global" | "inline"): string {
+  return `${layer} config model is invalid and was ignored`;
+}
+
+/** Whether a `configDegraded` entry is the one `invalidModel` gives. */
+export function isInvalidModelEntry(entry: string): boolean {
+  return (
+    entry === invalidModelEntry("global") ||
+    entry === invalidModelEntry("inline")
+  );
+}
+
 function invalidModel(
   raw: Record<string, unknown>,
   layer: "global" | "inline",
 ): string[] {
   return raw.model === undefined || isProviderModelId(raw.model)
     ? []
-    : [`${layer} config model is invalid and was ignored`];
+    : [invalidModelEntry(layer)];
 }
 
 /** `systemOneProvider` is the one the merged trusted layers resolve to, so a

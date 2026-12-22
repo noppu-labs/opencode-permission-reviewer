@@ -62,8 +62,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The list of TUI files to ship is now kept in one place, `scripts/tui-ship-paths.ts`.
 - A `model` that is not in `provider/model` form, in the global config or trusted inline options, is
   now reported and the default model is used. A config with such a model turns automatic approval off
-  until it is fixed. An `escalationReviewer` whose model has nothing on one side of the slash, or two
-  slashes in a row after the provider, is now reported as invalid in the same way.
+  until it is fixed and, if OpenCode started with it, restarted. An `escalationReviewer` whose model
+  has nothing on one side of the slash, spaces around either part, or two slashes in a row after the
+  provider, is now reported as invalid too.
 - A relative `auditPath` is now ignored with a config warning, and records go to the default path.
   Use an absolute path or one under `~/`.
 

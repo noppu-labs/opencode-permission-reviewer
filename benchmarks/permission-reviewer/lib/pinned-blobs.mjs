@@ -60,7 +60,7 @@ export const PINNED_BLOBS = {
   "src/modules/config/services/system-one-routing.ts":
     "59c345d20f62b6260089efdb78293a1351304837",
   "src/modules/config/services/reviewer-model.ts":
-    "d2f8674c15e52734c12181faf0a5eca17251afba",
+    "5600adb083785140a332f6c9546a904a869ea727",
   "src/modules/config/models/openrouter-response.ts":
     "f6f3aebbe572b086c6516f8b4aedc3b0f515887a",
   "src/modules/config/models/system-one-provider-config.ts":

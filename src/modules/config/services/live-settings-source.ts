@@ -9,6 +9,7 @@ import {
 } from "../models/live-keys.ts";
 import { fileKey } from "./brake-settings-source.ts";
 import { type ConfigLayer, readConfigLayer } from "./layer-read.ts";
+import { isInvalidModelEntry } from "./trusted-degradation.ts";
 
 export interface LiveSettingsSource {
   current(): LiveSettings;
@@ -22,6 +23,8 @@ export interface WatchedLayer {
 }
 
 const RELOAD_FAILED = "config could not be reloaded";
+const MODEL_NEEDS_RESTART =
+  "the model was invalid when OpenCode started, so the default model is still in use; restart OpenCode to use the corrected one";
 const FILE_LIVE_KEYS: readonly FileLiveKey[] = LIVE_KEYS.filter(
   (key): key is FileLiveKey => key !== "configDegraded",
 );
@@ -35,7 +38,8 @@ const FILE_LIVE_KEYS: readonly FileLiveKey[] = LIVE_KEYS.filter(
  *  layer that is malformed or unreadable, or that was readable before and is
  *  now missing, keeps the last good values and adds a degraded entry until a
  *  readable file returns; and a value of the global file that the loader would
- *  replace with a default keeps its last good value. */
+ *  replace with a default keeps its last good value. A model that was invalid
+ *  at startup keeps the settings degraded until OpenCode restarts. */
 export function createLiveSettingsSource(
   load: () => ReviewerConfig,
   layers: readonly WatchedLayer[],
@@ -106,12 +110,22 @@ export function createLiveSettingsSource(
     return lastGood;
   };
 
+  /** `model` is read at startup only, so an invalid one stays replaced by the
+   *  default until a restart, whatever the file says now. */
+  const withStartupModel = (settings: LiveSettings): LiveSettings => {
+    const now = settings.configDegraded ?? [];
+    return startup().configDegraded?.some(isInvalidModelEntry) !== true ||
+      now.some(isInvalidModelEntry)
+      ? settings
+      : { ...settings, configDegraded: [...now, MODEL_NEEDS_RESTART] };
+  };
+
   return {
     current(): LiveSettings {
       const next = keyOf();
       if (next !== key) {
         key = next;
-        published = reload();
+        published = withStartupModel(reload());
       }
       published ??= good();
       return published;

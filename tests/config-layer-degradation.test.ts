@@ -120,7 +120,22 @@ describe("trusted layers that cannot be honored degrade the config", () => {
 });
 
 describe("an invalid model degrades the config", () => {
-  const INVALID_MODELS = ["a/", "/b", "/", "a//b", "nope", "", 5, null];
+  const INVALID_MODELS = [
+    "a/",
+    "/b",
+    "/",
+    "a//b",
+    "nope",
+    "",
+    5,
+    null,
+    "a/ ",
+    " /b",
+    " / ",
+    "a/ /b",
+    " a/b",
+    "a/b ",
+  ];
 
   test.each(INVALID_MODELS)(
     "global %j is recorded and warned about, and the default is used",

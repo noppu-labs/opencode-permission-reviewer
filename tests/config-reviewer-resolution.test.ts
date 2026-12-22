@@ -84,12 +84,27 @@ describe("resolveConfig structured fields", () => {
 });
 
 describe("reviewer model", () => {
-  test.each(["a/", "/b", "/", "a//b", "nope", "", 5, null])(
-    "%j falls back to the default",
-    (model) => {
-      expect(resolveConfig({ model }).model).toBe(DEFAULT_CONFIG.model);
-    },
-  );
+  test.each([
+    "a/",
+    "/b",
+    "/",
+    "a//b",
+    "nope",
+    "",
+    5,
+    null,
+    "a/ ",
+    " /b",
+    " / ",
+    "a/ /b",
+    " a/b",
+    "a/b ",
+    "a /b",
+    "a/ b",
+    "\ta/b",
+  ])("%j falls back to the default", (model) => {
+    expect(resolveConfig({ model }).model).toBe(DEFAULT_CONFIG.model);
+  });
 
   test.each(["a/b", "openrouter/vendor/model", "a/b/"])(
     "%j is kept",
@@ -159,6 +174,8 @@ describe("escalation reviewer", () => {
       { model: "a/" },
       { model: "/b" },
       { model: "a//b" },
+      { model: "a/ " },
+      { model: "a/b " },
       { model: "opencode/jev" },
       { model: 5 },
       Object.assign(["x"], { model: "a/b" }),
@@ -179,6 +196,11 @@ describe("escalation reviewer", () => {
     [{ model: "a/" }, false],
     [{ model: "/b" }, false],
     [{ model: "a//b" }, false],
+    [{ model: "a/ " }, false],
+    [{ model: " /b" }, false],
+    [{ model: "a/ /b" }, false],
+    [{ model: " a/b" }, false],
+    [{ model: "a/b " }, false],
     [{ model: "openrouter/vendor/model" }, true],
     [{ model: "opencode/jev-2" }, false],
     [{ model: "a/b", variant: "" }, false],

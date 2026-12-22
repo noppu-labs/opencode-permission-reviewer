@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   reviewConfig,
   reviewConfigHash,
@@ -14,9 +16,17 @@ import {
   resolveConfig,
   reviewBudgetMs,
 } from "../src/modules/config/services/config.ts";
-import type { LiveSettingsSource } from "../src/modules/config/services/live-settings-source.ts";
+import {
+  createLiveSettingsSource,
+  type LiveSettingsSource,
+} from "../src/modules/config/services/live-settings-source.ts";
+import {
+  loadResolvedConfig,
+  setGlobalConfigPathForTests,
+} from "../src/modules/config/services/loader.ts";
 import { decision } from "./helpers.ts";
 import { until } from "./poll-until.ts";
+import { captureWarnings, tempDir } from "./trust-hardening/trust-fixtures.ts";
 import {
   type FixtureOptions,
   lifecycle,
@@ -146,6 +156,46 @@ test("a failure to read the live settings fails the review safe instead of rejec
     outcome: "deny",
     decisionSource: "failure-safe",
   });
+});
+
+/** Effects of an approvable request with `startupModel` in the global file, and
+ *  of another one after the file is corrected in the same session. */
+async function effectsAroundFix(
+  startupModel: string,
+): Promise<(string | undefined)[]> {
+  const directory = tempDir("v2-model-fix-");
+  const path = join(directory, "global.jsonc");
+  const { restore } = captureWarnings();
+  setGlobalConfigPathForTests(path);
+  try {
+    writeFileSync(path, JSON.stringify({ model: startupModel }));
+    const load = (): ReviewerConfig => loadResolvedConfig({}, directory);
+    const startup = load();
+    const { model, configDegraded } = startup;
+    const harness = await start({
+      config: { model, ...(configDegraded ? { configDegraded } : {}) },
+      liveSettings: createLiveSettingsSource(
+        load,
+        [{ label: "global", path }],
+        () => startup,
+      ),
+    });
+    const first = harness.input();
+    await harness.evaluate(first);
+    writeFileSync(path, JSON.stringify({ model: "corrected/model" }));
+    const second = harness.input();
+    await harness.evaluate(second);
+    return [first.effect, second.effect];
+  } finally {
+    restore();
+    setGlobalConfigPathForTests(undefined);
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+test("a request still escalates after a model invalid at startup is fixed in the file", async () => {
+  expect(await effectsAroundFix("a/")).toEqual(["ask", "ask"]);
+  expect(await effectsAroundFix("a/b")).toEqual(["allow", "allow"]);
 });
 
 test("the audit hash is the same for two reviews of one config and differs after a change", async () => {

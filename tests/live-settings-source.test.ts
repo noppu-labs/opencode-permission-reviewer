@@ -294,6 +294,101 @@ test("a loader that throws keeps the last good values and degrades", () => {
   expect(next.configDegraded).toEqual(["config could not be reloaded"]);
 });
 
+const INVALID_MODEL = "global config model is invalid and was ignored";
+const RESTART =
+  "the model was invalid when OpenCode started, so the default model is still in use; restart OpenCode to use the corrected one";
+
+test("a model invalid at startup keeps the run degraded after the file is fixed, across later reloads", () => {
+  write(globalPath, '{ "model": "a/" }');
+  const live = source();
+  expect(live.current().configDegraded).toEqual([INVALID_MODEL]);
+  write(globalPath, '{ "model": "nope" }');
+  expect(live.current().configDegraded).toEqual([INVALID_MODEL]);
+  write(globalPath, '{ "model": "a/b" }');
+  expect(live.current().configDegraded).toEqual([RESTART]);
+  expect(live.lastPublished?.().configDegraded).toEqual([RESTART]);
+  write(globalPath, '{ "model": "a/b", "debug": true }');
+  expect(live.current()).toMatchObject({
+    debug: true,
+    configDegraded: [RESTART],
+  });
+  write(globalPath, '{ "model": "a/" }');
+  expect(live.current().configDegraded).toEqual([INVALID_MODEL]);
+  write(globalPath, "{}");
+  expect(live.current().configDegraded).toEqual([RESTART]);
+});
+
+test("the restart entry joins the lost-file and other degraded entries", () => {
+  write(globalPath, '{ "model": "a/" }');
+  const live = source();
+  write(globalPath, "{ nope");
+  const broken = live.current().configDegraded ?? [];
+  expect(broken).toHaveLength(3);
+  expect(broken).toEqual(expect.arrayContaining([...DEGRADED_FILE, RESTART]));
+  rmSync(globalPath);
+  const gone = live.current().configDegraded ?? [];
+  expect(gone).toHaveLength(2);
+  expect(gone).toContain(RESTART);
+  write(globalPath, '{ "model": "a/b", "escalationMode": "DENY" }');
+  expect(live.current().configDegraded).toEqual([
+    'global config escalationMode "DENY" is invalid and was ignored',
+    RESTART,
+  ]);
+  write(globalPath, '{ "model": "a/b" }');
+  expect(live.current().configDegraded).toEqual([RESTART]);
+});
+
+test("the restart entry survives a reload that throws", () => {
+  write(globalPath, '{ "model": "a/" }');
+  const startup = loadStartup();
+  const live = createLiveSettingsSource(
+    () => {
+      throw new Error("no");
+    },
+    [{ label: "global", path: globalPath }],
+    () => startup,
+  );
+  write(globalPath, '{ "model": "a/b" }');
+  expect(live.current().configDegraded).toEqual([
+    "config could not be reloaded",
+    RESTART,
+  ]);
+});
+
+test("an invalid trusted inline model at startup is kept as well", () => {
+  write(globalPath, "{}");
+  const startup = loadResolvedConfig({ model: "a/" }, directory, "trusted");
+  const live = createLiveSettingsSource(
+    load,
+    [{ label: "global", path: globalPath }],
+    () => startup,
+  );
+  write(globalPath, '{ "debug": true }');
+  expect(live.current().configDegraded).toEqual([RESTART]);
+});
+
+test("a model broken and fixed after a valid startup clears", () => {
+  write(globalPath, '{ "model": "a/b" }');
+  const live = source();
+  write(globalPath, '{ "model": "a/" }');
+  expect(live.current().configDegraded).toEqual([INVALID_MODEL]);
+  write(globalPath, '{ "model": "a/b" }');
+  expect(live.current().configDegraded).toBeUndefined();
+});
+
+test.each([
+  { escalationMode: "DENY" },
+  { policyRules: [{ id: "" }] },
+  { escalationReviewer: { model: "a/" } },
+  { systemOneProvider: null },
+])("%j at startup clears once fixed", (raw) => {
+  write(globalPath, JSON.stringify(raw));
+  const live = source();
+  expect(live.current().configDegraded).toHaveLength(1);
+  write(globalPath, "{}");
+  expect(live.current().configDegraded).toBeUndefined();
+});
+
 test("applyLive overrides live keys and leaves the rest", () => {
   const base = config({ model: "a/b", enforcementMode: "observe" });
   const live: LiveSettings = {
