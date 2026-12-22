@@ -265,13 +265,17 @@ describe("a line of a heredoc body that runs here", () => {
 describe("a heredoc for a command that only has a word named ssh", () => {
   test.each([
     "bash -s ssh",
+    "bash -s ssh h",
+    "python3 - ssh h",
     "bash deploy.sh ssh",
+    "bash -c cat ssh",
     "GIT_SSH=/usr/bin/ssh bash",
     "sudo -u ssh bash",
     "sudo -u ssh -i",
     "su - ssh",
     "runuser -u ssh -- bash",
     "python3 run.py ssh",
+    "python3.12 run.py ssh",
   ])("%s runs its body here", async (reader) => {
     const { audit } = await enrich(`${reader} <<E\nssh h2 bash < p.sh\nE`);
     expect(audit.at(-1)).toMatchObject({
@@ -328,15 +332,37 @@ describe("a redirection in a heredoc body sent to the far side", () => {
     // A wrapper that is not known.
     "flock lock ssh h bash <<E\nssh h2 bash < p.sh\nE",
     "cat <<E | grep ssh | ssh h bash\nssh h2 bash < p.sh\nE",
-  ])("%p does not read the local file", async (command) => {
+  ])("%p does not read the local file", expectNotRead);
+
+  // Programs that may start the ssh among their arguments.
+  test.each([
+    "bash retry.sh ssh h bash",
+    "bash ./retry.sh 3 ssh -T h 'bash -s'",
+    "sudo bash retry.sh ssh h bash",
+    "sh wait-for-it.sh db:5432 -- ssh h bash",
+    "python3 retry.py ssh h bash",
+    "python3 -m retry ssh h bash",
+    "node run.js ssh h bash",
+    "perl -e 'alarm shift; exec @ARGV' 10 ssh h bash",
+    "bash -c '\"$@\"; cat' _ ssh h bash",
+    "docker exec -i app bash retry.sh ssh h bash",
+    "./retry.sh ssh h bash",
+    "find . -exec ssh h bash ';'",
+    "bash -c 'ssh h bash; cat' ssh",
+  ])("%s <<E does not read it either", (reader) =>
+    expectNotRead(`${reader} <<E\nssh h2 bash < p.sh\nE`),
+  );
+
+  async function expectNotRead(command: string): Promise<void> {
     const { text, audit } = await enrich(command);
     expect(text).not.toContain("from-p");
     expect(audit.at(-1)).toMatchObject({
       destination: "h2",
       stdinSource: "p.sh",
       stdinStatus: "unavailable",
+      stdinReason: "the redirected file is on the far side of another ssh",
     });
-  });
+  }
 });
 
 test("a redirection after many substitutions is read", async () => {

@@ -235,13 +235,14 @@ own. When a record holds a header and a part of the key, the redaction runs to t
 the redirections are only counted.
 
 A redirection is read only when ssh is the command and uses its stdin. It is not read when it is a line
-of a heredoc that goes to another ssh, where the file is remote; after a program that is not known, a
-word named ssh is taken for that other ssh (`flock lock ssh h bash <<E`). A heredoc that a local shell
-reads, and a `$(...)` that the local shell expands in a heredoc, run here, so their files are read. In
-such a `$(...)` only an absolute path is read: a relative one is reported as `unavailable`, because the
-working directory there is not known. When ssh may be an operand, or follows a wrapper that the analysis
-does not know (`grep ssh hosts < hosts`, `flock lock ssh h bash < p.sh`), the evidence has one
-unresolved source and the file is not read.
+of a heredoc that goes to another ssh, where the file is remote; after a program that is not known, or a
+script that may start its arguments, a word named ssh is taken for that other ssh
+(`flock lock ssh h bash <<E`, `bash retry.sh ssh h bash <<E`). A heredoc that a local shell reads, and a
+`$(...)` that the local shell expands in a heredoc, run here, so their files are read. In such a
+`$(...)` only an absolute path is read: a relative one is reported as `unavailable`, because the working
+directory there is not known. When ssh may be an operand, or follows a wrapper that the analysis does
+not know (`grep ssh hosts < hosts`, `flock lock ssh h bash < p.sh`), the evidence has one unresolved
+source and the file is not read.
 
 The `executesStdin` signal says that the remote side runs what may arrive on ssh's stdin. It needs
 something that may supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a
@@ -280,7 +281,8 @@ An unquoted `$(...)` in the local command is not always read: before ssh it lose
 (`ssh $(cat h).internal bash`), and one in the value of an option leaves no record
 (`ssh -i $(pwd)/key h bash`). A heredoc into a group, a loop or a program that starts ssh itself
 (`autossh h bash <<E`) counts as local, so the files that its lines redirect are read here. The same goes
-for a line of a heredoc for ssh that also stands outside it, and then for both.
+for a heredoc into a group or loop that pipes into ssh, for a heredoc for ssh inside a heredoc for another
+shell, and for a line of a heredoc for ssh that also stands outside it, and then for both.
 
 When the reading of a remote command does not tell, one that ends in an interpreter and `-` counts.
 

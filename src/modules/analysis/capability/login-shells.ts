@@ -70,11 +70,9 @@ function runuserOption(
 function withCommandOption(
   words: readonly ShellToken[],
 ): readonly ShellToken[] | undefined {
-  const at = words.findIndex(
-    ({ value }) => value === "--" || SESSION_COMMAND.test(value),
-  );
+  const at = words.findIndex(({ value }) => SESSION_COMMAND.test(value));
   const found = words[at];
-  if (found === undefined || found.value === "--") return;
+  if (found === undefined) return;
   const value = found.value.replace(SESSION_COMMAND, "--command");
   return [...words.slice(0, at), { ...found, value }, ...words.slice(at + 1)];
 }

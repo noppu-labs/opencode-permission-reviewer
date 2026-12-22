@@ -164,6 +164,10 @@ describe("remote commands that run the script on stdin", () => {
     "runuser -mPu app -- env A=1 bash",
     "runuser --user=app -g web --pty -- bash",
     "runuser --supp-group web --user app -- bash",
+    "runuser -u app -T -- bash",
+    "runuser -u app --no-pty -- bash",
+    "runuser -G web -w A,B -u app -- bash",
+    "runuser --whitelist-environment A,B -u app -- bash",
     "runuser -u app -- sudo -i",
     "sudo runuser -u app -- sh",
     "docker exec -i app runuser -u app -- bash",
@@ -351,9 +355,13 @@ describe("remote commands that do not run the script on stdin", () => {
     "runuser -u app -- bash a.sh",
     "runuser -u app",
     "runuser -u app --help",
+    // `-u` does not go with these.
+    "runuser -u app -l -- bash",
+    "runuser -s /bin/sh -u app -- bash",
     "su --session-command=id",
     "su app --session-command ls",
     'su --session-command "bash a.sh"',
+    "su app -- --session-command bash",
     // The variable is read as the name of the container.
     "docker exec $OPTS app bash",
   ])("%s", async (remote) => {
