@@ -8,7 +8,11 @@ import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
 import { reviewBudgetMs } from "../../config/services/config.ts";
 import { isSystemOneReviewerModel } from "../../config/services/reviewer-model.ts";
-import type { ReviewUiStatus } from "../../status/models/ui-protocol.ts";
+import { noModelReason } from "../../config/services/trusted-degradation.ts";
+import {
+  NO_REVIEWER,
+  type ReviewUiStatus,
+} from "../../status/models/ui-protocol.ts";
 import { createServerUiStatus } from "../../status/services/ui-action-segments.ts";
 import {
   configNoticeFields,
@@ -50,6 +54,18 @@ function statusVariant(
     : config.variant;
 }
 
+function shownReviewer(
+  config: ReviewerConfig,
+  reviewerModel: string | undefined,
+): Pick<ReviewUiStatus, "model" | "variant"> {
+  if (reviewerModel === undefined && noModelReason(config) !== undefined)
+    return NO_REVIEWER;
+  return {
+    model: reviewerModel ?? config.model,
+    variant: statusVariant(config, reviewerModel),
+  };
+}
+
 function statusFor(
   scope: StatusScope,
   request: PermissionRequest,
@@ -59,8 +75,7 @@ function statusFor(
   const { reason, decision, reviewerModel } = details;
   const actor = scope.attempts.get(request.id)?.evidence.actor;
   return createServerUiStatus(request, phase, {
-    model: reviewerModel ?? scope.config.model,
-    variant: statusVariant(scope.config, reviewerModel),
+    ...shownReviewer(scope.config, reviewerModel),
     timeoutMs: reviewBudgetMs(scope.config),
     ...(reason === undefined ? {} : { reason }),
     ...(decision === undefined ? {} : { decision }),

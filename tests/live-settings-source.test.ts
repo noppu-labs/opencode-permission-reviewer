@@ -20,6 +20,7 @@ import {
   overlayLive,
   SYSTEM_ONE_BACKEND_KEYS,
 } from "../src/modules/config/models/live-keys.ts";
+import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import {
   createLiveSettingsSource,
   type LiveSettingsSource,
@@ -296,7 +297,7 @@ test("a loader that throws keeps the last good values and degrades", () => {
 
 const INVALID_MODEL = "global config model is invalid and was ignored";
 const RESTART =
-  "the model was invalid when OpenCode started, so the default model is still in use; restart OpenCode to use the corrected one";
+  "the model was invalid when OpenCode started; restart OpenCode to use the corrected one";
 
 test("a model invalid at startup keeps the run degraded after the file is fixed, across later reloads", () => {
   write(globalPath, '{ "model": "a/" }');
@@ -314,8 +315,25 @@ test("a model invalid at startup keeps the run degraded after the file is fixed,
   });
   write(globalPath, '{ "model": "a/" }');
   expect(live.current().configDegraded).toEqual([INVALID_MODEL]);
-  write(globalPath, "{}");
+});
+
+test.each([
+  ["removed", "{}"],
+  ["set to the default", JSON.stringify({ model: DEFAULT_CONFIG.model })],
+])("a model invalid at startup and then %s needs no restart", (_name, text) => {
+  write(globalPath, '{ "model": "a/" }');
+  const live = source();
+  write(globalPath, text);
+  expect(live.current().configDegraded).toBeUndefined();
+  write(globalPath, '{ "model": "a/b" }');
   expect(live.current().configDegraded).toEqual([RESTART]);
+});
+
+test("a deleted file does not count as a removed model", () => {
+  write(globalPath, '{ "model": "a/" }');
+  const live = source();
+  rmSync(globalPath);
+  expect(live.current().configDegraded).toContain(RESTART);
 });
 
 test("the restart entry joins the lost-file and other degraded entries", () => {
@@ -363,7 +381,7 @@ test("an invalid trusted inline model at startup is kept as well", () => {
     [{ label: "global", path: globalPath }],
     () => startup,
   );
-  write(globalPath, '{ "debug": true }');
+  write(globalPath, '{ "model": "a/b" }');
   expect(live.current().configDegraded).toEqual([RESTART]);
 });
 

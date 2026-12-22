@@ -11,7 +11,7 @@ import { evaluateReview } from "../../../modules/review/services/review-engine.t
 import { createServerUiStatus } from "../../../modules/status/services/ui-action-segments.ts";
 import { normalizeV2Permission } from "./permission-codec.ts";
 import { exactToolInput, snapshotAction } from "./server-events.ts";
-import { finishReview } from "./server-review-outcome.ts";
+import { finishReview, shownReviewer } from "./server-review-outcome.ts";
 import { reviewPorts } from "./server-review-ports.ts";
 import type { ReviewRun } from "./server-state.ts";
 import { publishStatus, type ServerRuntime } from "./server-status.ts";
@@ -67,10 +67,7 @@ export async function runReview(
     await publishStatus(
       server,
       createServerUiStatus(permission.request, "reviewing", {
-        model: server.config.model,
-        variant: server.systemOneReviewer
-          ? "system-one"
-          : server.config.variant,
+        ...shownReviewer(server, run),
         timeoutMs: run.budget,
       }),
     );

@@ -9,7 +9,11 @@ import { createSignal, Show } from "solid-js";
 import { extractPermissionRequest } from "./adapters/opencode/event-normalizer.ts";
 import { reviewBudgetMs } from "./modules/config/services/config.ts";
 import { loadResolvedConfig } from "./modules/config/services/loader.ts";
-import type { ReviewUiStatus } from "./modules/status/models/ui-protocol.ts";
+import { noModelReason } from "./modules/config/services/trusted-degradation.ts";
+import {
+  NO_REVIEWER,
+  type ReviewUiStatus,
+} from "./modules/status/models/ui-protocol.ts";
 import { ReviewUiState } from "./modules/status/services/ui-state.ts";
 import { ConfigNoticeSlot, SPINNER } from "./ui/components.tsx";
 import { ReviewOverlay } from "./ui/review-overlay.tsx";
@@ -29,8 +33,9 @@ export const tui: TuiPlugin = async (
     printConfigWarnings: false,
   });
   const state = new ReviewUiState({
-    model: config.model,
-    variant: config.variant,
+    ...(noModelReason(config) === undefined
+      ? { model: config.model, variant: config.variant }
+      : NO_REVIEWER),
     timeoutMs: reviewBudgetMs(config),
   });
   const host = createV1Host(api, state, config.escalationReviewer?.model);

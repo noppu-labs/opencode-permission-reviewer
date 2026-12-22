@@ -158,20 +158,28 @@ test("a failure to read the live settings fails the review safe instead of rejec
   });
 });
 
-/** Effects of an approvable request with `startupModel` in the global file, and
- *  of another one after the file is corrected in the same session. */
-async function effectsAroundFix(
-  startupModel: string,
-): Promise<(string | undefined)[]> {
+interface Seen {
+  effect: string | undefined;
+  reviews: number;
+  record: Record<string, unknown> | undefined;
+  shown: unknown;
+}
+
+/** What an approvable request gives with each of `models` in the global file:
+ *  the first is there at startup, the others are edits of the same session. */
+async function seenPerModel(models: readonly string[]): Promise<Seen[]> {
   const directory = tempDir("v2-model-fix-");
   const path = join(directory, "global.jsonc");
   const { restore } = captureWarnings();
   setGlobalConfigPathForTests(path);
+  const set = (model: string | undefined): void =>
+    writeFileSync(path, JSON.stringify({ model }));
   try {
-    writeFileSync(path, JSON.stringify({ model: startupModel }));
+    set(models[0]);
     const load = (): ReviewerConfig => loadResolvedConfig({}, directory);
     const startup = load();
     const { model, configDegraded } = startup;
+    const statuses: { model: string; variant: string }[] = [];
     const harness = await start({
       config: { model, ...(configDegraded ? { configDegraded } : {}) },
       liveSettings: createLiveSettingsSource(
@@ -179,13 +187,28 @@ async function effectsAroundFix(
         [{ label: "global", path }],
         () => startup,
       ),
+      emit: async (name: string, payload: unknown): Promise<void> => {
+        if (name === "review.updated")
+          statuses.push((payload as { status: (typeof statuses)[0] }).status);
+      },
     });
-    const first = harness.input();
-    await harness.evaluate(first);
-    writeFileSync(path, JSON.stringify({ model: "corrected/model" }));
-    const second = harness.input();
-    await harness.evaluate(second);
-    return [first.effect, second.effect];
+    const seen: Seen[] = [];
+    for (const [index, current] of models.entries()) {
+      set(current);
+      const input = harness.input();
+      await harness.evaluate(input);
+      const records = await auditRecords(harness, index + 1);
+      await until(() => statuses.length >= 2, "both statuses");
+      seen.push({
+        effect: input.effect,
+        reviews: harness.reviews(),
+        record: records[index],
+        shown: statuses
+          .splice(0)
+          .map((status) => `${status.model} / ${status.variant}`),
+      });
+    }
+    return seen;
   } finally {
     restore();
     setGlobalConfigPathForTests(undefined);
@@ -193,9 +216,31 @@ async function effectsAroundFix(
   }
 }
 
-test("a request still escalates after a model invalid at startup is fixed in the file", async () => {
-  expect(await effectsAroundFix("a/")).toEqual(["ask", "ask"]);
-  expect(await effectsAroundFix("a/b")).toEqual(["allow", "allow"]);
+const NOT_SHOWN = ["no model / none", "no model / none"];
+
+test("a model invalid at startup is never reviewed for, before or after the file is fixed", async () => {
+  const [broken, fixed] = await seenPerModel(["a/", "corrected/model"]);
+  for (const seen of [broken, fixed]) {
+    expect(seen).toMatchObject({
+      effect: "ask",
+      reviews: 0,
+      shown: NOT_SHOWN,
+      record: { decisionSource: "deterministic-policy" },
+    });
+    expect(seen?.record).not.toHaveProperty("reviewerModel");
+  }
+  expect(broken?.record?.reason).toContain("model is invalid");
+  expect(fixed?.record?.reason).toContain("restart OpenCode");
+});
+
+test("a running session whose file gets an invalid model asks until it is fixed", async () => {
+  const [valid, broken, fixed] = await seenPerModel(["a/b", "a/", "a/b"]);
+  const shown = ["a/b / medium", "a/b / medium"];
+  const record = { reviewerModel: "a/b" };
+  expect(valid).toMatchObject({ effect: "allow", reviews: 1, shown, record });
+  expect(broken).toMatchObject({ effect: "ask", reviews: 1, shown: NOT_SHOWN });
+  expect(broken?.record).not.toHaveProperty("reviewerModel");
+  expect(fixed).toMatchObject({ effect: "allow", reviews: 2, shown, record });
 });
 
 test("the audit hash is the same for two reviews of one config and differs after a change", async () => {

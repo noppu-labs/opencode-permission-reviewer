@@ -100,6 +100,12 @@ export function permissionAction(request: PermissionRequest): string {
   return bounded.length <= 500 ? bounded : boundedHeadTail(text, 250);
 }
 
+/** The model and variant a status shows when no model may review. */
+export const NO_REVIEWER: Pick<ReviewUiStatus, "model" | "variant"> = {
+  model: "no model",
+  variant: "none",
+};
+
 export type UiStatusOptions = {
   model: string;
   variant: string;

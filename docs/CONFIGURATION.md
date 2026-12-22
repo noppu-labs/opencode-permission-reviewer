@@ -114,7 +114,7 @@ falls back to the default.
 
 | Option                                           | Default                                                            | Bounds / type                       | Description                                                                                                                     |
 | ------------------------------------------------ | ------------------------------------------------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `model`                                          | `openai/gpt-6-luna`                                                | `provider/model`                    | Reviewer model (any provider/model); an invalid one [degrades the run](#degraded-config)                                        |
+| `model`                                          | `openai/gpt-6-luna`                                                | `provider/model`                    | Reviewer model (any provider/model); with an invalid one no model reviews ([details](#degraded-config))                         |
 | `variant`                                        | `medium`                                                           | non-empty string                    | Reasoning variant passed to OpenCode                                                                                            |
 | `outputFormat`                                   | `json_schema`                                                      | `json_schema` / `text`              | How the reviewer returns its decision (`text` for models without structured output)                                             |
 | `escalationReviewer`                             | unset                                                              | trusted object                      | Optional reasoning reviewer for difficult System One decisions, and for `systemOneEscalation` and `systemOneDenialReview`       |
@@ -365,8 +365,9 @@ startup.
   was absent at startup and is still absent uses the defaults. A non-integer `reviewBudgetMs` in the
   global file is mistyped in this sense too: it keeps its last good value.
 - `model` is read at startup. After you fix one that was invalid when OpenCode started, restart
-  OpenCode: the default model keeps reviewing and automatic approval stays off until then. `doctor`
-  loads the file afresh, so it does not list this reason.
+  OpenCode: until then no model reviews and requests go to you. `doctor` loads the file afresh, so it
+  does not list this reason. No restart is needed if you remove `model` or set it to the default,
+  because the default is what OpenCode loaded.
 - Removing a key from a readable file returns it to the default.
 - On V2 the `status` RPC reports the live `configDegraded` and the live hash. `configWarnings`,
   `model` and `variant` are those of startup. The hash leaves `configWarnings` out, so a live edit
@@ -395,17 +396,20 @@ marks the run as degraded:
 - Trusted `policyRules` dropped by validation.
 - An invalid `model` in the global config or trusted inline options: a value that is not text in
   `provider/model` form, with text on both sides of the first slash, no spaces around either part and
-  no second slash right after the first. If the model is invalid when OpenCode starts, the default
-  model reviews until a restart. If a running V2 session's file gets one, the startup model keeps
-  reviewing.
+  no second slash right after the first. No model reviews a request then, and nothing is sent to the
+  default model. The emergency brake, policy rules and other fixed checks still apply, and every
+  other request goes to you, or is denied with `escalationMode: "deny"`. The same applies when a
+  running V2 session's file gets an invalid `model`.
 - An invalid `escalationReviewer`, `enforcementMode`, or `escalationMode` in the global config.
 - An invalid `systemOneProvider` in the global config or trusted inline options.
 - An `escalationReviewer` on the `systemOneProvider`'s provider is dropped, which degrades the run,
   when the provider has no `modelIDs` or its `modelIDs` list that model.
 
-In a degraded run, reviews still run, but automatic approval stays off and everything escalates
-until the file is fixed, or until you then restart OpenCode when `model` was invalid at startup. The
-plugin reports the degradation on stderr, and `doctor` lists each reason under `degraded:`.
+In a degraded run, reviews still run (except with an invalid `model`), but automatic approval stays
+off and everything escalates until the file is fixed, or until you then restart OpenCode when `model`
+was invalid at startup. The plugin reports the degradation on stderr, and `doctor` lists each reason
+under `degraded:`. The restart reason is the exception: on V2 it appears in the `status` RPC and in
+the reason given with each escalated request.
 
 A malformed project file is reported and ignored, without degrading the run: the project layer
 can only add restrictions, so losing it never loosens the trusted config.

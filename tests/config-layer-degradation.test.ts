@@ -145,7 +145,7 @@ describe("an invalid model degrades the config", () => {
       expect(config.model).toBe(DEFAULT_CONFIG.model);
       expect(config.configDegraded).toEqual([entry]);
       expect(warnings).toEqual([
-        `permission-reviewer: ${entry}; ${UNTIL_FIXED}`,
+        `permission-reviewer: ${entry}; requests are not reviewed and automatic approval stays disabled until it is fixed and, if OpenCode started with it, OpenCode is restarted`,
       ]);
     },
   );

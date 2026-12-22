@@ -4,7 +4,11 @@
 
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
-import type { ReviewUiStatus } from "../../../modules/status/models/ui-protocol.ts";
+import { noModelReason } from "../../../modules/config/services/trusted-degradation.ts";
+import {
+  NO_REVIEWER,
+  type ReviewUiStatus,
+} from "../../../modules/status/models/ui-protocol.ts";
 import { createServerUiStatus } from "../../../modules/status/services/ui-action-segments.ts";
 import {
   decidedByField,
@@ -77,6 +81,20 @@ export function reviewerVariant(
   return systemOneReviewer ? "system-one" : config.variant;
 }
 
+/** The model and variant a status of `run` shows. */
+export function shownReviewer(
+  server: Pick<ServerState, "config" | "systemOneReviewer">,
+  run: Pick<ReviewRun, "config">,
+  reviewerModel?: string,
+): Pick<ReviewUiStatus, "model" | "variant"> {
+  if (reviewerModel === undefined && noModelReason(run.config) !== undefined)
+    return NO_REVIEWER;
+  return {
+    model: reviewerModel ?? server.config.model,
+    variant: reviewerVariant(server, reviewerModel),
+  };
+}
+
 function finalStatus(
   server: ServerRuntime,
   run: ReviewRun,
@@ -84,8 +102,7 @@ function finalStatus(
   result: ReviewExecutionResult,
 ): ReviewUiStatus {
   return createServerUiStatus(request, finalPhase(result.kind), {
-    model: result.reviewerModel ?? server.config.model,
-    variant: reviewerVariant(server, result.reviewerModel),
+    ...shownReviewer(server, run, result.reviewerModel),
     timeoutMs: run.budget,
     reason: result.reason,
     ...(result.decision ? { decision: result.decision } : {}),

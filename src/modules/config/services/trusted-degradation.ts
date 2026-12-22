@@ -1,4 +1,7 @@
-import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
+import type {
+  ReviewerConfig,
+  SystemOneProviderConfig,
+} from "../../../kernel/reviewer-config.ts";
 import { countInvalidPolicyRules } from "../models/config-policy-rules.ts";
 import { systemOneProviderIssue } from "../models/system-one-provider-config.ts";
 import type { ConfigLayer } from "./layer-read.ts";
@@ -21,12 +24,31 @@ function invalidModelEntry(layer: "global" | "inline"): string {
   return `${layer} config model is invalid and was ignored`;
 }
 
-/** Whether a `configDegraded` entry is the one `invalidModel` gives. */
 export function isInvalidModelEntry(entry: string): boolean {
   return (
     entry === invalidModelEntry("global") ||
     entry === invalidModelEntry("inline")
   );
+}
+
+/** Stands in for the entry above once the file is fixed: `model` is read at
+ *  startup only. */
+export const MODEL_NEEDS_RESTART =
+  "the model was invalid when OpenCode started; restart OpenCode to use the corrected one";
+
+/** Why no model may review under `config`, or undefined when one may.
+ *  `config.model` then holds a model the user's file does not ask for: the
+ *  default, or the one a running session started with. */
+export function noModelReason(
+  config: Pick<ReviewerConfig, "configDegraded">,
+): string | undefined {
+  const entries = config.configDegraded ?? [];
+  const invalid = entries.find(isInvalidModelEntry);
+  if (invalid !== undefined)
+    return `${invalid}. Set model to a provider/model ID in the trusted config, and restart OpenCode if it started with the invalid one.`;
+  return entries.includes(MODEL_NEEDS_RESTART)
+    ? `${MODEL_NEEDS_RESTART}.`
+    : undefined;
 }
 
 function invalidModel(
@@ -87,11 +109,12 @@ function invalidModes(
   return invalid;
 }
 
-function warnUntilFixed(entries: string[]): string[] {
+function warnUntilFixed(
+  entries: string[],
+  effect = "automatic approval stays disabled until it is fixed",
+): string[] {
   for (const entry of entries) {
-    console.warn(
-      `permission-reviewer: ${entry}; automatic approval stays disabled until it is fixed`,
-    );
+    console.warn(`permission-reviewer: ${entry}; ${effect}`);
   }
   return entries;
 }
@@ -110,10 +133,15 @@ export function globalLayerDegradation(
   if (layer.status === "read-error")
     return ["global config file exists but could not be read"];
   if (layer.status !== "ok") return [];
-  const degraded = warnUntilFixed([
-    ...invalidModel(layer.raw, "global"),
-    ...invalidEscalationReviewer(layer.raw, "global", systemOneProvider),
-  ]);
+  const degraded = [
+    ...warnUntilFixed(
+      invalidModel(layer.raw, "global"),
+      "requests are not reviewed and automatic approval stays disabled until it is fixed and, if OpenCode started with it, OpenCode is restarted",
+    ),
+    ...warnUntilFixed(
+      invalidEscalationReviewer(layer.raw, "global", systemOneProvider),
+    ),
+  ];
   const invalidRules = countInvalidPolicyRules(layer.raw.policyRules);
   if (invalidRules > 0) {
     degraded.push(
