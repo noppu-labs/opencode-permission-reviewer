@@ -20,7 +20,7 @@ const ENGINE_VALUE_OPTIONS = [
   "--workdir",
   "--detach-keys",
 ];
-const DETACH = /^--detach$|^-[^-]*d/;
+const DETACH = /^--detach(?:=true)?$|^-[^-]*d/;
 
 /** From the `exec` help of each tool; docker's also covers `docker compose`. */
 const EXEC_OPTIONS: ReadonlyMap<string, ExecOptions> = new Map([
@@ -44,21 +44,37 @@ const EXEC_OPTIONS: ReadonlyMap<string, ExecOptions> = new Map([
   [
     "kubectl",
     {
-      valueLetters: "cfns",
+      valueLetters: "cfnsv",
+      // `kubectl options` lists those after the first three.
       valueOptions: new Set([
         "--container",
         "--filename",
         "--pod-running-timeout",
-        "--namespace",
-        "--context",
-        "--cluster",
-        "--kubeconfig",
-        "--server",
-        "--token",
-        "--user",
         "--as",
         "--as-group",
+        "--as-uid",
+        "--as-user-extra",
+        "--cache-dir",
+        "--certificate-authority",
+        "--client-certificate",
+        "--client-key",
+        "--cluster",
+        "--context",
+        "--kubeconfig",
+        "--kuberc",
+        "--log-flush-frequency",
+        "--namespace",
+        "--password",
+        "--profile",
+        "--profile-output",
         "--request-timeout",
+        "--server",
+        "--tls-server-name",
+        "--token",
+        "--user",
+        "--username",
+        "--v",
+        "--vmodule",
       ]),
     },
   ],
