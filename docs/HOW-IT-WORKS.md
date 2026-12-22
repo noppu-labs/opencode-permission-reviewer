@@ -277,12 +277,14 @@ whole shell (`exec < p.sh; ssh h bash`) is not read either. The lines of a hered
 is still shown. Without the quotes, `ssh $(cat host) bash` is marked.
 
 An unquoted `$(...)` in the local command is not always read: before ssh it loses the pipe
-(`cat p.sh | env X=$(y) ssh h bash`), text attached after one in the host is taken for the remote command
-(`ssh $(cat h).internal bash`), and one in the value of an option leaves no record
-(`ssh -i $(pwd)/key h bash`). A heredoc into a group, a loop or a program that starts ssh itself
-(`autossh h bash <<E`) counts as local, so the files that its lines redirect are read here. The same goes
-for a heredoc into a group or loop that pipes into ssh, for a heredoc for ssh inside a heredoc for another
-shell, and for a line of a heredoc for ssh that also stands outside it, and then for both.
+(`cat p.sh | env X=$(y) ssh h bash`), text attached after one in the host is taken for the remote
+command (`ssh $(cat h).internal bash`), and one in the value of an option leaves no record
+(`ssh -i $(pwd)/key h bash`). A heredoc into a group or loop that runs ssh (`{ ssh h bash; } <<E`), or
+into a program that starts ssh itself (`autossh h bash <<E`), counts as local, so the files that its
+lines redirect are read here. The same goes for a heredoc inside a group or loop that pipes into ssh
+(`{ cat <<E; } | ssh h bash`), or piped through one (`cat <<E | (cat) | ssh h bash`), for a heredoc for
+ssh inside a heredoc for another shell, and for a line of a heredoc for ssh that also stands outside it,
+and then for both.
 
 When the reading of a remote command does not tell, one that ends in an interpreter and `-` counts.
 
