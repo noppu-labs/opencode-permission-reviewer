@@ -2,15 +2,18 @@
 // shared by the ssh, local-script, package-script and git evidence.
 
 import {
+  pickRedirectedStdin,
+  type RedirectedStdin,
+} from "../shell/shell-input-redirection.ts";
+import {
   type CommandDirectory,
   trackCommandDirectories,
 } from "./command-directories.ts";
 import { directorySegments } from "./command-segments.ts";
 
-export interface ShellCommandSegmentWithDirectory {
+export interface ShellCommandSegmentWithDirectory extends RedirectedStdin {
   tokens: string[];
   preceding?: string;
-  stdinRedirected?: true;
   directory?: string;
   directoryReason?: string;
 }
@@ -23,15 +26,13 @@ export function shellCommandSegmentsWithDirectory(
 ): ShellCommandSegmentWithDirectory[] {
   const segments = directorySegments(command);
   const directories = trackCommandDirectories(segments, initialDirectory);
-  return segments.map(
-    ({ tokens, preceding, endedBy, stdinRedirected }, index) => ({
-      tokens,
-      ...(preceding === undefined ? {} : { preceding }),
-      ...(endedBy === undefined ? {} : { endedBy }),
-      ...(stdinRedirected === undefined ? {} : { stdinRedirected }),
-      ...directoryFields(directories[index]),
-    }),
-  );
+  return segments.map(({ tokens, preceding, endedBy, ...segment }, index) => ({
+    tokens,
+    ...(preceding === undefined ? {} : { preceding }),
+    ...(endedBy === undefined ? {} : { endedBy }),
+    ...pickRedirectedStdin(segment),
+    ...directoryFields(directories[index]),
+  }));
 }
 
 function directoryFields(

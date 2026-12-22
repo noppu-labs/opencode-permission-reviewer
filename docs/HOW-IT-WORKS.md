@@ -206,8 +206,8 @@ approval decision; the one deterministic exception is the
 
 SSH commands are parsed into the destination, options, remote command, environment, mutation,
 secret, and stdin signals, plus bounded stdin content for the common `cat script | ssh ... python -`
-pattern. Sensitive paths, credential-like literal content, binary files, unresolved shell
-expressions, and symlinks escaping approved roots are excluded.
+and `ssh ... python - < script` patterns. Sensitive paths, credential-like literal content, binary
+files, unresolved shell expressions, and symlinks escaping approved roots are excluded.
 
 The `executesStdin` signal says that the remote side runs what arrives on ssh's stdin. It needs
 something to supply that stdin: a pipe, or a file, heredoc or here-string redirected into ssh. It is
@@ -387,5 +387,6 @@ The only deterministic SSH preflight rejection is an executable stdin file that 
 exist after a 100 ms recheck, when no earlier command in the line other than `cd` could have created
 it. A command that is only a redirection does not count. When one could, the stdin record still reports the file as missing and the reviewer decides. A
 `~` source or a `cat -` input is reported as unresolved, not looked up under the working directory.
+A missing file that is redirected into ssh (`ssh host bash < script`) is reported and not rejected.
 The primary agent gets an actionable instruction to create the file and retry. Every other SSH
 case (sensitive, binary, blocked, or truncated evidence) remains a reviewer decision.
