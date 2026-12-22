@@ -512,9 +512,11 @@ action class `package-management` does not match it.
 
 Limits: a runner's subcommand is read from the word right after it, so `npm --prefix dir start`
 is not seen as `npm start`; a program named by a variable (`$CMD`) has no path to read; a program
-path that is a glob or a brace expansion (`./*.sh`, `./{a,b}.sh`) is not counted. Inside a `sh -c`
-string, a command after a word that opens a substitution is read as the rest of that word, so a
-program path there (`sh -c 'echo $(date); ./x.sh'`) is not counted.
+path that is a glob or a brace expansion (`./*.sh`, `./{a,b}.sh`) is not counted. A program path that
+follows a substitution in the same simple command (`echo $(date) ./x.sh`, `x=$(date) ./x.sh`) is read
+as an argument and not counted. A command string (`sh -c '...'`) is read the same way, except that an
+assignment first in the string does not hide the program after it. In the other direction, the end of
+a path inside a double-quoted substitution (`cat "$(cat $(pwd)/x.txt)"`) is counted as a program path.
 
 ### Evidence and intent
 

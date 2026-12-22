@@ -399,13 +399,54 @@ describe("wrapper class for code builtins", () => {
   });
 });
 
-describe("known limits of the program path rule", () => {
-  test("a program path after an earlier substitution in the same command string is not counted", () => {
-    expect(executes(assess("sh -c 'echo $(date); ./x.sh'"))).toBe("unknown");
+describe("program paths after a substitution in a command string", () => {
+  test.each([
+    "sh -c 'echo $(date); ./x.sh'",
+    "sh -c 'echo $(date) && ./x.sh'",
+    "sh -c 'echo $(date)\n./x.sh'",
+    "sh -c 'echo $(date) | ./x.sh'",
+    "sh -c 'echo $(./x.sh)'",
+    "sh -c 'cat $(./x.sh)/x.txt'",
+    "sh -c 'cat $(dirname $0)/x.txt; ./y.sh'",
+    "sh -c '(cat $(date)); ./x.sh'",
+    "bash -lc 'echo $(date); ./x.sh'",
+    "sh -c 'sh -c \"echo \\$(date); ./x.sh\"'",
+    "sh -c 'echo $(date); sh -c \"./x.sh\"'",
+    "ssh host 'echo $(date); ./x.sh'",
+  ])("%s runs a program", (command) => {
+    expect(executes(assess(command))).toBe(true);
+  });
+
+  test("a program path after an assignment from a substitution is counted", () => {
+    expect(executes(assess("sh -c 'x=$(date) ./y'"))).toBe(true);
+  });
+
+  test("a redirection to a substitution opens no word, as at the top level", () => {
+    const line = "echo $(date); > $(mktemp) ./x.sh";
+    expect(executes(assess(line))).toBe(true);
+    expect(executes(assess(`sh -c '${line}'`))).toBe(true);
   });
 
   test("a program path at the top level after a substitution is counted", () => {
     expect(executes(assess("echo $(date); ./x.sh"))).toBe(true);
+  });
+
+  test.each([
+    "sh -c 'cat $(dirname $0)/x.txt'",
+    "sh -c 'cat $(dirname $(pwd))/x.txt'",
+    "sh -c 'cat $(echo $(pwd)/a)/x.txt'",
+    "sh -c 'sh -c \"cat \\$(dirname \\$0)/x.txt\"'",
+    "sh -c 'cat $(pwd)/env /x.txt'",
+  ])("%s only continues an argument", (command) => {
+    expect(executes(assess(command))).toBe("unknown");
+  });
+});
+
+describe("known limits of the program path rule", () => {
+  test("a program path as a later word of the command that holds a substitution is not counted", () => {
+    expect(executes(assess("sh -c 'echo $(date); x=$(date) ./x.sh'"))).toBe(
+      "unknown",
+    );
   });
 });
 

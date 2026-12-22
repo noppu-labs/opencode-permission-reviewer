@@ -163,7 +163,7 @@ export const PINNED_BLOBS = {
   "src/utils/redaction-hides-part.ts":
     "0ddbff1844abb3a687e989229d0cbcfd24b613fe",
   "src/modules/analysis/capability/command-parser.ts":
-    "b5ee8072a69eb9ebeff43a6cb044e3bd18b9164a",
+    "c90adf9f69a01fdc3718f7bd4928698b6ed0a6a3",
   "src/modules/analysis/capability/bash-analyzer.ts":
     "272d70b15e3c8ce98911bd8680aafadff9e35d2e",
   "src/modules/analysis/capability/bash-command-tables.ts":
@@ -173,9 +173,9 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/bash-mutation.ts":
     "16a94d493590de426830a76a41b60dbfe60555d5",
   "src/modules/analysis/shell/shell-effective-commands.ts":
-    "2bb231f309bbeedbc693a7322daa582fc7dd5f32",
+    "5fd0caefe421882d5faa367f9baa7a2b56701f4b",
   "src/modules/analysis/walk/effective-command-walk.ts":
-    "211cb562cf0de331cf1f718cf49dcdd4d52e4ea5",
+    "d051de395999de2b5722de221639fb7ed018ef5f",
   "src/modules/analysis/shell/shell-wrapper-options.ts":
     "22217f6cd35fed60890077e75307f7db4b23d0eb",
   "src/modules/analysis/shell/command-header.ts":
@@ -324,7 +324,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/heredoc/heredoc-operator-scan.ts":
     "575f60cec3ceac759dcbf84741a4707bfae9efb3",
   "src/modules/analysis/capability/command-walk.ts":
-    "0456778d23dcd9bfc839a63c0c1e5e2e1d055c80",
+    "1316d495a97965de3d6e971c859ee06ef81f870c",
   "src/modules/analysis/capability/heredoc/heredoc-body-commands.ts":
     "9dd3b6796daabab97c397e5b8ab53c56c4f79b16",
   "src/modules/analysis/capability/heredoc/heredoc-sanitized.ts":

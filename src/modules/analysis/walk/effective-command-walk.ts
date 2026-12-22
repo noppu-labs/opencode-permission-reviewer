@@ -18,6 +18,7 @@ import {
 import { remoteCommandTexts } from "../ssh/ssh-remote-command.ts";
 import { peelEnv } from "./env-readings.ts";
 import { operandTailIndex } from "./operand-tail-index.ts";
+import { commandStringTails } from "./substitution-tail-segments.ts";
 import { walkLimitReached } from "./walk-limits.ts";
 import { reanalysisSegments } from "./walk-reanalysis.ts";
 import type { EnvOptionsReading, WalkLevel, WalkSink } from "./walk-sink.ts";
@@ -30,6 +31,7 @@ export function walk(
   depth: number,
   remote = false,
   reading: EnvOptionsReading = "both",
+  tail = false,
 ): void {
   // Depth and expansion budget: recursion here is driven by the (untrusted)
   // command text, so both bounds are hard stops, not tuning knobs. Hitting
@@ -48,6 +50,7 @@ export function walk(
     depth,
     remote,
     reading,
+    tail,
   };
   let i: number | undefined = commandStart(words);
   while (i !== undefined && i < words.length) i = peel(words, i, level);
@@ -116,6 +119,7 @@ function peelCommand(
   }
   const { sink } = level;
   sink.commands.push(words.slice(i));
+  sink.tails?.push(level.tail);
   sink.redirections.push(level.redirections);
   sink.budget.remainingCommands -= 1;
 }
@@ -128,8 +132,12 @@ function reanalyzeIfPresent(text: string | null, level: WalkLevel): boolean {
 
 /** Re-lex a command string and walk each of its segments one level deeper. */
 function reanalyze(text: string, level: WalkLevel): void {
-  for (const sub of reanalysisSegments(text, level.sink) ?? [])
-    walkDeeper(sub.tokens, level);
+  const segments = reanalysisSegments(text, level.sink) ?? [];
+  const tails = commandStringTails(segments);
+  segments.forEach((segment, index) => {
+    const tail = tails.has(segment) || (index === 0 && level.tail);
+    walkDeeper(segment.tokens, { ...level, tail });
+  });
 }
 
 /** Walk the operand tail from `start` one level deeper, if any is left. */
@@ -138,6 +146,6 @@ function walkTail(words: ShellToken[], start: number, level: WalkLevel): void {
 }
 
 function walkDeeper(tokens: ShellToken[], level: WalkLevel): void {
-  const { sink, redirections, depth, remote, reading } = level;
-  walk(tokens, sink, redirections, depth + 1, remote, reading);
+  const { sink, redirections, depth, remote, reading, tail } = level;
+  walk(tokens, sink, redirections, depth + 1, remote, reading, tail);
 }

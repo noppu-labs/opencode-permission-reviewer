@@ -13,6 +13,9 @@ import type { Redirection } from "./models/capability-types.ts";
 export interface Walked {
   segments: ShellSegment[];
   effective: ShellToken[][];
+  /** For each of `effective`, whether it carries on a word after a
+   *  substitution in the command string it came from. */
+  tails: boolean[];
   redirections: Redirection[][];
   truncated: boolean;
   /** A heredoc delimiter in a command string or body the walk lexed is
@@ -39,6 +42,7 @@ export function newWalked(): Walked {
   return {
     segments: [],
     effective: [],
+    tails: [],
     redirections: [],
     truncated: false,
     delimiterShellDependent: false,
@@ -76,6 +80,7 @@ export function walkSegments(
     stopped = stopped || analysis.truncated;
     for (const [index, cmd] of analysis.commands.entries()) {
       into.effective.push(cmd);
+      into.tails.push(analysis.tails?.[index] === true);
       into.owners.push(part);
       into.redirections.push(
         elementAt(analysis.redirections, index, "analysis.redirections"),

@@ -26,6 +26,9 @@ export interface WalkSink extends EffectiveCommandsAnalysis {
   /** The redirections of each shell run with `-c` and `-s`: after its
    *  command string it reads a script from stdin. */
   stdinShells: ShellRedirection[][];
+  /** For each of `commands`, whether it carries on a word after a
+   *  substitution in the command string it came from. */
+  tails?: boolean[];
   /** Every command each level resolves, in walk order. */
   heads?: PeeledHead[];
 }
@@ -42,11 +45,13 @@ export type EnvOptionsReading = "both" | readonly EnvOptionsTable[];
 
 /** One level of the walk: the redirections its commands carry, inherited
  *  ones first, its command-string re-entry depth, whether it is inside an
- *  ssh remote command, and how it reads env's options. */
+ *  ssh remote command, how it reads env's options, and whether its words
+ *  carry on a word after a substitution. */
 export interface WalkLevel {
   sink: WalkSink;
   redirections: ShellRedirection[];
   depth: number;
   remote: boolean;
   reading: EnvOptionsReading;
+  tail: boolean;
 }

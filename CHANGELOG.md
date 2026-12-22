@@ -79,6 +79,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The emergency brake also reads a `#` right after a substitution (`$(…)`, `$((…))`, `<(…)` or `>(…)`)
   as part of the word, as the shells do, and a `#` right after an array (`x=(…)`), as bash does. This
   can only add a stop. The action class, the evidence and the TUI's list of commands are unchanged.
+- A program path that comes after a substitution in a command string (`sh -c 'echo $(date); ./x.sh'`)
+  now counts as running code, as it does outside one. The rest of an argument
+  (`sh -c 'cat $(dirname $0)/x.txt'`) still does not. The end of a path inside a double-quoted
+  substitution (`cat "$(cat $(pwd)/x.txt)"`) now counts too, though it runs nothing.
 
 ## [3.11.0] - 2026-12-22
 
