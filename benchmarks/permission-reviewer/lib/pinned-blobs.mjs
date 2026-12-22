@@ -79,7 +79,7 @@ export const PINNED_BLOBS = {
   "src/modules/policy/profile-templates.ts":
     "024aa1f792ad81fd6df54d783733646fc229f484",
   "src/modules/decision/escalation.ts":
-    "c21a24121188eabd76a6980ef4475123fa32c2a6",
+    "e9a41ff84b4127a30e08d4582a57a4b2531c4dcd",
   "src/modules/review/services/review-engine.ts":
     "3cf6ab2a3cff45e29ddcd9c3a6a9eff5dcee47d5",
   "src/modules/review/services/review-result-gates.ts":
@@ -194,7 +194,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-redirection-operators.ts":
     "545337ac0023100e74c1d405f31971098c471090",
   "src/modules/analysis/shell/shell-lex-state.ts":
-    "c3568110094ff2f83ae8f657c028692e50e529b9",
+    "cfe90d7c1b44234e23e5b6f71884f55fb48a89a1",
   "src/modules/analysis/shell/shell-quote-scan.ts":
     "bd183f9cb0de8fd2179daa6b7dfdc3aa6458a2fd",
   "src/modules/analysis/shell/shell-scanner.ts":
@@ -208,7 +208,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-substitution-prefix.ts":
     "b3c9ead3d967e4262e6e27d2911cf6621c96b979",
   "src/modules/analysis/shell/shell-substitution-words.ts":
-    "ee012917a63da958246081ef821af8d5ac52c264",
+    "88d2aa69a7a6cbb57ecadc6bd42d471684dcbc1d",
   "src/modules/analysis/shell/shell-substitution-groups.ts":
     "a81777fbf25ba1b7177410826ee278eff0779ad7",
   "src/modules/analysis/shell/shell-substitution-text.ts":

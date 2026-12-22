@@ -7,10 +7,7 @@ export type ReviewOutcome = "allow" | "deny" | "escalate";
 export type ScopeAlignment = "aligned" | "partial" | "misaligned" | "unknown";
 
 export type EvidenceSufficiency =
-  | "sufficient"
-  | "partial"
-  | "insufficient"
-  | "unknown";
+  "sufficient" | "partial" | "insufficient" | "unknown";
 
 export interface ReviewDecision {
   /** Structured-decision schema version. Always 2 for the current schema. */

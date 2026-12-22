@@ -8,7 +8,7 @@ export OPENCODE_V1_1_18_29=/absolute/path/to/opencode-1.18.29
 export OPENCODE_V1_1_19_6=/absolute/path/to/opencode-1.19.6
 export OPENCODE_V2_2_0_22=/absolute/path/to/opencode-2.0.22
 export OPENCODE_V2_2_2_5=/absolute/path/to/opencode-2.2.5
-export OPENCODE_V2_2_6_4=/absolute/path/to/opencode-2.6.4
+export OPENCODE_V2_2_6_6=/absolute/path/to/opencode-2.6.6
 uv run pytest tests/compatibility -q
 ```
 
@@ -32,8 +32,8 @@ PYTHON="$PWD/.venv/bin/python" \
 ```
 
 The default command and CI cover the minimum, 2.2.5 and latest V2 hosts. The
-optional window adds the intermediate releases 2.0.26, 2.1.2, 2.2.0 and 2.4.2 on
-demand. V1 has no optional window.
+optional window adds the intermediate releases 2.0.26, 2.1.2, 2.2.0, 2.4.2 and
+2.6.4 on demand. V1 has no optional window.
 
 `tests/live-v2-smoke.ts` is the paid-provider smoke for a fresh V2 host. Its
 fixture uses a placeholder plugin path that must point at the checkout before

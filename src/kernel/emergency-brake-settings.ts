@@ -1,8 +1,6 @@
 /** The emergency brake's rule families, in the order the menu lists them. */
 export type BrakeRule =
-  | "systemDestruction"
-  | "deviceDestruction"
-  | "credentialExport";
+  "systemDestruction" | "deviceDestruction" | "credentialExport";
 
 export const BRAKE_RULES: readonly BrakeRule[] = [
   "systemDestruction",

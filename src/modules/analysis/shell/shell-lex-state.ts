@@ -31,13 +31,7 @@ export type HeredocReading = "default" | "legacy";
  *  word has the value zsh or bash 3.2 gives it, which differs from bash's for
  *  some escapes. */
 export type ShellQuoting =
-  | "bash"
-  | "rescan"
-  | "undecoded"
-  | "previous"
-  | "finder"
-  | "zsh"
-  | "bash32";
+  "bash" | "rescan" | "undecoded" | "previous" | "finder" | "zsh" | "bash32";
 
 /** Whether the reading is `finder` with only a `$'…'` word's value changed. */
 export function readsAsFinder(quoting: ShellQuoting = "bash"): boolean {

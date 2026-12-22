@@ -12,11 +12,7 @@ export type Pattern = "bare" | "paren" | undefined;
 /** Where a `case` or `for` header is: its subject, its `in`, a `for`
  *  loop's name, and the words of its list. */
 export type Words =
-  | "caseSubject"
-  | "caseIn"
-  | "forName"
-  | "forAfterName"
-  | "forList";
+  "caseSubject" | "caseIn" | "forName" | "forAfterName" | "forList";
 
 /** Words after which a command can still start. */
 const COMMAND_PREFIX_WORDS = new Set([

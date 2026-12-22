@@ -18,8 +18,7 @@ import {
 // One planner step: stop with the target found so far, or move on, skipping
 // `skip` extra tokens consumed as an option value.
 type ScanStep =
-  | { done: true; target: string | undefined }
-  | { done: false; skip: number };
+  { done: true; target: string | undefined } | { done: false; skip: number };
 
 const STOP: ScanStep = { done: true, target: undefined };
 const NEXT: ScanStep = { done: false, skip: 0 };

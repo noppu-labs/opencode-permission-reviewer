@@ -23,11 +23,7 @@ export const UI_START_GRACE_MS = 15_000;
 export const UI_WATCHDOG_GRACE_MS = 5_000;
 
 export type ReviewUiPhase =
-  | "reviewing"
-  | "approved"
-  | "denied"
-  | "manual"
-  | "unknown";
+  "reviewing" | "approved" | "denied" | "manual" | "unknown";
 
 /** One command of a shell action as the server split it, for the TUI to fit
  *  to its width. Built by `src/modules/status/services/ui-action-segments.ts`. */
