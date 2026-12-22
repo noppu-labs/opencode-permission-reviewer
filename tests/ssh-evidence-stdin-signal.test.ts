@@ -362,6 +362,58 @@ describe("options of ssh and the words before it", () => {
   });
 });
 
+// What an expansion holds is not known, so only the letters before it are
+// options, and the words of a substitution are none.
+describe("options of ssh that hold an expansion", () => {
+  test.each([
+    ["-v$VERBOSE", true],
+    ["-$V", true],
+    ["-$flags", true],
+    ["-$f", true],
+    ["-T$N", true],
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
+    ["-${NAME}", true],
+    ["-v$OPTS", true],
+    ["-$O", true],
+    ["-$QUIET", true],
+    ["-$W", true],
+    ["-$O$n", true],
+    ['"-v$(echo N)"', true],
+    ["-v`echo N`", true],
+    ["-v`echo -n x`", true],
+    ["-p$PORT", true],
+    ["-p`echo -n 22`", true],
+    ["-l$USER", true],
+    ["-o$SETTING", true],
+    ["-o StdinNull=$X", true],
+    ["-n$V", false],
+    ["-Nv$X", false],
+    ["-n`echo x`", false],
+    ["-v$X -n", false],
+    ["-p$PORT -n", false],
+    ["-o StdinNull=yes -v$X", false],
+  ])("%s, before and after the destination", async (option, expected) => {
+    for (const remote of ["python3 -", "bash"]) {
+      const before = await executesStdin(
+        `cat p.sh | ssh ${option} h ${remote}`,
+      );
+      const after = await executesStdin(`cat p.sh | ssh h ${option} ${remote}`);
+      expect([remote, before, after]).toEqual([remote, expected, expected]);
+    }
+  });
+
+  test.each([
+    ["ssh h -v$(echo N) python3 -", true],
+    ["ssh h -v$(echo -n x) bash", true],
+    ["ssh `head -n 1 hosts` python3 -", true],
+    ["ssh u@`head -n 1 hosts` bash", true],
+    ["ssh `head -n 1 hosts` -n bash", false],
+    ["ssh -l '`' -n h bash", false],
+  ])("%s", async (command, expected) => {
+    expect(await executesStdin(`cat p.sh | ${command}`)).toBe(expected);
+  });
+});
+
 describe("where the stdin of ssh comes from", () => {
   test.each([
     ["gen | ssh h bash", true],

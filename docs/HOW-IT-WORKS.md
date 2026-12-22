@@ -229,10 +229,10 @@ When a private key header or end marker is in the command, in a record or in a r
 read, no redirected file of the request is shown with its content, size, hash or signals: the rest of the
 key may be in one of them, and in a separate file it is not always recognised as part of a key. The same
 goes for a piped or redirected file that is blocked as a possible literal credential or private key, since
-the evidence does not tell the two apart. A file blocked for its path or location does not count. A file
-that would have been shown has the status `blocked` with that reason, and any other keeps its own. When a
-record holds a header and a part of the
-key, the redaction runs to the end of the evidence, so the redirections are only counted.
+the evidence does not tell the two apart. A file blocked for its path or location, or as binary, does not
+count. A file that would have been shown has the status `blocked` with that reason, and any other keeps its
+own. When a record holds a header and a part of the key, the redaction runs to the end of the evidence, so
+the redirections are only counted.
 
 A redirection is read only when ssh is the command and uses its stdin. It is not read when it is a line
 of a heredoc that goes to another ssh, where the file is remote. A heredoc that a local shell reads, and
@@ -251,13 +251,14 @@ no remote command, `sudo -i`, `sudo -s` or `su`. Those `exec` commands count wit
 (`--stdin` for kubectl) and `-d`: a variable among the options may hold `-i`, and a signal that is set
 without need costs less than one that is missing. In `docker exec $OPTS app bash` the variable is taken
 for the container's name and `app` for the command, so the signal is not set, and the same goes for
-`kubectl exec $O pod -- bash`. `exec` must be the subcommand: in `docker run -i img bundle exec ruby -` it is not. For another subcommand, or with an option
-that the analysis does not know, only a command that ends in an interpreter and `-` counts, and so it does
-after a variable (`docker exec $OPTS app python -`). The signal is not set when
-another command or a redirection inside the remote command supplies the interpreter's stdin, or when
-ssh does not pass its stdin on (`-n`, `-f`, `-N` and the `-o` settings `StdinNull`,
-`ForkAfterAuthentication` and `SessionType=none`). The ssh modes that run nothing on the remote side
-(`-G`, `-V`, `-O` and `-Q`) leave it off too.
+`kubectl exec $O pod -- bash`. `exec` must be the subcommand: in `docker run -i img bundle exec ruby -` it
+is not. For another subcommand, or with an option that the analysis does not know, only a command that ends
+in an interpreter and `-` counts, and so it does after a variable (`docker exec $OPTS app python -`). The
+signal is not set when another command or a redirection inside the remote command supplies the
+interpreter's stdin, or when ssh does not pass its stdin on (`-n`, `-f`, `-N` and the `-o` settings
+`StdinNull`, `ForkAfterAuthentication` and `SessionType=none`). The ssh modes that run nothing on the
+remote side (`-G`, `-V`, `-O` and `-Q`) leave it off too. Only an option that is written out turns it off:
+what a variable or a substitution holds is not known (`ssh -v$OPTS h bash`).
 
 Some forms are not read: a nested command string with several commands (`sh -c 'cd /srv && bash'`),
 a remote interpreter that takes a process substitution (`bash -s <(cmd)`), a pipe or a redirection

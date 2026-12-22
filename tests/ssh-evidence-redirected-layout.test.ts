@@ -167,9 +167,11 @@ describe("where the redirected files are listed", () => {
   });
 
   test("text in the command is not counted as a redirection", async () => {
-    const { records, notes } = split((await enrich("ssh h bash <<< ls")).text);
-    expect(records[0]).not.toHaveProperty("redirections");
-    expect(notes).toEqual([]);
+    const alone = split((await enrich("ssh h bash <<< ls")).text);
+    expect(alone.records[0]).not.toHaveProperty("redirections");
+    expect(alone.notes).toEqual([]);
+    const beside = split((await enrich("ssh h bash <<< ls < z.sh")).text);
+    expect(beside.records[0]?.redirections).toBe(1);
   });
 
   test.each([1, 700, 900, 1200, 1600, 2400, 5000])(

@@ -228,7 +228,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-pair-text.ts":
     "30c850d6ac27dea8955cb5ac31e1539fd32d1400",
   "src/modules/analysis/ssh/ssh-value-options.ts":
-    "019a1adcb3840b41cbc8415b833afffbe53279df",
+    "3967b7647903a84ff5381f23dc8eaeffc3d3f4f1",
   "src/modules/analysis/walk/watch-command.ts":
     "5091cdd9eefd7b2a5a5256f74dcc1220ca7c0959",
   "src/modules/analysis/capability/heredoc/heredoc-extractor.ts":

@@ -12,9 +12,18 @@ interface SshReading {
   /** A `--` taken as an option's value ends the options, as `opt_terminated`
    *  does in `ssh.c`. */
   valueEnds: boolean;
+  /** The letters of an option word end at its first expansion: those after it
+   *  are the name of a variable or the words of a substitution. */
+  expansionEnds?: true;
 }
 
 const SSH_READING: SshReading = { letters: SSH_VALUE_LETTERS, valueEnds: true };
+
+/** Takes no part of an expansion for an option. */
+export const LITERAL_SSH_READING: SshReading = {
+  ...SSH_READING,
+  expansionEnds: true,
+};
 
 /** The previous release's reading: no `-B`, `-P` or `-S`, and only a `--`
  *  of its own ends the options. The emergency brake also judges what this
@@ -26,15 +35,21 @@ export const PREVIOUS_SSH_READING: SshReading = {
   valueEnds: false,
 };
 
+/** `word` up to its first `$` or backtick. */
+export function beforeExpansion(word: string): string {
+  return word.split(/[$`]/, 1)[0] ?? "";
+}
+
 /** First value-taking option in an OpenSSH short-option cluster. The value is
  * either attached to the cluster or supplied by the following token. */
 export function sshValueOption(
   token: string,
-  letters = SSH_VALUE_LETTERS,
+  { letters, expansionEnds }: SshReading = SSH_READING,
 ): { option: string; attached?: string } | undefined {
   if (!token.startsWith("-") || token.startsWith("--") || token.length <= 1)
     return;
-  for (let position = 1; position < token.length; position += 1) {
+  const end = (expansionEnds ? beforeExpansion(token) : token).length;
+  for (let position = 1; position < end; position += 1) {
     const letter = token.charAt(position);
     if (!letters.has(letter)) continue;
     const attached = token.slice(position + 1);
@@ -72,7 +87,7 @@ export function sshDestinationIndex(
         optionsEnded:
           reading.valueEnds && index > start && values[index - 1] === "--",
       };
-    const valued = sshValueOption(value, reading.letters);
+    const valued = sshValueOption(value, reading);
     index += valued !== undefined && valued.attached === undefined ? 2 : 1;
   }
   return { index: values.length, optionsEnded: false };

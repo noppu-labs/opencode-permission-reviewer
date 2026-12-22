@@ -12,10 +12,10 @@ import { COMPOUND_STARTS } from "../shell/command-header.ts";
 import { lexSegmentsBounded, newAnalysisBudget } from "../shell/shell-lexer.ts";
 import { isSubstitutionSegment } from "../shell/shell-substitution-lex.ts";
 import type { ShellSegment } from "../shell/shell-token.ts";
-import { quoteSubstitutions } from "./quoted-substitutions.ts";
+import { joinBackticks, quoteSubstitutions } from "./quoted-substitutions.ts";
 import { isSshCommand, stdinRoute } from "./ssh-stdin-options.ts";
 import { passesStdin, runsStdin, segmentReader } from "./ssh-stdin-reader.ts";
-import { readSshArguments } from "./ssh-value-options.ts";
+import { LITERAL_SSH_READING, readSshArguments } from "./ssh-value-options.ts";
 
 /** What becomes of an ssh's stdin. */
 export interface SshStdinUse {
@@ -34,11 +34,12 @@ export function sshStdinUse(
 ): SshStdinUse {
   if (!isSshCommand(words, sshIndex))
     return { reaches: undefined, runs: undefined };
-  const route = stdinRoute(words, sshIndex + 1);
+  const args = joinBackticks(words.slice(sshIndex + 1));
+  const route = stdinRoute(args, 0);
   if (route === "nowhere") return { reaches: false, runs: false };
   if (route === "address") return { reaches: true, runs: undefined };
-  const { remoteCommand } = readSshArguments(words, sshIndex + 1);
-  const remote = words.slice(remoteCommand ?? words.length).join(" ");
+  const { remoteCommand } = readSshArguments(args, 0, LITERAL_SSH_READING);
+  const remote = args.slice(remoteCommand ?? args.length).join(" ");
   return { reaches: true, runs: remoteRunsStdin(remote) };
 }
 
