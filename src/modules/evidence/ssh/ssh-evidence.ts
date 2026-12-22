@@ -1,5 +1,4 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
-import { evidenceJson } from "../../../utils/evidence-json.ts";
 import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
 import { startDirectoryFor } from "../files/shell-workdir.ts";
@@ -9,7 +8,6 @@ import { sourceCommand } from "../providers/source-command.ts";
 import { sshCalls } from "./ssh-call.ts";
 import {
   callEvidence,
-  recordOf,
   remoteCommandDigest,
   type SshCallEvidence,
 } from "./ssh-call-evidence.ts";
@@ -18,9 +16,8 @@ import {
   parseSsh,
   type SshInvocation,
 } from "./ssh-command-segments.ts";
-import { stdinFiles } from "./ssh-record.ts";
-import { addRedirected } from "./ssh-redirected-stdin.ts";
-import { type StdinFileReader, stdinFileReader } from "./ssh-stdin-files.ts";
+import { evidenceText } from "./ssh-evidence-text.ts";
+import { stdinFileReader } from "./ssh-stdin-files.ts";
 import {
   deterministicDenial,
   pipelineProducer,
@@ -82,7 +79,15 @@ export async function enrichSshEvidence(
     const piped = await stdinEvidence(segment, producer, readFile);
     const denial = deterministicDenial(piped, segments, found?.index ?? 0);
     if (denial) preflightDenials.push(denial);
-    calls.push(callEvidence(segment, parsed, piped, callAt.get(segmentIndex)));
+    calls.push(
+      callEvidence(
+        calls.length + 1,
+        segment,
+        parsed,
+        piped,
+        callAt.get(segmentIndex),
+      ),
+    );
   }
 
   if (calls.length === 0) return { text: "", audit: [] };
@@ -105,10 +110,13 @@ function sshInvocation(tokens: string[]): SshInvocation | undefined {
 function auditEntry({
   parsed,
   stdin,
+  redirected,
   notShown,
 }: SshCallEvidence): SshAuditSummary {
   const remoteCommandSha256 = remoteCommandDigest(parsed);
-  const files = stdinFiles(stdin.sources).map(stdinAudit);
+  const files = [stdin.piped, ...redirected].flatMap((source) =>
+    source?.path === undefined ? [] : [stdinAudit(source)],
+  );
   if (notShown !== undefined)
     files.push({
       stdinStatus: "truncated",
@@ -130,34 +138,4 @@ function stdinAudit({ path, status, reason }: FileEvidence): SshStdinAudit {
     stdinStatus: status,
     ...(reason === undefined ? {} : { stdinReason: reason }),
   };
-}
-
-/** The records, and after them the number of redirections left out. The
- *  redirected files get only the room that the records leave without them. */
-async function evidenceText(
-  calls: SshCallEvidence[],
-  command: string,
-  readFile: StdinFileReader,
-  maxChars: number,
-): Promise<string> {
-  const base = evidenceJson(calls.map(recordOf));
-  const { shown, notShown } = await addRedirected(
-    calls,
-    command,
-    readFile,
-    maxChars - base.length,
-  );
-  const text = bounded(
-    shown === 0 ? base : evidenceJson(calls.map(recordOf)),
-    maxChars,
-  );
-  return notShown === 0
-    ? text
-    : `${text}\n<ssh_redirections_not_shown count="${notShown}" />`;
-}
-
-function bounded(serialized: string, maxChars: number): string {
-  return serialized.length <= maxChars
-    ? serialized
-    : `${serialized.slice(0, maxChars)}\n<ssh_enrichment_truncated characters="${serialized.length - maxChars}" />`;
 }

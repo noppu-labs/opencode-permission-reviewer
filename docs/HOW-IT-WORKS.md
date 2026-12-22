@@ -211,21 +211,32 @@ files, unresolved shell expressions, and symlinks escaping approved roots are ex
 When ssh has both a pipe and a redirection, or several redirections, which of them it gets depends on
 the shell: bash and sh use the last redirection, and zsh sends the pipe and then every redirected
 file. The reviewer does not know the shell, so the evidence shows every file that may reach ssh:
-`stdin` holds the first source and `otherStdin` the rest, in order. A source with no file to read
+`stdin` in the record of an ssh holds what the pipe gives it, and the redirected files follow after the
+last record and a short note, each in an entry with its own signals. The `call` of an entry is the `call`
+in the record of its ssh, which also gives the number of its `redirections`. A source with no file to read
 (`< <(cmd)`, another producer than one `cat`) is listed as unresolved. `< /dev/null` and `<&-` add nothing
 and remove nothing. A source that several redirections name is listed once, with their number in `times`.
+The audit keeps the files of a call together: the first in the entry of the call, the rest in `otherStdin`.
 
-Redirected files get only the space that the rest of the SSH evidence leaves, so they never displace or
-shorten a piped file or another record. At most 64 redirected sources are shown for one request. Once
-one does not fit, no more files are opened, and a last line, `ssh_redirections_not_shown`, gives the
-number of redirections left out. The audit holds that number too. Each file is read once for a request.
+The note, the entries and the two fields in the records get only the space that the records leave without
+them, so they never displace or shorten a piped file or a record. At most 64 redirected sources are shown
+for one request. Once one does not fit, no more files are opened, and a last line,
+`ssh_redirections_not_shown`, gives the number of redirections left out. When none fits, that line is all
+that is added. The audit holds that number too. Each file is read once for a request.
+
+When a private key header or end marker is in the command or in a record, the redirected files are listed
+without their content, size, hash and signals: the rest of the key may be in one of them, and in a separate
+file it is not always recognised as part of a key. A file that would have been shown has the status
+`blocked` with that reason, and any other keeps its own. When a record holds a header and a part of the
+key, the redaction runs to the end of the evidence, so the redirections are only counted.
 
 A redirection is read only when ssh is the command and uses its stdin. It is not read when it is a line
 of a heredoc that goes to another ssh, where the file is remote. A heredoc that a local shell reads, and
 a `$(...)` that the local shell expands in a heredoc, run here, so their files are read. In such a
 `$(...)` only an absolute path is read: a relative one is reported as `unavailable`, because the working
-directory there is not known. When ssh may be an operand, or follows a wrapper that the analysis does not know (`grep ssh hosts < hosts`,
-`flock lock ssh h bash < p.sh`), the evidence has one unresolved source and the file is not read.
+directory there is not known. When ssh may be an operand, or follows a wrapper that the analysis does not
+know (`grep ssh hosts < hosts`, `flock lock ssh h bash < p.sh`), the evidence has one unresolved source and
+the file is not read.
 
 The `executesStdin` signal says that the remote side runs what may arrive on ssh's stdin. It needs
 something that may supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a
@@ -235,13 +246,14 @@ wrappers or inside `docker exec`, `podman exec` and `kubectl exec`, and for a lo
 no remote command, `sudo -i`, `sudo -s` or `su`. Those `exec` commands count with or without `-i`
 (`--stdin` for kubectl) and `-d`: a variable among the options may hold `-i`, and a signal that is set
 without need costs less than one that is missing. In `docker exec $OPTS app bash` the variable is taken
-for the container's name and `app` for the command, so the signal is not set. `exec` must be the
-subcommand: in `docker run -i img bundle exec ruby -` it is not. For another subcommand, or with an option
+for the container's name and `app` for the command, so the signal is not set, and the same goes for
+`kubectl exec $O pod -- bash`. `exec` must be the subcommand: in `docker run -i img bundle exec ruby -` it is not. For another subcommand, or with an option
 that the analysis does not know, only a command that ends in an interpreter and `-` counts, and so it does
 after a variable (`docker exec $OPTS app python -`). The signal is not set when
 another command or a redirection inside the remote command supplies the interpreter's stdin, or when
 ssh does not pass its stdin on (`-n`, `-f`, `-N` and the `-o` settings `StdinNull`,
-`ForkAfterAuthentication` and `SessionType=none`).
+`ForkAfterAuthentication` and `SessionType=none`). The ssh modes that run nothing on the remote side
+(`-G`, `-V`, `-O` and `-Q`) leave it off too.
 
 Some forms are not read: a nested command string with several commands (`sh -c 'cd /srv && bash'`),
 a remote interpreter that takes a process substitution (`bash -s <(cmd)`), a pipe or a redirection
