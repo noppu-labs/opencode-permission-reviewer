@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The plugin's page on toolkit.noppu.com now shows its Scorecard and Best Practices links and what
   the plugin does on your machine. `homepage` in `package.json` points at the page's new address,
   `/plugins/opencode-permission-reviewer`. No change to how reviews work.
+- The OpenRouter decision model list adds `celeris/celeris-1.1-decision`,
+  `google/gemini-decision-2`, `langchain/raven-1:free`, `levanto/sage2`, `liquid/d1.3`,
+  `nvidia/nemotron-3.5-decision-8b`, `nvidia/nemotron-3.5-decision-8b:free`,
+  `perplexity/guardian-1-decider`, `typesafe/jev-1.16`, `~google/gemini-decision-latest` and
+  `~perplexity/guardian-decider-latest`. The new models are unbenchmarked, so selecting one raises
+  a config notice.
+- The list drops `nace-ai/drex-max`, `nace-ai/drex-max-finance`, `nace-ai/drex-v1.5` and
+  `nace-ai/drex-v2.0`, which OpenRouter no longer lists as decision models. A config that names one
+  of them on OpenRouter is no longer treated as using a System One model, and no config notice says
+  so.
 
 ## [3.10.0] - 2026-12-22
 
