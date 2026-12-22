@@ -52,6 +52,7 @@ are:
 | Workflow | When (UTC) | What it does |
 | --- | --- | --- |
 | `codeql` | Mondays 04:16, and on every push to `main` or `develop` and every pull request | CodeQL `security-extended` analysis of the TypeScript |
+| `scorecard` | Saturdays 01:30, on every push to `main`, on branch protection changes, or by hand | OpenSSF Scorecard analysis. It publishes the score and uploads the findings to code scanning. |
 | `host-advisory` | Mondays 08:19, or by hand | Reads the npm registry and warns when a newer OpenCode release is outside the verified matrix. It changes no support range. |
 | `dependency-advisory` | Mondays 08:37, or by hand | Fails when the latest `@opentui/solid` declares a `solid-js` peer range that this package's `solid-js` pin does not satisfy |
 | `openrouter-models` | Mondays 08:53, or by hand | Reads `https://openrouter.ai/api/v1/models`, rewrites the OpenRouter decision model list, and opens or updates a pull request against `develop` ([OpenRouter decision models](DEVELOPMENT.md#openrouter-decision-models)) |

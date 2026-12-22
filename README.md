@@ -6,6 +6,7 @@
 [![OpenCode](https://img.shields.io/badge/OpenCode-%E2%89%A51.18.29-6E56CF)](https://opencode.ai)
 [![Bun](https://img.shields.io/badge/Bun-%E2%89%A51.3.14-000000)](https://bun.sh)
 [![license](https://img.shields.io/badge/license-MIT%20%2B%20Apache--2.0-blue)](docs/NOTICE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/noppu-labs/opencode-permission-reviewer/badge)](https://scorecard.dev/viewer/?uri=github.com/noppu-labs/opencode-permission-reviewer)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17186/badge)](https://www.bestpractices.dev/projects/17186)
 [![OpenSSF Baseline](https://www.bestpractices.dev/projects/17186/baseline)](https://www.bestpractices.dev/projects/17186/baseline-2)
 
@@ -24,7 +25,7 @@ For the decision models we recommend, alone or with a reasoning reviewer, see
 [Choosing a decision model](docs/REVIEWER-MODELS.md#choosing-a-decision-model).
 
 For a short overview with the install steps, see the
-[OpenCode Permission Reviewer page](https://toolkit.noppu.com/opencode/opencode-permission-reviewer)
+[OpenCode Permission Reviewer page](https://toolkit.noppu.com/plugins/opencode-permission-reviewer)
 on Noppu Labs' AI Toolkit site.
 
 ## What it does

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.10.1] - 2026-12-22
+
+### Added
+
+- An OpenSSF Scorecard workflow (`.github/workflows/scorecard.yml`) and its README badge.
+- Release tarballs carry a GitHub build provenance attestation, checked with
+  `gh attestation verify`, and the GitHub Release has its Sigstore bundle. The plugin's page shows
+  the command.
+
+### Changed
+
+- The plugin's page on toolkit.noppu.com now shows its Scorecard and Best Practices links and what
+  the plugin does on your machine. `homepage` in `package.json` points at the page's new address,
+  `/plugins/opencode-permission-reviewer`. No change to how reviews work.
+
 ## [3.10.0] - 2026-12-22
 
 ### Added
