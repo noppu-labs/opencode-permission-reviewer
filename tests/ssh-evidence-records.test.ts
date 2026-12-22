@@ -98,7 +98,7 @@ describe("ssh evidence records for pipeline producers", () => {
           host: "h",
           remoteCommand: "bash -",
           remoteCommandSha256: sha("bash -"),
-          signals: signals(false),
+          signals: signals(true),
           stdin: UNRESOLVED_STDIN,
         },
       ]),

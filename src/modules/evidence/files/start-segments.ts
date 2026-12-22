@@ -19,10 +19,13 @@ export function startSegments(
 ): ShellCommandSegmentWithDirectory[] {
   if (start.directory !== undefined)
     return shellCommandSegmentsWithDirectory(command, start.directory);
-  return directorySegments(command).map(({ tokens, preceding, endedBy }) => ({
-    tokens,
-    ...(preceding === undefined ? {} : { preceding }),
-    ...(endedBy === undefined ? {} : { endedBy }),
-    directoryReason: start.reason ?? "working directory is unresolved",
-  }));
+  return directorySegments(command).map(
+    ({ tokens, preceding, endedBy, stdinRedirected }) => ({
+      tokens,
+      ...(preceding === undefined ? {} : { preceding }),
+      ...(endedBy === undefined ? {} : { endedBy }),
+      ...(stdinRedirected === undefined ? {} : { stdinRedirected }),
+      directoryReason: start.reason ?? "working directory is unresolved",
+    }),
+  );
 }

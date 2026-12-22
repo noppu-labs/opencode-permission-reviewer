@@ -10,6 +10,7 @@ import { directorySegments } from "./command-segments.ts";
 export interface ShellCommandSegmentWithDirectory {
   tokens: string[];
   preceding?: string;
+  stdinRedirected?: true;
   directory?: string;
   directoryReason?: string;
 }
@@ -22,12 +23,15 @@ export function shellCommandSegmentsWithDirectory(
 ): ShellCommandSegmentWithDirectory[] {
   const segments = directorySegments(command);
   const directories = trackCommandDirectories(segments, initialDirectory);
-  return segments.map(({ tokens, preceding, endedBy }, index) => ({
-    tokens,
-    ...(preceding === undefined ? {} : { preceding }),
-    ...(endedBy === undefined ? {} : { endedBy }),
-    ...directoryFields(directories[index]),
-  }));
+  return segments.map(
+    ({ tokens, preceding, endedBy, stdinRedirected }, index) => ({
+      tokens,
+      ...(preceding === undefined ? {} : { preceding }),
+      ...(endedBy === undefined ? {} : { endedBy }),
+      ...(stdinRedirected === undefined ? {} : { stdinRedirected }),
+      ...directoryFields(directories[index]),
+    }),
+  );
 }
 
 function directoryFields(
