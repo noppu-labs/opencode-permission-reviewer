@@ -57,10 +57,14 @@ For OpenCode's own routes, the prefix picks Go or pay-as-you-go: `"model": "open
 uses your OpenCode Go subscription, and `"model": "opencode/jev-1.13"` is pay-as-you-go. One
 `OPENCODE_API_KEY` serves both when its workspace has OpenCode Go; a `/connect` login is not enough.
 The plugin never switches routes, but OpenCode itself can charge your balance after the OpenCode Go
-limit when **Use balance** is on, and Go Teams starts with it on. OpenCode Go serves `jev-1.14`,
-`jev-1.16`, `gemini-decision-1`, `gemini-decision-2` and `gpt-6-luna-decision`; `jev-1.13` is not on
-it. The benchmark scores below were measured through OpenRouter and other routes, not OpenCode Go.
-For how the models compare, see [Choosing a decision model](#choosing-a-decision-model).
+limit when **Use balance** is on, and Go Teams starts with it on.
+
+The `opencode/` prefix accepts only Jev models as System One reviewers, so Gemini and GPT-6 Luna
+decision models need `opencode-go/`. OpenCode Go serves `jev-1.14`, `jev-1.16`, `gemini-decision-1`,
+`gemini-decision-2` and `gpt-6-luna-decision`; `jev-1.13` is not on it. The GPT-6 Luna ID is
+`gpt-6-luna-decision` on OpenCode Go and `openai/gpt-6-luna-decisions` on OpenRouter. The benchmark
+scores below were measured through OpenRouter and other routes, not OpenCode Go. For how the models
+compare, see [Choosing a decision model](#choosing-a-decision-model).
 
 Command Code requires an API-enabled plan such as GOAT, Pro, Max, Team, or Provider. The Go plan
 has no Provider API access. Put a Command Code API key from Studio in `CMD_API_KEY`. Jev is a
@@ -73,7 +77,7 @@ plugin refuses to send a key that is not shaped like a Liquid AI key, and the re
 failure settings instead. The error message never contains the key.
 
 Liquid AI and Baseten models may answer with a release-date suffix (`-YYYYMMDD`) on the model name;
-the plugin accepts it as the same model.
+the plugin accepts it as the same model, and accepts the same form from OpenCode Go.
 
 ### Choosing a decision model
 
