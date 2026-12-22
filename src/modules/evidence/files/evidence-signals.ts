@@ -68,9 +68,8 @@ export function analyzeScriptContent(content: string): Record<string, unknown> {
 }
 
 export function stdinSignals(
-  files: readonly FileEvidence[],
+  stdin: FileEvidence | undefined,
 ): Record<string, unknown> | undefined {
-  const contents = files.flatMap(({ content }) => (content ? [content] : []));
-  if (contents.length === 0) return;
-  return analyzeScriptContent(contents.join("\n"));
+  if (!stdin?.content) return;
+  return analyzeScriptContent(stdin.content);
 }

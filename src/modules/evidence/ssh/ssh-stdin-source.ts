@@ -77,16 +77,14 @@ export type StdinEvidence = (FileEvidence | UnresolvedStdin) & {
 export function pipeEvidence(
   segment: ShellCommandSegmentWithDirectory,
   piped: FileEvidence | undefined,
-): StdinEvidence[] {
-  if (piped !== undefined) return [piped];
+): StdinEvidence | undefined {
+  if (piped !== undefined) return piped;
   return isPiped(segment)
-    ? [
-        {
-          status: "unresolved",
-          reason: "pipeline producer is not one regular cat file",
-        },
-      ]
-    : [];
+    ? {
+        status: "unresolved",
+        reason: "pipeline producer is not one regular cat file",
+      }
+    : undefined;
 }
 
 // Redirect targets are not kept in segment tokens, so any earlier command with

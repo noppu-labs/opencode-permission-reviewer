@@ -1,23 +1,16 @@
-// One ssh segment's evidence record: the parsed invocation, hint signals and its stdin.
+// One ssh segment's evidence record: the parsed invocation, hint signals and what a pipe gives its stdin.
 
 import { commandSignals, stdinSignals } from "../files/evidence-signals.ts";
-import type { FileEvidence } from "../files/file-evidence.ts";
 import type { SshInvocation } from "./ssh-command-segments.ts";
 import type { StdinEvidence } from "./ssh-stdin-source.ts";
 
 export interface SshStdin {
-  /** Each source, the pipe first and then the redirections in order. Which of
-   *  them ssh gets depends on the shell. */
-  sources: readonly StdinEvidence[];
+  /** What a pipe gives it. The redirections are listed after the records. */
+  piped: StdinEvidence | undefined;
   /** A pipe, a file or text in the command supplies it. */
   supplied: boolean;
   /** Whether the far side runs it as code, when that is known. */
   runs: boolean | undefined;
-}
-
-/** The sources that name a file, read or not. */
-export function stdinFiles(sources: readonly StdinEvidence[]): FileEvidence[] {
-  return sources.filter((source) => source.path !== undefined);
 }
 
 export function sshRecord(
@@ -25,7 +18,9 @@ export function sshRecord(
   stdin: SshStdin,
   remoteCommandSha256: string | undefined,
 ): Record<string, unknown> {
-  const analyzedStdin = stdinSignals(stdinFiles(stdin.sources));
+  const { piped } = stdin;
+  const analyzedStdin =
+    piped?.path === undefined ? undefined : stdinSignals(piped);
   return {
     kind: "ssh",
     destination: parsed.destination,
@@ -42,16 +37,6 @@ export function sshRecord(
     ...(remoteCommandSha256 === undefined ? {} : { remoteCommandSha256 }),
     signals: commandSignals(parsed.remoteCommand, stdin.supplied, stdin.runs),
     ...(analyzedStdin === undefined ? {} : { stdinSignals: analyzedStdin }),
-    ...stdinFields(stdin.sources),
-  };
-}
-
-function stdinFields([stdin, ...otherStdin]: readonly StdinEvidence[]): Record<
-  string,
-  unknown
-> {
-  return {
-    ...(stdin === undefined ? {} : { stdin }),
-    ...(otherStdin.length === 0 ? {} : { otherStdin }),
+    ...(piped === undefined ? {} : { stdin: piped }),
   };
 }

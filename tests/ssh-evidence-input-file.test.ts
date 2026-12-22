@@ -98,6 +98,8 @@ describe("a file redirected into ssh", () => {
   });
 });
 
+/** The first call, with the source its record holds and the redirected ones
+ *  listed after the records as one list. */
 async function recordOf(command: string): Promise<{
   stdin: unknown;
   otherStdin: unknown;
@@ -106,10 +108,18 @@ async function recordOf(command: string): Promise<{
   text: string;
 }> {
   const { text, audit } = await enrich(command);
-  const [record] = JSON.parse(text.slice("SSH_ANALYSIS\n".length));
+  const entries = JSON.parse(text.slice("SSH_ANALYSIS\n".length));
+  const [record] = entries;
+  const [stdin, ...otherStdin] = [
+    ...(record.stdin === undefined ? [] : [record.stdin]),
+    ...entries.filter(
+      ({ kind, call }: { kind: string; call?: number }) =>
+        kind === "ssh-redirected-stdin" && call === 1,
+    ),
+  ];
   return {
-    stdin: record.stdin,
-    otherStdin: record.otherStdin,
+    stdin,
+    otherStdin: otherStdin.length === 0 ? undefined : otherStdin,
     executesStdin: record.signals.executesStdin,
     audit: audit[0],
     text,
