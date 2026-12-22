@@ -18,6 +18,7 @@ import type {
 import { SystemOneReviewerBackend } from "../../src/modules/reviewer/services/backend.ts";
 import { parseSystemOneReview } from "../../src/modules/reviewer/services/review.ts";
 import {
+  type Fetch,
   genericEndpoint,
   resolveConfigReference,
 } from "../../src/modules/reviewer/services/system-one-endpoint.ts";
@@ -46,10 +47,7 @@ const recorder = (
   model = "decision-1-20261201",
 ): {
   calls: Call[];
-  fetchImpl: (
-    url: string | URL | Request,
-    init?: RequestInit,
-  ) => Promise<Response>;
+  fetchImpl: Fetch;
 } => {
   const calls: Call[] = [];
   return {
@@ -231,7 +229,7 @@ describe("generic System One provider routing and warnings", () => {
       systemOneProvider: { providerID: "opencode", modelIDs: ["other"] },
     });
     expect(config.configWarnings).toEqual([
-      'systemOneProvider is inactive: config.model "opencode/jev-1" is served by a built-in System One provider, which takes priority',
+      'systemOneProvider is inactive: config.model "opencode/jev-1" is served by a built-in System One provider, which takes priority; its baseURL and apiKeyEnv are not used',
     ]);
   });
 
@@ -265,7 +263,7 @@ describe("generic System One provider routing and warnings", () => {
         systemOneProvider,
       });
       expect(config.configWarnings).toEqual([
-        'systemOneProvider is inactive: config.model "opencode-go/jev-1.16" is served by a built-in System One provider, which takes priority',
+        'systemOneProvider is inactive: config.model "opencode-go/jev-1.16" is served by a built-in System One provider, which takes priority; its baseURL and apiKeyEnv are not used',
       ]);
       return config;
     };

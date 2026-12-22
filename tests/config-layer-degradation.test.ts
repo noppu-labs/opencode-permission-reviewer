@@ -36,6 +36,19 @@ describe("trusted layers that cannot be honored degrade the config", () => {
     ]);
   });
 
+  test("an OpenCode Go decision model as escalationReviewer is dropped and degrades the config", () => {
+    const { config } = loadLayers({
+      global: {
+        model: "opencode-go/jev-1.16",
+        escalationReviewer: { model: "opencode-go/gemini-decision-1" },
+      },
+    });
+    expect(config.escalationReviewer).toBeUndefined();
+    expect(config.configDegraded).toEqual([
+      "global config escalationReviewer is invalid and was ignored",
+    ]);
+  });
+
   test.each([
     [
       "global",

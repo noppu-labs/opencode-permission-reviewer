@@ -209,7 +209,7 @@ describe("System One providers", () => {
     },
   );
 
-  test("OpenCode Go chat models stay chat reviewers", () => {
+  test("OpenCode Go models outside the decision families stay chat reviewers", () => {
     for (const id of [
       "deepseek-v4-flash",
       "gpt-6-luna",
@@ -217,9 +217,17 @@ describe("System One providers", () => {
       "subq-savant-1.4-free",
       "jev-latest",
       "gemini-decision-latest",
+      "typesafe/jev-1.16",
+      "openai/gpt-6-luna-decision",
+      "gpt-6-luna-decisions",
     ])
       expect(isSystemOneReviewerModel(`opencode-go/${id}`)).toBe(false);
-    for (const id of ["jev-1.17", "gemini-decision-3", "gpt-7-luna-decision"])
+    for (const id of [
+      "jev-1.17",
+      "jev-1.17-free",
+      "gemini-decision-3",
+      "gpt-7-luna-decision",
+    ])
       expect(isSystemOneReviewerModel(`opencode-go/${id}`)).toBe(true);
     expect(
       resolveConfig({
@@ -227,6 +235,13 @@ describe("System One providers", () => {
         escalationReviewer: { model: "opencode-go/deepseek-v4-flash" },
       }).escalationReviewer?.model,
     ).toBe("opencode-go/deepseek-v4-flash");
+  });
+
+  test("OpenCode Go rejects a model whose ID only starts with the requested one", () => {
+    const config = resolveConfig({ model: "opencode-go/gemini-decision-1" });
+    expect(
+      parseSystemOneReview(withModel("gemini-decision-10"), config),
+    ).toBeUndefined();
   });
 
   test("OpenCode Go accepts a dated response model", () => {

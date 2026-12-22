@@ -29,10 +29,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `systemOneProvider` with `providerID: "opencode-go"` no longer applies to OpenCode Go's decision
   models: the built-in provider takes priority, and a config warning says the setting is inactive.
   Its `baseURL` and `apiKeyEnv` are ignored for those models: requests go to `opencode.ai` with the
-  key in `OPENCODE_API_KEY`, even if that variable was set for something else. If it is not set,
-  reviews fail with "Missing OPENCODE_API_KEY" until you set `OPENCODE_API_KEY`. To keep using your
-  own proxy or gateway, give `systemOneProvider` a provider ID that is not built in, and use that ID
-  in `model`. Otherwise you can remove `systemOneProvider`.
+  key in `OPENCODE_API_KEY`, even if that variable was set for something else. If it is not set, the
+  call fails with "Missing OPENCODE_API_KEY". The failure follows `riskPolicy.onReviewerFailure`, or
+  with `systemOneEscalation: "reasoning-first"` goes to the reasoning reviewer, which can approve the
+  request. To keep using your own proxy or gateway, give `systemOneProvider` a provider ID that is
+  not built in, and use that ID in `model`. If it covers only those decision models, you can remove
+  it instead.
+- One of OpenCode Go's decision models set as `model` without a `systemOneProvider` was treated as a
+  chat reviewer. It now uses the System One API and needs `OPENCODE_API_KEY`.
+- The warning that a built-in provider replaces `systemOneProvider` now says that its `baseURL` and
+  `apiKeyEnv` are not used.
 - One of OpenCode Go's decision models set as `escalationReviewer` is now ignored as invalid, like
   any System One model there, and automatic approval stays off until it is changed.
 - When `systemOneProvider.apiKeyEnv` is `OPENCODE_API_KEY`, the config warning names both built-in

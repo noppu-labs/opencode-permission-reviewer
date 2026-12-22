@@ -55,7 +55,8 @@ The supported routes are:
 
 For OpenCode's own routes, the prefix picks Go or pay-as-you-go: `"model": "opencode-go/jev-1.16"`
 uses your OpenCode Go subscription, and `"model": "opencode/jev-1.13"` is pay-as-you-go. One
-`OPENCODE_API_KEY` serves both when its workspace has OpenCode Go; a `/connect` login is not enough.
+`OPENCODE_API_KEY` serves both when [OpenCode Go](https://opencode.ai/docs/console/go/) covers that
+key; a `/connect` login is not enough.
 The plugin never switches routes, but OpenCode itself can charge your balance after the OpenCode Go
 limit when **Use balance** is on, and Go Teams starts with it on.
 

@@ -85,7 +85,7 @@ function inactiveProviderWarning(
   if (systemOneProviderFor(model, provider)?.provider.generic === true) return;
   const cause =
     systemOneProviderFor(model)?.providerID === provider.providerID
-      ? "is served by a built-in System One provider, which takes priority"
+      ? "is served by a built-in System One provider, which takes priority; its baseURL and apiKeyEnv are not used"
       : `is not a System One model on provider "${provider.providerID}"`;
   return `systemOneProvider is inactive: config.model "${model}" ${cause}`;
 }
