@@ -104,7 +104,11 @@ const CONDITION: z.ZodRawShape = {
 
 const POLICY_RULE: z.ZodRawShape = {
   id: text(),
-  source: z.enum(["builtin", "global", "project", "inline"]),
+  source: z
+    .enum(["builtin", "global", "project", "inline"])
+    .describe(
+      'Where the rule is written: "global" in the global file, "project" in a project file, "inline" in plugin options',
+    ),
   effect: z.enum(["review", "manual", "deny", "allow"]),
   reason: text(),
   when: z

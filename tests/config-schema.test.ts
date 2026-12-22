@@ -4,7 +4,10 @@ import { isDeepStrictEqual } from "node:util";
 import { configJsonSchema } from "../scripts/write-config-schema.ts";
 import { countRuleIssues } from "../src/modules/config/models/config-policy-rules.ts";
 import { CONFIG_SCHEMA } from "../src/modules/config/models/config-schema.ts";
-import { systemOneProviderIssue } from "../src/modules/config/models/system-one-provider-config.ts";
+import {
+  SYSTEM_ONE_PROVIDER_KEYS,
+  systemOneProviderIssue,
+} from "../src/modules/config/models/system-one-provider-config.ts";
 import {
   DEFAULT_CONFIG,
   resolveConfig,
@@ -357,6 +360,25 @@ describe("the published JSON Schema", () => {
     expect(JSON.stringify(properties.policyRules)).toContain(
       '"privilege-escalation"',
     );
+  });
+
+  test("holds the System One provider fields its parser knows", () => {
+    const fields = properties.systemOneProvider?.properties ?? {};
+    expect(Object.keys(fields)).toEqual([...SYSTEM_ONE_PROVIDER_KEYS]);
+  });
+
+  test("requires a rule's source and says which value each file uses", () => {
+    expect(properties.policyRules).toMatchObject({
+      items: {
+        required: ["id", "source", "effect", "reason"],
+        properties: {
+          source: {
+            description:
+              'Where the rule is written: "global" in the global file, "project" in a project file, "inline" in plugin options',
+          },
+        },
+      },
+    });
   });
 
   test("holds nothing of the machine it is built on", () => {

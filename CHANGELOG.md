@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has the wrong type or is not one of its options. Before, these had no effect and nothing said so, so
   old mistakes in a config file may now show warnings after you upgrade. The warnings change no
   setting and no decision. On V1, the config hash in the audit changes for a config with such a mistake.
+  Invalid `policyRules` in inline options, which were dropped without a word, are counted too. A file
+  with more than 65,536 characters of JSON is not checked, and a warning says so.
 - The package ships a JSON Schema for the config file, `dist/config.schema.json`. Point `$schema` at it
   and your editor can complete and check the settings; see
   [Configuration](docs/CONFIGURATION.md#shared-reviewer-settings).

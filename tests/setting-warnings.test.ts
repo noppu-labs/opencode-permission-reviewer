@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { reviewConfigHash } from "../src/adapters/opencode/v2/review-config.ts";
+import { CONFIG_SCHEMA } from "../src/modules/config/models/config-schema.ts";
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import { parseJsoncStrict } from "../src/modules/config/services/jsonc.ts";
 import { settingWarnings } from "../src/modules/config/services/setting-warnings.ts";
@@ -183,7 +184,12 @@ describe("settings that give no new warning", () => {
   });
 
   test("a key the project file and inline options cannot set", () => {
-    const layer = { model: 3, debug: "x", emergencyBrake: { foo: 1 } };
+    const layer = {
+      model: 3,
+      debug: "x",
+      emergencyBrake: { foo: 1 },
+      enforcementMode: "on",
+    };
     expect(warningsOf({ project: layer, inline: layer })).toEqual([]);
   });
 
@@ -291,11 +297,21 @@ describe("what a warning may show", () => {
     expect(checked.config.model).toBe(DEFAULT_CONFIG.model);
   });
 
-  test("a value zod throws on does not stop the start", () => {
+  test("a value zod throws on does not stop the start, and is the layer's only line", () => {
     // zod compares the `length` of any value with a minimum, objects included.
-    const layer = { variant: { length: { toString: 1, valueOf: 1 } } };
+    const layer = {
+      variant: { length: { toString: 1, valueOf: 1 } },
+      modle: 1,
+      policyRules: [],
+    };
     const layers = { global: layer, project: layer, inline: layer };
-    expect(start(layers)).toEqual(loadLayers({ ...layers, trust: "unknown" }));
+    const { configWarnings, ...config } = start(layers).config;
+    expect(config).toEqual(loadLayers({ ...layers, trust: "unknown" }).config);
+    expect(configWarnings).toEqual([
+      "global config: settings could not be checked",
+      "inline options: settings could not be checked",
+      "project config: settings could not be checked",
+    ]);
   });
 
   test("never shows a value", () => {
@@ -326,11 +342,190 @@ describe("what a warning may show", () => {
       repositoryTrust: Symbol("x"),
       confidenceThreshold: Number.NaN,
     });
-    expect(warningsOf({ inline: loop })).toHaveLength(3);
+    expect(warningsOf({ inline: loop })).toEqual([
+      "inline options: settings could not be checked",
+    ]);
+    expect(warningsOf({ inline: { toJSON: () => undefined } })).toEqual([
+      "inline options: settings could not be checked",
+    ]);
     expect(warningsOf({ inline: odd })).toHaveLength(3);
     expect(
       settingWarnings("inline options", [] as unknown as typeof loop, false),
     ).toEqual([]);
+  });
+});
+
+describe("invalid policy rules in inline options", () => {
+  const { source: _source, ...UNTAGGED } = RULE;
+  const ONE = "1 policyRules entry is not valid and was ignored";
+  const NOT_A_LIST = "policyRules is not valid; expected a list";
+
+  test.each([
+    [[{ ...UNTAGGED, effect: "dney" }], ONE],
+    [[3], ONE],
+    [[null], ONE],
+    [[{ ...UNTAGGED, when: { foo: 1 } }], ONE],
+    [[{ ...UNTAGGED, when: {} }], ONE],
+    [[{ ...UNTAGGED, when: { always: true, deletion: true } }], ONE],
+    [[{ ...UNTAGGED, reason: undefined, whn: {} }], ONE],
+    [[3, UNTAGGED, {}], "2 policyRules entries are not valid and were ignored"],
+    ["x", NOT_A_LIST],
+    [null, NOT_A_LIST],
+    [{}, NOT_A_LIST],
+  ])("%j gives one line", (policyRules, text) => {
+    const { config } = start({ inline: { policyRules } });
+    expect(config.configWarnings).toEqual([`inline options: ${text}`]);
+    expect(config.configDegraded).toBeUndefined();
+  });
+
+  test.each([
+    [undefined],
+    [[]],
+    [[UNTAGGED]],
+    [[{ ...UNTAGGED, source: "nope" }]],
+    [[{ ...UNTAGGED, when: { always: true } }]],
+  ])("%j gives none, because the loader applies it", (policyRules) => {
+    const { config } = start({ inline: { policyRules } });
+    expect(config.policyRules).toHaveLength(policyRules?.length ?? 0);
+    expect(config.configWarnings).toBeUndefined();
+  });
+
+  test("are named before the other problems, so the limit cannot hide them", () => {
+    const inline = { policyRules: [3], foo: 1, bar: 1, baz: 1 };
+    const warnings = warningsOf({ inline });
+    expect(warnings).toHaveLength(3);
+    expect(warnings[0]).toBe(`inline options: ${ONE}`);
+  });
+
+  test("trusted options and the files keep the one report they have", () => {
+    const layer = { policyRules: [3] };
+    const trusted = loadLayers({ inline: layer, startup: true });
+    expect(trusted.config.configWarnings).toBeUndefined();
+    expect(trusted.config.configDegraded).toHaveLength(1);
+    for (const layers of [{ global: layer }, { project: layer }])
+      expect(start(layers)).toEqual(
+        loadLayers({ ...layers, trust: "unknown" }),
+      );
+  });
+});
+
+describe("a name a project file or inline options cannot set", () => {
+  test.each([["retainReviewSession"], ["enforcmentMode"], ["modle"]])(
+    "%s is unknown there, without a suggestion",
+    (name) => {
+      const text = `unknown setting ${name} has no effect`;
+      const layer = { [name]: true };
+      expect(warningsOf({ inline: layer, project: layer })).toEqual([
+        `inline options: ${text}`,
+        `project config: ${text}`,
+      ]);
+      expect(inGlobal(layer)[0]).toStartWith(`global config: ${text}; did you`);
+    },
+  );
+
+  test("one they can set is still suggested", () => {
+    expect(warningsOf({ project: { escalationMod: "deny" } })).toEqual([
+      "project config: unknown setting escalationMod has no effect; did you mean escalationMode?",
+    ]);
+  });
+});
+
+describe("a layer that is too large to check", () => {
+  const LIMIT = 65_536;
+  const TOO_LARGE = "too large to check for unknown or mistyped settings";
+
+  /** A layer with one unknown key and a JSON text of `length` characters. */
+  function layerOf(length: number): Record<string, unknown> {
+    const empty = JSON.stringify({ modle: "" }).length;
+    return { modle: "a".repeat(length - empty) };
+  }
+
+  /** The warnings, and how often zod saw a layer. */
+  function checked(
+    layers: Omit<Layers, "startup" | "trust">,
+  ): [string[], number] {
+    const zod = spyOn(CONFIG_SCHEMA, "safeParse");
+    try {
+      return [warningsOf(layers), zod.mock.calls.length];
+    } finally {
+      zod.mockRestore();
+    }
+  }
+
+  test.each([
+    ["global", "global config"],
+    ["inline", "inline options"],
+    ["project", "project config"],
+  ])("%s: zod runs up to the limit and not over it", (key, layer) => {
+    // The other two layers are empty, and zod checks them as well.
+    const [atLimit, calls] = checked({ [key]: layerOf(LIMIT) });
+    expect(calls).toBe(3);
+    expect(atLimit).toHaveLength(1);
+    expect(atLimit[0]).toStartWith(`${layer}: unknown setting modle`);
+    expect(checked({ [key]: layerOf(LIMIT + 1) })).toEqual([
+      [`${layer}: ${TOO_LARGE}`],
+      2,
+    ]);
+  });
+
+  test.each([
+    [{ riskPolicy: { allow: { low: Array(40_000).fill(1) } } }],
+    [{ policyRules: Array(40_000).fill(1) }],
+  ])(
+    "many wrong entries give a bounded list and leave the config as it was",
+    (layer) => {
+      for (const layers of [{ project: layer }, { inline: layer }]) {
+        const [lines, calls] = checked(layers);
+        expect(calls).toBe(2);
+        expect(lines.at(-1)).toEndWith(TOO_LARGE);
+        expect(lines).toHaveLength(
+          "inline" in layers && "policyRules" in layer ? 2 : 1,
+        );
+        const { configWarnings: _warnings, ...config } = start(layers).config;
+        const plain = loadLayers({ ...layers, trust: "unknown" });
+        expect(config).toEqual(plain.config);
+      }
+    },
+  );
+
+  test("invalid inline rules are still counted", () => {
+    const inline = { ...layerOf(LIMIT + 1), policyRules: [3] };
+    expect(checked({ inline })).toEqual([
+      [
+        "inline options: 1 policyRules entry is not valid and was ignored",
+        `inline options: ${TOO_LARGE}`,
+      ],
+      2,
+    ]);
+  });
+
+  test("a deeply nested layer is never turned into text, which would be slow", () => {
+    const nested = (depth: number): Record<string, unknown> => ({
+      modle: JSON.parse("[".repeat(depth) + "]".repeat(depth)),
+    });
+    const shallow = nested(900);
+    const deep = nested(20_000);
+    const text = spyOn(JSON, "stringify");
+    try {
+      expect(settingWarnings("project config", shallow, false)).toEqual([
+        "project config: unknown setting modle has no effect",
+      ]);
+      expect(text.mock.calls.length).toBe(1);
+      expect(settingWarnings("project config", deep, false)).toEqual([
+        "project config: settings could not be checked",
+      ]);
+      expect(text.mock.calls.length).toBe(1);
+    } finally {
+      text.mockRestore();
+    }
+  });
+
+  test("comments and spaces do not count", () => {
+    const text = `/*${"a".repeat(LIMIT)}*/ { "foo": 1 }`;
+    expect(checked({ project: text })).toEqual([
+      ["project config: unknown setting foo has no effect"],
+      3,
+    ]);
   });
 });
 

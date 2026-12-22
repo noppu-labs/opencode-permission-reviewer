@@ -497,8 +497,8 @@ messages.
 You get a warning when:
 
 - A setting name is unknown, at the top level or inside a setting, for example `global config: unknown
-  setting modle has no effect; did you mean model?`. A rule with an unknown key next to `when` still
-  applies, so a misspelled `when` leaves a rule that matches everything.
+  setting modle has no effect; did you mean model?`. An unknown key in a
+  policy rule of the global config [degrades the run](#declarative-policy-rules) instead.
 - A setting has a value of the wrong type or not one of its options, for example `global config:
   timeoutMs is not valid; expected a number`. A number outside its bounds is clamped without a warning.
 - An `emergencyBrake.trustedHosts` entry in the global config is not a valid
@@ -535,11 +535,35 @@ which one. They follow these rules:
 - The text never holds the value. A name with a digit, a space or another unusual character, or over
   40 characters, shows as `(name not shown)`.
 - A setting that already has its own warning or degrades the run is not reported twice. One that a
-  project file or inline options can never set, such as `model`, is not reported there.
+  project file or inline options can never set, such as `model` or `enforcementMode`, is not reported
+  there, and an unknown name close to one of those gets no suggestion.
+- `policyRules` entries in inline options that are not valid give one line with their count, for
+  example `inline options: 2 policyRules entries are not valid and were ignored`.
+- A file or inline options with more than 65,536 characters of JSON, not counting comments and
+  spacing, is not checked: `project config: too large to check for unknown or mistyped settings`. The
+  line about invalid inline `policyRules` still appears. If the check fails for another reason, such
+  as over 1,000 levels of nesting, the only new line is `project config: settings could not be
+  checked`. The settings apply in both cases.
 
 ## Declarative policy rules
 
-A rule in `policyRules` has the keys `id`, `source`, `effect` and `reason`, and optionally `when`.
+A rule needs an `id`, a `source`, an `effect` and a `reason`, and can have a `when`. In the global file:
+
+```jsonc
+{
+  "enforcementMode": "enforce",
+  "policyRules": [
+    {
+      "id": "ask-before-deletion",
+      "source": "global",
+      "effect": "manual",
+      "reason": "Deletions need a person",
+      "when": { "deletion": true }
+    }
+  ]
+}
+```
+
 Any other key, `description` and `enabled` included, is not recognised:
 
 - In the global config or trusted inline options, an `allow` rule with such a key is dropped. A `deny`,
@@ -551,21 +575,24 @@ Any other key, `description` and `enabled` included, is not recognised:
   id, source, when, effect and reason`.
 - In the project config, a `deny`, `manual` or `review` rule also applies as if the key were not
   there. A warning on stderr says how many such rules there are, and the run is not degraded. Plugin
-  options in `opencode.json` are treated the same way, without the warning.
+  options in `opencode.json` are treated the same way, without that warning. In both, a
+  [config warning](#config-warnings) names the key, for example `project config: unknown setting
+  policyRules[0].whn has no effect; did you mean when?`.
 
 Rules load at startup. On V2, an edit to a rule is checked and reported at the next review or status
 read, but the rules in force stay those of startup until you restart OpenCode; see
 [Live reload](#live-reload-v2).
 
-`source` is `"global"` in the global config and `"inline"` in trusted inline options, and a rule
-without it is dropped there. In the project config you can leave it out: it is always set to
-`"project"`. A global `allow` rule that sets `source: "project"` never applies.
+`source` says where the rule is written: `"global"` in the global file, `"project"` in a project file
+and `"inline"` in plugin options. A global or trusted inline rule without it is dropped and degrades
+the run. In a project file and in the plugin options of `opencode.json` the plugin sets it to
+`"project"` itself, but the JSON Schema asks for it everywhere. A global `allow` rule that sets
+`source: "project"` never applies.
 
 A `when` condition drops the whole rule if it has an unknown key (a typo), a
 `false` flag, or is an empty object. This keeps a typo inside `when` from turning the rule into a
 universal match. It does not cover the name `when` itself: if that is misspelled, a `deny`, `manual` or
-`review` rule matches every request, as before. In the global config or trusted inline options,
-automatic approval is off until it is fixed and, if OpenCode started with it, OpenCode is restarted.
+`review` rule matches every request.
 
 To write a catch-all rule, spell it explicitly: omit `when` entirely, or use
 `"when": { "always": true }`, which is valid only on its own. A catch-all from the trusted global
