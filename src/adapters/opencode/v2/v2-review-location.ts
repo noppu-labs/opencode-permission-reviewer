@@ -80,7 +80,7 @@ export async function openReviewerLocation(
       if (registrations.size === 0)
         throw new Error("Reviewer isolation hooks did not activate");
     } catch (error) {
-      if (error === timeout.reason) throw isolationTimeout(error);
+      if (error === timeout.reason) throw isolationTimeout(touch ?? error);
       // Report the mount failure as the cause of the activation failure; keep
       // the activation failure's own message otherwise.
       if (

@@ -76,15 +76,15 @@ export async function waitForIsolationActive(
   }
 }
 
-/** The project-config switch that is on, by OpenCode's own precedence: the
- *  older name counts only when the newer one is unset. */
+/** The project-config switch that is on, read as OpenCode reads it: the older
+ *  name counts only when the newer one is unset, and only "1" and "true" are on. */
 function projectConfigSwitch(): string | undefined {
   const name =
     process.env.OPENCODE_CONFIG_PROJECT_DISABLE === undefined
       ? "OPENCODE_DISABLE_PROJECT_CONFIG"
       : "OPENCODE_CONFIG_PROJECT_DISABLE";
-  const value = process.env[name]?.trim().toLowerCase() ?? "";
-  return ["", "0", "false"].includes(value) ? undefined : name;
+  const value = process.env[name]?.toLowerCase();
+  return value === "1" || value === "true" ? name : undefined;
 }
 
 /** The error for an isolation plugin that never loaded. It loads through the
