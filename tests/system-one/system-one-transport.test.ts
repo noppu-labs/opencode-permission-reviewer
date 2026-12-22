@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { APIConnectionError, AuthenticationError } from "@typesafe-ai/sdk";
+import packageInfo from "../../package.json";
 import type { ReviewerConfig } from "../../src/kernel/reviewer-config.ts";
 import { resolveConfig } from "../../src/modules/config/services/config.ts";
 import { isSystemOneReviewerModel } from "../../src/modules/config/services/reviewer-model.ts";
@@ -532,6 +533,54 @@ describe("generic System One provider transport", () => {
     expect(new Headers(calls[0]?.init.headers).get("authorization")).toBe(
       `Bearer ${KEY}`,
     );
+  });
+
+  test("built-in and generic requests carry the plugin's own user agent, on every attempt", async () => {
+    await withSyntheticCommandCodeKey(async () => {
+      for (const [config, served] of [
+        [resolveConfig({ model: "commandcode/typesafe/jev" }), "typesafe/jev"],
+        [gateway(), "decision-1"],
+      ] as const) {
+        let attempts = 0;
+        const { calls, fetchImpl } = recorder(() =>
+          attempts++ === 0
+            ? new Response(null, { status: 503 })
+            : systemOneResponse(served),
+        );
+        await createSystemOneInvoker(config, fetchImpl)(state, signal);
+        expect(calls).toHaveLength(2);
+        for (const { init } of calls) {
+          const headers = new Headers(init.headers);
+          expect(headers.get("user-agent")).toBe(
+            `noppu-permission-reviewer/${packageInfo.version}`,
+          );
+          expect(headers.get("authorization")).toStartWith("Bearer ");
+          expect(headers.get("content-type")).toBe("application/json");
+        }
+      }
+    });
+  });
+
+  test("the user agent reaches the server with the global fetch", async () => {
+    const seen: (string | null)[] = [];
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (request: Request): Response => {
+        seen.push(request.headers.get("user-agent"));
+        return systemOneResponse("decision-1");
+      },
+    });
+    try {
+      await createSystemOneInvoker(
+        gateway({ baseURL: `http://127.0.0.1:${server.port}` }),
+      )(state, signal);
+      expect(seen).toEqual([
+        `noppu-permission-reviewer/${packageInfo.version}`,
+      ]);
+    } finally {
+      await server.stop(true);
+    }
   });
 
   test("TYPESAFE_BASE_URL and TYPESAFE_API_KEY in the environment are not used for a generic request", async () => {

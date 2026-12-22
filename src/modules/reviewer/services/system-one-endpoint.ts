@@ -1,7 +1,8 @@
 // Base URL and key for the generic System One provider, from the trusted config
 // and environment or from host provider settings. Errors name the setting to
-// fix and never carry a key.
+// fix and never carry a key. Also the fetch wrappers for System One requests.
 import type { TypeSafeClient } from "@typesafe-ai/sdk";
+import packageInfo from "../../../../package.json";
 import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
 import { normalizeSystemOneBaseURL } from "../../config/models/system-one-provider-config.ts";
 import type { ProviderCredentials } from "../ports.ts";
@@ -82,6 +83,18 @@ export const genericEndpoint = (input: {
 };
 
 export type Fetch = TypeSafeClient["fetch"];
+
+const USER_AGENT = `noppu-permission-reviewer/${packageInfo.version}`;
+
+/** Sends the plugin's own user agent. The SDK overwrites a `User-Agent` set
+ *  through its `defaultHeaders`, so it is replaced on the way out. */
+export const withUserAgent =
+  (fetchImpl: Fetch | undefined): Fetch =>
+  (input: string, init?: RequestInit): Promise<Response> => {
+    const headers = new Headers(init?.headers);
+    headers.set("User-Agent", USER_AGENT);
+    return (fetchImpl ?? globalThis.fetch)(input, { ...init, headers });
+  };
 
 const REDIRECT_ERROR =
   "System One endpoint answered with a redirect; redirects are not followed";

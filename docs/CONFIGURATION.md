@@ -209,6 +209,8 @@ missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
 - The host lookup and the request are each bounded by the reviewer `timeoutMs` (on V1 each host
   call is also capped at 10 seconds); a call that runs out of time fails with "timed out after N
   ms".
+- Requests carry the user agent `noppu-permission-reviewer/<version>`, as they do for built-in
+  System One providers.
 - Requests never follow redirects. A redirect answer is an error ("System One endpoint answered with
   a redirect; redirects are not followed"), and the redirect target is never requested.
 - Plain `http:` to a host other than `localhost`, `127.0.0.1` or `[::1]` is refused unless
