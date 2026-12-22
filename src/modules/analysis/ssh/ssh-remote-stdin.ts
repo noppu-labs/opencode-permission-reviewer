@@ -1,4 +1,4 @@
-// Whether the remote command of an ssh runs, as code, the script that arrives on ssh's stdin.
+// Whether an ssh hands its stdin to the far side, and whether the remote command there runs it as code.
 
 import {
   newWalked,
@@ -18,37 +18,53 @@ import { catPassesStdin } from "../shell/shell-script-readers.ts";
 import { stdinSource } from "../shell/shell-stdin-source.ts";
 import type { ShellSegment, ShellToken } from "../shell/shell-token.ts";
 import type { PeeledHead } from "../walk/walk-sink.ts";
-import { headsPassStdin, sshPassesStdin } from "./ssh-stdin-options.ts";
+import {
+  headsPassStdin,
+  isSshCommand,
+  stdinRoute,
+} from "./ssh-stdin-options.ts";
 import { readSshArguments } from "./ssh-value-options.ts";
 
 /** What reads the stdin a segment was given: the words of one command, or the
  *  login shell of an ssh with no remote command. */
 type StdinReader = ShellToken[] | "login-shell";
 
-/** Whether the `ssh` at `sshIndex` of `words` has the far side run, as code,
- *  what arrives on its stdin. */
-export function sshRunsStdin(
-  words: readonly string[],
-  sshIndex: number,
-): boolean {
-  if (!sshPassesStdin(words, sshIndex)) return false;
-  const { remoteCommand } = readSshArguments(words, sshIndex + 1);
-  return remoteRunsStdin(words.slice(remoteCommand ?? words.length).join(" "));
+/** What becomes of an ssh's stdin. */
+export interface SshStdinUse {
+  /** ssh is the command and sends its stdin to the far side. */
+  reaches: boolean;
+  /** The far side runs it as code. `false` only where ssh is known to drop
+   *  it, `undefined` when the reading does not tell. */
+  runs: boolean | undefined;
 }
 
-/** Whether `remoteCommand` runs its stdin as code. An empty one starts a
- *  login shell, which does. A command string that holds more than one command
- *  (`sh -c 'a; b'`) is not looked into, and a command too long to analyze in
- *  full gives false. */
-function remoteRunsStdin(remoteCommand: string): boolean {
+/** The use of the stdin of the `ssh` at `sshIndex` of `words`. */
+export function sshStdinUse(
+  words: readonly string[],
+  sshIndex: number,
+): SshStdinUse {
+  if (!isSshCommand(words, sshIndex))
+    return { reaches: false, runs: undefined };
+  const route = stdinRoute(words, sshIndex + 1);
+  if (route === "nowhere") return { reaches: false, runs: false };
+  if (route === "address") return { reaches: true, runs: undefined };
+  const { remoteCommand } = readSshArguments(words, sshIndex + 1);
+  const remote = words.slice(remoteCommand ?? words.length).join(" ");
+  return { reaches: true, runs: remoteRunsStdin(remote) };
+}
+
+/** An empty command starts a login shell, which runs its stdin. A command
+ *  string that holds more than one command (`sh -c 'a; b'`) is not looked
+ *  into, and one too long to analyze in full gives `undefined`. */
+function remoteRunsStdin(remoteCommand: string): boolean | undefined {
   if (remoteCommand.trim() === "") return true;
   return withScanBudget(remoteCommand.length, () => {
     const { sanitizedCommand } = extractHeredocs(remoteCommand);
     const lex = lexSegmentsBounded(separatePlaceholders(sanitizedCommand));
-    if (lex.truncated) return false;
+    if (lex.truncated) return;
     const walked = newWalked();
-    const stopped = walkSegments(lex.segments, newAnalysisBudget(), walked);
-    return !stopped && someCommandRunsStdin(walked);
+    if (walkSegments(lex.segments, newAnalysisBudget(), walked)) return;
+    return someCommandRunsStdin(walked) ? true : undefined;
   });
 }
 
@@ -94,10 +110,8 @@ function stdinReader(
 
 function nestedSshPassesStdin({ head, tokens, index }: PeeledHead): boolean {
   if (head !== "ssh") return true;
-  return sshPassesStdin(
-    tokens.map(({ value }) => value),
-    index,
-  );
+  const words = tokens.map(({ value }) => value);
+  return stdinRoute(words, index + 1) === "session";
 }
 
 function keepsStdin(redirections: readonly ShellRedirection[]): boolean {

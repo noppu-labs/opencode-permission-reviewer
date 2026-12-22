@@ -540,6 +540,30 @@ describe("evaluateReview", () => {
     });
   });
 
+  test("a later stdin file that was not read adds the script guidance too", async () => {
+    const pending = request({
+      metadata: { command: "cat a | ssh host.invalid bash < b" },
+      patterns: ["cat a | ssh host.invalid bash < b"],
+    });
+    const result = await evaluateReview(
+      pending,
+      DEFAULT_CONFIG,
+      loggedPorts([], {
+        envelope: {
+          sshAudit: [
+            {
+              destination: "host.invalid",
+              stdinStatus: "included",
+              otherStdin: [{ stdinSource: "b", stdinStatus: "blocked" }],
+            },
+          ],
+        },
+        review: { kind: "escalate", reason: "needs a look" },
+      }),
+    );
+    expect(result.reason).toContain("stage its exact bytes locally");
+  });
+
   test("an allow is never given the script guidance", async () => {
     const pending = request({
       metadata: { command: "ssh host.invalid 'bash -s'" },

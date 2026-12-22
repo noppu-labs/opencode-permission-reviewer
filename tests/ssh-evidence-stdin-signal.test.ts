@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sshRunsStdin } from "../src/modules/analysis/ssh/ssh-remote-stdin.ts";
+import { sshStdinUse } from "../src/modules/analysis/ssh/ssh-remote-stdin.ts";
 import { commandSignals } from "../src/modules/evidence/files/evidence-signals.ts";
 import { enrichSshEvidence } from "../src/modules/evidence/ssh/ssh-evidence.ts";
 import { request } from "./helpers.ts";
@@ -78,7 +78,7 @@ describe("remote commands that run the script on stdin", () => {
     "docker exec -ie A=1 app bash",
     "docker exec -iw /srv app bash",
     "docker exec -iunode app bash",
-    "docker exec -ue app bash",
+    "docker exec -iue app bash",
     "podman exec -i --preserve-fds 2 app bash",
     "podman exec -il bash",
     "podman exec -i --latest bash",
@@ -94,6 +94,26 @@ describe("remote commands that run the script on stdin", () => {
     "kubectl exec -i --warnings-as-errors p bash",
     "ssh h2",
     "ssh h2 bash",
+    "docker exec -ti app bash",
+    "docker exec --interactive app bash",
+    "docker exec --interactive=true app bash",
+    "docker exec -i=true app bash",
+    "docker container exec -i app bash",
+    "podman exec --interactive app bash",
+    "podman exec -i --cidfile f bash",
+    "kubectl exec --stdin p -- bash",
+    "kubectl exec --stdin=true p -- bash",
+    "kubectl exec -ti p -- bash",
+    "docker compose exec app bash",
+    "docker compose exec -i app bash",
+    "docker exec -i $(docker ps -q | head -1) bash",
+    "docker exec -i $(docker ps -qf name=$(cat n)) bash",
+    "echo $(date) && bash",
+    "echo $((1 + 2)); bash",
+    'echo "$(bash)"',
+    "echo $(cat | bash)",
+    "cat $(ls) | head; bash",
+    "python3 -I -",
   ])("%s", async (remote) => {
     expect(await piped(remote)).toBe(true);
   });
@@ -163,6 +183,26 @@ describe("remote commands that do not run the script on stdin", () => {
     "docker exec -i app",
     "ssh -n h2 bash",
     "echo bash",
+    "bash a.sh /dev/stdin",
+    "bash -c ls /dev/stdin",
+    "python3 a.py /dev/stdin",
+    "sudo -i ls",
+    "sudo -l",
+    "sudo -u i",
+    "sudo -i < /srv/x",
+    "cat x | sudo -i",
+    "su - app -c ls",
+    "su - app run.sh",
+    "su --help",
+    "docker exec -i app env A=1",
+    "docker exec -i app sudo ls",
+    'docker exec -i app sh -c "cat x | bash"',
+    "docker exec -i=false app bash",
+    "docker exec app sudo -i",
+    "echo $(cat x | bash)",
+    "cat x | echo $(bash)",
+    "cat x | echo $(ls) | bash",
+    "python3 -s a.py",
   ])("%s", async (remote) => {
     expect(await piped(remote)).toBe(false);
   });
@@ -177,6 +217,7 @@ describe("options of ssh and the words before it", () => {
     ["ssh -nT h bash", false],
     ["ssh h -n bash", false],
     ["ssh -W db:22 h", false],
+    ["ssh -W db:22 h python -", true],
     ["ssh -O exit h", false],
     ["ssh -G h", false],
     ["ssh -p 22 -vn h bash", false],
@@ -189,7 +230,20 @@ describe("options of ssh and the words before it", () => {
     ["sshpass -p x ssh h bash", true],
     ["xargs ssh h bash", false],
     ["grep ssh hosts", false],
-    ["ssh -n h python -", true],
+    ["ssh -n h python -", false],
+    ["ssh -o StdinNull=yes h bash", false],
+    ["ssh -oStdinNull=yes h bash", false],
+    ["ssh -o stdinnull=YES h bash", false],
+    ["ssh -o 'StdinNull yes' h bash", false],
+    ["ssh h -o StdinNull=yes bash", false],
+    ["ssh -To SessionType=none h", false],
+    ["ssh -o ForkAfterAuthentication=yes h bash", false],
+    ["ssh -o StdinNull=no h bash", true],
+    ["ssh -o StdinNull=no -o StdinNull=yes h bash", true],
+    ["ssh -o StdinNull=no -n h bash", false],
+    ["ssh -o SessionType=default h bash", true],
+    ["sshpass -p x timeout 5 ssh h bash", true],
+    ["sshpass -p x grep ssh hosts", false],
     ["ssh h ''", true],
   ])("%s", async (command, expected) => {
     expect(await executesStdin(`cat p.sh | ${command}`)).toBe(expected);
@@ -210,7 +264,15 @@ describe("where the stdin of ssh comes from", () => {
     ["ssh h", false],
     ["ssh h bash > out", false],
     ["ssh h bash 3< p.sh", false],
-    ["ssh h bash < p.sh < /dev/null", false],
+    ["ssh h bash < p.sh < /dev/null", true],
+    ["cat p.sh | ssh h bash < /dev/null", true],
+    ["gen | ssh h python - < /dev/null", true],
+    ["ssh h bash < /dev/stdin", false],
+    ["cat p.sh | ssh h bash < /dev/fd/0", true],
+    ["ssh $(cat host) bash < p.sh", true],
+    ["ssh $(cat user)@h bash < p.sh", true],
+    ["cat p.sh | ssh $(cat host) ls", false],
+    ["ssh h kubectl exec -i $(pod) -- bash < p.sh", true],
     ["ssh h bash < /dev/null", false],
     ["ssh h python - < /dev/null", false],
     ["ssh h bash <&3", true],
@@ -220,10 +282,21 @@ describe("where the stdin of ssh comes from", () => {
     expect(await executesStdin(command)).toBe(expected);
   });
 
+  test.each([
+    ["ssh h bash", true, true],
+    ["ssh h cat", true, undefined],
+    ["ssh -n h bash", false, false],
+    ["grep ssh h", false, undefined],
+  ])("what is known of the stdin of %s", (command, reaches, runs) => {
+    const words = command.split(/ (?=(?:[^']*'[^']*')*[^']*$)/);
+    const plain = words.map((word) => word.replaceAll("'", ""));
+    expect(sshStdinUse(plain, plain.indexOf("ssh"))).toEqual({ reaches, runs });
+  });
+
   test("a remote command past the analysis limits keeps the pattern alone", () => {
     const long = "true; ".repeat(30_000);
     const signal = (remote: string): boolean | undefined =>
-      commandSignals(remote, true, sshRunsStdin(["ssh", "h", remote], 0))
+      commandSignals(remote, true, sshStdinUse(["ssh", "h", remote], 0).runs)
         .executesStdin;
     expect(signal(`${long}bash`)).toBe(false);
     expect(signal(`${long}bash -`)).toBe(true);
@@ -238,8 +311,10 @@ describe("where the stdin of ssh comes from", () => {
   ])(
     "an interpreter before the part %s leaves out does not count",
     (_, remote) => {
-      expect(sshRunsStdin(["ssh", "h", remote], 0)).toBe(false);
-      expect(sshRunsStdin(["ssh", "h", remote.slice(0, 500)], 0)).toBe(true);
+      expect(sshStdinUse(["ssh", "h", remote], 0).runs).toBeUndefined();
+      expect(sshStdinUse(["ssh", "h", remote.slice(0, 500)], 0).runs).toBe(
+        true,
+      );
     },
   );
 });

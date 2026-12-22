@@ -1,32 +1,44 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { evidenceJson } from "../../../utils/evidence-json.ts";
 import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
-import { type FileEvidence, sha256 } from "../files/file-evidence.ts";
+import type { FileEvidence } from "../files/file-evidence.ts";
 import { startDirectoryFor } from "../files/shell-workdir.ts";
 import { startSegments } from "../files/start-segments.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
 import { sourceCommand } from "../providers/source-command.ts";
 import {
+  addRedirected,
+  callEvidence,
+  recordOf,
+  remoteCommandDigest,
+  type SshCallEvidence,
+} from "./ssh-call-evidence.ts";
+import {
   findSshIndex,
   parseSsh,
   type SshInvocation,
 } from "./ssh-command-segments.ts";
-import { sshRecord } from "./ssh-record.ts";
+import { stdinFiles } from "./ssh-record.ts";
 import {
   deterministicDenial,
   earlierSegments,
   pipelineProducer,
-  sshStdin,
   stdinEvidence,
 } from "./ssh-stdin-source.ts";
 
-export interface SshAuditSummary {
-  destination: string;
-  port?: string;
-  remoteCommandSha256?: string;
+/** One file that may reach ssh's stdin. */
+interface SshStdinAudit {
   stdinSource?: string;
   stdinStatus?: string;
   stdinReason?: string;
+}
+
+export interface SshAuditSummary extends SshStdinAudit {
+  destination: string;
+  port?: string;
+  remoteCommandSha256?: string;
+  /** The files after the first. */
+  otherStdin?: SshStdinAudit[];
 }
 
 export interface SshEnrichmentResult {
@@ -54,8 +66,7 @@ export async function enrichSshEvidence(
     start ?? (await startDirectoryFor(request, directory)),
   );
   const scope: EvidenceScope = { directory, worktree, maxChars };
-  const records: Array<Record<string, unknown>> = [];
-  const audit: SshAuditSummary[] = [];
+  const calls: SshCallEvidence[] = [];
   const preflightDenials: string[] = [];
 
   for (const [segmentIndex, segment] of segments.entries()) {
@@ -66,18 +77,17 @@ export async function enrichSshEvidence(
     const producer = found?.producer;
     // biome-ignore lint/performance/noAwaitInLoops: kept sequential on the evidence trust path: the segment count comes from the reviewed command, so one stdin evidence file is open at a time; records, audit entries and preflight denials are appended in command order
     const piped = await stdinEvidence(segment, producer, scope);
-    const stdin = await sshStdin(segment, piped, scope);
-    const remoteCommandSha256 = remoteCommandDigest(parsed);
     const denial = deterministicDenial(
       piped,
       found === undefined ? [] : earlierSegments(segments, found.index),
     );
     if (denial) preflightDenials.push(denial);
-    records.push(
-      sshRecord(parsed, stdin, piped !== undefined, remoteCommandSha256),
-    );
-    audit.push(auditEntry(parsed, stdin.file, remoteCommandSha256));
+    calls.push(callEvidence(segments, segmentIndex, parsed, piped));
   }
+
+  await addRedirected(calls, command, scope);
+  const records = calls.map(recordOf);
+  const audit = calls.map(auditEntry);
 
   if (records.length === 0) return { text: "", audit: [] };
   return {
@@ -95,23 +105,23 @@ function sshInvocation(tokens: string[]): SshInvocation | undefined {
   return parseSsh(tokens, sshIndex);
 }
 
-function remoteCommandDigest(parsed: SshInvocation): string | undefined {
-  return parsed.remoteCommand ? sha256(parsed.remoteCommand) : undefined;
-}
-
-function auditEntry(
-  parsed: SshInvocation,
-  stdin: FileEvidence | undefined,
-  remoteCommandSha256: string | undefined,
-): SshAuditSummary {
+function auditEntry({ parsed, stdin }: SshCallEvidence): SshAuditSummary {
+  const remoteCommandSha256 = remoteCommandDigest(parsed);
+  const [first, ...others] = stdinFiles(stdin.sources).map(stdinAudit);
   return {
     destination: parsed.destination,
     ...(parsed.port === undefined ? {} : { port: parsed.port }),
     ...(remoteCommandSha256 === undefined ? {} : { remoteCommandSha256 }),
-    ...(stdin === undefined
-      ? {}
-      : { stdinSource: stdin.path, stdinStatus: stdin.status }),
-    ...(stdin?.reason === undefined ? {} : { stdinReason: stdin.reason }),
+    ...first,
+    ...(others.length === 0 ? {} : { otherStdin: others }),
+  };
+}
+
+function stdinAudit({ path, status, reason }: FileEvidence): SshStdinAudit {
+  return {
+    stdinSource: path,
+    stdinStatus: status,
+    ...(reason === undefined ? {} : { stdinReason: reason }),
   };
 }
 

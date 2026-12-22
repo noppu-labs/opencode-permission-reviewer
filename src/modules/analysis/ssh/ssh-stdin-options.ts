@@ -1,15 +1,15 @@
 // Whether an ssh hands its own stdin to the remote side, from its options and the words that start it.
 
 import { analyzeSegmentRedirections } from "../shell/shell-effective-commands.ts";
+import { skipWrapperArguments } from "../shell/shell-wrapper-options.ts";
 import type { PeeledHead } from "../walk/walk-sink.ts";
 import { readSshArguments, sshValueOption } from "./ssh-value-options.ts";
 
 /** `-n` and `-f` read nothing from stdin, `-N` runs nothing on the far side,
  *  and `-G` and `-V` print and exit. */
 const NO_STDIN_FLAGS = /[nfNGV]/;
-/** Options with a value that leave no remote command either: `-W` forwards
- *  stdin to an address, `-O` and `-Q` ask ssh itself. */
-const NO_SESSION_OPTIONS: ReadonlySet<string> = new Set(["-W", "-O", "-Q"]);
+/** `-O` and `-Q` ask ssh itself. */
+const NO_SESSION_OPTIONS: ReadonlySet<string> = new Set(["-O", "-Q"]);
 
 /** Wrappers whose command does not get the stdin they were given. */
 const STDIN_TAKERS: ReadonlySet<string> = new Set(["xargs", "watch"]);
@@ -19,18 +19,28 @@ export function headsPassStdin(heads: readonly PeeledHead[]): boolean {
   return heads.every(({ head }) => !STDIN_TAKERS.has(head));
 }
 
-/** Whether the `ssh` at `sshIndex` of `words` is the command they run, and
- *  passes its stdin to a command or login shell on the far side. */
-export function sshPassesStdin(
+/** The options of sshpass that take a value. */
+const SSHPASS_VALUE_OPTIONS: ReadonlySet<string> = new Set([
+  "-f",
+  "-d",
+  "-p",
+  "-P",
+]);
+
+/** The `-o` settings that do what `-n`, `-N` and `-f` do, by keyword, with
+ *  the value that does it. */
+const NO_STDIN_SETTINGS: ReadonlyMap<string, RegExp> = new Map([
+  ["stdinnull", /^(?:yes|true)$/i],
+  ["sessiontype", /^none$/i],
+  ["forkafterauthentication", /^(?:yes|true)$/i],
+]);
+
+/** Whether the `ssh` at `sshIndex` of `words` is the command they run: after
+ *  wrappers or `sshpass`, and not an operand (`grep ssh file`). */
+export function isSshCommand(
   words: readonly string[],
   sshIndex: number,
 ): boolean {
-  return isCommand(words, sshIndex) && optionsPassStdin(words, sshIndex + 1);
-}
-
-/** Whether `ssh` is in command position, after wrappers or `sshpass`, and
- *  not an operand (`grep ssh file`). */
-function isCommand(words: readonly string[], sshIndex: number): boolean {
   const heads: PeeledHead[] = [];
   const tokens = words
     .slice(0, sshIndex + 1)
@@ -38,27 +48,81 @@ function isCommand(words: readonly string[], sshIndex: number): boolean {
   analyzeSegmentRedirections({ tokens }, undefined, heads);
   const last = heads.at(-1);
   if (last === undefined || !headsPassStdin(heads)) return false;
-  return last.head === "sshpass" || last.index === last.tokens.length - 1;
+  if (last.head !== "sshpass") return last.index === last.tokens.length - 1;
+  const rest = [...last.tokens];
+  const command = rest
+    .slice(
+      skipWrapperArguments(rest, last.index, "sshpass", SSHPASS_VALUE_OPTIONS),
+    )
+    .map(({ value }) => value);
+  return command.length > 0 && isSshCommand(command, command.length - 1);
 }
 
-function optionsPassStdin(words: readonly string[], start: number): boolean {
+/** Where the options of an ssh send its stdin: to the command or login shell
+ *  on the far side, with `-W` to an address, or nowhere. */
+export type StdinRoute = "session" | "address" | "nowhere";
+
+/** The route of the ssh whose arguments start at `start`. */
+export function stdinRoute(
+  words: readonly string[],
+  start: number,
+): StdinRoute {
   const { destination, remoteCommand } = readSshArguments(words, start);
-  if (destination === undefined) return false;
-  const end = remoteCommand ?? words.length;
+  if (destination === undefined) return "nowhere";
+  const options = [
+    ...optionsIn(words, start, destination),
+    ...optionsIn(words, destination + 1, remoteCommand ?? words.length),
+  ];
+  const drops = options.some(
+    ({ flags, option }) =>
+      NO_STDIN_FLAGS.test(flags) || NO_SESSION_OPTIONS.has(option),
+  );
+  if (drops || settingDropsStdin(options)) return "nowhere";
+  return options.some(({ option }) => option === "-W") ? "address" : "session";
+}
+
+/** One option word: its letters without a value, and the option with a value
+ *  that may follow them. */
+interface SshOption {
+  flags: string;
+  option: string;
+  value: string;
+}
+
+function optionsIn(
+  words: readonly string[],
+  start: number,
+  end: number,
+): SshOption[] {
+  const options: SshOption[] = [];
   for (let index = start; index < end; index += 1) {
     const word = words[index] ?? "";
-    if (index === destination || word === "--") continue;
+    if (word === "--") continue;
     const valued = sshValueOption(word);
-    if (dropsStdin(word, valued?.option)) return false;
-    if (valued !== undefined && valued.attached === undefined) index += 1;
+    if (valued === undefined) {
+      options.push({ flags: word, option: "", value: "" });
+      continue;
+    }
+    const { option, attached } = valued;
+    const flags = word.slice(0, word.indexOf(option.charAt(1)));
+    options.push({ flags, option, value: attached ?? words[index + 1] ?? "" });
+    if (attached === undefined) index += 1;
   }
-  return true;
+  return options;
 }
 
-/** Whether an option word, whose first option with a value is `valued`,
- *  leaves the far side without ssh's stdin. */
-function dropsStdin(word: string, valued: string | undefined): boolean {
-  if (valued === undefined) return NO_STDIN_FLAGS.test(word);
-  const flags = word.slice(0, word.indexOf(valued.charAt(1)));
-  return NO_SESSION_OPTIONS.has(valued) || NO_STDIN_FLAGS.test(flags);
+/** `-o` takes a line of ssh_config, and the first value given for a keyword
+ *  counts. */
+function settingDropsStdin(options: readonly SshOption[]): boolean {
+  const settings = new Map<string, string>();
+  for (const { option, value } of options) {
+    if (option !== "-o") continue;
+    const [, keyword = "", setting = ""] =
+      /^\s*([A-Za-z]+)(?:\s*=\s*|\s+)"?([^"\s]+)/.exec(value) ?? [];
+    const key = keyword.toLowerCase();
+    if (!settings.has(key)) settings.set(key, setting);
+  }
+  return [...NO_STDIN_SETTINGS].some(([key, drops]) =>
+    drops.test(settings.get(key) ?? ""),
+  );
 }

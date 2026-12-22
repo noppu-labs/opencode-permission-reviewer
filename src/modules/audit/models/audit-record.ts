@@ -133,6 +133,12 @@ export interface ReviewAuditRecord {
     stdinSource?: string;
     stdinStatus?: string;
     stdinReason?: string;
+    /** The files after the first that may reach ssh's stdin. */
+    otherStdin?: Array<{
+      stdinSource?: string;
+      stdinStatus?: string;
+      stdinReason?: string;
+    }>;
   }>;
   /** Additive capability snapshot for audit (observe-only). */
   capability?: {

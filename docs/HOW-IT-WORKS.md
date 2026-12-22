@@ -208,20 +208,30 @@ secret, and stdin signals, plus bounded stdin content for the common `cat script
 and `ssh ... python - < script` patterns. Sensitive paths, credential-like literal content, binary
 files, unresolved shell expressions, and symlinks escaping approved roots are excluded.
 
-The `executesStdin` signal says that the remote side runs what arrives on ssh's stdin. It needs
-something to supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a
-here-string or a process substitution. A redirection replaces a pipe, so the evidence shows the
-redirected file, and `< /dev/null` supplies nothing. The signal is set for a shell, Python, Node, Ruby
+When ssh has both a pipe and a redirection, or several redirections, which of them it gets depends on
+the shell: bash and sh use the last redirection, and zsh sends the pipe and then every redirected
+file. The reviewer does not know the shell, so the evidence shows every file that may reach ssh:
+`stdin` holds the first source and `otherStdin` the rest, in order. A source with no file to read
+(`< <(cmd)`, another producer than one `cat`) is listed as unresolved. `< /dev/null` and `<&-` add nothing
+and remove nothing. Redirected files are read in the space that the rest of the SSH evidence leaves, so
+they never displace a piped file. A redirection is read only when ssh is the command and uses its
+stdin, and not when it is a line of a heredoc that goes to another ssh, where the file is remote.
+
+The `executesStdin` signal says that the remote side runs what may arrive on ssh's stdin. It needs
+something that may supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a
+here-string or a process substitution. The signal is set for a shell, Python, Node, Ruby
 or Perl that has no script of its own (`bash`, `bash -s`, `python3 -`), also after `sudo` and similar
 wrappers or inside `docker exec`, `podman exec` and `kubectl exec`, and for an ssh with no remote
 command, which starts a login shell. It is not set when another command or a redirection inside the
 remote command supplies the interpreter's stdin, or when ssh does not pass its stdin on (`-n`, `-f`,
-`-N`).
+`-N` and the `-o` settings `StdinNull`, `ForkAfterAuthentication` and `SessionType=none`).
 
 Some forms are not read: a nested command string with several commands (`sh -c 'cd /srv && bash'`), a
-remote interpreter that takes a process substitution (`bash -s <(cmd)`), and a redirection into a
-group around ssh (`(ssh h bash) < p.sh`, `{ ssh h bash; } < p.sh`). A remote command that ends in an
-interpreter and `-` always counts when something supplies the stdin or a `cat` pipes a file into ssh.
+remote interpreter that takes a process substitution (`bash -s <(cmd)`), a pipe or a redirection into a
+group or loop around ssh (`cat p.sh | (ssh h bash)`, `{ ssh h bash; } < p.sh`), and a redirection of a
+group or loop inside the remote command (`{ bash; } < /srv/x`), where the signal is set although the
+interpreter reads something else. When the reading of a remote command does not tell, one that ends in
+an interpreter and `-` counts.
 
 ### Verified remote shell scripts
 
