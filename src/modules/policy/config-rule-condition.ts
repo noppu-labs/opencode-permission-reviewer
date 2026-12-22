@@ -33,12 +33,16 @@ const ACTION_CLASS_MEMBERS: Record<CapabilityActionClass, true> = {
   unknown: true,
 };
 
+export const ACTION_CLASSES = Object.keys(
+  ACTION_CLASS_MEMBERS,
+) as readonly CapabilityActionClass[];
+
 /** List conditions and the closed set each member must belong to, in the
  *  order they are copied into the validated condition. */
 const CONDITION_LISTS: ReadonlyArray<
   readonly [key: string, valid: ReadonlySet<string>]
 > = [
-  ["actionClass", new Set(Object.keys(ACTION_CLASS_MEMBERS))],
+  ["actionClass", new Set(ACTION_CLASSES)],
   ["actorProfile", ACTOR_PROFILES],
   ["repositoryTrust", new Set(["trusted", "untrusted", "unknown"])],
 ];

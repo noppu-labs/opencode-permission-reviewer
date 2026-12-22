@@ -64,7 +64,8 @@ skip = "bun.lock,*.lock,./node_modules,./dist,./coverage,benchmarks/permission-r
 #   benchmarks/permission-reviewer/lib/pinned-blobs.mjs hashes that file).
 # opeator: a deliberate invalid enum value under test in
 #   tests/trust-hardening/trust-rule-conditions.test.ts.
-ignore-words-list = "afterall,unparseable,truncat,opeator,intoto"
+# modle, whn: misspelled setting names in the tests and docs of the unknown-setting warning.
+ignore-words-list = "afterall,unparseable,truncat,opeator,intoto,modle,whn"
 
 # Security lint (bandit, run by pre-commit with `-c pyproject.toml`). Each accepted finding is a
 # `# nosec <id> # <reason>` on its line.

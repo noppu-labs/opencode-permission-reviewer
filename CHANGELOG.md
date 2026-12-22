@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   requests touching the reviewer's global config or `~/.config/opencode`. Set it to `false` in
   trusted global config to send those requests through the normal reviewer. Project config and
   untrusted inline options cannot disable it.
+- A config warning names each unknown setting, with the closest known name, and each setting whose value
+  has the wrong type or is not one of its options. Before, these had no effect and nothing said so, so
+  old mistakes in a config file may now show warnings after you upgrade. The warnings change no
+  setting and no decision. On V1, the config hash in the audit changes for a config with such a mistake.
+- The package ships a JSON Schema for the config file, `dist/config.schema.json`. Point `$schema` at it
+  and your editor can complete and check the settings; see
+  [Configuration](docs/CONFIGURATION.md#shared-reviewer-settings).
 
 ### Changed
 
