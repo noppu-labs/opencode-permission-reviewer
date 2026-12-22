@@ -8,6 +8,7 @@ import {
   isSystemOneReviewerModel,
   systemOneProviderFor,
 } from "./reviewer-model.ts";
+import { isInvalidModel } from "./trusted-degradation.ts";
 
 /** The least review time a hand-off needs; with less the request escalates. */
 export const HANDOFF_BUDGET_FLOOR_MS = 15_000;
@@ -92,10 +93,15 @@ function inactiveProviderWarning(
 }
 
 /** The provider's own warnings, then whether it is inert. */
-function systemOneProviderConfigWarnings(config: ReviewerConfig): string[] {
+function systemOneProviderConfigWarnings(
+  config: ReviewerConfig,
+  modelIgnored: boolean,
+): string[] {
   const provider = config.systemOneProvider;
   if (provider === undefined) return [];
-  const inactive = inactiveProviderWarning(config.model, provider);
+  const inactive = modelIgnored
+    ? undefined
+    : inactiveProviderWarning(config.model, provider);
   return [
     ...systemOneProviderWarnings(provider),
     ...(inactive === undefined ? [] : [inactive]),
@@ -105,7 +111,7 @@ function systemOneProviderConfigWarnings(config: ReviewerConfig): string[] {
 const PREVIEW_CHARS = 80;
 
 /** A warning names the value; it does not reproduce it. */
-function preview(value: unknown): string {
+export function preview(value: unknown): string {
   const json = JSON.stringify(value) ?? String(value);
   return json.length > PREVIEW_CHARS
     ? `${json.slice(0, PREVIEW_CHARS)}…`
@@ -136,25 +142,31 @@ function invalidValueWarnings(
     config.auditPath === undefined
   ) {
     warnings.push(
-      `auditPath ${preview(source.auditPath)} is not an absolute path or under ~/; using the default path`,
+      `auditPath ${preview(source.auditPath)} does not name a file by an absolute path or one under ~/; using the default path`,
     );
   }
   return warnings;
 }
 
 /** configWarnings goes last, after configDegraded: resolveConfig's key order is part of its output.
- *  `extraWarnings` come after the routing ones. */
+ *  `extraWarnings` come after the routing ones. An invalid `model` leaves out the
+ *  warnings about `config.model`, which is then a default the user never wrote. */
 export function withSystemOneRoutingWarnings(
   config: ReviewerConfig,
   source: Record<string, unknown>,
   extraWarnings: readonly string[] = [],
 ): ReviewerConfig {
+  const modelIgnored = isInvalidModel(source.model);
   const warnings = [
     ...invalidValueWarnings(config, source),
-    ...systemOneRoutingWarnings(config),
-    ...systemOneModelWarnings(config),
-    ...systemOneProviderConfigWarnings(config),
-    ...budgetFloorWarnings(config),
+    ...(modelIgnored
+      ? []
+      : [
+          ...systemOneRoutingWarnings(config),
+          ...systemOneModelWarnings(config),
+        ]),
+    ...systemOneProviderConfigWarnings(config, modelIgnored),
+    ...(modelIgnored ? [] : budgetFloorWarnings(config)),
     ...extraWarnings,
   ];
   return warnings.length === 0

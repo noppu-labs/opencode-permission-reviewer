@@ -5,7 +5,11 @@ import type {
   EscalationDisposition,
   ManualResolution,
 } from "../../../kernel/review-result.ts";
-import type { ActorProfile } from "../../../kernel/reviewer-config.ts";
+import type {
+  ActorProfile,
+  ReviewerConfig,
+} from "../../../kernel/reviewer-config.ts";
+import { noModelReason } from "../../config/services/trusted-degradation.ts";
 import {
   boundedText,
   fitStatus,
@@ -100,11 +104,20 @@ export function permissionAction(request: PermissionRequest): string {
   return bounded.length <= 500 ? bounded : boundedHeadTail(text, 250);
 }
 
-/** The model and variant a status shows when no model may review. */
 export const NO_REVIEWER: Pick<ReviewUiStatus, "model" | "variant"> = {
   model: "no model",
   variant: "none",
 };
+
+/** The reviewer to name for `config`: `config.model` is not it while an invalid
+ *  `model` is unresolved. */
+export function namedReviewer(
+  config: Pick<ReviewerConfig, "model" | "variant" | "configDegraded">,
+): Pick<ReviewUiStatus, "model" | "variant"> {
+  return noModelReason(config) === undefined
+    ? { model: config.model, variant: config.variant }
+    : NO_REVIEWER;
+}
 
 export type UiStatusOptions = {
   model: string;

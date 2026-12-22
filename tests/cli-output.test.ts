@@ -516,6 +516,45 @@ describe("config print-effective output", () => {
     expect(result.stderr).toContain(`permission-reviewer: ${NOT_JEV}\n`);
   }, 15_000);
 
+  test("with an invalid model, no command names the default one as the reviewer", async () => {
+    fresh();
+    const global = join(home, ".config", "opencode");
+    mkdirSync(global, { recursive: true });
+    const file = join(global, "permission-reviewer.jsonc");
+    const event = JSON.stringify({
+      permission: "bash",
+      metadata: { command: "ls" },
+    });
+    const seen = async (model: string): Promise<Record<string, unknown>> => {
+      writeFileSync(file, JSON.stringify({ model, variant: "high" }));
+      const [doctor, human, explain, effective] = await Promise.all([
+        cli(["doctor", "--json"]),
+        cli(["doctor"]),
+        cli(["explain"], { stdin: event }),
+        cli(["config", "print-effective"]),
+      ]);
+      const { config } = JSON.parse(effective.stdout);
+      return {
+        doctor: JSON.parse(doctor.stdout).config.model,
+        human: human.stderr.match(/model: {6}(.*)/)?.[1],
+        explain: JSON.parse(explain.stdout).model,
+        effective: [config.model, config.variant],
+      };
+    };
+    expect(await seen("a/b")).toEqual({
+      doctor: "a/b",
+      human: "a/b",
+      explain: "a/b",
+      effective: ["a/b", "high"],
+    });
+    expect(await seen("a/")).toEqual({
+      doctor: "no model",
+      human: "no model",
+      explain: "no model",
+      effective: ["no model", "none"],
+    });
+  }, 30_000);
+
   test("a provider base URL prints as its origin only", async () => {
     fresh();
     const global = join(home, ".config", "opencode");

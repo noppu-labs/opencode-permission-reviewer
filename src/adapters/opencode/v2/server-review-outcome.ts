@@ -81,7 +81,6 @@ export function reviewerVariant(
   return systemOneReviewer ? "system-one" : config.variant;
 }
 
-/** The model and variant a status of `run` shows. */
 export function shownReviewer(
   server: Pick<ServerState, "config" | "systemOneReviewer">,
   run: Pick<ReviewRun, "config">,

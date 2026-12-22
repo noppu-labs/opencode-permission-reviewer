@@ -138,7 +138,7 @@ falls back to the default.
 | `historyMessages`                                | `200`                                                              | `20` to `500`                       | Operational messages fetched; literal user intent is recovered separately                                                       |
 | `retainReviewSessions`                           | `false`                                                            | boolean                             | Keep reviewer child sessions (debug only)                                                                                       |
 | `audit`                                          | `true`                                                             | boolean                             | Append one JSONL audit record per review                                                                                        |
-| `auditPath`                                      | `~/.local/share/opencode/permission-reviewer-audit.jsonl`          | absolute or `~/` path               | Audit file location; a relative path is ignored with a [warning](#config-warnings)                                              |
+| `auditPath`                                      | `~/.local/share/opencode/permission-reviewer-audit.jsonl`          | absolute or `~/` path               | Audit file location; a relative path, or one that names no file, is ignored with a [warning](#config-warnings)                  |
 | `policy`                                         | built-in default                                                   | string                              | Full local override of the tenant policy text                                                                                   |
 | `debug`                                          | `false`                                                            | boolean                             | Verbose logs to stderr                                                                                                          |
 | `enforcementMode`                                | `observe`                                                          | `observe` / `enforce`               | `enforce` applies declarative policy routes; `observe` audits them only                                                         |
@@ -365,13 +365,14 @@ startup.
   was absent at startup and is still absent uses the defaults. A non-integer `reviewBudgetMs` in the
   global file is mistyped in this sense too: it keeps its last good value.
 - `model` is read at startup. After you fix one that was invalid when OpenCode started, restart
-  OpenCode: until then no model reviews and requests go to you. `doctor` loads the file afresh, so it
-  does not list this reason. No restart is needed if you remove `model` or set it to the default,
-  because the default is what OpenCode loaded.
+  OpenCode: until then no model reviews, and requests go to you or are denied with
+  `escalationMode: "deny"`. `doctor` loads the file afresh, so it does not list this reason. No restart is needed if
+  you remove `model` or set it to the default, because the default is what OpenCode loaded.
 - Removing a key from a readable file returns it to the default.
 - On V2 the `status` RPC reports the live `configDegraded` and the live hash. `configWarnings`,
-  `model` and `variant` are those of startup. The hash leaves `configWarnings` out, so a live edit
-  and a fresh load of the same file hash alike.
+  `model` and `variant` are those of startup, except that while no model may review they are
+  `no model` and `none`, as in `doctor`, `explain` and `config print-effective`. The hash leaves
+  `configWarnings` out, so a live edit and a fresh load of the same file hash alike.
 - `timeoutMs` also sets the timeout of evidence collection and the derived review budget when
   `reviewBudgetMs` is unset, so a new value applies to those at the next review as well. The
   escalation reviewer keeps its own startup `escalationReviewer.timeoutMs`, while the derived
@@ -399,7 +400,8 @@ marks the run as degraded:
   no second slash right after the first. No model reviews a request then, and nothing is sent to the
   default model. The emergency brake, policy rules and other fixed checks still apply, and every
   other request goes to you, or is denied with `escalationMode: "deny"`. The same applies when a
-  running V2 session's file gets an invalid `model`.
+  running V2 session's file gets an invalid `model`, and it lasts if that file is then broken or
+  deleted, until a readable file gives a valid one.
 - An invalid `escalationReviewer`, `enforcementMode`, or `escalationMode` in the global config.
 - An invalid `systemOneProvider` in the global config or trusted inline options.
 - An `escalationReviewer` on the `systemOneProvider`'s provider is dropped, which degrades the run,
@@ -409,7 +411,7 @@ In a degraded run, reviews still run (except with an invalid `model`), but autom
 off and everything escalates until the file is fixed, or until you then restart OpenCode when `model`
 was invalid at startup. The plugin reports the degradation on stderr, and `doctor` lists each reason
 under `degraded:`. The restart reason is the exception: on V2 it appears in the `status` RPC and in
-the reason given with each escalated request.
+the reason of each request that would otherwise have gone to the reviewer.
 
 A malformed project file is reported and ignored, without degrading the run: the project layer
 can only add restrictions, so losing it never loosens the trusted config.
@@ -429,8 +431,9 @@ You get a warning when:
   model on the provider (another provider, a model `modelIDs` leaves out, or one a built-in provider
   already covers), so it is inactive.
 - `auditPath` in the global config or trusted inline options is relative, so it would depend on the
-  directory OpenCode runs in. It is ignored and records go to the default path. Use an absolute path
-  or one under `~/`; `~name/...` counts as relative.
+  directory OpenCode runs in, or names no file (`~`, or a path that ends in `/`). It is ignored and
+  records go to the default path. Use an absolute path or one under `~/`; `~name/...` counts as
+  relative.
 - `systemOneEscalation` or `systemOneDenialReview` has an invalid value in the global config or
   trusted inline options. It falls back to `"standard"` or `false`, which adds no hand-off to
   `escalationReviewer`, so unlike an invalid `escalationMode` it does not degrade the run. A

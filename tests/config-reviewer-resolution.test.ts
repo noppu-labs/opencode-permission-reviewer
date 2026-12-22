@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { tmpdir } from "node:os";
 import {
   DEFAULT_CONFIG,
   resolveConfig,
@@ -7,6 +8,7 @@ import {
   isSystemOneReviewerModel,
   isValidEscalationReviewer,
 } from "../src/modules/config/services/reviewer-model.ts";
+import { noModelReason } from "../src/modules/config/services/trusted-degradation.ts";
 
 describe("resolveConfig structured fields", () => {
   test("output keys keep their order, since the server hashes the serialized config", () => {
@@ -103,7 +105,24 @@ describe("reviewer model", () => {
     "a/ b",
     "\ta/b",
   ])("%j falls back to the default", (model) => {
-    expect(resolveConfig({ model }).model).toBe(DEFAULT_CONFIG.model);
+    const config = resolveConfig({ model });
+    expect(config.model).toBe(DEFAULT_CONFIG.model);
+    expect(config.configDegraded).toEqual([
+      "config model is invalid and was ignored",
+    ]);
+    expect(noModelReason(config)).toContain("config model is invalid");
+  });
+
+  test("an invalid model joins the entries the caller gives, once", () => {
+    const degraded = (configDegraded: string[]): string[] | undefined =>
+      resolveConfig({ model: "a/", configDegraded }).configDegraded;
+    expect(degraded(["other"])).toEqual([
+      "other",
+      "config model is invalid and was ignored",
+    ]);
+    const known = ["global config model is invalid and was ignored"];
+    expect(degraded(known)).toEqual(known);
+    expect(resolveConfig({ model: undefined }).configDegraded).toBeUndefined();
   });
 
   test.each(["a/b", "openrouter/vendor/model", "a/b/"])(
@@ -115,23 +134,38 @@ describe("reviewer model", () => {
 });
 
 describe("auditPath", () => {
-  test.each(["logs/a.jsonl", "./a.jsonl", "../a.jsonl", "~foo/a", "  a  "])(
-    "%j is relative, so it is ignored with a warning",
+  test.each([
+    "logs/a.jsonl",
+    "./a.jsonl",
+    "../a.jsonl",
+    "~foo/a",
+    "  a  ",
+    "~",
+    "~/",
+    " ~/ ",
+    "~/logs/",
+    "/var/log/",
+    "/",
+  ])(
+    "%j is relative or names no file, so it is ignored with a warning",
     (auditPath) => {
       const config = resolveConfig({ auditPath });
       expect("auditPath" in config).toBe(false);
       expect(config.configWarnings).toEqual([
-        `auditPath ${JSON.stringify(auditPath)} is not an absolute path or under ~/; using the default path`,
+        `auditPath ${JSON.stringify(auditPath)} does not name a file by an absolute path or one under ~/; using the default path`,
       ]);
       expect(config.configDegraded).toBeUndefined();
     },
   );
 
-  test.each(["~", "~/a", "/var/log/a.jsonl"])("%j is kept", (auditPath) => {
-    const config = resolveConfig({ auditPath });
-    expect(config.auditPath).toBe(auditPath);
-    expect(config.configWarnings).toBeUndefined();
-  });
+  test.each(["~/a", "/var/log/a.jsonl", tmpdir()])(
+    "%j is kept",
+    (auditPath) => {
+      const config = resolveConfig({ auditPath });
+      expect(config.auditPath).toBe(auditPath);
+      expect(config.configWarnings).toBeUndefined();
+    },
+  );
 
   test.each(["", "   ", 5, null])(
     "%j counts as absent, without a warning",

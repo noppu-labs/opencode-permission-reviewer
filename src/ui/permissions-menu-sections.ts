@@ -1,7 +1,12 @@
 import type {
+  PanelEdit,
   PanelKey,
   PanelSettings,
 } from "../modules/config/models/panel-keys.ts";
+import type { PanelRead } from "../modules/config/services/settings-file-io.ts";
+
+/** A read of the config file that did not fail. */
+export type StoredPanel = Exclude<PanelRead, { status: "error" }>;
 
 export interface RowSpec {
   readonly key: PanelKey;
@@ -27,19 +32,53 @@ export function valueText(
   return value === undefined ? "not set" : String(value);
 }
 
+/** Whether the file holds a value for the key, valid or not. */
+export function isStored(key: PanelKey, file: StoredPanel): boolean {
+  return file.settings[key] !== undefined || file.invalid?.[key] !== undefined;
+}
+
+/** Whether the edit's value is in force; one that only stands in for an invalid
+ *  stored value is not. */
+export function holdsValue(
+  file: StoredPanel,
+  edit: PanelEdit & { kind: "set" },
+): boolean {
+  return (
+    file.settings[edit.key] === edit.value &&
+    file.invalid?.[edit.key] === undefined
+  );
+}
+
+export function describeMove(
+  spec: RowSpec,
+  file: StoredPanel,
+  edit: PanelEdit,
+): string {
+  const to = edit.kind === "set" ? valueText(edit.value) : "not set";
+  return `${spec.label} would change from ${storedText(spec.key, file)} to ${to}.`;
+}
+
+/** The value `key` has in the file; one the loader ignores is shown as stored. */
+function storedText(key: PanelKey, file: StoredPanel): string {
+  const invalid = file.invalid?.[key];
+  return invalid === undefined
+    ? valueText(file.settings[key])
+    : `${invalid} (invalid)`;
+}
+
 /** `Label  value`. With `· file: value` when the stored value is not the one
  *  the server is running; when the server did not answer the file's value is
  *  shown and marked, since what is running is not known. */
 export function rowTitle(
   spec: RowSpec,
   running: PanelSettings | undefined,
-  file: PanelSettings,
+  file: StoredPanel,
 ): string {
-  const stored = file[spec.key];
+  const stored = storedText(spec.key, file);
   if (running === undefined) {
-    return `${spec.label}  ${valueText(stored)} · running value unknown`;
+    return `${spec.label}  ${stored} · running value unknown`;
   }
-  const now = running[spec.key];
-  const marker = now === stored ? "" : ` · file: ${valueText(stored)}`;
-  return `${spec.label}  ${valueText(now)}${marker}`;
+  const now = valueText(running[spec.key]);
+  const marker = now === stored ? "" : ` · file: ${stored}`;
+  return `${spec.label}  ${now}${marker}`;
 }

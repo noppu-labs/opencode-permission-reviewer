@@ -57,6 +57,19 @@ export function valueProblem(
   }
 }
 
+/** The part of `filePathProblem` that depends on the text alone. */
+export function filePathShapeProblem(
+  key: string,
+  path: string,
+): string | undefined {
+  if (path === "~" || !isAbsoluteOrHome(path)) {
+    return `${key} must be an absolute path or start with ~/, not ${path}`;
+  }
+  return path.endsWith("/")
+    ? `${key} ${path} ends with a slash; name a file`
+    : undefined;
+}
+
 /** Why `path` cannot be an audit file, checked where the writer will open it
  *  (`~/` expanded, dot-dot segments resolved). Only an absolute or `~/` path is
  *  taken: a relative one would resolve against whatever directory OpenCode runs
@@ -64,11 +77,8 @@ export function valueProblem(
  *  to the audit writer. One that exists and is not a regular file (a device, a
  *  directory, a pipe, a link), or cannot be checked, is refused. */
 export function filePathProblem(key: string, path: string): string | undefined {
-  if (path === "~" || !isAbsoluteOrHome(path)) {
-    return `${key} must be an absolute path or start with ~/, not ${path}`;
-  }
-  if (path.endsWith("/"))
-    return `${key} ${path} ends with a slash; name a file`;
+  const shape = filePathShapeProblem(key, path);
+  if (shape !== undefined) return shape;
   const resolved = expandHome(path);
   try {
     return lstatSync(resolved).isFile()

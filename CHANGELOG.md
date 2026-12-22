@@ -63,11 +63,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `model` that is not in `provider/model` form, in the global config or trusted inline options, is
   now reported. A config with such a model turns automatic approval off until it is fixed and, if
   OpenCode started with it, OpenCode is restarted. Until then no model reviews requests, the default
-  one included: the emergency brake and policy rules still apply, and the rest go to you.
+  one included: the emergency brake and policy rules still apply, and the rest go to you, or are
+  denied with `escalationMode: "deny"`. The `status` RPC, `doctor`, `explain` and
+  `config print-effective` then show `no model`.
 - An `escalationReviewer` whose model has nothing on one side of the slash, spaces around either
   part, or two slashes in a row after the provider, is now reported as invalid too.
-- A relative `auditPath` is now ignored with a config warning, and records go to the default path.
-  Use an absolute path or one under `~/`.
+- An `auditPath` that is relative, is `~` or ends in `/` is now ignored with a config warning, and
+  records go to the default path. Use the absolute path of a file or one under `~/`.
+- The settings menu shows a stored `model`, `variant`, `auditPath` or escalation reviewer model that
+  is invalid, and can replace it with the default or remove the optional ones.
 
 ### Fixed
 

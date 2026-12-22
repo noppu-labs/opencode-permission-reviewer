@@ -7,6 +7,7 @@ import {
   filterProjectAllowRules,
   hashEffectivePolicy,
 } from "../../modules/policy/policy-engine.ts";
+import { namedReviewer } from "../../modules/status/models/ui-protocol.ts";
 import { findPackageJson } from "../../utils/package-json.ts";
 import { probeOpencodeVersion } from "../init/init-host-version.ts";
 import { checkWritable, connectedStatus } from "./doctor-probes.ts";
@@ -81,7 +82,7 @@ async function buildReport(
     config: {
       global: sources.global,
       project: sources.project,
-      model: config.model,
+      model: namedReviewer(config).model,
       enforcementMode: config.enforcementMode,
       repositoryTrust: config.repositoryTrust,
       policyRuleCount: config.policyRules.length,

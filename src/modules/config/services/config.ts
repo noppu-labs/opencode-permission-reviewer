@@ -1,6 +1,5 @@
 import { DEFAULT_EMERGENCY_BRAKE } from "../../../kernel/emergency-brake-settings.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
-import { isAbsoluteOrHome } from "../../../utils/expand-home.ts";
 import { resolveEmergencyBrake } from "../models/config-emergency-brake.ts";
 import {
   isStringArray,
@@ -27,11 +26,13 @@ import {
   resolveRiskPolicy,
 } from "../models/config-risk-policy.ts";
 import { resolveSystemOneProvider } from "../models/system-one-provider-config.ts";
+import { filePathShapeProblem } from "./panel-values.ts";
 import {
   isProviderModelId,
   resolveEscalationReviewer,
 } from "./reviewer-model.ts";
 import { withSystemOneRoutingWarnings } from "./system-one-routing.ts";
+import { withInvalidModel } from "./trusted-degradation.ts";
 
 export const DEFAULT_CONFIG: ReviewerConfig = {
   model: "openai/gpt-6-luna",
@@ -84,11 +85,15 @@ function flag(source: Record<string, unknown>, key: FlagKey): boolean {
   return typeof value === "boolean" ? value : DEFAULT_CONFIG[key];
 }
 
-/** A relative path would depend on the directory the host runs in, so it is
- *  dropped here and reported by system-one-routing.ts as a config warning. */
+/** A relative path would depend on the directory the host runs in, and `~` or a
+ *  trailing slash names no file, so it is dropped here and reported by
+ *  system-one-routing.ts as a config warning. */
 function resolveAuditPathOption(value: unknown): string | undefined {
   const path = trimmedText(value);
-  return path !== undefined && isAbsoluteOrHome(path) ? path : undefined;
+  return path !== undefined &&
+    filePathShapeProblem("auditPath", path) === undefined
+    ? path
+    : undefined;
 }
 
 export function resolveConfig(
@@ -97,6 +102,10 @@ export function resolveConfig(
   const source = options ?? {};
   const brake = resolveEmergencyBrake(source.emergencyBrake);
   const systemOneProvider = resolveSystemOneProvider(source.systemOneProvider);
+  const configDegraded = withInvalidModel(
+    isStringArray(source.configDegraded) ? source.configDegraded : [],
+    source.model,
+  );
   // Key order is part of the output: the server hashes the serialized config.
   const resolved: ReviewerConfig = {
     model: isProviderModelId(source.model)
@@ -135,9 +144,7 @@ export function resolveConfig(
     policyRules: resolvePolicyRules(source.policyRules),
     askDecisions: flag(source, "askDecisions"),
     emergencyBrake: brake.settings,
-    ...(isStringArray(source.configDegraded) && source.configDegraded.length > 0
-      ? { configDegraded: source.configDegraded }
-      : {}),
+    ...(configDegraded.length > 0 ? { configDegraded } : {}),
   };
   return withSystemOneRoutingWarnings(resolved, source, brake.warnings);
 }

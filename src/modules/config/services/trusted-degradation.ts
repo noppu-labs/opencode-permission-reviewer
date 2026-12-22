@@ -21,14 +21,32 @@ const MODE_FIELDS = [
 ] as const;
 
 function invalidModelEntry(layer: "global" | "inline"): string {
-  return `${layer} config model is invalid and was ignored`;
+  return `${layer} ${INVALID_MODEL}`;
 }
+
+/** The entry of a config resolved without the loader, which names the layer. */
+const INVALID_MODEL = "config model is invalid and was ignored";
 
 export function isInvalidModelEntry(entry: string): boolean {
   return (
+    entry === INVALID_MODEL ||
     entry === invalidModelEntry("global") ||
     entry === invalidModelEntry("inline")
   );
+}
+
+export function isInvalidModel(model: unknown): boolean {
+  return model !== undefined && !isProviderModelId(model);
+}
+
+/** `entries`, with one for an invalid `model` when they have none. */
+export function withInvalidModel(
+  entries: readonly string[],
+  model: unknown,
+): string[] {
+  return isInvalidModel(model) && !entries.some(isInvalidModelEntry)
+    ? [...entries, INVALID_MODEL]
+    : [...entries];
 }
 
 /** Stands in for the entry above once the file is fixed: `model` is read at
@@ -55,9 +73,7 @@ function invalidModel(
   raw: Record<string, unknown>,
   layer: "global" | "inline",
 ): string[] {
-  return raw.model === undefined || isProviderModelId(raw.model)
-    ? []
-    : [invalidModelEntry(layer)];
+  return isInvalidModel(raw.model) ? [invalidModelEntry(layer)] : [];
 }
 
 /** `systemOneProvider` is the one the merged trusted layers resolve to, so a

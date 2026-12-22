@@ -306,7 +306,7 @@ describe("config warnings reach stderr without degrading", () => {
 
   test("a relative auditPath is ignored and warned about, from either trusted layer", () => {
     const warning =
-      'auditPath "logs/a.jsonl" is not an absolute path or under ~/; using the default path';
+      'auditPath "logs/a.jsonl" does not name a file by an absolute path or one under ~/; using the default path';
     const raw = { auditPath: "logs/a.jsonl" };
     for (const layers of [{ global: raw }, { inline: raw }]) {
       const { config, warnings } = loadLayers(layers);
@@ -316,6 +316,35 @@ describe("config warnings reach stderr without degrading", () => {
       expect(warnings).toEqual([`permission-reviewer: ${warning}`]);
     }
   });
+
+  const INERT = {
+    systemOneEscalation: "reasoning-first",
+    systemOneDenialReview: true,
+    reviewBudgetMs: 5000,
+    systemOneProvider: { providerID: "gateway" },
+  };
+
+  test.each(["global", "inline"])(
+    "an invalid %s model is recorded once and gives no warning about the default model",
+    (layer) => {
+      const { config, warnings } = loadLayers({
+        [layer]: { ...INERT, model: "a/" },
+      });
+      const valid = loadLayers({ [layer]: { ...INERT, model: "a/b" } }).config;
+      expect(config.configDegraded).toEqual([
+        `${layer} config model is invalid and was ignored`,
+      ]);
+      const own = (valid.configWarnings ?? []).filter(
+        (warning) => !warning.includes("inactive"),
+      );
+      expect(own.length).toBeGreaterThan(0);
+      expect(valid.configWarnings?.length).toBe(own.length + 3);
+      expect(config.configWarnings).toEqual(own);
+      expect(
+        warnings.filter((line) => line.includes("model is invalid")),
+      ).toHaveLength(layer === "global" ? 1 : 0);
+    },
+  );
 
   test("an inert global setting warns", () => {
     const { config, warnings } = loadLayers({
