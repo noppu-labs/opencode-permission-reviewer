@@ -9,7 +9,10 @@ import {
   readAuditSummary,
   resolveAuditPath,
 } from "../src/modules/audit/services/audit.ts";
-import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
+import {
+  DEFAULT_CONFIG,
+  resolveConfig,
+} from "../src/modules/config/services/config.ts";
 import { redactSecrets } from "../src/utils/redact.ts";
 import { GITHUB_PAT_ALPHANUMERIC } from "./fixtures/synthetic-secrets.ts";
 import { defined, systemOneScores } from "./helpers.ts";
@@ -205,6 +208,12 @@ describe("audit path", () => {
     ).toBe(join(homedir(), "audit.jsonl"));
     expect(resolveAuditPath(DEFAULT_CONFIG)).toBe(
       join(homedir(), ".local/share/opencode/permission-reviewer-audit.jsonl"),
+    );
+  });
+
+  test("a relative path in the config leaves records on the default path", () => {
+    expect(resolveAuditPath(resolveConfig({ auditPath: "logs/a.jsonl" }))).toBe(
+      resolveAuditPath(DEFAULT_CONFIG),
     );
   });
 });

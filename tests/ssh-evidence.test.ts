@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import * as fsPromises from "node:fs/promises";
 import {
   chmod,
   mkdir,
@@ -334,19 +335,36 @@ describe("SSH evidence enrichment", () => {
     const directory = await fixture();
     const script = join(directory, "late.py");
     const command = `cat ${script} | ssh host 'python -'`;
-    const enrichment = enrichSshEvidence(
-      request({ patterns: [command], metadata: { command } }),
-      directory,
-      directory,
-      8_000,
+    // The file appears once the first lookup has failed, before the reader sees
+    // that failure, so no timer decides which attempt finds it.
+    const realRealpath = fsPromises.realpath;
+    let lookups = 0;
+    const realpathSpy = spyOn(fsPromises, "realpath").mockImplementation(
+      (async (path: string) => {
+        if (path !== script) return realRealpath(path);
+        lookups += 1;
+        try {
+          return await realRealpath(path);
+        } catch (error) {
+          await writeFile(script, 'print("created just in time")\n');
+          throw error;
+        }
+      }) as unknown as typeof fsPromises.realpath,
     );
-    setTimeout(() => {
-      void writeFile(script, 'print("created just in time")\n');
-    }, 25);
-    const result = await enrichment;
-    expect(result.audit[0]?.stdinStatus).toBe("included");
-    expect(result.preflightDenial).toBeUndefined();
-    expect(result.text).toContain("created just in time");
+    try {
+      const result = await enrichSshEvidence(
+        request({ patterns: [command], metadata: { command } }),
+        directory,
+        directory,
+        8_000,
+      );
+      expect(lookups).toBe(2);
+      expect(result.audit[0]?.stdinStatus).toBe("included");
+      expect(result.preflightDenial).toBeUndefined();
+      expect(result.text).toContain("created just in time");
+    } finally {
+      realpathSpy.mockRestore();
+    }
   });
 
   test("blocks sensitive paths and symlinks escaping the workspace", async () => {

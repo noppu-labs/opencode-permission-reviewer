@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   reviewConfig,
   reviewConfigHash,
@@ -14,9 +16,18 @@ import {
   resolveConfig,
   reviewBudgetMs,
 } from "../src/modules/config/services/config.ts";
-import type { LiveSettingsSource } from "../src/modules/config/services/live-settings-source.ts";
+import {
+  createLiveSettingsSource,
+  type LiveSettingsSource,
+} from "../src/modules/config/services/live-settings-source.ts";
+import {
+  loadResolvedConfig,
+  setGlobalConfigPathForTests,
+} from "../src/modules/config/services/loader.ts";
+import type { ReviewUiStatus } from "../src/modules/status/models/ui-protocol.ts";
 import { decision } from "./helpers.ts";
 import { until } from "./poll-until.ts";
+import { captureWarnings, tempDir } from "./trust-hardening/trust-fixtures.ts";
 import {
   type FixtureOptions,
   lifecycle,
@@ -145,6 +156,155 @@ test("a failure to read the live settings fails the review safe instead of rejec
   expect(record).toMatchObject({
     outcome: "deny",
     decisionSource: "failure-safe",
+  });
+});
+
+interface Seen {
+  effect: string | undefined;
+  reviews: number;
+  record: Record<string, unknown> | undefined;
+  shown: unknown;
+}
+
+/** The global file's text is replaced, deleted, or left while the load throws. */
+type FileStep = { model: string } | "malformed" | "deleted" | "load-throws";
+
+const FILE_TEXT = { malformed: "{ nope", "load-throws": "{}" } as const;
+
+function applyStep(path: string, step: FileStep): void {
+  if (step === "deleted") rmSync(path);
+  else
+    writeFileSync(
+      path,
+      typeof step === "string" ? FILE_TEXT[step] : JSON.stringify(step),
+    );
+}
+
+function seenPerModel(models: readonly string[]): Promise<Seen[]> {
+  return seenPerStep(models.map((model) => ({ model })));
+}
+
+/** What an approvable request gives with the global file as each of `steps`
+ *  leaves it: the first is there at startup, the others are edits of the same
+ *  session. */
+async function seenPerStep(steps: readonly FileStep[]): Promise<Seen[]> {
+  const directory = tempDir("v2-model-fix-");
+  const path = join(directory, "global.jsonc");
+  const { restore } = captureWarnings();
+  setGlobalConfigPathForTests(path);
+  let failing = false;
+  try {
+    applyStep(path, steps[0] ?? "malformed");
+    const load = (): ReviewerConfig => {
+      if (failing) throw new Error("load failed");
+      return loadResolvedConfig({}, directory);
+    };
+    const startup = load();
+    const { model, configDegraded } = startup;
+    const statuses: Pick<ReviewUiStatus, "model" | "variant">[] = [];
+    const harness = await start({
+      config: { model, ...(configDegraded ? { configDegraded } : {}) },
+      liveSettings: createLiveSettingsSource(
+        load,
+        [{ label: "global", path }],
+        () => startup,
+      ),
+      emit: async (name: string, payload: unknown): Promise<void> => {
+        if (name === "review.updated")
+          statuses.push((payload as { status: (typeof statuses)[0] }).status);
+      },
+    });
+    const seen: Seen[] = [];
+    for (const [index, step] of steps.entries()) {
+      if (index > 0) applyStep(path, step);
+      failing = step === "load-throws";
+      const input = harness.input();
+      await harness.evaluate(input);
+      const records = await auditRecords(harness, index + 1);
+      await until(() => statuses.length >= 2, "both statuses");
+      seen.push({
+        effect: input.effect,
+        reviews: harness.reviews(),
+        record: records[index],
+        shown: statuses
+          .splice(0)
+          .map((status) => `${status.model} / ${status.variant}`),
+      });
+    }
+    return seen;
+  } finally {
+    restore();
+    setGlobalConfigPathForTests(undefined);
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+const NOT_SHOWN = ["no model / none", "no model / none"];
+
+test("a model invalid at startup is never reviewed for, before or after the file is fixed", async () => {
+  const [broken, fixed] = await seenPerModel(["a/", "corrected/model"]);
+  for (const seen of [broken, fixed]) {
+    expect(seen).toMatchObject({
+      effect: "ask",
+      reviews: 0,
+      shown: NOT_SHOWN,
+      record: { decisionSource: "deterministic-policy" },
+    });
+    expect(seen?.record).not.toHaveProperty("reviewerModel");
+  }
+  expect(broken?.record?.reason).toContain("model is invalid");
+  expect(fixed?.record?.reason).toContain("restart OpenCode");
+});
+
+test("a running session whose file gets an invalid model asks until it is fixed", async () => {
+  const [valid, broken, fixed] = await seenPerModel(["a/b", "a/", "a/b"]);
+  const shown = ["a/b / medium", "a/b / medium"];
+  const record = { reviewerModel: "a/b" };
+  expect(valid).toMatchObject({ effect: "allow", reviews: 1, shown, record });
+  expect(broken).toMatchObject({ effect: "ask", reviews: 1, shown: NOT_SHOWN });
+  expect(broken?.record).not.toHaveProperty("reviewerModel");
+  expect(fixed).toMatchObject({ effect: "allow", reviews: 2, shown, record });
+});
+
+test("an invalid model still keeps the reviewer off once the file is lost or cannot be loaded", async () => {
+  const seen = await seenPerStep([
+    { model: "a/b" },
+    { model: "a/" },
+    "malformed",
+    "deleted",
+    { model: "bad" },
+    "load-throws",
+    { model: "a/b" },
+  ]);
+  expect(seen.map(({ effect, reviews }) => [effect, reviews])).toEqual([
+    ["allow", 1],
+    ["ask", 1],
+    ["ask", 1],
+    ["ask", 1],
+    ["ask", 1],
+    ["ask", 1],
+    ["allow", 2],
+  ]);
+  for (const { shown, record } of seen.slice(1, -1)) {
+    expect(shown).toEqual(NOT_SHOWN);
+    expect(record?.reason).toContain("model is invalid");
+  }
+});
+
+test("the status RPC names no reviewer while the model is invalid", async () => {
+  const live = editable({ model: "a/b", variant: "high" });
+  const harness = await start(live.options);
+  expect(await harness.rpc.status()).toMatchObject({
+    model: "a/b",
+    variant: "high",
+  });
+  live.set({
+    configDegraded: ["global config model is invalid and was ignored"],
+  });
+  expect(await harness.rpc.status()).toMatchObject({
+    model: "no model",
+    variant: "none",
+    settings: { model: "a/b" },
   });
 });
 

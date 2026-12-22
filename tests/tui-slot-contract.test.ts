@@ -424,6 +424,26 @@ describe("tui config comes from the server's view", () => {
     }
   });
 
+  test("the placeholder names no model when the configured one is invalid", async () => {
+    pinGlobalConfig({ model: "a/" });
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const asked = spyOn(ReviewUiState.prototype, "asked");
+    try {
+      const captured = await captureOverlay();
+      fire(captured, "permission.asked", {
+        type: "permission.asked",
+        properties: request(),
+      });
+      expect(asked.mock.results[0]?.value).toMatchObject({
+        model: "no model",
+        variant: "none",
+      });
+    } finally {
+      asked.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
   test("the placeholder budget ignores an inline escalationReviewer the server drops", async () => {
     pinGlobalConfig({ timeoutMs: 90_000 });
     const asked = spyOn(ReviewUiState.prototype, "asked");

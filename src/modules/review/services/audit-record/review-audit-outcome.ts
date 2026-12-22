@@ -5,6 +5,18 @@
 import type { ReviewExecutionResult } from "../../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../../kernel/reviewer-config.ts";
 import type { ReviewAuditRecord } from "../../../audit/models/audit-record.ts";
+import { noModelReason } from "../../../config/services/trusted-degradation.ts";
+
+export function reviewerModelField(
+  result: Pick<ReviewExecutionResult, "reviewerModel">,
+  config: Pick<ReviewerConfig, "model" | "configDegraded">,
+): Pick<ReviewAuditRecord, "reviewerModel"> {
+  if (result.reviewerModel !== undefined)
+    return { reviewerModel: result.reviewerModel };
+  return noModelReason(config) === undefined
+    ? { reviewerModel: config.model }
+    : {};
+}
 
 export function escalationFields(
   result: ReviewExecutionResult,

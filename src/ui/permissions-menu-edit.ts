@@ -13,9 +13,13 @@ import { acceptedWarnings } from "./permissions-menu-preview.ts";
 import { onOff } from "./permissions-menu-rows.ts";
 import { type PanelMenuDeps, savePanel } from "./permissions-menu-save.ts";
 import {
+  describeMove,
+  holdsValue,
+  isStored,
   type RowSpec,
   rowTitle,
   type Section,
+  type StoredPanel,
   valueText,
 } from "./permissions-menu-sections.ts";
 
@@ -79,25 +83,16 @@ async function pick(
   deps: PanelMenuDeps,
   spec: RowSpec,
   keySpec: KeySpec,
-  file: PanelSettings,
+  file: StoredPanel,
 ): Promise<PanelChoice | undefined> {
-  const stored = file[spec.key];
-  if (keySpec.optional === true && stored !== undefined) {
+  const stored = file.settings[spec.key];
+  if (keySpec.optional === true && isStored(spec.key, file)) {
     const action = await changeOrRemove(deps, spec);
     if (action === undefined) return undefined;
     if (action === "unset") return { kind: "unset" };
   }
   const value = await pickValue(deps, spec, keySpec, stored);
   return value === undefined ? undefined : { kind: "set", value };
-}
-
-function describeMove(
-  spec: RowSpec,
-  file: PanelSettings,
-  edit: PanelEdit,
-): string {
-  const to = edit.kind === "set" ? valueText(edit.value) : "not set";
-  return `${spec.label} would change from ${valueText(file[spec.key])} to ${to}.`;
 }
 
 /** The stored settings the edit was confirmed against, read fresh because the
@@ -118,7 +113,7 @@ async function confirmedAgainstFile(
     });
     return undefined;
   }
-  if (edit.kind === "set" && fresh.settings[edit.key] === edit.value) {
+  if (edit.kind === "set" && holdsValue(fresh, edit)) {
     deps.toast({
       variant: "success",
       message: `${spec.label} is already ${valueText(edit.value)}. Nothing was changed.`,
@@ -129,7 +124,7 @@ async function confirmedAgainstFile(
   if (warning === undefined) return fresh.settings;
   const confirmed = await deps.dialog.confirm({
     title: `Change ${spec.label.toLowerCase()}?`,
-    message: `${describeMove(spec, fresh.settings, edit)} ${warning}`,
+    message: `${describeMove(spec, fresh, edit)} ${warning}`,
   });
   return confirmed === true ? fresh.settings : undefined;
 }
@@ -140,7 +135,7 @@ async function editPanelRow(
   deps: PanelMenuDeps,
   spec: RowSpec,
   running: PanelSettings | undefined,
-  file: PanelSettings,
+  file: StoredPanel,
 ): Promise<void> {
   const choice = await pick(deps, spec, PANEL_KEYS[spec.key], file);
   if (choice === undefined) return;
@@ -182,13 +177,13 @@ export async function openSection(
     const key = await deps.dialog.select<PanelKey>({
       title: section.title,
       options: section.rows.map((spec) => ({
-        title: rowTitle(spec, running, file.settings),
+        title: rowTitle(spec, running, file),
         value: spec.key,
         ...(spec.hint === undefined ? {} : { description: spec.hint }),
       })),
     });
     const spec = section.rows.find((row) => row.key === key);
     if (spec === undefined) return;
-    await editPanelRow(deps, spec, running, file.settings);
+    await editPanelRow(deps, spec, running, file);
   }
 }

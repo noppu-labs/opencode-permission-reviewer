@@ -46,7 +46,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/synthetic-parts.ts":
     "d57f10540a5b243a4da49f3dc72deb71d307d322",
   "src/modules/config/services/config.ts":
-    "0506ee2574b8de5a26aa3ce9ca51328a611904f0",
+    "1c6a325b566d84d4776350292e59d846ffdee272",
   "src/modules/config/models/config-fields.ts":
     "fc5d43ec9c4c4607d5553af79b11006c956592da",
   "src/modules/config/models/config-knobs.ts":
@@ -58,13 +58,15 @@ export const PINNED_BLOBS = {
   "src/modules/policy/config-rule-condition.ts":
     "715b0c26ea736ec7c3a2c49196ec36e9d22ec51f",
   "src/modules/config/services/system-one-routing.ts":
-    "ff8edee9ed07a153f350f2d79be2348d9240801e",
+    "99a3fa322345f407b834b588beb46b9cc94c996d",
   "src/modules/config/services/reviewer-model.ts":
-    "3f1c8b768dd02e6c0a1a322db00475e6348ade06",
+    "5600adb083785140a332f6c9546a904a869ea727",
+  "src/modules/config/models/openrouter-response.ts":
+    "f6f3aebbe572b086c6516f8b4aedc3b0f515887a",
   "src/modules/config/models/system-one-provider-config.ts":
-    "391f1f937057c6861680d89587730f3803883b94",
+    "b8247fa905d269ac395ccb192b961606e24ad1ca",
   "src/modules/config/models/system-one-providers.ts":
-    "743fa42353c0879a16a75be46de65ce48c3082a7",
+    "2313c78aa6b0109d0f29bd66b5040d70a023c249",
   "src/modules/decision/decision.ts":
     "5be4072b5621cefb276291d866089364df31cdc7",
   "src/utils/is-record.ts": "e659b433eacbe23c2a76e43b22c02be146df74ba",
@@ -81,7 +83,7 @@ export const PINNED_BLOBS = {
   "src/modules/decision/escalation.ts":
     "e9a41ff84b4127a30e08d4582a57a4b2531c4dcd",
   "src/modules/review/services/review-engine.ts":
-    "3cf6ab2a3cff45e29ddcd9c3a6a9eff5dcee47d5",
+    "c76128b1a334097c139f3388df31aa00fabbd321",
   "src/modules/review/services/review-result-gates.ts":
     "d9fef32d812ba90ee99ea570412eddd5fb8fc690",
   "src/modules/review/services/protected-config.ts":

@@ -10,6 +10,10 @@ import type {
 import type { BrakeSettingsEdit } from "../src/modules/config/services/brake-settings-file.ts";
 import { resolvePanelSettings } from "../src/modules/config/services/panel-settings.ts";
 import type { ProviderEdit } from "../src/modules/config/services/provider-edit.ts";
+import {
+  readSettingsFile,
+  writeSetting,
+} from "../src/modules/config/services/settings-file.ts";
 import type { StoredProvider } from "../src/modules/config/services/settings-file-io.ts";
 import {
   openPermissionsMenu,
@@ -41,6 +45,8 @@ export interface Script {
   panelFiles?: Array<ReturnType<PermissionsMenuDeps["readPanel"]>>;
   /** What a panel write answers; the file's settings with the edit by default. */
   panelWriteResult?: Awaited<ReturnType<PermissionsMenuDeps["writePanel"]>>;
+  /** Reads and writes this real config file instead of the scripted panel. */
+  path?: string;
   warnings?: string[];
   /** What a panel preview answers instead of `warnings`. */
   panelPreview?: Awaited<ReturnType<PermissionsMenuDeps["previewPanel"]>>;
@@ -122,6 +128,9 @@ export function harness(script: Script = {}): Harness {
         : [PANEL])),
   ];
   const files = [...(script.panelFiles ?? [])];
+  const scriptedPanel = (): ReturnType<PermissionsMenuDeps["readPanel"]> =>
+    (files.length > 1 ? files.shift() : files[0]) ??
+    script.panelFile ?? { status: "ok", settings: PANEL };
   let serverCalls = 0;
   let reads = 0;
   const deps = {
@@ -151,11 +160,14 @@ export function harness(script: Script = {}): Harness {
       return script.writeResult ?? { ok: true, settings: settings() };
     },
     readPanel: () =>
-      (files.length > 1 ? files.shift() : files[0]) ??
-      script.panelFile ?? { status: "ok", settings: PANEL },
+      script.path === undefined
+        ? scriptedPanel()
+        : readSettingsFile(script.path),
     writePanel: async (edit: PanelEdit, expected?: PanelSettings) => {
       panelWrites.push(edit);
       panelExpected.push(expected);
+      if (script.path !== undefined)
+        return writeSetting(script.path, edit, expected);
       const stored =
         script.panelFile?.status === "error"
           ? PANEL

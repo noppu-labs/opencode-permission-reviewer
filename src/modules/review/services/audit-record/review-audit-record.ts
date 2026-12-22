@@ -23,6 +23,7 @@ import {
   configWarningsField,
   escalationFields,
   outcomeFields,
+  reviewerModelField,
 } from "./review-audit-outcome.ts";
 
 export type AuditRecordScope = Pick<
@@ -82,7 +83,7 @@ export function buildReviewAuditRecord(
     promptVersion: REVIEWER_PROMPT_VERSION,
     decisionSource,
     actionHash: hash,
-    reviewerModel: result.reviewerModel ?? scope.config.model,
+    ...reviewerModelField(result, scope.config),
     ...escalationFields(result),
     timestamp: new Date().toISOString(),
     durationMs: Math.max(0, Date.now() - startedAt),

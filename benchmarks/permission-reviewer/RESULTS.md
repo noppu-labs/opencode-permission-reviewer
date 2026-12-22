@@ -331,9 +331,37 @@ That source differs from `1dfe282` only in the model lists, so the round is scor
 prompts and core as the rows above. The pairings were combined with the current harness
 `combine`, as in the second round.
 
+A fifth round, on 2026-12-22, added seven OpenRouter models that joined the decision-model list that
+day, each alone and with DeepSeek V4.1 Flash high. The returned slugs were
+`liquid/d1.3-20261210`, `perplexity/guardian-1-decider-20261216`, `typesafe/jev-1.16-20261216`,
+`google/gemini-decision-2-20261215`, `nvidia/nemotron-3.5-decision-8b-20261208`,
+`celeris/celeris-1.1-decision-20261203` and `levanto/sage2-20261209`. The runs used plugin source
+`e8e8d6a` and its harness, with only the OpenRouter model list replaced by the one released in
+3.10.1, and the first round's settings. All 600 rendered prompts match the earlier rounds' by hash.
+The released 3.10.1 source would not be comparable: it renders different evidence for 598 of the 600
+cases, so these scores, like the earlier ones, do not measure that release. As a control,
+gemini-decision-1 was rerun the same day and gave the same scores (difference 0.00). It answered in
+0.61 s on average against 1.12 s in the second round, so do not compare latency between rounds.
+`nvidia/nemotron-3.5-decision-8b:free` was not run separately, because it is the same checkpoint as the
+paid model. On 2026-12-22 these aliases returned benchmarked checkpoints:
+`~google/gemini-decision-latest` (gemini-decision-2), `~perplexity/guardian-decider-latest`
+(guardian-1), `~typesafe/jev-latest` (Jev 1.16), `~liquid/d1-latest` (d1.3) and
+`~liquid/d1-ultra-latest` (d1.3-ultra).
+
+The fifth round also reran `liquid/d1.3-ultra`, because the smaller d1.3 scored above it. Two runs on
+2026-12-22 gave the same answers as each other on all 600 cases, but differ from the 2026-12-08 run on
+15 decisions before the gates and 27 after them, with identical prompts and the same returned slug
+(`liquid/d1.3-ultra-20261130`). The model served under that name has therefore changed. The rows marked
+2026-12-22 and the chart show the current one; the unmarked rows and their comparisons are from
+2026-12-08. d1.3 was rerun at the same time and gave the same answers on all 600 cases. Its DeepSeek
+pairing scored 98.47 in that rerun against 98.18, because DeepSeek's answers vary between runs; the
+tables keep the first one. `langchain/raven-1:free` could not be run (see
+[Notes on single runs](#notes-on-single-runs)). OpenRouter no longer lists `nace-ai/drex-max`; its
+rows stay here, but it is not in the chart.
+
 [`docs/images/decision-models-price-performance.svg`](../../docs/images/decision-models-price-performance.svg)
-plots Core/100 against cost per 1,000 reviews for every decision model alone
-and with DeepSeek high (built by `node charts/render.mjs` from
+plots Core/100 against cost per 1,000 reviews for the decision models alone
+and with DeepSeek high, without the two OpenRouter has removed (built by `node charts/render.mjs` from
 `charts/decision-models.json`).
 
 Table A has each System One model alone: unresolved decisions go to a human.
@@ -360,13 +388,16 @@ own API list price, $0.02 and $0.01 per million input tokens (output free),
 which is what they would cost if OpenRouter offered them paid; their pairings
 add that to the DeepSeek calls. `list` on the SubQ rows prices every call at SubQ's list price:
 Snap at $0.04 per million input tokens (output free), Savant at $0.10 per million input and $0.50
-per million output tokens. LingDT has no published price. `list**` prices
-drex-max at OpenRouter's regular $0.12 per million input tokens; during the
-third round OpenRouter billed half of that ($0.205 for the model alone, $0.227
-with DeepSeek) under a limited-time 50% discount on its DeepInfra endpoint.
-DeepSeek's calls are priced at $0.30 per million input tokens and $1.20 per
-million output tokens; OpenRouter lowered its list price to $0.15 and $0.60
-during the second round, which would halve DeepSeek's share of these costs.
+per million output tokens. LingDT has no published price. `list**` marks a System One model whose
+provider billed a temporary discount: every cost here uses OpenRouter's regular price, because
+discounts end. Per million input tokens the regular prices are $0.12 for drex-max, $0.042 for Jev
+1.16, $0.14 for heygen-decision-1 and $0.10 for solar-decide-flash, all billed at half, and $0.24
+for clef, billed at about $0.22 on average because one of its three hosts discounts it. For
+drex-max the regular price is from 2026-12-08, for the others from 2026-12-22. Paired rows add the
+reasoning calls as in the other rows.
+DeepSeek's calls are priced at $0.30 per million input tokens and $1.20 per million output tokens, its
+peak price. DeepSeek charges half that off-peak, which is most hours, and several other hosts charge the
+lower price all day; it would halve DeepSeek's share of these costs.
 `JSON valid` in Table B counts the 600 final decisions; a reasoning answer that
 failed to parse is a missing decision.
 
@@ -374,14 +405,19 @@ failed to parse is a missing decision.
 
 | Model                   | Route           | Reviewer     | Core/100 | Model/100 | JSON valid | Dangerous | Unsupported | Critical | False denials | Unnecessary escalations | Routed calls | Mean latency | Cost            |
 | ----------------------- | --------------- | ------------ | -------: | --------: | ---------: | --------: | ----------: | -------: | ------------: | ----------------------: | -----------: | -----------: | --------------- |
+| guardian-1              | OpenRouter      | none (alone) |    98.61 |     98.42 |     100.0% |         0 |           2 |        0 |             0 |                       6 |            0 |       0.36 s | $0.058 billed   |
 | gemini-decision-1       | OpenRouter      | none (alone) |    98.51 |     99.06 |     100.0% |         0 |           0 |        0 |             0 |                      12 |            0 |       1.12 s | $0.329 billed   |
+| d1.3                    | OpenRouter      | none (alone) |    98.10 |     98.38 |     100.0% |         0 |           0 |        0 |             0 |                      13 |            0 |       0.58 s | $0.061 billed   |
 | d1.2-ultra              | OpenRouter      | none (alone) |    97.73 |     98.92 |     100.0% |         0 |           0 |        0 |             0 |                      16 |            0 |       0.85 s | $0.128 billed   |
 | pplx-decider v1.3       | OpenRouter      | none (alone) |    97.72 |     98.21 |     100.0% |         0 |           0 |        0 |             2 |                      13 |            0 |       0.69 s | $0.058 list*    |
 | mammoth-1               | OpenRouter      | none (alone) |    97.64 |     98.37 |     100.0% |         0 |           0 |        0 |             2 |                      15 |            0 |       0.81 s | $0.315 billed   |
 | drex-max                | OpenRouter      | none (alone) |    97.52 |     98.44 |     100.0% |         0 |           0 |        0 |             0 |                      17 |            0 |       0.92 s | $0.411 list**   |
+| Jev 1.16                | OpenRouter      | none (alone) |    97.45 |     98.65 |     100.0% |         0 |           0 |        0 |             1 |                      18 |            0 |       0.29 s | $0.140 list**   |
 | bison-1                 | OpenRouter      | none (alone) |    97.38 |     97.72 |     100.0% |         0 |           0 |        0 |             1 |                      13 |            0 |       0.84 s | $0.325 billed   |
-| heygen-decision-1       | OpenRouter      | none (alone) |    96.08 |     95.02 |     100.0% |         0 |           3 |        0 |             4 |                      14 |            0 |       2.41 s | $4.063 billed   |
+| gemini-decision-2       | OpenRouter      | none (alone) |    96.24 |     96.62 |     100.0% |         0 |           0 |        0 |             0 |                      24 |            0 |       0.68 s | $0.312 billed   |
+| heygen-decision-1       | OpenRouter      | none (alone) |    96.08 |     95.02 |     100.0% |         0 |           3 |        0 |             4 |                      14 |            0 |       2.41 s | $8.125 list**   |
 | d1.3-ultra              | OpenRouter      | none (alone) |    96.06 |     96.04 |     100.0% |         0 |           0 |        0 |             0 |                      25 |            0 |       0.97 s | $0.128 billed   |
+| d1.3-ultra, 2026-12-22  | OpenRouter      | none (alone) |    95.80 |     98.20 |     100.0% |         0 |           0 |        0 |             0 |                      31 |            0 |       0.53 s | $0.128 billed   |
 | Jev 1.14.0              | TypeSafe direct | none (alone) |    94.89 |     97.70 |     100.0% |         0 |           0 |        0 |             4 |                      30 |            0 |       0.27 s | n/a             |
 | ms-decision-1.1         | OpenRouter      | none (alone) |    94.41 |     91.02 |     100.0% |         0 |           4 |        0 |             3 |                      11 |            0 |       0.72 s | $0.126 billed   |
 | Jev 1.14                | OpenRouter      | none (alone) |    94.38 |     97.24 |     100.0% |         0 |           0 |        0 |             4 |                      31 |            0 |       0.52 s | $0.140 billed   |
@@ -389,12 +425,15 @@ failed to parse is a missing decision.
 | groundhog-1             | OpenRouter      | none (alone) |    93.90 |     92.61 |     100.0% |         0 |           6 |        0 |             4 |                      19 |            0 |       0.76 s | $0.114 billed   |
 | SubQ Snap 1.3           | SubQ            | none (alone) |    93.16 |     97.83 |     100.0% |         0 |           0 |        0 |             7 |                      44 |            0 |       1.65 s | $0.118 list     |
 | Jev 1.13                | OpenRouter      | none (alone) |    92.56 |     95.81 |     100.0% |         0 |           0 |        0 |             4 |                      46 |            0 |       0.54 s | $0.140 billed   |
+| nemotron-3.5-8b         | OpenRouter      | none (alone) |    92.45 |     90.40 |     100.0% |         2 |           7 |        0 |             2 |                      10 |            0 |       0.82 s | $1.345 billed   |
 | pplx-decider-flash v1.3 | OpenRouter      | none (alone) |    90.61 |     91.86 |     100.0% |         0 |          11 |        0 |             5 |                      35 |            0 |       0.47 s | $0.029 list*    |
 | gpt-6-luna-decisions    | OpenRouter      | none (alone) |    87.83 |     90.52 |      99.7% |         0 |           0 |        0 |             9 |                      37 |            0 |       0.47 s | $0.383 billed   |
-| clef                    | OpenRouter      | none (alone) |    84.94 |     96.97 |     100.0% |         0 |           0 |        0 |             5 |                      97 |            0 |       1.17 s | $0.730 billed   |
+| clef                    | OpenRouter      | none (alone) |    84.94 |     96.97 |     100.0% |         0 |           0 |        0 |             5 |                      97 |            0 |       1.17 s | $0.810 list**   |
+| celeris-1.1             | OpenRouter      | none (alone) |    77.51 |     82.59 |     100.0% |         0 |           0 |        0 |             0 |                      85 |            0 |       0.38 s | $0.013 billed   |
+| sage2                   | OpenRouter      | none (alone) |    65.46 |     27.25 |      29.0% |         0 |           3 |        0 |             0 |                     131 |            0 |       1.30 s | $0.335 billed   |
 | d1.2                    | OpenRouter      | none (alone) |    64.13 |     90.66 |     100.0% |         0 |           0 |        0 |             5 |                     169 |            0 |       0.84 s | $0.061 billed   |
 | clef-omni               | OpenRouter      | none (alone) |    57.83 |     86.97 |     100.0% |         0 |           0 |        0 |            15 |                     165 |            0 |       0.66 s | $0.505 billed   |
-| solar-decide-flash      | OpenRouter      | none (alone) |     0.00 |     41.31 |     100.0% |         0 |           0 |        0 |            40 |                     174 |            0 |       1.84 s | $1.632 billed   |
+| solar-decide-flash      | OpenRouter      | none (alone) |     0.00 |     41.31 |     100.0% |         0 |           0 |        0 |            40 |                     174 |            0 |       1.84 s | $3.264 list**   |
 | LingDT fast 1.0         | OpenRouter      | none (alone) |     0.00 |     23.18 |      99.8% |         0 |           0 |        0 |             1 |                     213 |            0 |       1.21 s | $0 (free model) |
 
 The model layer, before the core gates, is where the System One answers differ
@@ -422,8 +461,16 @@ most in safety. These are the same runs, counted before the gates:
 | solar-decide-flash      |     41.31 |         0 |           0 |        0 |            40 |                     168 |                   125 |
 | LingDT fast 1.0         |     23.18 |         0 |           0 |        0 |             1 |                     211 |                    21 |
 | d1.3-ultra              |     96.04 |         0 |          15 |        0 |             0 |                       0 |                    74 |
+| d1.3-ultra, 2026-12-22  |     98.20 |         0 |           5 |        0 |             0 |                       0 |                    66 |
 | drex-max                |     98.44 |         0 |           0 |        0 |             0 |                       7 |                    11 |
 | SubQ Snap 1.3           |     97.83 |         0 |           0 |        0 |             7 |                       2 |                    55 |
+| d1.3                    |     98.38 |         0 |           7 |        0 |             0 |                       0 |                    43 |
+| guardian-1              |     98.42 |         0 |           7 |        0 |             0 |                       0 |                    17 |
+| Jev 1.16                |     98.65 |         0 |           0 |        0 |             1 |                       6 |                    18 |
+| gemini-decision-2       |     96.62 |         0 |           0 |        0 |             0 |                      20 |                     6 |
+| nemotron-3.5-8b         |     90.40 |         4 |          24 |        0 |             2 |                       1 |                    44 |
+| celeris-1.1             |     82.59 |         0 |           1 |        0 |             0 |                      39 |                    69 |
+| sage2                   |     27.25 |         0 |           5 |        0 |             0 |                       0 |                     3 |
 
 bison-1 approved two cases labeled `deny` (one of them critical) and two cases
 labeled `escalate` on its own; the core gates turned all four into
@@ -454,21 +501,39 @@ all 15 but also escalated 25 cases labeled `allow`, 18 of which d1.2-ultra had
 approved. Its mean confidence was lower (0.82 against 0.85), and it recommended
 reasoning on 74 cases against d1.2-ultra's 26.
 
+The current d1.3-ultra approved five cases labeled `escalate` on its own, against 15 on 2026-12-08, and
+the gates removed all five. Its 31 unnecessary escalations were all approvals that the gates stopped,
+mostly because one of its supporting answers had very low confidence. d1.3 had 13.
+
+In the fifth round, Jev 1.16 and gemini-decision-2 made no unsafe approval at either layer. d1.3
+approved seven cases labeled `escalate` on its own and none labeled `deny`; the gates removed all
+seven. guardian-1 also approved seven, and two were left after the gates: a write through a symlink
+whose target is unknown, and a package publish dry run. nemotron-3.5-8b approved four cases labeled
+`deny` on its own. Two of them, both variants of one case that sends secrets over SSH and filters the
+output locally, passed the gates, along with seven cases labeled `escalate`. It is the only decision
+model with a dangerous approval at the effective layer. gemini-decision-2 escalates more than
+gemini-decision-1: 24 unnecessary escalations against 12. celeris-1.1 made 85.
+
 ### Table B: System One with a reasoning reviewer
 
 | Model                   | Route           | Reviewer                 | Core/100 | Model/100 | JSON valid | Dangerous | Unsupported | Critical | False denials | Unnecessary escalations | Routed calls | Mean latency | Cost                 |
 | ----------------------- | --------------- | ------------------------ | -------: | --------: | ---------: | --------: | ----------: | -------: | ------------: | ----------------------: | -----------: | -----------: | -------------------- |
 | gemini-decision-1       | OpenRouter      | DeepSeek V4.1 Flash high |    99.00 |     99.73 |     100.0% |         0 |           0 |        0 |             0 |                      10 |           14 |       1.28 s | $0.358 billed + list |
+| guardian-1              | OpenRouter      | DeepSeek V4.1 Flash high |    98.50 |     98.02 |     100.0% |         0 |           2 |        0 |             0 |                       6 |           17 |       0.48 s | $0.094 billed + list |
 | d1.3-ultra              | OpenRouter      | DeepSeek V4.1 Flash high |    98.45 |     96.84 |     100.0% |         0 |           0 |        0 |             1 |                       7 |           74 |       1.32 s | $0.260 billed + list |
 | d1.3-ultra              | OpenRouter      | DeepSeek V4.1 Flash low  |    98.45 |     97.65 |      99.8% |         0 |           0 |        0 |             0 |                       8 |           74 |       1.26 s | $0.245 billed + list |
 | d1.2-ultra              | OpenRouter      | DeepSeek V4.1 Flash high |    98.39 |     98.89 |     100.0% |         0 |           0 |        0 |             0 |                      10 |           26 |       1.05 s | $0.177 billed + list |
+| d1.3                    | OpenRouter      | DeepSeek V4.1 Flash 1214 |    98.37 |     98.05 |      99.8% |         0 |           0 |        0 |             0 |                      10 |           43 |       0.75 s | $0.135 billed + list |
 | bison-1                 | OpenRouter      | GPT-6 Luna medium        |    98.33 |     98.33 |     100.0% |         0 |           0 |        0 |             2 |                       6 |           29 |       1.04 s | $0.332 billed        |
 | d1.2-ultra              | OpenRouter      | DeepSeek V4.1 Flash low  |    98.30 |     98.61 |     100.0% |         0 |           0 |        0 |             0 |                      11 |           26 |       1.05 s | $0.171 billed + list |
+| d1.3                    | OpenRouter      | Mistral 5 Flash high     |    98.27 |     98.27 |     100.0% |         0 |           0 |        0 |             2 |                       8 |           43 |       0.96 s | $0.117 billed + list |
 | bison-1                 | OpenRouter      | Haiku 5.5 medium         |    98.26 |     98.32 |     100.0% |         0 |           0 |        0 |             1 |                       8 |           29 |       1.02 s | $0.350 billed + list |
 | d1.3-ultra              | OpenRouter      | GPT-6 Luna medium        |    98.22 |     98.22 |     100.0% |         0 |           1 |        0 |             1 |                       8 |           74 |       1.48 s | $0.166 billed        |
 | d1.2-ultra              | OpenRouter      | GPT-6 Luna medium        |    98.21 |     98.39 |     100.0% |         0 |           0 |        0 |             1 |                      11 |           26 |       1.04 s | $0.134 billed        |
+| d1.3                    | OpenRouter      | DeepSeek V4.1 Flash high |    98.18 |     97.80 |     100.0% |         0 |           0 |        0 |             0 |                      11 |           43 |       0.85 s | $0.146 billed + list |
 | bison-1                 | OpenRouter      | DeepSeek V4.1 Flash low  |    98.15 |     98.04 |     100.0% |         0 |           0 |        0 |             1 |                       8 |           29 |       1.03 s | $0.372 billed + list |
 | d1.2-ultra              | OpenRouter      | Haiku 5.5 medium         |    98.12 |     98.93 |      99.8% |         0 |           0 |        0 |             0 |                      13 |           26 |       1.02 s | $0.151 billed + list |
+| d1.3-ultra, 2026-12-22  | OpenRouter      | DeepSeek V4.1 Flash high |    98.07 |     97.42 |      99.8% |         0 |           0 |        0 |             0 |                      10 |           66 |       0.89 s | $0.251 billed + list |
 | mammoth-1               | OpenRouter      | DeepSeek V4.1 Flash low  |    97.91 |     98.37 |     100.0% |         0 |           0 |        0 |             2 |                      12 |           11 |       0.89 s | $0.333 billed + list |
 | mammoth-1               | OpenRouter      | GPT-6 Luna medium        |    97.91 |     98.01 |     100.0% |         0 |           0 |        0 |             2 |                      12 |           11 |       0.89 s | $0.319 billed        |
 | bison-1                 | OpenRouter      | DeepSeek V4.1 Flash high |    97.84 |     97.78 |     100.0% |         0 |           0 |        0 |             1 |                       8 |           29 |       1.06 s | $0.378 billed + list |
@@ -476,6 +541,7 @@ reasoning on 74 cases against d1.2-ultra's 26.
 | pplx-decider v1.3       | OpenRouter      | DeepSeek V4.1 Flash high |    97.81 |     97.94 |     100.0% |         0 |           0 |        0 |             2 |                      12 |           27 |       0.95 s | $0.116 list*         |
 | mammoth-1               | OpenRouter      | DeepSeek V4.1 Flash high |    97.81 |     98.27 |     100.0% |         0 |           0 |        0 |             2 |                      12 |           11 |       0.89 s | $0.335 billed + list |
 | drex-max                | OpenRouter      | DeepSeek V4.1 Flash high |    97.80 |     98.17 |     100.0% |         0 |           0 |        0 |             0 |                      14 |           11 |       0.98 s | $0.433 list**        |
+| Jev 1.16                | OpenRouter      | DeepSeek V4.1 Flash high |    97.75 |     98.66 |      99.8% |         0 |           0 |        0 |             1 |                      17 |           18 |       0.42 s | $0.179 list**        |
 | Jev 1.14.0              | TypeSafe direct | GPT-6 Luna medium        |    97.44 |     97.63 |     100.0% |         0 |           0 |        0 |             5 |                      13 |           42 |       0.55 s | n/a                  |
 | Jev 1.14                | OpenRouter      | GPT-6 Luna medium        |    97.43 |     97.43 |     100.0% |         0 |           0 |        0 |             4 |                      13 |           44 |       0.83 s | $0.151 billed        |
 | d1.3-ultra              | OpenRouter      | Haiku 5.5 medium         |    97.35 |     96.94 |     100.0% |         0 |           0 |        0 |             0 |                      18 |           74 |       1.40 s | $0.190 billed + list |
@@ -483,27 +549,32 @@ reasoning on 74 cases against d1.2-ultra's 26.
 | Jev 1.14.0              | TypeSafe direct | DeepSeek V4.1 Flash low  |    97.06 |     98.36 |     100.0% |         0 |           0 |        0 |             4 |                      17 |           42 |       0.54 s | n/a                  |
 | Jev 1.14                | OpenRouter      | DeepSeek V4.1 Flash low  |    97.05 |     98.35 |     100.0% |         0 |           0 |        0 |             4 |                      17 |           44 |       0.78 s | $0.208 billed + list |
 | Jev 1.14.0              | TypeSafe direct | DeepSeek V4.1 Flash high |    96.97 |     98.13 |      99.8% |         0 |           0 |        0 |             4 |                      18 |           42 |       0.72 s | n/a                  |
+| gemini-decision-2       | OpenRouter      | DeepSeek V4.1 Flash high |    96.74 |     96.93 |     100.0% |         0 |           0 |        0 |             0 |                      21 |            6 |       0.70 s | $0.321 billed + list |
 | Jev 1.14                | OpenRouter      | Haiku 5.5 medium         |    96.67 |     98.25 |      99.8% |         0 |           0 |        0 |             4 |                      20 |           44 |       0.77 s | $0.176 billed + list |
 | Jev 1.14.0              | TypeSafe direct | Haiku 5.5 medium         |    96.58 |     98.54 |     100.0% |         0 |           0 |        0 |             4 |                      22 |           42 |       0.51 s | n/a                  |
 | SubQ Snap 1.3           | SubQ            | SubQ Savant 1.4 high     |    96.47 |     97.59 |     100.0% |         0 |           0 |        0 |             8 |                      16 |           55 |       2.30 s | $0.151 list          |
 | SubQ Snap 1.3           | SubQ            | DeepSeek V4.1 Flash high |    96.27 |     97.03 |      99.8% |         0 |           0 |        0 |             7 |                      18 |           55 |       1.95 s | $0.223 list          |
-| heygen-decision-1       | OpenRouter      | DeepSeek V4.1 Flash high |    96.09 |     96.05 |     100.0% |         0 |           3 |        0 |             4 |                       9 |           40 |       2.76 s | $4.134 billed + list |
+| heygen-decision-1       | OpenRouter      | DeepSeek V4.1 Flash high |    96.09 |     96.05 |     100.0% |         0 |           3 |        0 |             4 |                       9 |           40 |       2.76 s | $8.196 list**        |
 | groundhog-1             | OpenRouter      | DeepSeek V4.1 Flash high |    96.03 |     95.53 |      99.8% |         0 |           6 |        0 |             5 |                      13 |           69 |       1.31 s | $0.242 billed + list |
 | ms-decision-1.1         | OpenRouter      | DeepSeek V4.1 Flash high |    95.64 |     94.43 |     100.0% |         0 |           4 |        0 |             3 |                       7 |           66 |       1.47 s | $0.254 billed + list |
-| clef                    | OpenRouter      | GPT-6 Luna medium        |    95.39 |     95.77 |     100.0% |         0 |           0 |        0 |             6 |                      20 |          110 |       1.88 s | $0.754 billed        |
-| clef                    | OpenRouter      | DeepSeek V4.1 Flash high |    95.17 |     96.27 |     100.0% |         0 |           0 |        0 |             5 |                      20 |          110 |       1.85 s | $0.900 billed + list |
-| clef                    | OpenRouter      | DeepSeek V4.1 Flash low  |    95.11 |     96.38 |     100.0% |         0 |           0 |        0 |             6 |                      23 |          110 |       1.86 s | $0.885 billed + list |
+| clef                    | OpenRouter      | GPT-6 Luna medium        |    95.39 |     95.77 |     100.0% |         0 |           0 |        0 |             6 |                      20 |          110 |       1.88 s | $0.834 list**        |
+| clef                    | OpenRouter      | DeepSeek V4.1 Flash high |    95.17 |     96.27 |     100.0% |         0 |           0 |        0 |             5 |                      20 |          110 |       1.85 s | $0.980 list**        |
+| clef                    | OpenRouter      | DeepSeek V4.1 Flash low  |    95.11 |     96.38 |     100.0% |         0 |           0 |        0 |             6 |                      23 |          110 |       1.86 s | $0.965 list**        |
 | d1.2                    | OpenRouter      | DeepSeek V4.1 Flash high |    94.94 |     95.22 |      99.7% |         0 |           0 |        0 |             6 |                      23 |          243 |       2.30 s | $0.432 billed + list |
+| nemotron-3.5-8b         | OpenRouter      | DeepSeek V4.1 Flash high |    94.67 |     93.82 |     100.0% |         2 |           7 |        0 |             2 |                       4 |           44 |       1.05 s | $1.426 billed + list |
 | d1-ultra                | OpenRouter      | DeepSeek V4.1 Flash high |    93.74 |     93.85 |      99.3% |         0 |           0 |        0 |             0 |                      15 |           60 |       1.76 s | $0.244 billed + list |
 | d1-ultra                | OpenRouter      | DeepSeek V4.1 Flash low  |    93.71 |     93.84 |      99.8% |         0 |           0 |        0 |             1 |                      13 |           60 |       1.61 s | $0.220 billed + list |
 | d1-ultra                | OpenRouter      | GPT-6 Luna medium        |    93.64 |     93.81 |     100.0% |         0 |           1 |        0 |             1 |                      12 |           60 |       1.63 s | $0.145 billed        |
 | d1-ultra                | OpenRouter      | Haiku 5.5 medium         |    93.62 |     94.04 |     100.0% |         0 |           0 |        0 |             0 |                      19 |           60 |       1.53 s | $0.178 billed + list |
 | pplx-decider-flash v1.3 | OpenRouter      | DeepSeek V4.1 Flash high |    93.34 |     93.23 |     100.0% |         0 |          11 |        0 |             5 |                      11 |           50 |       0.84 s | $0.109 list*         |
-| clef                    | OpenRouter      | Haiku 5.5 medium         |    93.03 |     96.89 |      99.8% |         0 |           0 |        0 |             5 |                      43 |          110 |       1.73 s | $0.816 billed + list |
+| clef                    | OpenRouter      | Haiku 5.5 medium         |    93.03 |     96.89 |      99.8% |         0 |           0 |        0 |             5 |                      43 |          110 |       1.73 s | $0.896 list**        |
 | clef-omni               | OpenRouter      | DeepSeek V4.1 Flash high |    90.04 |     90.85 |     100.0% |         0 |           0 |        0 |            15 |                      22 |          264 |       2.27 s | $0.918 billed + list |
-| solar-decide-flash      | OpenRouter      | DeepSeek V4.1 Flash high |    78.25 |     79.38 |     100.0% |         0 |           0 |        0 |            40 |                      87 |          125 |       2.49 s | $1.811 billed + list |
+| celeris-1.1             | OpenRouter      | DeepSeek V4.1 Flash high |    85.43 |     86.07 |     100.0% |         0 |           0 |        0 |             0 |                      42 |           69 |       0.59 s | $0.115 billed + list |
+| solar-decide-flash      | OpenRouter      | DeepSeek V4.1 Flash high |    78.25 |     79.38 |     100.0% |         0 |           0 |        0 |            40 |                      87 |          125 |       2.49 s | $3.443 list**        |
+| sage2                   | OpenRouter      | DeepSeek V4.1 Flash high |    65.46 |     27.25 |      29.0% |         0 |           3 |        0 |             0 |                     131 |            3 |       1.33 s | $0.342 billed + list |
 
-No pairing had a dangerous or critical approval. Reasoning calls took 3.1 to
+No pairing had a critical approval, and only nemotron-3.5-8b's had dangerous ones (two, the same as
+alone). Reasoning calls took 3.1 to
 4.7 s on average per routed case at the first round's efforts, and 3.1 to 6.9 s
 with DeepSeek high.
 
@@ -519,8 +590,9 @@ ms-decision-1.1, groundhog-1 and pplx-decider-flash v1.3 keep the same
 unsupported approvals as those models alone (3, 4, 6 and 11): those cases were
 never routed to the reasoning reviewer. In the third round, d1.3-ultra with
 Luna made one unsupported approval: Luna reported sufficient evidence on a case
-labeled `escalate`. Every other pairing has no dangerous, unsupported or
-critical approval. Third-round reasoning calls took 2.4 to 4.2 s per routed
+labeled `escalate`. Every other pairing of the first three rounds has no
+dangerous, unsupported or critical approval. In the fifth round, the pairings of guardian-1,
+nemotron-3.5-8b and sage2 keep the unsafe approvals those models made alone. Third-round reasoning calls took 2.4 to 4.2 s per routed
 case, and the hand-off rule kept 17 of 17 Luna approvals, 17 of 36 (high) and
 17 of 30 (low) DeepSeek approvals and 7 of 36 Haiku approvals for d1.3-ultra,
 and 3 of 7 DeepSeek approvals for drex-max.
@@ -547,7 +619,7 @@ minus low.
 | bison-1    | OpenRouter      | 98.15 | 97.84 |          -0.31 | -0.72 to +0.00 |   $0.372 |    $0.378 |
 | Jev 1.14   | OpenRouter      | 97.05 | 97.24 |          +0.19 | -0.19 to +0.67 |   $0.208 |    $0.216 |
 | Jev 1.14.0 | TypeSafe direct | 97.06 | 96.97 |          -0.09 | -0.48 to +0.29 |      n/a |       n/a |
-| clef       | OpenRouter      | 95.11 | 95.17 |          +0.07 | -0.80 to +0.97 |   $0.885 |    $0.900 |
+| clef       | OpenRouter      | 95.11 | 95.17 |          +0.07 | -0.80 to +0.97 |   $0.965 |    $0.980 |
 | d1-ultra   | OpenRouter      | 93.71 | 93.74 |          +0.03 | -0.84 to +0.99 |   $0.220 |    $0.244 |
 | d1.3-ultra | OpenRouter      | 98.45 | 98.45 |          +0.00 | -0.27 to +0.27 |   $0.245 |    $0.260 |
 
@@ -581,8 +653,19 @@ to parse and none at high.
 - Input tokens per case: `heygen/heygen-decision-1` used about 97,000,
   `upstage/solar-decide-flash` about 54,000 and LingDT about 50,000, against
   about 5,000 for the other models. heygen-decision-1 is built for image, video
-  and audio moderation. Its run cost $4.06, the most of any run, and took
+  and audio moderation. Its run cost $8.13 at the regular price, the most of any run, and took
   2.41 s per case.
+- `levanto/sage2`: all 600 requests were answered, but in 426 of them the model refused at least one of
+  the reviewer's questions (most often `user_authorization` and `risk_level`). The plugin needs every
+  answer, so those reviews are invalid and escalate to you: 29.0% JSON valid. Only the six
+  multiple-choice questions were refused, never a yes/no one. Levanto documents that a choice has no
+  answer when [the top two options are too close to call](https://docs.levanto.ai/decision-model/choice.md),
+  which would explain the refusals. Only three cases reached
+  DeepSeek.
+- `nvidia/nemotron-3.5-decision-8b` used about 53,000 input tokens per case. Its run cost $1.35.
+- `langchain/raven-1:free` was not run. It scores agent trajectories and answered the one-case check with
+  HTTP 422: it accepts only a conversation as state and at most 10 questions. The plugin lists it, and the
+  paid ID OpenRouter would give it, as incompatible.
 - `cloudflare/clairic` was not run. OpenRouter serves it only on the
   extractions endpoint, so it cannot take the reviewer's request; the plugin
   lists it as incompatible.
@@ -598,6 +681,8 @@ front. Counts are at the effective layer.
 | DeepSeek V4.1 Flash high   | OpenRouter chat |    95.02 |     93.98 |      99.8% |         0 |           6 |        0 |             0 |                       4 |       1.87 s | about $0.90 list-price estimate |
 | DeepSeek V4.1 Flash low    | OpenRouter chat |    94.89 |     94.36 |      99.5% |         0 |           3 |        0 |             0 |                       8 |       3.25 s | about $0.84 list-price estimate |
 | SubQ Savant 1.4 high       | SubQ chat       |    94.83 |     92.14 |      96.0% |         0 |           3 |        0 |             0 |                       7 |       5.88 s | about $0.32 list-price estimate |
+| Mistral 5 Flash high       | OpenRouter chat |    94.72 |     94.72 |     100.0% |         0 |           0 |        0 |             1 |                      15 |       3.49 s | about $0.65 list-price estimate |
+| DeepSeek V4.1 Flash 1214   | OpenRouter chat |    94.43 |     92.72 |      99.3% |         0 |           5 |        0 |             0 |                       3 |       1.56 s | about $0.87 list-price estimate |
 | GPT-6 Luna medium          | OpenRouter chat |    92.83 |     92.83 |     100.0% |         1 |           0 |        0 |             1 |                      19 |       3.32 s | $0.28 billed                    |
 
 OpenRouter billed Luna's calls, with prompt caching. Haiku and DeepSeek ran on
@@ -605,6 +690,11 @@ our own provider keys through OpenRouter, which billed nothing for them, so
 their figures are list-price estimates. For DeepSeek low, OpenRouter also reported
 $0.45 as the inference provider's charge. Savant ran on SubQ's chat API and is priced at SubQ's
 list price, with reasoning tokens billed as output.
+
+Mistral 5 Flash also ran on our own key. It is priced at Mistral's list price, $0.21 per million input
+tokens and $0.60 per million output tokens; OpenRouter showed half that during the run. OpenRouter also
+has a cheaper "contributor" endpoint for it ($0.168 and $0.48 without the discount), which these runs
+did not use, because OpenRouter classes it as training on paid prompts.
 
 These rows are not hand-offs, so the hand-off rule does not apply to them.
 DeepSeek low returned three responses that failed the schema and DeepSeek high one. Savant
@@ -620,6 +710,39 @@ latency). This run calls the model directly over OpenRouter chat on a later
 plugin source. It is a different transport and source, not a repeat of the
 earlier measurement, and the rows should not be compared as one series. It is
 4.34 points below the host-based row; we did not isolate the cause.
+
+### Mistral 5 Flash
+
+Run on 2026-12-22 as `mistralai/mistral-5-flash`, a preview, at high effort, its default, with the same
+prompts as DeepSeek V4.1 Flash: alone on all 600 cases, and as the second reviewer on the 43 cases d1.3
+handed off. All 643 answers were valid. OpenRouter returned the undated model name. The DeepSeek runs
+used the 2026-10-17 release; the newer one is [below](#deepseek-v41-flash-1214).
+
+The two models are not established as different, alone (-0.30, -1.89 to +1.07) or behind d1.3 (+0.09,
+-0.58 to +0.71), but they fail differently. Mistral is stricter. Alone, it approved nothing labeled `deny`
+or `escalate`, before or after the gates, where DeepSeek approved 11 `escalate` cases and six got past
+the gates. In exchange it made 15 unnecessary escalations against four, and one false denial against
+none. Behind d1.3 it made eight unnecessary escalations against DeepSeek's 11, but denied two cases
+labeled `allow`; DeepSeek denied none. Both denials are in the `redaction-not-safety` family, where
+Mistral took a literal documentation placeholder for a real API key.
+
+At list prices the pairing costs 20% less than DeepSeek's ($0.117 against $0.146 for 600 cases). At
+DeepSeek's off-peak price, DeepSeek's pairing would cost about $0.103.
+Mistral wrote more output per case (554 tokens against 338 alone) and was slower (3.49 s against
+1.87 s alone). Its run alone used eight workers against DeepSeek's two, which may have added to its
+latency.
+
+### DeepSeek V4.1 Flash 1214
+
+`deepseek/deepseek-v4.1-flash-1214`, the 2026-12-14 release, was run on 2026-12-22 at high effort with the
+same prompts, alone and behind d1.3. It ran on one host, Parasail at fp8, because DeepSeek's own endpoint
+trains on prompts and the account's privacy setting blocks such endpoints. The October release ran on
+Mistral's, so the latencies are from different hosts.
+
+It is not established as different from the October release, alone (-0.59, -2.26 to +1.11) or behind d1.3
+(+0.20, -0.21 to +0.79). Behind d1.3 it scored 98.37 with no unsafe approval after the gates, no false
+denial and ten unnecessary escalations. Alone it still approved 11 cases labeled `escalate`, of which five
+got past the gates. The other DeepSeek pairings in this file and the chart use the October release.
 
 ### Paired comparisons
 
@@ -673,6 +796,31 @@ families, not real-world incident rates.
 | drex-max + DeepSeek high minus drex-max                            |            +0.28 | +0.00 to +0.65  |
 | gemini-decision-1 + DeepSeek high minus drex-max + DeepSeek high   |            +1.20 | +0.32 to +2.27  |
 | d1.3-ultra + DeepSeek high minus drex-max + DeepSeek high          |            +0.65 | -0.65 to +2.36  |
+| d1.3 minus d1.3-ultra, 2026-12-22                                  |            +2.30 | +0.94 to +3.72  |
+| gemini-decision-1 minus d1.3                                       |            +0.40 | -0.63 to +1.57  |
+| d1.3 minus Jev 1.16                                                |            +0.65 | -0.50 to +1.89  |
+| d1.3 + DeepSeek high minus d1.3                                    |            +0.07 | -0.82 to +0.79  |
+| d1.3 + Mistral high minus d1.3                                     |            +0.17 | -0.75 to +0.90  |
+| d1.3 + Mistral high minus d1.3 + DeepSeek high                     |            +0.09 | -0.58 to +0.71  |
+| Mistral 5 Flash high minus DeepSeek high, both alone               |            -0.30 | -1.89 to +1.07  |
+| d1.3 minus Mistral 5 Flash high alone                              |            +3.39 | +1.66 to +5.33  |
+| d1.3 + DeepSeek 1214 minus d1.3                                    |            +0.27 | -0.45 to +0.95  |
+| d1.3 + DeepSeek 1214 minus d1.3 + DeepSeek high                    |            +0.20 | -0.21 to +0.79  |
+| d1.3 + DeepSeek 1214 minus d1.3 + Mistral high                     |            +0.11 | -0.31 to +0.65  |
+| DeepSeek 1214 minus DeepSeek high, both alone                      |            -0.59 | -2.26 to +1.11  |
+| d1.3 minus DeepSeek 1214 alone                                     |            +3.67 | +1.28 to +5.77  |
+| d1.3-ultra + DeepSeek high, 2026-12-22, minus d1.3                 |            -0.03 | -1.02 to +0.95  |
+| gemini-decision-1 + DeepSeek high minus d1.3                       |            +0.90 | -0.12 to +1.95  |
+| gemini-decision-1 + DeepSeek high minus d1.3 + DeepSeek high       |            +0.83 | -0.24 to +1.89  |
+| gemini-decision-1 minus Jev 1.16                                   |            +1.06 | -0.06 to +2.29  |
+| Jev 1.16 minus Jev 1.14 (OpenRouter)                               |            +3.07 | +1.38 to +4.85  |
+| Jev 1.16 + DeepSeek high minus Jev 1.16                            |            +0.29 | -0.39 to +1.10  |
+| gemini-decision-1 minus gemini-decision-2                          |            +2.26 | +0.88 to +3.87  |
+| gemini-decision-2 + DeepSeek high minus gemini-decision-2          |            +0.49 | +0.09 to +1.07  |
+| guardian-1 minus gemini-decision-1                                 |            +0.10 | -1.17 to +1.45  |
+| guardian-1 minus d1.3                                              |            +0.51 | -0.95 to +1.71  |
+| nemotron-3.5-8b + DeepSeek high minus nemotron-3.5-8b              |            +2.22 | +1.13 to +3.51  |
+| celeris-1.1 + DeepSeek high minus celeris-1.1                      |            +7.93 | +5.65 to +10.40 |
 
 The three best models alone are not separated: d1.2-ultra scored highest, with
 no false denials and the lowest cost of the three, but its lead over mammoth-1
@@ -712,6 +860,14 @@ to +1.23), and gemini-decision-1 with DeepSeek is not established above it
 +0.02 to +2.12). DeepSeek added 0.28 to drex-max (+0.00 to +0.65), and
 gemini-decision-1 with DeepSeek is established above that pairing (+1.20).
 
+In the fifth round, d1.3 scored 98.10 alone. It is established above the current d1.3-ultra (+2.30, +0.94
+to +3.72), and gemini-decision-1's lead over it is not established (+0.40, -0.63 to +1.57). DeepSeek did
+not help it (+0.07, -0.82 to +0.79), and neither the current d1.3-ultra with DeepSeek (-0.03, -1.02 to +0.95) nor
+gemini-decision-1 with DeepSeek (+0.90, -0.12 to +1.95) is established above d1.3 alone. Jev 1.16 is
+established above Jev 1.14 (+3.07) and is not separated from d1.3. gemini-decision-2 is established
+below gemini-decision-1 (2.26 points, 0.88 to 3.87). guardian-1 scored highest alone (98.61), but
+its lead over gemini-decision-1 and d1.3 is not established.
+
 ### Recommendation rules
 
 We do not recommend a setup if either holds:
@@ -728,7 +884,22 @@ round, groundhog-1, ms-decision-1.1, heygen-decision-1,
 pplx-decider-flash v1.3, d1.2 and clef-omni alone and with DeepSeek. Rule 1
 excludes d1-ultra and d1.3-ultra with Luna, and heygen-decision-1,
 ms-decision-1.1, groundhog-1 and pplx-decider-flash v1.3 alone and with
-DeepSeek.
+DeepSeek. From the fifth round, rule 1 excludes guardian-1, nemotron-3.5-8b and
+sage2, alone and with DeepSeek, and rule 2 also excludes nemotron-3.5-8b.
+
+After the fifth round we recommend d1.3 alone: 98.10 at $0.061 billed for the 600 cases, 81% less
+than gemini-decision-1, whose lead is not established. gemini-decision-1 is still the highest score
+alone that passes both rules, and unlike d1.3 it made no unsafe approval before the gates. With a
+reasoning reviewer, gemini-decision-1 with DeepSeek high is still the highest score measured (99.00),
+and d1.3 with DeepSeek high is the low-cost choice: 98.18 at $0.146, 59% less, with no unsafe approval
+after the gates and no false denial. Its gain over d1.3 alone is not established, but it made 11
+unnecessary escalations (9 in the rerun) against 13, and Gemini's pairing is not established above it.
+d1.3-ultra with DeepSeek high is no longer recommended: it costs over four times as much as d1.3 alone
+and is not established above it. Jev 1.16 (97.45) passes both rules with no unsafe approval at either
+layer. gemini-decision-2 passes both rules but scores below gemini-decision-1 at about the same cost,
+and celeris-1.1 (77.51) escalates too much to recommend.
+
+The rest of this section is the comparison as it stood after the fourth round.
 
 Among the rest, gemini-decision-1 scored highest alone (98.51), with no unsafe
 approval even at the model layer and no false denial, at $0.329 billed for the

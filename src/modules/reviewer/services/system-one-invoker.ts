@@ -25,6 +25,7 @@ import {
   type Fetch,
   genericEndpoint,
   withoutRedirects,
+  withUserAgent,
 } from "./system-one-endpoint.ts";
 import { withoutKey } from "./system-one-key-scrub.ts";
 import { SYSTEM_ONE_QUESTIONS } from "./system-one-questions.ts";
@@ -76,7 +77,7 @@ function buildClient(
     logLevel: "off",
     timeout: config.timeoutMs,
     retry: SYSTEM_ONE_RETRY,
-    ...(fetchImpl ? { fetch: fetchImpl } : {}),
+    fetch: withUserAgent(fetchImpl),
   });
 }
 
@@ -175,7 +176,7 @@ export function createSystemOneInvoker(
   const client = buildClient(
     config,
     { apiKey, baseURL: provider.baseURL, modelID },
-    fetchImpl,
+    withoutRedirects(fetchImpl),
   );
   return async (state: SystemOneState, signal: AbortSignal) => {
     const bounded = boundedSignal(config, signal);

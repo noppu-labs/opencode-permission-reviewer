@@ -6,6 +6,7 @@ import type {
 } from "../../../kernel/reviewer-config.ts";
 import { emergencyBrakeReason } from "../../analysis/brake/emergency-brake.ts";
 import { globalConfigPath } from "../../config/services/loader.ts";
+import { noModelReason } from "../../config/services/trusted-degradation.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
 import { applyEscalationDisposition } from "../../decision/escalation.ts";
 import { evaluatePolicy } from "../../policy/policy-engine.ts";
@@ -34,6 +35,11 @@ export async function evaluateReview(
   const envelope = await ports.collect(request);
   const routed = beforeReview(envelope, config, ports);
   if (routed !== undefined) return routed;
+  // The model in `config` is not the user's choice, so it must not get the
+  // review context. The deterministic denials and routes above still apply.
+  const noModel = noModelReason(config);
+  if (noModel !== undefined)
+    return escalate(`No model reviewed this request: ${noModel}`, config);
   const result = await ports.review(envelope);
   if (!ports.active()) return superseded();
   return gateReviewedResult(request, config, envelope, result);

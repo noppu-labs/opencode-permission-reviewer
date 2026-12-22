@@ -229,6 +229,18 @@ describe("systemOneProviderWarnings", () => {
     ).toEqual([]);
   });
 
+  test("a key variable shared by two built-ins names both", () => {
+    expect(
+      systemOneProviderWarnings({
+        providerID: "omniroute",
+        modelIDs: ["m"],
+        apiKeyEnv: "OPENCODE_API_KEY",
+      }),
+    ).toEqual([
+      'systemOneProvider.apiKeyEnv is OPENCODE_API_KEY, the key of the built-in "opencode" and "opencode-go" providers; it will be sent to provider "omniroute"',
+    ]);
+  });
+
   test("missing modelIDs warns", () => {
     expect(systemOneProviderWarnings({ providerID: "omniroute" })).toEqual([
       expect.stringMatching(/every model on provider "omniroute"/),

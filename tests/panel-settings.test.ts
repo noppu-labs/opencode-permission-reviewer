@@ -473,7 +473,18 @@ test("systemOneEscalation standard to reasoning-first loosens, the reverse does 
 
 test("a model with an empty provider or model part is refused for both model keys", () => {
   for (const key of ["model", "escalationReviewerModel"] as const) {
-    for (const bad of ["a/", "/b", "a//", "nope"]) {
+    for (const bad of [
+      "a/",
+      "/b",
+      "a//",
+      "nope",
+      "a/ ",
+      " /b",
+      " / ",
+      "a/ /b",
+      " a/b",
+      "a/b ",
+    ]) {
       expect(validatePanelEdit(setEdit(key, bad))).toContain("provider/model");
     }
     expect(validatePanelEdit(setEdit(key, "acme/m-1"))).toBeUndefined();

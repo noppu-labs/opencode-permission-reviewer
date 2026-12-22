@@ -1,0 +1,223 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { APIConnectionError, AuthenticationError } from "@typesafe-ai/sdk";
+import { resolveConfig } from "../../src/modules/config/services/config.ts";
+import { SystemOneReviewerBackend } from "../../src/modules/reviewer/services/backend.ts";
+import { createSystemOneInvoker } from "../../src/modules/reviewer/services/system-one-invoker.ts";
+import { withoutKey } from "../../src/modules/reviewer/services/system-one-key-scrub.ts";
+import { reviewOnce } from "./system-one-fixtures.ts";
+
+describe("System One API key in error text", () => {
+  const KEY = `synthetic-key-${"abcdef123456"}`;
+  const previousOpencodeKey = process.env.OPENCODE_API_KEY;
+  afterEach(() => {
+    if (previousOpencodeKey === undefined) delete process.env.OPENCODE_API_KEY;
+    else process.env.OPENCODE_API_KEY = previousOpencodeKey;
+  });
+  const state = {
+    trustedPolicy: { reviewer: "policy", tenant: "tenant" },
+    untrustedEvidence: "evidence",
+  };
+  const failWith = async (
+    body: unknown,
+    status = 401,
+  ): Promise<{ stack?: string; body?: unknown; message: string }> => {
+    process.env.OPENCODE_API_KEY = KEY;
+    const invoke = createSystemOneInvoker(
+      resolveConfig({ model: "opencode/jev-1.13" }),
+      async () => Response.json(body, { status }),
+    );
+    return (await invoke(state, new AbortController().signal).catch(
+      (e: unknown) => e,
+    )) as { stack?: string; body?: unknown; message: string };
+  };
+  const expectClean = (error: {
+    stack?: string;
+    body?: unknown;
+    message: string;
+  }): void => {
+    expect(String(error.message)).not.toContain(KEY);
+    expect(String(error.stack)).not.toContain(KEY);
+    expect(JSON.stringify(error.body ?? null)).not.toContain(KEY);
+    expect(
+      JSON.stringify(error, Object.getOwnPropertyNames(error)),
+    ).not.toContain(KEY);
+  };
+
+  test("a 401 whose body echoes the key never reaches the surfaced error", async () => {
+    const error = await failWith({ error: `bad key ${KEY}` });
+    expect(error.message).toContain("[REDACTED]");
+    expectClean(error);
+  });
+
+  test("a 401 whose JSON body nests the key in an object never reaches error.body", async () => {
+    const error = await failWith({ error: { detail: [`bad key ${KEY}`] } });
+    expect(error).toBeInstanceOf(AuthenticationError);
+    expectClean(error);
+    expect(JSON.stringify(error.body)).toContain("[REDACTED]");
+  });
+
+  test("a 401 with a plain-text body echoing the key is scrubbed", async () => {
+    process.env.OPENCODE_API_KEY = KEY;
+    const invoke = createSystemOneInvoker(
+      resolveConfig({ model: "opencode/jev-1.13" }),
+      async () =>
+        new Response(`rejected ${KEY}`, {
+          status: 401,
+          headers: { "content-type": "text/plain" },
+        }),
+    );
+    const error = (await invoke(state, new AbortController().signal).catch(
+      (e: unknown) => e,
+    )) as { stack?: string; body?: unknown; message: string };
+    expectClean(error);
+  });
+
+  test("withoutKey scrubs an object body, a string body and a nested cause, and leaves short keys", () => {
+    const escaped = JSON.stringify(`quote"${KEY}`).slice(1, -1);
+    const objectBody = new AuthenticationError(
+      401,
+      { error: { detail: [KEY, { deep: `x ${KEY}` }] }, n: 1 },
+      new Headers({ "x-typesafe-request-id": "req-1" }),
+    );
+    expect(withoutKey(objectBody, KEY)).toBe(objectBody);
+    expect(objectBody.body).toEqual({
+      error: { detail: ["[REDACTED]", { deep: "x [REDACTED]" }] },
+      n: 1,
+    });
+    expect(objectBody.headers.get("x-typesafe-request-id")).toBe("req-1");
+    expectClean(objectBody);
+
+    const stringBody = new AuthenticationError(
+      401,
+      `raw ${KEY}`,
+      new Headers(),
+    );
+    withoutKey(stringBody, KEY);
+    expect(stringBody.body).toBe("raw [REDACTED]");
+    expectClean(stringBody);
+
+    const escapedBody = new AuthenticationError(
+      401,
+      { error: `quote"${KEY}` },
+      new Headers(),
+    );
+    withoutKey(escapedBody, KEY);
+    expect(JSON.stringify(escapedBody.body)).not.toContain(escaped);
+    expect(JSON.stringify(escapedBody.body)).not.toContain(KEY);
+
+    const inner = new Error(`inner ${KEY}`, { cause: new Error(KEY) });
+    const outer = new APIConnectionError(`Connection error: ${KEY}`, {
+      cause: inner,
+    });
+    withoutKey(outer, KEY);
+    expect(outer.message).toBe("Connection error: [REDACTED]");
+    expect(String(outer.stack)).not.toContain(KEY);
+    expect(inner.message).toBe("inner [REDACTED]");
+    expect(String(inner.stack)).not.toContain(KEY);
+    expect((inner.cause as Error).message).toBe("[REDACTED]");
+
+    const short = new Error("token short12 here");
+    withoutKey(short, "short12");
+    expect(short.message).toBe("token short12 here");
+    expect(withoutKey("not an error", KEY)).toBe("not an error");
+    expect(withoutKey(undefined, KEY)).toBeUndefined();
+  });
+
+  test("withoutKey stops at depth 4 and survives a cyclic cause", () => {
+    const cyclic = new Error(`loop ${KEY}`);
+    cyclic.cause = cyclic;
+    withoutKey(cyclic, KEY);
+    expect(cyclic.message).toBe("loop [REDACTED]");
+  });
+
+  test("withoutKey scrubs the error and four causes and leaves a fifth cause untouched", () => {
+    const chain = Array.from(
+      { length: 6 },
+      (_, i) => new Error(`level ${i} ${KEY}`),
+    );
+    for (const [i, link] of chain.entries()) link.cause = chain[i + 1];
+    withoutKey(chain[0], KEY);
+    for (const [i, link] of chain.slice(0, 5).entries())
+      expect(link.message).toBe(`level ${i} [REDACTED]`);
+    expect(chain.at(5)?.message).toBe(`level 5 ${KEY}`);
+  });
+
+  test("a message with replacement patterns keeps the stack intact and key-free", () => {
+    const error = new Error(`before $' $\` $& ${KEY} after`);
+    withoutKey(error, KEY);
+    expect(error.message).toBe("before $' $` $& [REDACTED] after");
+    expect(String(error.stack)).not.toContain(KEY);
+    expect(String(error.stack).startsWith(`Error: ${error.message}\n`)).toBe(
+      true,
+    );
+    expect(String(error.stack).split(error.message)).toHaveLength(2);
+  });
+
+  // 18 + 172 characters of body precede the key, so the SDK's 200-character cut falls inside it.
+  const longBody = { pad: "x".repeat(172), auth: KEY };
+  const expectNoKeyPrefix = (text: string): void => {
+    expect(text).not.toContain(KEY);
+    expect(text).not.toContain(KEY.slice(0, 8));
+  };
+
+  test("a truncated message from a long body without a readable error field holds no part of the key", () => {
+    const error = new AuthenticationError(401, longBody, new Headers());
+    expect(error.message).toContain("…");
+    expect(error.message).toContain(KEY.slice(0, 8));
+    withoutKey(error, KEY);
+    expectNoKeyPrefix(error.message);
+    expectNoKeyPrefix(String(error.stack));
+    expectNoKeyPrefix(JSON.stringify(error.body));
+  });
+
+  test("a truncated message holds no part of the escaped key either", () => {
+    const quoted = `q"${KEY}`;
+    const error = new Error(
+      `401 {"a":"${"x".repeat(170)}${JSON.stringify(quoted).slice(1, 12)}…`,
+    );
+    withoutKey(error, quoted);
+    expect(error.message).not.toContain('q\\"synth');
+    expect(error.message.endsWith("…")).toBe(true);
+  });
+
+  test("a long 401 body whose key crosses the message cut is clean through the invoker and the backend", async () => {
+    process.env.OPENCODE_API_KEY = KEY;
+    const config = resolveConfig({ model: "opencode/jev-1.13" });
+    const fetchImpl = async (): Promise<Response> =>
+      Response.json(longBody, { status: 401 });
+    const error = await createSystemOneInvoker(config, fetchImpl)(
+      state,
+      new AbortController().signal,
+    ).catch((e: unknown) => e as Error & { body?: unknown });
+    const surfaced = error as Error & { body?: unknown };
+    expectNoKeyPrefix(surfaced.message);
+    expectNoKeyPrefix(String(surfaced.stack));
+    expectNoKeyPrefix(JSON.stringify(surfaced.body));
+    const backend = new SystemOneReviewerBackend(
+      config,
+      undefined,
+      undefined,
+      createSystemOneInvoker(config, fetchImpl),
+    );
+    const result = await reviewOnce(backend);
+    expect(result.decisionSource).toBe("failure-safe");
+    expectNoKeyPrefix(JSON.stringify(result));
+  });
+
+  test("the audited failure reason of a keyed backend failure has no key", async () => {
+    process.env.OPENCODE_API_KEY = KEY;
+    const config = resolveConfig({ model: "opencode/jev-1.13" });
+    const backend = new SystemOneReviewerBackend(
+      config,
+      undefined,
+      undefined,
+      createSystemOneInvoker(config, async () =>
+        Response.json({ error: `bad key ${KEY}` }, { status: 401 }),
+      ),
+    );
+    const result = await reviewOnce(backend);
+    expect(result.decisionSource).toBe("failure-safe");
+    expect(JSON.stringify(result)).not.toContain(KEY);
+    expect(JSON.stringify(result)).toContain("[REDACTED]");
+  });
+});

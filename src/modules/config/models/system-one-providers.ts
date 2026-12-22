@@ -5,6 +5,11 @@ import {
   OPENROUTER_DECISION_MODELS,
   type OpenRouterDecisionModels,
 } from "./openrouter-decision-models.ts";
+import {
+  escapeRegExp,
+  OPENROUTER_ROUTING_SUFFIX,
+  openRouterAcceptsResponse,
+} from "./openrouter-response.ts";
 
 export interface SystemOneProvider {
   /** Set only on the provider built from the `systemOneProvider` setting. */
@@ -31,6 +36,9 @@ const LIQUID_DECISION_MODEL = /^d\d(?:[.-][a-z0-9.-]+)?$/;
 const BASETEN_DECISION_MODEL = /^decision-models\/baseten-[a-z0-9.-]+$/;
 // Only Snap is a decision model; Savant is SubQ's chat model.
 const SUBQ_DECISION_MODEL = /^subq-snap-[a-z0-9.-]+$/;
+// Go also serves chat models, so match only its decision families.
+const GO_DECISION_MODEL =
+  /^(?:jev-\d[a-z0-9.-]*|gemini-decision-\d[a-z0-9.-]*|gpt-[a-z0-9.-]+-decision)$/;
 
 const isJev = (modelID: string): boolean => JEV_MODEL.test(modelID);
 const returnsJev = (_modelID: string, returned: string): boolean =>
@@ -47,12 +55,6 @@ const OPENROUTER_FAMILIES: readonly RegExp[] = [
   /^(?:typesafe\/jev-\d[a-z0-9.-]*(?<!-latest)|~typesafe\/jev-latest)$/,
   /^(?:liquid\/d\d(?:[-.][a-z0-9.-]*)?(?<!-latest)|~liquid\/d\d(?:[-.][a-z0-9.-]*)?-latest)$/,
 ];
-const OPENROUTER_ROUTING_SUFFIX = /:[a-z0-9-]+$/;
-const OPENROUTER_ALIAS = /^~(.+)-latest$/;
-
-const escapeRegExp = (value: string): string =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 const OPENROUTER_MODELS: OpenRouterDecisionModels["models"] =
   OPENROUTER_DECISION_MODELS.models;
 const OPENROUTER_INCOMPATIBLE: OpenRouterDecisionModels["incompatible"] =
@@ -91,22 +93,6 @@ const openRouterAccepts = (modelID: string): boolean =>
       OPENROUTER_FAMILIES.some((family) => family.test(id)),
   );
 
-// OpenRouter answers with the dated canonical slug, and an alias with the
-// slug of whichever release it points at.
-const openRouterAcceptsResponse = (
-  modelID: string,
-  returned: string,
-): boolean => {
-  const base = modelID.replace(OPENROUTER_ROUTING_SUFFIX, "");
-  const alias = OPENROUTER_ALIAS.exec(base)?.[1];
-  if (alias !== undefined)
-    return new RegExp(`^${escapeRegExp(alias)}(?:$|[-.])`).test(returned);
-  return (
-    returned === base ||
-    new RegExp(`^${escapeRegExp(base)}-\\d{8}$`).test(returned)
-  );
-};
-
 export const SYSTEM_ONE_PROVIDERS: Readonly<Record<string, SystemOneProvider>> =
   {
     opencode: {
@@ -114,6 +100,12 @@ export const SYSTEM_ONE_PROVIDERS: Readonly<Record<string, SystemOneProvider>> =
       baseURL: "https://opencode.ai/zen",
       accepts: isJev,
       acceptsResponse: returnsJev,
+    },
+    "opencode-go": {
+      keyEnv: "OPENCODE_API_KEY",
+      baseURL: "https://opencode.ai/inference/go/systemone",
+      accepts: (modelID: string): boolean => GO_DECISION_MODEL.test(modelID),
+      acceptsResponse: sameOrDatedModel,
     },
     "typesafe-ai": {
       keyEnv: "TYPESAFE_API_KEY",

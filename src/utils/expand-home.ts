@@ -1,5 +1,10 @@
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
+
+/** Whether `expandHome` gives the same file whatever the working directory is. */
+export function isAbsoluteOrHome(path: string): boolean {
+  return path === "~" || path.startsWith("~/") || isAbsolute(path);
+}
 
 /** `~` and `~/x` under the home directory; any other path resolved against the
  *  working directory. */

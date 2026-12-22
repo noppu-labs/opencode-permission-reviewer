@@ -7,7 +7,10 @@ import type {
 } from "@opencode/plugin/promise/rpc";
 import { panelSettingsOf } from "../../../modules/config/services/panel-settings.ts";
 import { ReviewerRpc } from "../../../modules/status/models/rpc.ts";
-import type { ReviewUiStatus } from "../../../modules/status/models/ui-protocol.ts";
+import {
+  namedReviewer,
+  type ReviewUiStatus,
+} from "../../../modules/status/models/ui-protocol.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
 import { reviewConfig, reviewConfigHash } from "./review-config.ts";
 import type { ServerState } from "./server-state.ts";
@@ -44,6 +47,10 @@ function statusHandlers(state: ServerState): RpcHandlers<typeof ReviewerRpc> {
     identity: async () => state.identity,
     status: async () => {
       const live = reviewConfig(state);
+      const reviewer = namedReviewer({
+        ...live,
+        variant: systemOneReviewer ? "system-one" : config.variant,
+      });
       return {
         host: "v2",
         hostVersion: state.ctx.app.version,
@@ -55,9 +62,9 @@ function statusHandlers(state: ServerState): RpcHandlers<typeof ReviewerRpc> {
         pending: state.requests.size,
         revision: state.revision,
         outputFormat: systemOneReviewer ? "system_one" : config.outputFormat,
-        model: config.model,
+        model: reviewer.model,
         escalationReviewerModel: config.escalationReviewer?.model,
-        variant: systemOneReviewer ? "system-one" : config.variant,
+        variant: reviewer.variant,
         configDegraded: live.configDegraded ?? [],
         configWarnings: config.configWarnings ?? [],
         emergencyBrake: live.emergencyBrake,

@@ -69,6 +69,15 @@ const openRouterRow = (
   foreignReturned,
 });
 
+const goRow = (modelID: string, foreignReturned: string): ProviderRow => ({
+  model: `opencode-go/${modelID}`,
+  keyEnv: "OPENCODE_API_KEY",
+  key: "synthetic-opencode-key",
+  url: "https://opencode.ai/inference/go/systemone/v1/systemone",
+  returned: modelID,
+  foreignReturned,
+});
+
 describe("System One providers", () => {
   test.each([
     {
@@ -165,6 +174,11 @@ describe("System One providers", () => {
       "cloudflare/clef-20261009",
       "cloudflare/clef-flash-20261009",
     ),
+    goRow("jev-1.14", "jev-1.16"),
+    goRow("jev-1.16", "gemini-decision-1"),
+    goRow("gemini-decision-1", "gemini-decision-2"),
+    goRow("gemini-decision-2", "jev-1.16"),
+    goRow("gpt-6-luna-decision", "gpt-6-luna"),
   ])(
     "routes $model",
     async ({ model, keyEnv, key, url, returned, foreignReturned }) => {
@@ -194,6 +208,48 @@ describe("System One providers", () => {
       );
     },
   );
+
+  test("OpenCode Go models outside the decision families stay chat reviewers", () => {
+    for (const id of [
+      "deepseek-v4-flash",
+      "gpt-6-luna",
+      "gemini-4-argon",
+      "subq-savant-1.4-free",
+      "jev-latest",
+      "gemini-decision-latest",
+      "typesafe/jev-1.16",
+      "openai/gpt-6-luna-decision",
+      "gpt-6-luna-decisions",
+    ])
+      expect(isSystemOneReviewerModel(`opencode-go/${id}`)).toBe(false);
+    for (const id of [
+      "jev-1.17",
+      "jev-1.17-free",
+      "gemini-decision-3",
+      "gpt-7-luna-decision",
+    ])
+      expect(isSystemOneReviewerModel(`opencode-go/${id}`)).toBe(true);
+    expect(
+      resolveConfig({
+        model: "opencode-go/jev-1.16",
+        escalationReviewer: { model: "opencode-go/deepseek-v4-flash" },
+      }).escalationReviewer?.model,
+    ).toBe("opencode-go/deepseek-v4-flash");
+  });
+
+  test("OpenCode Go rejects a model whose ID only starts with the requested one", () => {
+    const config = resolveConfig({ model: "opencode-go/gemini-decision-1" });
+    expect(
+      parseSystemOneReview(withModel("gemini-decision-10"), config),
+    ).toBeUndefined();
+  });
+
+  test("OpenCode Go accepts a dated response model", () => {
+    const config = resolveConfig({ model: "opencode-go/jev-1.16" });
+    expect(
+      parseSystemOneReview(withModel("jev-1.16-20261201"), config),
+    ).toBeDefined();
+  });
 
   test("accepts Liquid and Baseten models by family", () => {
     for (const model of [
@@ -409,6 +465,50 @@ describe("OpenRouter System One provider", () => {
       openrouter?.acceptsResponse("~liquid/d1-latest", "liquid/d10-20261001"),
     ).toBe(false);
   });
+
+  test.each([
+    // Slugs OpenRouter returned for these aliases on 2026-12-22 (v1.3: 2026-12-08).
+    [
+      "~perplexity/guardian-decider-latest",
+      "perplexity/guardian-1-decider-20261216",
+      true,
+    ],
+    ["~liquid/d1-ultra-latest", "liquid/d1.3-ultra-20261130", true],
+    ["~liquid/d1-latest", "liquid/d1.3-20261210", true],
+    [
+      "~google/gemini-decision-latest",
+      "google/gemini-decision-2-20261215",
+      true,
+    ],
+    ["~typesafe/jev-latest", "typesafe/jev-1.16-20261216", true],
+    [
+      "~perplexity/pplx-decider-flash-latest:free",
+      "perplexity/pplx-decider-flash-v1.3-20261112",
+      true,
+    ],
+    // Another model of the same vendor, or the same name at another vendor.
+    ["~liquid/d1-ultra-latest", "liquid/d1.3-20261210", false],
+    ["~liquid/d1-ultra-latest", "liquid/d10-ultra-20261210", false],
+    [
+      "~perplexity/guardian-decider-latest",
+      "perplexity/pplx-decider-v1.3-20261112",
+      false,
+    ],
+    [
+      "~perplexity/guardian-decider-latest",
+      "perplexity/guardian-lite-decider-20261216",
+      false,
+    ],
+    [
+      "~perplexity/guardian-decider-latest",
+      "other/guardian-1-decider-20261216",
+      false,
+    ],
+  ])("the alias %s answered by %s is accepted: %p", (alias, returned, ok) =>
+    expect(
+      SYSTEM_ONE_PROVIDERS.openrouter?.acceptsResponse(alias, returned),
+    ).toBe(ok),
+  );
 
   test.each([
     "openrouter/scaledown/classify-1",

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { PanelSettings } from "../models/panel-keys.ts";
+import type { PanelKey, PanelSettings } from "../models/panel-keys.ts";
 import type { Change } from "./brake-settings-edit.ts";
 
 export const EMPTY_OBJECT = "{}";
@@ -13,13 +13,18 @@ export type ReadResult<Settings> =
 export type WriteResult<Settings> =
   { ok: true; settings: Settings } | { ok: false; message: string };
 
+/** Previews of the text values in the file that the settings do not carry. */
+export type InvalidValues = Readonly<Partial<Record<PanelKey, string>>>;
+
 /** What the file holds. `providerIssue` is why a stored `systemOneProvider`
- *  is not in the settings (the loader would ignore it). */
+ *  is not in the settings (the loader would ignore it), and `invalid` the text
+ *  values it would ignore. */
 export type PanelRead =
   | {
       status: "ok" | "missing";
       settings: PanelSettings;
       providerIssue?: string;
+      invalid?: InvalidValues;
     }
   | { status: "error"; message: string };
 

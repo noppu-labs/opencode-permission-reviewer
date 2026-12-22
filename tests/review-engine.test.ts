@@ -252,6 +252,106 @@ describe("evaluateReview", () => {
     });
   });
 
+  describe("with an invalid model", () => {
+    const INVALID = "global config model is invalid and was ignored";
+    const invalid = (more: Partial<ReviewerConfig> = {}): ReviewerConfig => ({
+      ...DEFAULT_CONFIG,
+      ...more,
+      configDegraded: ["another reason", INVALID],
+    });
+    const neverReviewed = (log: string[]): void =>
+      expect(log.filter((entry) => entry.startsWith("review "))).toEqual([]);
+
+    test.each([
+      ["manual", "escalate"],
+      ["deny", "deny"],
+    ] as const)(
+      "no model is called and escalationMode %s decides",
+      async (escalationMode, kind) => {
+        const log: string[] = [];
+        const result = await evaluateReview(
+          request(),
+          invalid({ escalationMode }),
+          loggedPorts(log),
+        );
+        expect(result).toEqual({
+          kind,
+          reason:
+            "No model reviewed this request: global config model is invalid and was ignored. Set model to a provider/model ID in the trusted config, and restart OpenCode if it started with the invalid one.",
+          decisionSource: "deterministic-policy",
+          escalationDisposition: escalationMode,
+        });
+        expect(log).toEqual(FULL_SEQUENCE.slice(0, 6));
+      },
+    );
+
+    test.each([
+      "inline config model is invalid and was ignored",
+      "the model was invalid when OpenCode started; restart OpenCode to use the corrected one",
+    ])("%j skips the model too", async (entry) => {
+      const log: string[] = [];
+      const result = await evaluateReview(
+        request(),
+        { ...DEFAULT_CONFIG, configDegraded: [entry] },
+        loggedPorts(log),
+      );
+      expect(result.reason).toContain(entry);
+      expect(result.reason).toContain("restart OpenCode");
+      expect(result.reason).not.toContain("Fix the trusted config");
+      neverReviewed(log);
+    });
+
+    test("the emergency brake still denies first", async () => {
+      const command = "rm -rf /";
+      const log: string[] = [];
+      const result = await evaluateReview(
+        request({ metadata: { command }, patterns: [command] }),
+        invalid(),
+        loggedPorts(log),
+      );
+      expect(result).toMatchObject({
+        kind: "deny",
+        decisionSource: "emergency-brake",
+      });
+      neverReviewed(log);
+    });
+
+    test.each([
+      ["deny", "deny"],
+      ["manual", "escalate"],
+    ] as const)("an enforce-mode %s route still wins", async (effect, kind) => {
+      const log: string[] = [];
+      const result = await evaluateReview(
+        request(),
+        invalid(enforcing(effect)),
+        loggedPorts(log),
+      );
+      expect(result).toMatchObject({
+        kind,
+        reason: `Declarative policy route: ${effect}. rule says ${effect}`,
+      });
+      neverReviewed(log);
+    });
+
+    test("the static-analysis gate still gives its own reason", async () => {
+      const log: string[] = [];
+      const result = await evaluateReview(
+        request(),
+        invalid(),
+        loggedPorts(log, {
+          envelope: {
+            parsedCommand: {
+              ...parseCommand("printf safe"),
+              analysisTruncated: true,
+            },
+          },
+        }),
+      );
+      expect(result.reason).toContain("static analysis depth");
+      neverReviewed(log);
+    });
+  });
+
   test("an empty degraded list leaves the allow untouched", async () => {
     const result = await evaluateReview(
       request(),

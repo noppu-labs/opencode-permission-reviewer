@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { systemOneProviderIssue } from "../src/modules/config/models/system-one-provider-config.ts";
+import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import { loadConfig, loadLayers } from "./config-layer-fixtures.ts";
 
 const BAD_RULE = { id: "", source: "global", effect: "deny", reason: "x" };
@@ -33,6 +34,19 @@ describe("trusted layers that cannot be honored degrade the config", () => {
       "permission-reviewer: 2 policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed",
       `permission-reviewer: global config enforcementMode "ENFORCE" is invalid and was ignored; ${UNTIL_FIXED}`,
       `permission-reviewer: global config escalationMode "DENY" is invalid and was ignored; ${UNTIL_FIXED}`,
+    ]);
+  });
+
+  test("an OpenCode Go decision model as escalationReviewer is dropped and degrades the config", () => {
+    const { config } = loadLayers({
+      global: {
+        model: "opencode-go/jev-1.16",
+        escalationReviewer: { model: "opencode-go/gemini-decision-1" },
+      },
+    });
+    expect(config.escalationReviewer).toBeUndefined();
+    expect(config.configDegraded).toEqual([
+      "global config escalationReviewer is invalid and was ignored",
     ]);
   });
 
@@ -102,6 +116,86 @@ describe("trusted layers that cannot be honored degrade the config", () => {
     expect(warnings[1]).toContain(
       "permission-reviewer.jsonc is malformed and was ignored",
     );
+  });
+});
+
+describe("an invalid model degrades the config", () => {
+  const INVALID_MODELS = [
+    "a/",
+    "/b",
+    "/",
+    "a//b",
+    "nope",
+    "",
+    5,
+    null,
+    "a/ ",
+    " /b",
+    " / ",
+    "a/ /b",
+    " a/b",
+    "a/b ",
+  ];
+
+  test.each(INVALID_MODELS)(
+    "global %j is recorded and warned about, and the default is used",
+    (model) => {
+      const { config, warnings } = loadLayers({ global: { model } });
+      const entry = "global config model is invalid and was ignored";
+      expect(config.model).toBe(DEFAULT_CONFIG.model);
+      expect(config.configDegraded).toEqual([entry]);
+      expect(warnings).toEqual([
+        `permission-reviewer: ${entry}; requests are not reviewed and automatic approval stays disabled until it is fixed and, if OpenCode started with it, OpenCode is restarted`,
+      ]);
+    },
+  );
+
+  test.each(INVALID_MODELS)(
+    "trusted inline %j is recorded without a warning, and the default is used",
+    (model) => {
+      const { config, warnings } = loadLayers({ inline: { model } });
+      expect(config.model).toBe(DEFAULT_CONFIG.model);
+      expect(config.configDegraded).toEqual([
+        "inline config model is invalid and was ignored",
+      ]);
+      expect(warnings).toEqual([]);
+    },
+  );
+
+  test("a valid or absent model adds nothing", () => {
+    const model = "openrouter/vendor/model";
+    for (const layers of [{ global: { model } }, { inline: { model } }]) {
+      const { config, warnings } = loadLayers(layers);
+      expect(config.model).toBe(model);
+      expect(config.configDegraded).toBeUndefined();
+      expect(warnings).toEqual([]);
+    }
+    expect(loadConfig({ global: {}, inline: {} }).configDegraded).toBe(
+      undefined,
+    );
+  });
+
+  test("an untrusted layer cannot set the model, so it never degrades", () => {
+    for (const layers of [
+      { project: { model: "nope" } },
+      { inline: { model: "nope" }, trust: "unknown" as const },
+      { inline: { model: "nope" }, trust: "project" as const },
+    ]) {
+      const { config, warnings } = loadLayers(layers);
+      expect(config.model).toBe(DEFAULT_CONFIG.model);
+      expect(config.configDegraded).toBeUndefined();
+      expect(warnings).toEqual([]);
+    }
+  });
+
+  test("the model comes before the escalation reviewer", () => {
+    const raw = { model: "nope", escalationReviewer: { model: "a/" } };
+    expect(loadConfig({ global: raw, inline: raw }).configDegraded).toEqual([
+      "global config model is invalid and was ignored",
+      "global config escalationReviewer is invalid and was ignored",
+      "inline config model is invalid and was ignored",
+      "inline config escalationReviewer is invalid and was ignored",
+    ]);
   });
 });
 
@@ -209,6 +303,48 @@ describe("config warnings reach stderr without degrading", () => {
       `permission-reviewer: ${INVALID_DENIAL}`,
     ]);
   });
+
+  test("a relative auditPath is ignored and warned about, from either trusted layer", () => {
+    const warning =
+      'auditPath "logs/a.jsonl" does not name a file by an absolute path or one under ~/; using the default path';
+    const raw = { auditPath: "logs/a.jsonl" };
+    for (const layers of [{ global: raw }, { inline: raw }]) {
+      const { config, warnings } = loadLayers(layers);
+      expect(config.auditPath).toBeUndefined();
+      expect(config.configDegraded).toBeUndefined();
+      expect(config.configWarnings).toEqual([warning]);
+      expect(warnings).toEqual([`permission-reviewer: ${warning}`]);
+    }
+  });
+
+  const INERT = {
+    systemOneEscalation: "reasoning-first",
+    systemOneDenialReview: true,
+    reviewBudgetMs: 5000,
+    systemOneProvider: { providerID: "gateway" },
+  };
+
+  test.each(["global", "inline"])(
+    "an invalid %s model is recorded once and gives no warning about the default model",
+    (layer) => {
+      const { config, warnings } = loadLayers({
+        [layer]: { ...INERT, model: "a/" },
+      });
+      const valid = loadLayers({ [layer]: { ...INERT, model: "a/b" } }).config;
+      expect(config.configDegraded).toEqual([
+        `${layer} config model is invalid and was ignored`,
+      ]);
+      const own = (valid.configWarnings ?? []).filter(
+        (warning) => !warning.includes("inactive"),
+      );
+      expect(own.length).toBeGreaterThan(0);
+      expect(valid.configWarnings?.length).toBe(own.length + 3);
+      expect(config.configWarnings).toEqual(own);
+      expect(
+        warnings.filter((line) => line.includes("model is invalid")),
+      ).toHaveLength(layer === "global" ? 1 : 0);
+    },
+  );
 
   test("an inert global setting warns", () => {
     const { config, warnings } = loadLayers({

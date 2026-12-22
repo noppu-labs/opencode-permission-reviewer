@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { ReviewExecutionResult } from "../../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../../src/kernel/reviewer-config.ts";
 import { genericSystemOneProvider } from "../../src/modules/config/models/system-one-providers.ts";
@@ -18,6 +18,7 @@ import type {
 import { SystemOneReviewerBackend } from "../../src/modules/reviewer/services/backend.ts";
 import { parseSystemOneReview } from "../../src/modules/reviewer/services/review.ts";
 import {
+  type Fetch,
   genericEndpoint,
   resolveConfigReference,
 } from "../../src/modules/reviewer/services/system-one-endpoint.ts";
@@ -36,6 +37,33 @@ import {
 } from "./system-one-fixtures.ts";
 
 const generic = { providerID: "omniroute", modelIDs: ["decision-1"] };
+const state = {
+  trustedPolicy: { reviewer: "policy", tenant: "tenant" },
+  untrustedEvidence: "evidence",
+};
+const signal: AbortSignal = new AbortController().signal;
+type Call = { url: string; authorization: string | null };
+const recorder = (
+  model = "decision-1-20261201",
+): {
+  calls: Call[];
+  fetchImpl: Fetch;
+} => {
+  const calls: Call[] = [];
+  return {
+    calls,
+    fetchImpl: async (
+      url: string | URL | Request,
+      init?: RequestInit,
+    ): Promise<Response> => {
+      calls.push({
+        url: String(url),
+        authorization: new Headers(init?.headers).get("authorization"),
+      });
+      return systemOneResponse(model);
+    },
+  };
+};
 
 describe("generic System One provider matching", () => {
   test("a model on the generic provider is System One when modelIDs lists it", () => {
@@ -201,8 +229,89 @@ describe("generic System One provider routing and warnings", () => {
       systemOneProvider: { providerID: "opencode", modelIDs: ["other"] },
     });
     expect(config.configWarnings).toEqual([
-      'systemOneProvider is inactive: config.model "opencode/jev-1" is served by a built-in System One provider, which takes priority',
+      'systemOneProvider is inactive: config.model "opencode/jev-1" is served by a built-in System One provider, which takes priority; its baseURL and apiKeyEnv are not used',
     ]);
+  });
+
+  describe("a systemOneProvider for OpenCode Go", () => {
+    const VAR = "SYNTHETIC_GO_KEY";
+    const saved = {
+      opencode: process.env.OPENCODE_API_KEY,
+      own: process.env[VAR],
+    };
+    beforeEach(() => {
+      delete process.env.OPENCODE_API_KEY;
+      delete process.env[VAR];
+    });
+    afterEach(() => {
+      if (saved.opencode === undefined) delete process.env.OPENCODE_API_KEY;
+      else process.env.OPENCODE_API_KEY = saved.opencode;
+      if (saved.own === undefined) delete process.env[VAR];
+      else process.env[VAR] = saved.own;
+    });
+    const provider = {
+      providerID: "opencode-go",
+      modelIDs: ["jev-1.16", "other"],
+      baseURL: "https://opencode.ai/inference/go/systemone",
+      apiKeyEnv: VAR,
+    };
+    const goConfig = (
+      systemOneProvider: Record<string, unknown>,
+    ): ReviewerConfig => {
+      const config = resolveConfig({
+        model: "opencode-go/jev-1.16",
+        systemOneProvider,
+      });
+      expect(config.configWarnings).toEqual([
+        'systemOneProvider is inactive: config.model "opencode-go/jev-1.16" is served by a built-in System One provider, which takes priority; its baseURL and apiKeyEnv are not used',
+      ]);
+      return config;
+    };
+
+    test("the built-in OpenCode Go route replaces a systemOneProvider for its decision models", () => {
+      const { calls, fetchImpl } = recorder("jev-1.16");
+      let resolved = 0;
+      const resolveCredentials = async (): Promise<ProviderCredentials> => {
+        resolved += 1;
+        return { apiKey: "synthetic-host-key" };
+      };
+      const { apiKeyEnv: _, ...hostKeyed } = provider;
+
+      for (const [systemOneProvider, resolver] of [
+        [provider, undefined],
+        [hostKeyed, resolveCredentials],
+      ] as const) {
+        const config = goConfig(systemOneProvider);
+        expect(() =>
+          createSystemOneInvoker(config, fetchImpl, resolver),
+        ).toThrow(
+          "Missing OPENCODE_API_KEY for System One reviewer opencode-go/jev-1.16",
+        );
+      }
+      expect(calls).toHaveLength(0);
+      expect(resolved).toBe(0);
+      expect(
+        systemOneProviderFor("opencode-go/other", provider)?.provider.generic,
+      ).toBe(true);
+    });
+
+    test("with both keys set, the built-in OpenCode Go route uses its own endpoint and key", async () => {
+      process.env.OPENCODE_API_KEY = "synthetic-opencode-key";
+      process.env[VAR] = "synthetic-go-proxy-key";
+      const { calls, fetchImpl } = recorder("jev-1.16");
+      const config = goConfig({
+        ...provider,
+        modelIDs: ["jev-1.16"],
+        baseURL: "https://proxy.example.com/go",
+      });
+      await createSystemOneInvoker(config, fetchImpl)(state, signal);
+      expect(calls).toEqual([
+        {
+          url: "https://opencode.ai/inference/go/systemone/v1/systemone",
+          authorization: "Bearer synthetic-opencode-key",
+        },
+      ]);
+    });
   });
 
   test("a built-in model on another provider gets the plain inactive warning", () => {
@@ -474,34 +583,6 @@ describe("generic System One requests through the backend and the host lookup", 
     if (saved.key === undefined) delete process.env[VAR];
     else process.env[VAR] = saved.key;
   });
-  const state = {
-    trustedPolicy: { reviewer: "policy", tenant: "tenant" },
-    untrustedEvidence: "evidence",
-  };
-  const signal = new AbortController().signal;
-  type Call = { url: string; authorization: string | null };
-  const recorder = (): {
-    calls: Call[];
-    fetchImpl: (
-      url: string | URL | Request,
-      init?: RequestInit,
-    ) => Promise<Response>;
-  } => {
-    const calls: Call[] = [];
-    return {
-      calls,
-      fetchImpl: async (
-        url: string | URL | Request,
-        init?: RequestInit,
-      ): Promise<Response> => {
-        calls.push({
-          url: String(url),
-          authorization: new Headers(init?.headers).get("authorization"),
-        });
-        return systemOneResponse("decision-1-20261201");
-      },
-    };
-  };
   const resolverSpy = (
     credentials: ProviderCredentials | undefined,
   ): {

@@ -7,6 +7,87 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.11.0] - 2026-12-22
+
+### Added
+
+- A built-in System One provider, `opencode-go`, reviews with OpenCode Go's decision models on a Go
+  subscription, for example `opencode-go/jev-1.16`
+  ([#244](https://github.com/noppu-labs/opencode-permission-reviewer/issues/244)). Set
+  `OPENCODE_API_KEY` in the OpenCode server environment. `jev-<n>`, `gemini-decision-<n>` and
+  `gpt-…-decision` models are matched by family; other Go models stay chat reviewers.
+- A fifth benchmark round (2026-12-22) adds `liquid/d1.3`, `typesafe/jev-1.16`,
+  `google/gemini-decision-2`, `perplexity/guardian-1-decider`, `nvidia/nemotron-3.5-decision-8b`,
+  `celeris/celeris-1.1-decision` and `levanto/sage2`, alone and with DeepSeek V4.1 Flash high, to
+  [RESULTS.md](benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one) and the chart.
+  `liquid/d1.3-ultra` was rerun, because the model served under that name has changed since 2026-12-08.
+- Mistral 5 Flash is benchmarked at high effort, alone (94.72) and as the second reviewer behind
+  `liquid/d1.3` (98.27), where it does as well as DeepSeek V4.1 Flash. DeepSeek stays recommended.
+- The newer `deepseek/deepseek-v4.1-flash-1214` is benchmarked at high effort, alone (94.43) and behind
+  `liquid/d1.3` (98.37). It does as well as the October release.
+
+### Changed
+
+- System One requests, to built-in providers and to a `systemOneProvider`, now identify themselves as
+  `noppu-permission-reviewer/<version>` in `User-Agent` instead of `typesafe-sdk/<version>`.
+- A `systemOneProvider` with `providerID: "opencode-go"` no longer applies to OpenCode Go's decision
+  models: the built-in provider takes priority, and a config warning says the setting is inactive.
+  Its `baseURL` and `apiKeyEnv` are ignored for those models: requests go to `opencode.ai` with the
+  key in `OPENCODE_API_KEY`, even if that variable was set for something else. If it is not set, the
+  call fails with "Missing OPENCODE_API_KEY". The failure follows `riskPolicy.onReviewerFailure`, or
+  with `systemOneEscalation: "reasoning-first"` goes to the reasoning reviewer, which can approve the
+  request. To keep using your own proxy or gateway, give `systemOneProvider` a provider ID that is
+  not built in, and use that ID in `model`. If it covers only those decision models, you can remove
+  it instead.
+- One of OpenCode Go's decision models set as `model` without a `systemOneProvider` was treated as a
+  chat reviewer. It now uses the System One API and needs `OPENCODE_API_KEY`.
+- The warning that a built-in provider replaces `systemOneProvider` now says that its `baseURL` and
+  `apiKeyEnv` are not used.
+- One of OpenCode Go's decision models set as `escalationReviewer` is now ignored as invalid, like
+  any System One model there, and automatic approval stays off until it is changed.
+- When `systemOneProvider.apiKeyEnv` is `OPENCODE_API_KEY`, the config warning names both built-in
+  providers that use it, `opencode` and `opencode-go`.
+- Benchmark costs use regular prices, without temporary discounts. This raises the published cost of
+  `cloudflare/clef`, `heygen/heygen-decision-1` and `upstage/solar-decide-flash`.
+- The README shows the decision-model chart in a new Benchmarks section.
+- The price and performance chart shows the setup by shape and the status by colour, and its legend
+  covers every marker.
+- The reviewer models guide now recommends `openrouter/liquid/d1.3` alone (98.10 at $0.10 per 1,000
+  reviews), and with DeepSeek V4.1 Flash high as the low-cost pairing (98.18 at $0.24).
+  `openrouter/google/gemini-decision-1` stays recommended, alone and with DeepSeek V4.1 Flash
+  high. `openrouter/liquid/d1.3-ultra` with DeepSeek is no longer recommended, because it costs more
+  than d1.3 alone and is not established as better.
+- The seven models, `nvidia/nemotron-3.5-decision-8b:free`, `~google/gemini-decision-latest`,
+  `~perplexity/guardian-decider-latest`, `~typesafe/jev-latest`, `~liquid/d1-latest` and
+  `~liquid/d1-ultra-latest` are marked benchmarked, so selecting one no longer raises the
+  unbenchmarked config notice. Marked benchmarked does not mean recommended.
+- `langchain/raven-1` is listed as incompatible, also as `:free`: it accepts only agent trajectories, so
+  every review with it fails, and the config notice now says so.
+- The list of TUI files to ship is now kept in one place, `scripts/tui-ship-paths.ts`.
+- A `model` that is not in `provider/model` form, in the global config or trusted inline options, is
+  now reported. A config with such a model turns automatic approval off until it is fixed and, if
+  OpenCode started with it, OpenCode is restarted. Until then no model reviews requests, the default
+  one included: the emergency brake and policy rules still apply, and the rest go to you, or are
+  denied with `escalationMode: "deny"`. The `status` RPC, `doctor`, `explain` and
+  `config print-effective` then show `no model`.
+- An `escalationReviewer` whose model has nothing on one side of the slash, spaces around either
+  part, or two slashes in a row after the provider, is now reported as invalid too.
+- An `auditPath` that is relative, or is `~`, `~/` or `/`, is now ignored with a config warning, and
+  records go to the default path. Use the absolute path of a file or one under `~/`.
+- The settings menu shows a stored `model`, `variant`, `auditPath` or escalation reviewer model that
+  is invalid, and can replace it with the default or remove the optional ones.
+- Requests to built-in System One providers no longer follow redirects, as was already the case for a
+  `systemOneProvider`. A redirect fails the review call, so the evidence is never sent on to another
+  address. The failure follows `riskPolicy.onReviewerFailure`, or with
+  `systemOneEscalation: "reasoning-first"` goes to the reasoning reviewer, which can approve the
+  request. If you set `TYPESAFE_BASE_URL`, it must be the final address.
+
+### Fixed
+
+- `openrouter/~perplexity/guardian-decider-latest` and `openrouter/~liquid/d1-ultra-latest` work. The
+  plugin rejected every answer from them, because the release they resolve to has its version in the
+  middle of the name (`guardian-1-decider`, `d1.3-ultra`).
+
 ## [3.10.1] - 2026-12-22
 
 ### Added
@@ -21,6 +102,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The plugin's page on toolkit.noppu.com now shows its Scorecard and Best Practices links and what
   the plugin does on your machine. `homepage` in `package.json` points at the page's new address,
   `/plugins/opencode-permission-reviewer`. No change to how reviews work.
+- The OpenRouter decision model list adds `celeris/celeris-1.1-decision`,
+  `google/gemini-decision-2`, `langchain/raven-1:free`, `levanto/sage2`, `liquid/d1.3`,
+  `nvidia/nemotron-3.5-decision-8b`, `nvidia/nemotron-3.5-decision-8b:free`,
+  `perplexity/guardian-1-decider`, `typesafe/jev-1.16`, `~google/gemini-decision-latest` and
+  `~perplexity/guardian-decider-latest`. The new models are unbenchmarked, so selecting one raises
+  a config notice.
+- The list drops `nace-ai/drex-max`, `nace-ai/drex-max-finance`, `nace-ai/drex-v1.5` and
+  `nace-ai/drex-v2.0`, which OpenRouter no longer lists as decision models. A config that names one
+  of them on OpenRouter is no longer treated as using a System One model, and no config notice says
+  so.
 
 ## [3.10.0] - 2026-12-22
 

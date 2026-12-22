@@ -3,7 +3,13 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { server } from "../src/index.ts";
 import { setGlobalConfigPathForTests } from "../src/modules/config/services/loader.ts";
+import {
+  decodeUiStatus,
+  type ReviewUiStatus,
+} from "../src/modules/status/models/ui-protocol.ts";
 import { MockClient, request } from "./helpers.ts";
+import { until } from "./poll-until.ts";
+import { captureWarnings } from "./trust-hardening/trust-fixtures.ts";
 
 type Get = (options: { url: string; signal: AbortSignal }) => Promise<unknown>;
 
@@ -21,7 +27,7 @@ beforeAll(async () => {
   await mkdir("/tmp/opencode", { recursive: true });
 });
 
-async function auditConfig(): Promise<string> {
+async function auditConfig(model: string): Promise<string> {
   const root = await mkdtemp("/tmp/reviewer-entry-probe-");
   roots.push(root);
   const auditPath = join(root, "audit.jsonl");
@@ -29,7 +35,7 @@ async function auditConfig(): Promise<string> {
   await writeFile(
     config,
     JSON.stringify({
-      model: "openai/gpt-5.6-luna",
+      model,
       variant: "max",
       audit: true,
       auditPath,
@@ -42,14 +48,24 @@ async function auditConfig(): Promise<string> {
 /** Starts the plugin, reviews one permission and returns its audit record. */
 async function review(
   raw: Record<string, unknown>,
-): Promise<{ record: Record<string, unknown>; keys: string[] }> {
-  const auditPath = await auditConfig();
+  model = "openai/gpt-5.6-luna",
+): Promise<{
+  record: Record<string, unknown>;
+  keys: string[];
+  client: MockClient;
+  statuses: (ReviewUiStatus | undefined)[];
+}> {
+  const auditPath = await auditConfig(model);
+  const statuses: (ReviewUiStatus | undefined)[] = [];
   const client = new MockClient();
   // The second status publish is the review's terminal state.
   const published = Promise.withResolvers<void>();
   let publishes = 0;
-  const post = (): Promise<{ data: boolean }> => {
+  const post = (options: {
+    body?: { properties?: { command?: string } };
+  }): Promise<{ data: boolean }> => {
     publishes++;
+    statuses.push(decodeUiStatus(options.body?.properties?.command ?? ""));
     if (publishes === 2) published.resolve();
     return Promise.resolve({ data: true });
   };
@@ -70,10 +86,24 @@ async function review(
     event: { type: "permission.asked", properties: request() } as never,
   });
   await published.promise;
-  // Disposal waits for the in-flight review, its audit write included.
+  // The audit record is written after the publish; disposing first would mark
+  // the review superseded.
+  await until(
+    () =>
+      readFile(auditPath, "utf8").then(
+        (text) => text.endsWith("\n"),
+        () => false,
+      ),
+    "audit record",
+  );
   await hooks.dispose?.();
   const [line] = (await readFile(auditPath, "utf8")).split("\n");
-  return { record: JSON.parse(line ?? "{}"), keys: Object.keys(hooks) };
+  return {
+    record: JSON.parse(line ?? "{}"),
+    keys: Object.keys(hooks),
+    client,
+    statuses,
+  };
 }
 
 describe("V1 plugin entry host version probe", () => {
@@ -154,4 +184,25 @@ describe("V1 plugin entry host version probe", () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(1_900);
     expect(record.hostVersion).toBe("unknown");
   }, 10_000);
+});
+
+test("V1 asks, and opens no reviewer session, when the model is invalid", async () => {
+  const { restore } = captureWarnings();
+  try {
+    const { record, client, statuses } = await review({}, "a/");
+    expect(client.creates).toEqual([]);
+    expect(client.prompts).toEqual([]);
+    expect(record).toMatchObject({
+      outcome: "escalate",
+      decisionSource: "deterministic-policy",
+    });
+    expect(record.reason).toContain("No model reviewed this request");
+    expect(record).not.toHaveProperty("reviewerModel");
+    expect(statuses).toMatchObject([
+      { phase: "reviewing", model: "no model", variant: "none" },
+      { phase: "manual", model: "no model", variant: "none" },
+    ]);
+  } finally {
+    restore();
+  }
 });

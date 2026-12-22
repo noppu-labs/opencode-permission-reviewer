@@ -127,7 +127,9 @@ Permission reviewer
   `manual` loosens a safeguard, so it asks you to confirm first, checked against the file as it is
   when you confirm, and the write is refused if the file changed between that read and the write.
   Anything else writes at once. Choosing the value already stored changes nothing and says so. A
-  value the loader would not keep is refused with a message and nothing is written.
+  value the loader would not keep is refused with a message and nothing is written. A stored model,
+  variant or audit path that is invalid shows as `file: "…" (invalid)`, and choosing the default
+  replaces it.
 - **Settings › Reviewer** edits the reviewer model and variant, the optional escalation reviewer
   model (change it, or remove the whole `escalationReviewer` entry, which also drops its variant
   and timeout; the menu says so first), System One escalation and System One denial review.
