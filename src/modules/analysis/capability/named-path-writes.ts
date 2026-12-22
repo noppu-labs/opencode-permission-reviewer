@@ -1,14 +1,12 @@
 // Notes the files git restore, checkout, rm and mv, and patch, name and write, for the protected-config check only.
 
-import { homedir } from "node:os";
-import { isAbsolute } from "node:path";
 import type { ShellToken } from "../shell/shell-token.ts";
 import type { CommandDirectory } from "../walk/command-directories.ts";
 import { type CapabilityFacts, noteWrite } from "./capability-facts.ts";
 import type { CommandContext } from "./execution-classifiers.ts";
 import { gitNamedPaths } from "./git-named-paths.ts";
+import { pathspecDirectory } from "./git-pathspec-directory.ts";
 import { gitSubcommandOf } from "./git-subcommand-forms.ts";
-import { gitDirectory } from "./git-write-scope.ts";
 import { patchNamedFiles } from "./patch-named-files.ts";
 
 const FROM_TOP: CommandDirectory = {
@@ -40,39 +38,11 @@ function noteGitPaths(
 ): void {
   const { sub, index } = gitSubcommandOf(cmd);
   if (sub === undefined || index === undefined) return;
-  const named = gitNamedPaths(sub, cmd.slice(index + 1));
+  const named = gitNamedPaths(sub, cmd, index);
   if (named.length === 0) return;
   const where = pathspecDirectory(cmd, index, context);
   for (const { path, top } of named)
     noteWrite(facts, path, top ? FROM_TOP : where);
-}
-
-/** The directory git runs in, read more closely than `gitDirectory` alone:
- *  `-C ~/project` is resolved, and an absolute `-C` holds after a directory
- *  that is unknown. Without that, such a command would match names as one from
- *  an unknown directory does. */
-function pathspecDirectory(
-  cmd: readonly ShellToken[],
-  index: number,
-  context: CommandContext,
-): CommandDirectory {
-  const words = cmd.map(fromHome);
-  const absolute = words
-    .slice(1, index)
-    .some(({ value }, at) =>
-      value === "-C"
-        ? isAbsolute(words[at + 2]?.value ?? "")
-        : value.startsWith("-C/"),
-    );
-  if (!absolute || context.where?.kind !== "unknown")
-    return gitDirectory(words, index, context);
-  const where: CommandDirectory = { kind: "certain", directory: "/" };
-  return gitDirectory(words, index, { ...context, where });
-}
-
-function fromHome(token: ShellToken): ShellToken {
-  if (!/^~(?:\/|$)/.test(token.raw)) return token;
-  return { ...token, value: `${homedir()}${token.value.slice(1)}` };
 }
 
 function notePatchFiles(

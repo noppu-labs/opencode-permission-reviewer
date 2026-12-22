@@ -350,6 +350,111 @@ describe("git and patch commands that name the file they write", () => {
   });
 });
 
+describe("pathspec escapes, negated options and what moves the work tree", () => {
+  test.each([
+    `${UP}git restore 'AGENTS\\.md'`,
+    `${UP}git restore "AGENTS\\.md"`,
+    `${UP}git checkout HEAD~1 -- 'AGENTS\\.md'`,
+    `${UP}git rm -rqf '\\AGENTS.md'`,
+    `${UP}git restore '\\A*.md'`,
+    `${UP}git restore ':(glob)AGENTS\\.md'`,
+    "git restore ':/AGENTS\\.md'",
+    `${UP}git --literal-pathspecs --no-literal-pathspecs restore 'AGENTS\\.md'`,
+    `${UP}git --literal-pathspecs restore AGENTS.md`,
+    `${UP}git checkout -d --no-detach AGENTS.md`,
+    `${UP}git checkout --det --no-d AGENTS.md`,
+    `${UP}git checkout --orphan x --no-orphan -- AGENTS.md`,
+    `${UP}git checkout --orphan x --no-or AGENTS.md`,
+    `${UP}git rm -rf --ignore-unmatch --end-of-options --cached AGENTS.md`,
+    `${UP}git restore --end-of-options AGENTS.md --staged`,
+    `${UP}git checkout --end-of-options main -- AGENTS.md`,
+    `${UP}git checkout --end-of-options AGENTS.md`,
+    `${UP}git mv --end-of-options AGENTS.md -n`,
+    "GIT_WORK_TREE=/h/u git restore AGENTS.md",
+    "GIT_DIR=/h/u/.git git restore AGENTS.md",
+    "env GIT_WORK_TREE=/h/u git restore AGENTS.md",
+    "sudo env GIT_WORK_TREE=/h/u git restore AGENTS.md",
+    "env -S 'GIT_WORK_TREE=/h/u git restore AGENTS.md'",
+    "sh -c 'GIT_WORK_TREE=/h/u git restore AGENTS.md'",
+    "GIT_WORK_TREE=/h/u sh -c 'git restore AGENTS.md'",
+    "if GIT_WORK_TREE=/h/u git restore AGENTS.md; then ls; fi",
+    "GIT_WORK_TREE=$(dirname $PWD) git restore AGENTS.md",
+    "export GIT_WORK_TREE=/h/u; git restore AGENTS.md",
+    "GIT_WORK_TREE=/h/u; export GIT_WORK_TREE; git restore AGENTS.md",
+    "declare -x GIT_DIR=/h/u/.git && git add x && git rm AGENTS.md",
+    "{ export GIT_WORK_TREE=/h/u; git restore AGENTS.md; }",
+    `eval "export GIT_WORK_TREE=/h/u"; git restore AGENTS.md`,
+    "git --work-tree=/h/u restore AGENTS.md",
+    "git --work-tree /h/u -c a.b=c restore AGENTS.md",
+    "git -c core.worktree=/h/u restore AGENTS.md",
+    "git -c Core.WorkTree=/h/u restore AGENTS.md",
+    "git --config-env=core.worktree=WT restore AGENTS.md",
+    "git --config-env core.worktree=WT restore AGENTS.md",
+    "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.worktree GIT_CONFIG_VALUE_0=/h/u git restore AGENTS.md",
+    "git config core.worktree /h/u && git restore AGENTS.md",
+    "echo $GIT_DIR; git restore AGENTS.md",
+    "git -C ../.. -c url.x.insteadOf=y checkout AGENTS.md",
+    `${UP}GIT_INDEX_FILE=/tmp/i git restore AGENTS.md`,
+    `cd "$X" && git -c remote.x.url=y checkout AGENTS.md`,
+  ])("routed: %s", (command) => {
+    expect(reaches(command)).toBe(true);
+  });
+
+  test.each([
+    [`${UP}git restore '\\*.md'`, `${UP}git restore '*.md'`],
+    [`${UP}git restore '\\\\AGENTS.md'`, `${UP}git restore '\\AGENTS.md'`],
+    [
+      `${UP}git restore ':(literal)AGENTS\\.md'`,
+      `${UP}git restore ':(glob)AGENTS\\.md'`,
+    ],
+    [
+      `${UP}git --literal-pathspecs restore 'AGENTS\\.md'`,
+      `${UP}git restore 'AGENTS\\.md'`,
+    ],
+    [
+      `${UP}git --literal-pathspecs restore '*.md'`,
+      `${UP}git --glob-pathspecs restore '*.md'`,
+    ],
+    [
+      "git --literal-pathspecs restore :/AGENTS.md",
+      "git --icase-pathspecs restore :/AGENTS.md",
+    ],
+    [`${UP}git mv 'AGENTS\\.md' b`, `${UP}git mv AGENTS.md b`],
+    [
+      `${UP}git checkout --no-detach -d AGENTS.md`,
+      `${UP}git checkout -d --no-detach AGENTS.md`,
+    ],
+    [
+      `${UP}git checkout --no-orphan --orphan x AGENTS.md`,
+      `${UP}git checkout --orphan x --no-orphan AGENTS.md`,
+    ],
+    [
+      `${UP}git rm --cached --end-of-options AGENTS.md`,
+      `${UP}git rm --end-of-options --cached AGENTS.md`,
+    ],
+    [
+      `${UP}git checkout --end-of-options AGENTS.md -- x`,
+      `${UP}git checkout --end-of-options x -- AGENTS.md`,
+    ],
+    ...[
+      "git commit -m 'explain GIT_DIR' && git checkout AGENTS.md",
+      "git commit -m 'explain core.worktree' && git checkout AGENTS.md",
+      "GIT_INDEX_FILE=/tmp/i git add x; git checkout AGENTS.md",
+      "GIT_DIR=/x git add y; git checkout AGENTS.md",
+      "if GIT_DIR=/x git add y; then git checkout AGENTS.md; fi",
+      "GIT_CONFIG_GLOBAL=/dev/null git restore AGENTS.md",
+      "export GIT_CONFIG_NOSYSTEM=1; git restore AGENTS.md",
+      "git -c url.x.insteadOf=y checkout AGENTS.md",
+      "git -c remote.x.url=y checkout AGENTS.md",
+      "git --config-env=http.extraHeader=H checkout AGENTS.md",
+      "git -c color.ui=[x] restore AGENTS.md",
+    ].map((command) => [command, `${UP}${command}`]),
+  ])("not routed: %s", (command, routed) => {
+    expect(reaches(command as string)).toBe(false);
+    expect(reaches(routed as string)).toBe(true);
+  });
+});
+
 function request(command: string): PermissionRequest {
   return {
     permission: "bash",

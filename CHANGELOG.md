@@ -94,7 +94,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dash, such as `npm -prefix app`, and `-C` or `-w` run together with other flags, such as `-sC app`.
   Options after `npm run --` belong to the script and no longer count.
 - `git restore`, `git checkout`, `git rm`, `git mv` and `patch` commands that name a protected config
-  file outside the project now go to you, as `rm` and `cp` do.
+  file outside the project now go to you, as `rm` and `cp` do. So does a protected file name when the
+  command does not show which directory it is in, or when it is written from the top of the work tree
+  (`:/AGENTS.md`), even inside a project.
 
 ## [3.11.0] - 2026-12-22
 

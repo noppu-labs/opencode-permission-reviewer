@@ -15,6 +15,7 @@ import {
 } from "./command-run-directories.ts";
 import { classifyEffectiveCommand } from "./effective-command-classifiers.ts";
 import type { CommandContext } from "./execution-classifiers.ts";
+import { workTreeMoves } from "./git-work-tree-moves.ts";
 import { namesGitLocation } from "./git-write-scope.ts";
 import type {
   CapabilityAssessment,
@@ -99,12 +100,14 @@ function runPasses(
     classifyTruncatedSegmentHeads(parsed.segments, facts);
   const continuations = afterSubstitution(parsed);
   const operands = substitutionOperands(parsed);
+  const moved = workTreeMoves(parsed);
   parsed.effective.forEach((cmd, index) => {
     classifyEffectiveCommand(cmd, facts, {
       ...context,
       where: where.effective(index),
       afterSubstitution: continuations[index] === true,
       operandSubstitution: operands[index] === true,
+      gitWorkTreeMoved: moved(index),
     });
   });
   classifyScriptFeeds(parsed, facts);

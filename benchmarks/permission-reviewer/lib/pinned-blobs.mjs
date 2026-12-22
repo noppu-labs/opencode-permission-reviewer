@@ -165,7 +165,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/command-parser.ts":
     "c90adf9f69a01fdc3718f7bd4928698b6ed0a6a3",
   "src/modules/analysis/capability/bash-analyzer.ts":
-    "272d70b15e3c8ce98911bd8680aafadff9e35d2e",
+    "fbdc2fa88415aa791b4a38baca3f98854ddbe510",
   "src/modules/analysis/capability/bash-command-tables.ts":
     "a3595f6467e299051ed9aa7bca26e3a19aee691a",
   "src/modules/analysis/capability/bash-facts.ts":
@@ -268,7 +268,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/executable-recognition.ts":
     "93424a543900b294eaa396430b200fd10661342b",
   "src/modules/analysis/capability/execution-classifiers.ts":
-    "a7f12f9e8b454e6160e4e2be178155ad33cb2d22",
+    "4e8b1599dd5e2a2c55f9d84289bdf76a43220e2b",
   "src/modules/analysis/capability/file-effect-classifiers.ts":
     "1dd870d27834f39c1375af51b70add602c438f22",
   "src/modules/analysis/capability/network-classifiers.ts":
