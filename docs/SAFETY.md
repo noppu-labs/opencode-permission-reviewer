@@ -515,7 +515,11 @@ is not seen as `npm start`; a program named by a variable (`$CMD`) has no path t
 path that is a glob or a brace expansion (`./*.sh`, `./{a,b}.sh`) is not counted. A program path that
 follows a substitution in the same simple command (`echo $(date) ./x.sh`, `x=$(date) ./x.sh`) is read
 as an argument and not counted. A command string (`sh -c '...'`) is read the same way, except that an
-assignment first in the string does not hide the program after it.
+assignment first in the string does not hide the program after it. After a `)`, a program path is also
+missed in `if (test $(date)) then ./x.sh; fi`, and at the top level or after an earlier substitution in
+the string, in a function body (`f() { ./x.sh; }`) and in `while (true) do ./x.sh; done`. In the other
+direction, a command that is only a redirection to a path that starts with a substitution
+(`> $(pwd)/x.log`) counts as a program path, though it runs nothing.
 
 ### Evidence and intent
 

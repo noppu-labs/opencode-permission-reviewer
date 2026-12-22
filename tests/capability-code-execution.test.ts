@@ -437,6 +437,9 @@ describe("program paths after a substitution in a command string", () => {
     "sh -c 'cat $(echo $(pwd)/a)/x.txt'",
     "sh -c 'sh -c \"cat \\$(dirname \\$0)/x.txt\"'",
     "sh -c 'cat $(pwd)/env /x.txt'",
+    "sh -c 'echo $(date) sh -c \"./x.sh\"'",
+    "sh -c 'cat $(dirname \"$( (echo a) )\")/x.txt'",
+    'x="$(cat $(dirname "$( (echo a) )")/x.txt)"',
   ])("%s only continues an argument", (command) => {
     expect(executes(assess(command))).toBe("unknown");
   });
@@ -456,6 +459,29 @@ describe("a path that ends a word inside a nested substitution", () => {
 
   test("a program path after it, in the same substitution, is counted", () => {
     expect(executes(assess('x="$(cat $(pwd)/x.txt; ./y.sh)"'))).toBe(true);
+  });
+});
+
+describe("a redirection to a substitution in a command that already has words", () => {
+  test.each<[string, CapabilityActionClass]>([
+    ["sh -c 'echo $(date) >> $(dirname $0)/x.log'", "workspace-write"],
+    ["sh -c 'npm install $(cat p) > $(pwd)/x.log'", "package-management"],
+    ['x="$(echo $(date) > $(pwd)/x.log)"', "workspace-write"],
+    ["sh -c 'diff <(echo $(date)) <(sort b) ./c.txt'", "unknown"],
+    ["sh -c 'echo $(date) > $(mktemp) ./x.sh'", "workspace-write"],
+    ["sh -c 'echo $(date) 2> $(pwd)/e > $(pwd)/x.log'", "workspace-write"],
+    ["sh -c 'echo $(date); (ls) > $(pwd)/x.log'", "workspace-write"],
+  ])("%s runs no program and is %s", (command, actionClass) => {
+    const assessed = assess(command);
+    expect(executes(assessed)).toBe("unknown");
+    expect(assessed.actionClass.value).toBe(actionClass);
+  });
+
+  test.each([
+    "sh -c 'echo $(date) > $(pwd)/x.log; ./y.sh'",
+    "sh -c 'echo $(date); case a in a) > $(mktemp) ./x.sh;; esac'",
+  ])("%s runs a program", (command) => {
+    expect(executes(assess(command))).toBe(true);
   });
 });
 

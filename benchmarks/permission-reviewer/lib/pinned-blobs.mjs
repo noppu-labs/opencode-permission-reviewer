@@ -220,7 +220,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-substitution-frames.ts":
     "821a5ebd99243275446315a17ea58b1e38125537",
   "src/modules/analysis/shell/shell-substitution-lex.ts":
-    "04410dfd07b5fef88109dd945a54f449939c9238",
+    "10285bfc7e87a8ad4c0bb1f16a4eecc1d3b58372",
   "src/modules/analysis/shell/shell-substitution-heredoc.ts":
     "937578f6d5839cda6d8e08f35337a0e7591131be",
   "src/modules/analysis/shell/shell-substitution-pairs.ts":
