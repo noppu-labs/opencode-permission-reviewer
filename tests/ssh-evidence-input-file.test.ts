@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import * as fsPromises from "node:fs/promises";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -49,6 +50,10 @@ describe("a file redirected into ssh", () => {
     ["ssh -W db:22 h < p.sh", "p.sh", "echo from-p"],
     ["sshpass -p x ssh h bash < p.sh", "p.sh", "echo from-p"],
     ["bash <<E\nssh h bash < p.sh\nE", "p.sh", "echo from-p"],
+    ["timeout $(t) ssh h bash < p.sh", "p.sh", "echo from-p"],
+    ["X=$(a) ssh h bash < p.sh", "p.sh", "echo from-p"],
+    ["f() { ssh h bash < p.sh; }", "p.sh", "echo from-p"],
+    ["case x in (a) ssh h bash < p.sh;; esac", "p.sh", "echo from-p"],
   ])("%s is included", async (command, path, content) => {
     const result = await enrich(command);
     expect(result.audit[0]).toMatchObject({
@@ -79,10 +84,7 @@ describe("a file redirected into ssh", () => {
     "ssh h bash <<< ls",
     "ssh h bash <<E\nls\nE",
     "ssh h bash < /dev/stdin",
-    "echo ssh h < p.sh",
-    "grep -c ssh hosts < p.sh",
-    "sshpass -p x grep ssh hosts < p.sh",
-    "xargs ssh h bash < p.sh",
+    "flock l ssh h bash <<< ls",
     "ssh -n h bash < p.sh",
     "ssh -o StdinNull=yes h bash < p.sh",
     "ssh -n h bash < <(gen)",
@@ -118,6 +120,11 @@ const UNNAMED = {
   status: "unresolved",
   reason: "the redirection into ssh does not name a file",
 };
+const NOT_READ = {
+  status: "unresolved",
+  reason:
+    "input is redirected, but ssh may be an operand here, so the input was not read",
+};
 const PRODUCER = {
   status: "unresolved",
   reason: "pipeline producer is not one regular cat file",
@@ -137,6 +144,12 @@ describe("several sources that may reach ssh's stdin", () => {
     ["ssh h bash < p.sh < sub/q.sh", P, [Q]],
     ["ssh h bash < p.sh < <(gen) < sub/q.sh", P, [UNNAMED, Q]],
     ["cat p.sh | ssh h bash < sub/q.sh < p.sh", P, [Q, P]],
+    ["cat p.sh | ssh h bash <&3 <&4 < <(gen)", P, [{ ...UNNAMED, times: 3 }]],
+    [
+      "ssh h bash < p.sh < sub/q.sh < p.sh",
+      { ...P, times: 2 },
+      [{ ...Q, status: "included" }],
+    ],
   ])("%s: each is shown in order", async (command, stdin, otherStdin) => {
     const record = await recordOf(command);
     expect(record).toMatchObject({ stdin, otherStdin, executesStdin: true });
@@ -149,9 +162,9 @@ describe("several sources that may reach ssh's stdin", () => {
     ["cat p.sh | ssh h bash <<E\nls\nE", P, true],
     ["cat p.sh | ssh h bash <<< ls", P, true],
     ["cat p.sh | ssh -n h bash < sub/q.sh", P, false],
-    ["cat p.sh | xargs ssh h bash < sub/q.sh", P, false],
     ["ssh h bash < <(gen)", UNNAMED, true],
     ["ssh h bash< <(gen) > out", UNNAMED, true],
+    ["< <(gen) ssh h bash", UNNAMED, true],
     ["ssh h 'cat > f' < <(gen)", UNNAMED, false],
     ["gen | ssh h bash < /dev/null", PRODUCER, true],
     ["ssh h bash <(gen)", undefined, false],
@@ -196,6 +209,46 @@ describe("several sources that may reach ssh's stdin", () => {
   );
 });
 
+describe("input redirected where ssh is not known to be the command", () => {
+  test.each([
+    "flock l ssh h bash < p.sh",
+    "caffeinate -i ssh h bash < p.sh",
+    "script -q f ssh h bash < p.sh",
+    "xargs ssh h bash < p.sh",
+    "sshpass -p x grep ssh hosts < p.sh",
+    "echo ssh h < p.sh < sub/q.sh",
+    "echo $(a) ssh h < p.sh",
+    "grep ssh hosts < p.sh",
+  ])("%s has one mark and no file", async (command) => {
+    const { stdin, otherStdin, audit, text } = await recordOf(command);
+    expect(stdin).toMatchObject(NOT_READ);
+    expect(otherStdin).toBeUndefined();
+    expect(text).not.toContain("from-");
+    expect(audit).not.toHaveProperty("stdinStatus");
+  });
+
+  test("the mark comes after the piped file", async () => {
+    expect(
+      await recordOf("cat p.sh | xargs ssh h bash < sub/q.sh"),
+    ).toMatchObject({ stdin: P, otherStdin: [NOT_READ], executesStdin: false });
+  });
+});
+
+describe("a line of a heredoc body that runs here", () => {
+  test.each([
+    "bash <<E | ssh h1 cat\nssh h2 bash < p.sh\nE",
+    "cat <<E | sudo bash | ssh h1 cat\nssh h2 bash < p.sh\nE",
+    "ssh h1 bash <<E\n$(ssh h2 bash < $PWD/p.sh)\nE",
+  ])("%p reads the local file", async (command) => {
+    const { audit } = await enrich(command.replace("$PWD", directory));
+    expect(audit[1]).toMatchObject({
+      destination: "h2",
+      stdinSource: join(directory, "p.sh"),
+      stdinStatus: "included",
+    });
+  });
+});
+
 describe("a redirection in a heredoc body sent to the far side", () => {
   test.each([
     "ssh h bash <<E\nssh h2 bash < p.sh\nE",
@@ -203,6 +256,7 @@ describe("a redirection in a heredoc body sent to the far side", () => {
     "cat <<E | ssh h bash\nssh h2 bash < p.sh\nE",
     "(cat <<E) | ssh h bash\nssh h2 bash < p.sh\nE",
     "ssh h bash <<E\nssh h2 bash < p.sh",
+    "ssh h bash <<'E'\n$(ssh h2 bash < p.sh)\nE",
   ])("%p does not read the local file", async (command) => {
     const { text, audit } = await enrich(command);
     expect(text).not.toContain("from-p");
@@ -214,11 +268,10 @@ describe("a redirection in a heredoc body sent to the far side", () => {
   });
 });
 
-test("a redirection after more substitutions than are followed is marked", async () => {
-  const call = (count: number): string =>
-    `ssh h ${"$(a) ".repeat(count)}< p.sh`;
-  expect(await recordOf(call(32))).toMatchObject({ stdin: P });
-  expect(await recordOf(call(33))).toMatchObject({ stdin: UNNAMED });
+test("a redirection after many substitutions is read", async () => {
+  expect(await recordOf(`ssh h ${"$(a) ".repeat(500)}< p.sh`)).toMatchObject({
+    stdin: P,
+  });
 });
 
 test("a redirection after a heredoc body is read", async () => {
@@ -259,13 +312,142 @@ describe("the size budget the sources share", () => {
     expect(JSON.stringify(audit)).toContain('"truncated"');
   });
 
-  test("a redirected file after a piped one that fills it is still named", async () => {
-    const { audit } = await run("cat big.sh | ssh h bash < p.sh");
+  test("a redirected file after a piped one that fills it is counted", async () => {
+    const { audit, text } = await run("cat big.sh | ssh h bash < p.sh");
+    expect(text).toEndWith('\n<ssh_redirections_not_shown count="1" />');
     expect(audit[0]).toMatchObject({
       stdinStatus: "truncated",
       otherStdin: [
-        { stdinSource: join(directory, "p.sh"), stdinStatus: "truncated" },
+        {
+          stdinStatus: "truncated",
+          stdinReason: expect.stringMatching(/: 1$/),
+        },
       ],
     });
+  });
+
+  test("only the piped files that develop would show take the room", async () => {
+    const piped = "cat p.sh | ssh h bash -; cat big.sh | ssh h2 bash -";
+    const plain = await run(piped);
+    const redirected = await run(piped.replace("h bash -", "h bash - < x"));
+    expect(redirected.text).toBe(
+      `${plain.text}\n<ssh_redirections_not_shown count="1" />`,
+    );
+  });
+
+  test("redirections past the room or the limit are counted, not listed", async () => {
+    const paths = Array.from({ length: 300 }, (_, at) => ` </a${at}`).join("");
+    const command = `cat p.sh | ssh z bash${paths}; cat sub/q.sh | ssh y bash < p.sh`;
+    for (const max of [MAX, 1_000_000]) {
+      const { text, audit } = await enrichSshEvidence(
+        request({ patterns: [command], metadata: { command } }),
+        directory,
+        directory,
+        max,
+      );
+      const { otherStdin = [], ...first } = audit[0] ?? {};
+      expect(first).toMatchObject({ stdinStatus: "included" });
+      expect(otherStdin.length).toBeLessThanOrEqual(65);
+      const left = 301 - (otherStdin.length - 1);
+      expect(otherStdin.at(-1)).toEqual({
+        stdinStatus: "truncated",
+        stdinReason: `redirections into ssh that the evidence does not show: ${left}`,
+      });
+      expect(text).toContain("from-p");
+      expect(text).toContain("from-q");
+      expect(text).toEndWith(`<ssh_redirections_not_shown count="${left}" />`);
+      expect(audit[1]).not.toHaveProperty("otherStdin");
+    }
+  });
+
+  test.each(["<p.sh", "</a", "< <(gen) ", "<$X"])(
+    "80 times %p leaves the next piped file in the evidence",
+    async (redirection) => {
+      const { text, audit } = await run(
+        `cat p.sh | ssh z bash${redirection.repeat(80)}; cat sub/q.sh | ssh y bash`,
+      );
+      expect(text).toContain("from-q");
+      expect(text).toContain('"times": 80');
+      expect(text).not.toContain("not_shown");
+      expect(audit[1]).toMatchObject({ stdinStatus: "included" });
+    },
+  );
+
+  test("a private key marker in a redirected file hides nothing after it", async () => {
+    await writeFile(
+      join(directory, "key"),
+      `-----BEGIN PGP PRIVATE KEY BLOCK-----\nVersion: 1\n${"aB3".repeat(20)}\n`,
+    );
+    const { text, audit } = await run(
+      "ssh z bash < key; cat sub/q.sh | ssh y bash",
+    );
+    expect(text).toContain("from-q");
+    expect(audit[0]).toMatchObject({ stdinStatus: "blocked" });
+  });
+});
+
+describe("the work for a long command", () => {
+  /** What `command` opens and lists. */
+  async function workFor(
+    command: string,
+  ): Promise<{ opened: number; listed: number; auditChars: number }> {
+    const open = spyOn(fsPromises, "open");
+    try {
+      const { audit } = await enrich(command);
+      return {
+        opened: open.mock.calls.length,
+        listed: audit.reduce(
+          (sum, { stdinStatus, otherStdin = [] }) =>
+            sum + (stdinStatus === undefined ? 0 : 1) + otherStdin.length,
+          0,
+        ),
+        auditChars: JSON.stringify(audit).length,
+      };
+    } finally {
+      open.mockRestore();
+    }
+  }
+  const long = (unit: string): string =>
+    unit.repeat(Math.floor(27_000 / unit.length));
+
+  // The records of so many calls leave no room for a redirected file.
+  test.each([
+    "ssh $(a) <p.sh ",
+    `ssh $(a)${"<p.sh".repeat(12)} `,
+    "ssh h bash <p.sh;",
+    "ssh h<nope;",
+    "ssh $(a) ",
+    "flock l ssh h bash <p.sh;",
+    "cat <<E | ssh h\nssh j <p.sh\nE\n",
+  ])("%p repeated opens no file and adds one audit entry", async (unit) => {
+    const { opened, listed, auditChars } = await workFor(long(unit));
+    expect(opened).toBe(0);
+    const plain = await workFor(long(unit).replaceAll("<p.sh", " xxxx"));
+    expect(listed).toBeLessThanOrEqual(plain.listed + 1);
+    expect(auditChars).toBeLessThan(2 * plain.auditChars);
+  });
+
+  test.each([
+    ["ssh h bash", "<p.sh "],
+    ["ssh h bash", "<p.sh <./p.sh <sub/../p.sh "],
+    ["ssh h bash", "$(a) <p.sh "],
+    ["cat p.sh | ssh h bash", "<p.sh "],
+  ])("%s with %p repeated opens the file once", async (call, unit) => {
+    const { opened, listed } = await workFor(`${call} ${long(unit)}`);
+    expect(opened).toBe(1);
+    expect(listed).toBeLessThanOrEqual(4);
+  });
+
+  test("a piped file is opened once", async () => {
+    expect((await workFor(long("cat p.sh | ssh h bash;"))).opened).toBe(1);
+  });
+
+  test("no file is opened after one that takes the room", async () => {
+    await writeFile(join(directory, "huge"), "echo huge\n".repeat(20_000));
+    const { opened, listed } = await workFor(
+      "ssh h <huge;ssh h <p.sh;ssh h <sub/q.sh",
+    );
+    expect(opened).toBe(1);
+    expect(listed).toBe(2);
   });
 });

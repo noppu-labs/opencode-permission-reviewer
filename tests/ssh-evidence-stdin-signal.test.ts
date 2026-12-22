@@ -385,7 +385,8 @@ describe("where the stdin of ssh comes from", () => {
     ["ssh h 'docker exec app bash; ls'", true, undefined],
     ["ssh h cat", true, undefined],
     ["ssh -n h bash", false, false],
-    ["grep ssh h", false, undefined],
+    ["grep ssh h", undefined, undefined],
+    ["sshpass -p x sshpass -p x ssh h bash", undefined, undefined],
   ])("what is known of the stdin of %s", (command, reaches, runs) => {
     const words = command.split(/ (?=(?:[^']*'[^']*')*[^']*$)/);
     const plain = words.map((word) => word.replaceAll("'", ""));
