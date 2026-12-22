@@ -288,6 +288,10 @@ describe("evaluateReview", () => {
     test.each([
       "inline config model is invalid and was ignored",
       "the model was invalid when OpenCode started; restart OpenCode to use the corrected one",
+      "the model and policyRules were invalid when OpenCode started; restart OpenCode to use the corrected ones",
+      "the global config file was invalid when OpenCode started; restart OpenCode to use the corrected one",
+      "global config file is malformed and was ignored",
+      "global config file exists but could not be read",
     ])("%j skips the model too", async (entry) => {
       const log: string[] = [];
       const result = await evaluateReview(
@@ -299,6 +303,24 @@ describe("evaluateReview", () => {
       expect(result.reason).toContain("restart OpenCode");
       expect(result.reason).not.toContain("Fix the trusted config");
       neverReviewed(log);
+    });
+
+    test.each([
+      "global config file is missing or unusable since it was last read; the last good live settings stay in force",
+      "project config file is missing or unusable since it was last read; the last good live settings stay in force",
+      "1 policy rule(s) from the global config were dropped by validation",
+      "policyRules was invalid when OpenCode started; restart OpenCode to use the corrected one",
+      'global config escalationMode "the model was invalid when OpenCode started; restart OpenCode to use the corrected one" is invalid and was ignored',
+    ])("%j still lets the model review, without approving", async (entry) => {
+      const log: string[] = [];
+      const result = await evaluateReview(
+        request(),
+        { ...DEFAULT_CONFIG, configDegraded: [entry] },
+        loggedPorts(log),
+      );
+      expect(result.kind).toBe("escalate");
+      expect(result.reason).toContain("Automatic approval is disabled");
+      expect(log).toContain("review review");
     });
 
     test("the emergency brake still denies first", async () => {

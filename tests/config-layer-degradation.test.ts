@@ -11,6 +11,7 @@ const INVALID: Record<string, unknown> = {
   escalationMode: "DENY",
 };
 const UNTIL_FIXED = "automatic approval stays disabled until it is fixed";
+const UNTIL_RELOADED = `${UNTIL_FIXED} and, if OpenCode started with it, OpenCode is restarted`;
 
 describe("trusted layers that cannot be honored degrade the config", () => {
   test("every invalid global and inline field is recorded, in a fixed order", () => {
@@ -30,8 +31,8 @@ describe("trusted layers that cannot be honored degrade the config", () => {
     ]);
     // Only the global file is warned about; inline input is recorded only.
     expect(warnings).toEqual([
-      `permission-reviewer: global config escalationReviewer is invalid and was ignored; ${UNTIL_FIXED}`,
-      "permission-reviewer: 2 policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed",
+      `permission-reviewer: global config escalationReviewer is invalid and was ignored; ${UNTIL_RELOADED}`,
+      "permission-reviewer: 2 policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed and, if OpenCode started with them, OpenCode is restarted",
       `permission-reviewer: global config enforcementMode is invalid and was ignored; ${UNTIL_FIXED}`,
       `permission-reviewer: global config escalationMode is invalid and was ignored; ${UNTIL_FIXED}`,
     ]);
@@ -145,7 +146,7 @@ describe("an invalid model degrades the config", () => {
       expect(config.model).toBe(DEFAULT_CONFIG.model);
       expect(config.configDegraded).toEqual([entry]);
       expect(warnings).toEqual([
-        `permission-reviewer: ${entry}; requests are not reviewed and automatic approval stays disabled until it is fixed and, if OpenCode started with it, OpenCode is restarted`,
+        `permission-reviewer: ${entry}; requests are not reviewed and ${UNTIL_RELOADED}`,
       ]);
     },
   );
@@ -214,7 +215,9 @@ describe("an invalid systemOneProvider degrades the config", () => {
     const entry = `global config systemOneProvider is invalid and was ignored: ${issue(INSECURE)}`;
     expect(config.configDegraded).toEqual([entry]);
     expect(config.systemOneProvider).toBeUndefined();
-    expect(warnings).toEqual([`permission-reviewer: ${entry}; ${UNTIL_FIXED}`]);
+    expect(warnings).toEqual([
+      `permission-reviewer: ${entry}; ${UNTIL_RELOADED}`,
+    ]);
   });
 
   test("a null global value is recorded as not an object", () => {

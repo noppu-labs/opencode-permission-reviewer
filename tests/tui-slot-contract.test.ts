@@ -43,11 +43,15 @@ afterEach(() => {
 
 /** Points the loader at a temp global config so a developer's own file never
  *  reaches a test. An absent `contents` means no global file. */
-function pinGlobalConfig(contents?: Record<string, unknown>): void {
+function pinGlobalConfig(contents?: Record<string, unknown> | string): void {
   const dir = mkdtempSync(join(tmpdir(), "reviewer-tui-global-"));
   tempDirs.push(dir);
   const path = join(dir, "permission-reviewer.jsonc");
-  if (contents !== undefined) writeFileSync(path, JSON.stringify(contents));
+  if (contents !== undefined)
+    writeFileSync(
+      path,
+      typeof contents === "string" ? contents : JSON.stringify(contents),
+    );
   setGlobalConfigPathForTests(path);
 }
 
@@ -424,8 +428,11 @@ describe("tui config comes from the server's view", () => {
     }
   });
 
-  test("the placeholder names no model when the configured one is invalid", async () => {
-    pinGlobalConfig({ model: "a/" });
+  test.each([
+    ["the configured one is invalid", { model: "a/" }],
+    ["the global file is malformed", "{ nope"],
+  ])("the placeholder names no model when %s", async (_name, global) => {
+    pinGlobalConfig(global);
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     const asked = spyOn(ReviewUiState.prototype, "asked");
     try {

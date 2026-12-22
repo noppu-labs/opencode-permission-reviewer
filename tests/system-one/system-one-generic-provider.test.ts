@@ -376,7 +376,7 @@ describe("trusted degradation judges escalationReviewer against the trusted prov
       'global config escalationReviewer is a System One model on systemOneProvider "omniroute" and was ignored',
     ]);
     expect(warnings).toEqual([
-      'permission-reviewer: global config escalationReviewer is a System One model on systemOneProvider "omniroute" and was ignored; automatic approval stays disabled until it is fixed',
+      'permission-reviewer: global config escalationReviewer is a System One model on systemOneProvider "omniroute" and was ignored; automatic approval stays disabled until it is fixed and, if OpenCode started with it, OpenCode is restarted',
     ]);
   });
 

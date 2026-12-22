@@ -9,7 +9,7 @@ import type {
   ActorProfile,
   ReviewerConfig,
 } from "../../../kernel/reviewer-config.ts";
-import { noModelReason } from "../../config/services/trusted-degradation.ts";
+import { noModelReason } from "../../config/services/startup-reasons.ts";
 import {
   boundedText,
   fitStatus,

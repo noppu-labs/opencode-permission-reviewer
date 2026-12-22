@@ -83,7 +83,7 @@ export const PINNED_BLOBS = {
   "src/modules/decision/escalation.ts":
     "e9a41ff84b4127a30e08d4582a57a4b2531c4dcd",
   "src/modules/review/services/review-engine.ts":
-    "5eb9f76ae61857209aa969a2cf603163c7605a19",
+    "5c9dd80e8c626fdb5b937d31a8ada19785a60a5a",
   "src/modules/review/services/review-result-gates.ts":
     "39065005c24e184bf47e2a5ceaf4483561e52649",
   "src/modules/review/services/protected-config.ts":

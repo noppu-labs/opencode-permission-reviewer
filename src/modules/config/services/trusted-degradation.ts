@@ -1,7 +1,4 @@
-import type {
-  ReviewerConfig,
-  SystemOneProviderConfig,
-} from "../../../kernel/reviewer-config.ts";
+import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
 import {
   countRuleIssues,
   HAVE_UNKNOWN_KEY,
@@ -14,6 +11,12 @@ import {
   isValidEscalationReviewer,
 } from "./reviewer-model.ts";
 import type { InlineOptionsTrust } from "./sources.ts";
+import {
+  INVALID_MODEL,
+  invalidModelEntry,
+  isInvalidModelEntry,
+  UNUSABLE_GLOBAL_FILE,
+} from "./startup-reasons.ts";
 
 /** Trusted mode fields and the values resolveConfig honors. A mistyped mode
  *  silently falls back to the less restrictive default in resolveConfig, so it
@@ -23,21 +26,6 @@ const MODE_FIELDS = [
   ["enforcementMode", ["enforce", "observe"]],
   ["escalationMode", ["manual", "deny"]],
 ] as const;
-
-function invalidModelEntry(layer: "global" | "inline"): string {
-  return `${layer} ${INVALID_MODEL}`;
-}
-
-/** The entry of a config resolved without the loader, which names the layer. */
-const INVALID_MODEL = "config model is invalid and was ignored";
-
-export function isInvalidModelEntry(entry: string): boolean {
-  return (
-    entry === INVALID_MODEL ||
-    entry === invalidModelEntry("global") ||
-    entry === invalidModelEntry("inline")
-  );
-}
 
 export function isInvalidModel(model: unknown): boolean {
   return model !== undefined && !isProviderModelId(model);
@@ -51,26 +39,6 @@ export function withInvalidModel(
   return isInvalidModel(model) && !entries.some(isInvalidModelEntry)
     ? [...entries, INVALID_MODEL]
     : [...entries];
-}
-
-/** Stands in for the entry above once the file is fixed: `model` is read at
- *  startup only. */
-export const MODEL_NEEDS_RESTART =
-  "the model was invalid when OpenCode started; restart OpenCode to use the corrected one";
-
-/** Why no model may review under `config`, or undefined when one may.
- *  `config.model` then holds a model the user's file does not ask for: the
- *  default, or the one a running session started with. */
-export function noModelReason(
-  config: Pick<ReviewerConfig, "configDegraded">,
-): string | undefined {
-  const entries = config.configDegraded ?? [];
-  const invalid = entries.find(isInvalidModelEntry);
-  if (invalid !== undefined)
-    return `${invalid}. Set model to a provider/model ID in the trusted config, and restart OpenCode if it started with the invalid one.`;
-  return entries.includes(MODEL_NEEDS_RESTART)
-    ? `${MODEL_NEEDS_RESTART}.`
-    : undefined;
 }
 
 function invalidModel(
@@ -127,6 +95,12 @@ function invalidModes(
   return invalid;
 }
 
+const UNTIL_RELOADED =
+  "automatic approval stays disabled until it is fixed and, if OpenCode started with it, OpenCode is restarted";
+
+const RULES_UNTIL_RELOADED =
+  "automatic approval stays disabled until they are fixed and, if OpenCode started with them, OpenCode is restarted";
+
 function warnUntilFixed(
   entries: string[],
   effect = "automatic approval stays disabled until it is fixed",
@@ -146,35 +120,37 @@ export function globalLayerDegradation(
   layer: ConfigLayer,
   systemOneProvider?: SystemOneProviderConfig,
 ): string[] {
-  if (layer.status === "malformed")
-    return ["global config file is malformed and was ignored"];
-  if (layer.status === "read-error")
-    return ["global config file exists but could not be read"];
+  if (layer.status === "malformed" || layer.status === "read-error")
+    return [UNUSABLE_GLOBAL_FILE[layer.status]];
   if (layer.status !== "ok") return [];
   const degraded = [
     ...warnUntilFixed(
       invalidModel(layer.raw, "global"),
-      "requests are not reviewed and automatic approval stays disabled until it is fixed and, if OpenCode started with it, OpenCode is restarted",
+      `requests are not reviewed and ${UNTIL_RELOADED}`,
     ),
     ...warnUntilFixed(
       invalidEscalationReviewer(layer.raw, "global", systemOneProvider),
+      UNTIL_RELOADED,
     ),
   ];
   const rules = countRuleIssues(layer.raw.policyRules);
   if (rules.invalid > 0) {
     console.warn(
-      `permission-reviewer: ${rules.invalid} policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed`,
+      `permission-reviewer: ${rules.invalid} policy rule(s) in the global config are invalid and were dropped; ${RULES_UNTIL_RELOADED}`,
     );
   }
   if (rules.unknownKey > 0) {
     console.warn(
-      `permission-reviewer: ${rules.unknownKey} policy rule(s) in the global config ${HAVE_UNKNOWN_KEY}; automatic approval stays disabled until they are fixed`,
+      `permission-reviewer: ${rules.unknownKey} policy rule(s) in the global config ${HAVE_UNKNOWN_KEY}; ${RULES_UNTIL_RELOADED}`,
     );
   }
   return [
     ...degraded,
     ...ruleDegradation(rules, "the global config"),
-    ...warnUntilFixed(invalidSystemOneProvider(layer.raw, "global")),
+    ...warnUntilFixed(
+      invalidSystemOneProvider(layer.raw, "global"),
+      UNTIL_RELOADED,
+    ),
     ...warnUntilFixed(invalidModes(layer.raw, "global")),
   ];
 }

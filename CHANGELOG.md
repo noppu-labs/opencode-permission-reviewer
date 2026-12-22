@@ -48,6 +48,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that the redacted command does not show is not shown here either. A missing file is listed and not
   rejected. The list has at most 2,000 characters, and only with a redirected file the total evidence
   limit grows by as much.
+- While the global config file is malformed or unreadable, no model reviews: requests that the
+  emergency brake and policy rules do not decide go to you, or are denied with
+  `escalationMode: "deny"`. Before, the default model or the one loaded at startup still reviewed them.
+  If the file breaks while OpenCode V2 runs, reviews resume once it is fixed. If it was broken at
+  startup, restart OpenCode after you fix it, unless it sets nothing that is read only at startup.
 
 ### Fixed
 
@@ -99,6 +104,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by its own path, such as `git restore ~/AGENTS.md`, already did. A protected file name also goes to
   you when the command does not show which directory it is in, or when it is written from the top of
   the work tree (`:/AGENTS.md`), even inside a project.
+- On V2, automatic approval stays off until a restart when `policyRules`, `escalationReviewer` or
+  `systemOneProvider` was invalid at startup, or the global config file was unusable then. Before, it
+  came back as soon as the file was fixed, although these settings are read only at startup.
 
 ## [3.11.0] - 2026-12-22
 

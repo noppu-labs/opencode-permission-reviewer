@@ -237,7 +237,7 @@ missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
   decision models. Its `baseURL` and `apiKeyEnv` are ignored for those models, and requests go to
   `opencode.ai` with `OPENCODE_API_KEY`. A proxy needs a provider ID that is not built in.
 - An invalid value in a trusted layer is ignored and degrades the run: automatic approval stays off
-  until it is fixed (see [Degraded config](#degraded-config)).
+  until it is fixed and, if OpenCode started with it, OpenCode is restarted (see [Degraded config](#degraded-config)).
 - `doctor` prints one `system one:` line with the provider ID, the model IDs (or `all`), the base
   URL's origin only, and the name of the key variable, then a `system one: key from ...` line that
   says `apiKeyEnv` or `host provider settings (read at review time)`. When the key variable
@@ -385,8 +385,18 @@ own timeout. V1 loads everything at startup.
   OpenCode: until then no model reviews, and requests go to you or are denied with
   `escalationMode: "deny"`. `doctor` loads the file afresh, so it does not list this reason. No
   restart is needed if you remove `model` or set it to the default, because the default is what
-  OpenCode loaded. If that file is later broken or deleted, no model reviews until it is readable
-  again.
+  OpenCode loaded. If the global config file is later broken or deleted, no model reviews until it is
+  readable again.
+- `policyRules`, `escalationReviewer` and `systemOneProvider` are read at startup too. If one was
+  invalid when OpenCode started, automatic approval stays off until you restart OpenCode, even after
+  you correct or remove it. Reviews go on.
+- While the global config file is malformed or unreadable, no model reviews. If it was fine when
+  OpenCode started, reviews resume at the next request after you fix it. If it was already broken at
+  startup, OpenCode runs on defaults: after you fix or delete it, no model reviews until you restart
+  OpenCode. The exception is a readable file that asks for no startup value other than those
+  defaults, which needs no restart.
+- One degraded entry asks for the restart and names what needs it. A value that becomes invalid while
+  OpenCode runs, and is then corrected, needs no restart, because the startup value stayed in use.
 - Removing a key from a readable file returns it to the default.
 - On V2 the `status` RPC reports the live `configDegraded` and the live hash. `configWarnings`,
   `model` and `variant` are those of startup, except that while no model may review they are
@@ -410,9 +420,10 @@ own timeout. V1 loads everything at startup.
 A config file that exists but cannot be honored fails closed on the trusted side. Any of these
 marks the run as degraded:
 
-- A malformed or unreadable global config. A running V2 session that meets this after an edit keeps
-  its last good live settings (see [Live reload](#live-reload-v2)) and stays degraded until the file
-  is fixed.
+- A malformed or unreadable global config. No model reviews a request then, as with an invalid
+  `model` below. A running V2 session that meets this after an edit keeps its last good live settings
+  (see [Live reload](#live-reload-v2)) and stays degraded until the file is fixed. V1 reads the file
+  at startup only, so a later edit has no effect until you restart OpenCode.
 - Trusted `policyRules` dropped by validation, or with an
   [unrecognised key](#declarative-policy-rules).
 - An invalid `model` in the global config or trusted inline options: a value that is not text in
@@ -427,11 +438,13 @@ marks the run as degraded:
 - An `escalationReviewer` on the `systemOneProvider`'s provider is dropped, which degrades the run,
   when the provider has no `modelIDs` or its `modelIDs` list that model.
 
-In a degraded run, reviews still run (except with an invalid `model`), but automatic approval stays
-off and everything escalates until the file is fixed, or until you then restart OpenCode when `model`
-was invalid at startup. The plugin reports the degradation on stderr, and `doctor` lists each reason
+In a degraded run, reviews still run (except with an invalid `model` or an unusable global config
+file), but automatic approval stays off and everything escalates until the file is fixed. If OpenCode
+started with the file unusable, or with an invalid `model`, `policyRules`, `escalationReviewer` or
+`systemOneProvider`, restart it as well (see [Live reload](#live-reload-v2) for when V2 needs no
+restart; V1 always does). The plugin reports the degradation on stderr, and `doctor` lists each reason
 under `degraded:`. The restart reason is the exception: on V2 it appears in the `status` RPC and in
-the reason of each request that would otherwise have gone to the reviewer.
+the reason of each request that it keeps from being reviewed or approved.
 
 A malformed project file is reported and ignored, without degrading the run: the project layer
 can only add restrictions, so losing it never loosens the trusted config.

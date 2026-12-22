@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   reviewConfig,
@@ -98,9 +98,11 @@ test("an enforcementMode changed between two reviews applies to the second", asy
   expect(second.effect).toBe("deny");
 });
 
+const INVALID_MODE = "global config escalationMode is invalid and was ignored";
+
 test("a review in flight keeps its config when the file changes mid-review", async () => {
   const live = editable({
-    configDegraded: ["global config file is malformed and was ignored"],
+    configDegraded: [INVALID_MODE],
   });
   const harness = await start({ ...live.options, delay: held() });
   const input = harness.input();
@@ -168,13 +170,19 @@ interface Seen {
 }
 
 /** The global file's text is replaced, deleted, or left while the load throws. */
-type FileStep = { model: string } | "malformed" | "deleted" | "load-throws";
+type FileStep =
+  | Record<string, unknown>
+  | "malformed"
+  | "unreadable"
+  | "deleted"
+  | "load-throws";
 
 const FILE_TEXT = { malformed: "{ nope", "load-throws": "{}" } as const;
 
 function applyStep(path: string, step: FileStep): void {
-  if (step === "deleted") rmSync(path);
-  else
+  rmSync(path, { recursive: true, force: true });
+  if (step === "unreadable") mkdirSync(path);
+  else if (step !== "deleted")
     writeFileSync(
       path,
       typeof step === "string" ? FILE_TEXT[step] : JSON.stringify(step),
@@ -188,7 +196,10 @@ function seenPerModel(models: readonly string[]): Promise<Seen[]> {
 /** What an approvable request gives with the global file as each of `steps`
  *  leaves it: the first is there at startup, the others are edits of the same
  *  session. */
-async function seenPerStep(steps: readonly FileStep[]): Promise<Seen[]> {
+async function seenPerStep(
+  steps: readonly FileStep[],
+  command = "printf safe",
+): Promise<Seen[]> {
   const directory = tempDir("v2-model-fix-");
   const path = join(directory, "global.jsonc");
   const { restore } = captureWarnings();
@@ -201,10 +212,9 @@ async function seenPerStep(steps: readonly FileStep[]): Promise<Seen[]> {
       return loadResolvedConfig({}, directory);
     };
     const startup = load();
-    const { model, configDegraded } = startup;
     const statuses: Pick<ReviewUiStatus, "model" | "variant">[] = [];
     const harness = await start({
-      config: { model, ...(configDegraded ? { configDegraded } : {}) },
+      config: startup,
       liveSettings: createLiveSettingsSource(
         load,
         [{ label: "global", path }],
@@ -219,7 +229,7 @@ async function seenPerStep(steps: readonly FileStep[]): Promise<Seen[]> {
     for (const [index, step] of steps.entries()) {
       if (index > 0) applyStep(path, step);
       failing = step === "load-throws";
-      const input = harness.input();
+      const input = { ...harness.input(), metadata: { command } };
       await harness.evaluate(input);
       const records = await auditRecords(harness, index + 1);
       await until(() => statuses.length >= 2, "both statuses");
@@ -292,16 +302,104 @@ test("an invalid model still keeps the reviewer off once the file is lost or can
   }
 });
 
-test("the status RPC names no reviewer while the model is invalid", async () => {
+const effects = (seen: readonly Seen[]): unknown[] =>
+  seen.map(({ effect, reviews }) => [effect, reviews]);
+
+test("a deny rule that was invalid at startup keeps approval off after it is fixed", async () => {
+  const [rule] = DENY_RULE.policyRules ?? [];
+  const seen = await seenPerStep([
+    { enforcementMode: "enforce", policyRules: [{ ...rule, effect: "dney" }] },
+    { enforcementMode: "enforce", policyRules: [rule] },
+    { enforcementMode: "enforce", policyRules: [rule], debug: false },
+  ]);
+  expect(effects(seen)).toEqual([
+    ["ask", 1],
+    ["ask", 2],
+    ["ask", 3],
+  ]);
+  expect(seen[1]?.record?.reason).toContain(
+    "policyRules was invalid when OpenCode started; restart OpenCode",
+  );
+});
+
+for (const broken of ["malformed", "unreadable"] as const) {
+  test(`a global file ${broken} at startup keeps the reviewer off until its values are the loaded ones`, async () => {
+    const seen = await seenPerStep([
+      broken,
+      { model: "a/b" },
+      { policyRules: DENY_RULE.policyRules },
+      "deleted",
+      {},
+    ]);
+    expect(effects(seen)).toEqual([
+      ["ask", 0],
+      ["ask", 0],
+      ["ask", 0],
+      ["ask", 0],
+      ["allow", 1],
+    ]);
+    for (const { shown, record } of seen.slice(0, -1)) {
+      expect(shown).toEqual(NOT_SHOWN);
+      expect(record).not.toHaveProperty("reviewerModel");
+      expect(record?.reason).toContain("No model reviewed this request");
+    }
+    expect(seen[1]?.record?.reason).toContain("restart OpenCode");
+  });
+
+  test(`a global file that turns ${broken} while running keeps the reviewer off until it is fixed`, async () => {
+    const good = { model: "a/b", escalationMode: "deny" };
+    const seen = await seenPerStep([good, broken, broken, good]);
+    expect(effects(seen)).toEqual([
+      ["allow", 1],
+      ["deny", 1],
+      ["deny", 1],
+      ["allow", 2],
+    ]);
+    expect(seen[1]?.shown).toEqual(NOT_SHOWN);
+    expect(seen[1]?.record?.reason).toContain("Fix the global config file");
+  });
+}
+
+test("a global file deleted while running still gets reviews, without approval", async () => {
+  const seen = await seenPerStep([{ model: "a/b" }, "deleted"]);
+  expect(effects(seen)).toEqual([
+    ["allow", 1],
+    ["ask", 2],
+  ]);
+});
+
+test.each([
+  ["rm -rf /", "emergency-brake"],
+  ["printf safe", "deterministic-policy"],
+])(
+  "with a malformed global file %j is still denied by the %s",
+  async (command, source) => {
+    const seen = await seenPerStep(
+      [{ enforcementMode: "enforce", ...DENY_RULE }, "malformed"],
+      command,
+    );
+    expect(effects(seen)).toEqual([
+      ["deny", 0],
+      ["deny", 0],
+    ]);
+    expect(seen[1]?.record).toMatchObject({ decisionSource: source });
+    expect(seen[1]?.record?.reason).not.toContain("No model reviewed");
+  },
+);
+
+test.each([
+  "global config model is invalid and was ignored",
+  "global config file is malformed and was ignored",
+  "global config file exists but could not be read",
+  "the global config file was invalid when OpenCode started; restart OpenCode to use the corrected one",
+])("the status RPC names no reviewer while %j applies", async (entry) => {
   const live = editable({ model: "a/b", variant: "high" });
   const harness = await start(live.options);
   expect(await harness.rpc.status()).toMatchObject({
     model: "a/b",
     variant: "high",
   });
-  live.set({
-    configDegraded: ["global config model is invalid and was ignored"],
-  });
+  live.set({ configDegraded: [entry] });
   expect(await harness.rpc.status()).toMatchObject({
     model: "no model",
     variant: "none",
@@ -345,7 +443,7 @@ test("the status RPC reports the live value on every call", async () => {
 test("clearing configDegraded and unsetting reviewBudgetMs reach the review copy", async () => {
   const statuses: number[] = [];
   const live = editable({
-    configDegraded: ["global config file is malformed and was ignored"],
+    configDegraded: [INVALID_MODE],
     reviewBudgetMs: 5000,
   });
   const harness = await start({
@@ -549,7 +647,7 @@ test.each([
         "1 policy rule(s) from the global config have a key other than id, source, when, effect and reason";
       expect(edited.configDegraded).toEqual([entry]);
       expect(warnings).toEqual([
-        "permission-reviewer: 1 policy rule(s) in the global config have a key other than id, source, when, effect and reason; automatic approval stays disabled until they are fixed",
+        "permission-reviewer: 1 policy rule(s) in the global config have a key other than id, source, when, effect and reason; automatic approval stays disabled until they are fixed and, if OpenCode started with them, OpenCode is restarted",
       ]);
       expect(route(edited)).toBe(step.running);
       const restarted = run()();

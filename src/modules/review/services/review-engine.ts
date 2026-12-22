@@ -6,7 +6,7 @@ import type {
 } from "../../../kernel/reviewer-config.ts";
 import { emergencyBrakeReason } from "../../analysis/brake/emergency-brake.ts";
 import { globalConfigPath } from "../../config/services/loader.ts";
-import { noModelReason } from "../../config/services/trusted-degradation.ts";
+import { noModelReason } from "../../config/services/startup-reasons.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
 import { applyEscalationDisposition } from "../../decision/escalation.ts";
 import { evaluatePolicy } from "../../policy/policy-engine.ts";
