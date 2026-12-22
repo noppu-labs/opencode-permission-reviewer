@@ -8,8 +8,8 @@ layering, see [Configuration](CONFIGURATION.md).
 
 By default the reviewer is a normal OpenCode model invocation with every operational tool denied
 at the session-permission level, so it can be any model from any provider you have configured.
-System One models (Jev, Liquid AI d1, Baseten, SubQ and OpenRouter decision models) automatically
-use the typed System One API instead.
+System One models (Jev, Liquid AI d1, Baseten, SubQ, OpenCode Go and OpenRouter decision models)
+automatically use the typed System One API instead.
 
 The model options are:
 
@@ -33,7 +33,7 @@ more or take longer without always improving the result.
 
 System One reviewers are decision models that answer a fixed set of typed questions instead of
 running a chat session. The plugin supports Jev, Liquid AI's d1 models, Baseten's decision models,
-SubQ's Snap models, plus the decision models on OpenRouter.
+SubQ's Snap models, plus the decision models on OpenCode Go and OpenRouter.
 
 Set `model` in the trusted global `~/.config/opencode/permission-reviewer.jsonc`, and put the
 matching key in the OpenCode server process environment before you start OpenCode. The System One
@@ -45,12 +45,27 @@ The supported routes are:
 | Reviewer `model`                                                                                               | Required environment variable | System One API                                                                                |
 | -------------------------------------------------------------------------------------------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------- |
 | `opencode/jev-1.13` (or `opencode/jev-1.13-free`)                                                              | `OPENCODE_API_KEY`            | [OpenCode Zen](https://opencode.ai/docs/en/zen/#jev)                                          |
+| `opencode-go/jev-1.16` (or `opencode-go/gemini-decision-1`)                                                    | `OPENCODE_API_KEY`            | [OpenCode Go](https://opencode.ai/docs/console/go/#decision-models)                           |
 | `typesafe-ai/jev-1.13.0` (or `typesafe-ai/jev-latest`)                                                         | `TYPESAFE_API_KEY`            | [TypeSafe AI](https://docs.typesafe.ai/sdk/javascript)                                        |
 | `commandcode/typesafe/jev`                                                                                     | `CMD_API_KEY`                 | [Command Code Provider API](https://commandcode.ai/docs/provider#decision-models-typesafejev) |
 | `liquid-ai/d1` (or `liquid-ai/d1-ultra`)                                                                       | `LIQUID_API_KEY`              | [Liquid AI](https://docs.liquid.ai/lfm/models/d1)                                             |
 | `baseten/decision-models/baseten-mammoth-27b-latest` (or `baseten/decision-models/baseten-elephant-9b-latest`) | `BASETEN_API_KEY`             | [Baseten](https://docs.baseten.co/inference/model-apis/decision-models)                       |
 | `subq/subq-snap-1.3` (or `subq/subq-snap-latest`)                                                              | `SUBQ_API_KEY`                | [SubQ](https://docs.subq.ai/)                                                                 |
 | `openrouter/typesafe/jev-1.14` (see [OpenRouter](#openrouter))                                                 | `OPENROUTER_API_KEY`          | [OpenRouter](https://openrouter.ai/docs)                                                      |
+
+For OpenCode's own routes, the prefix picks Go or pay-as-you-go: `"model": "opencode-go/jev-1.16"`
+uses your OpenCode Go subscription, and `"model": "opencode/jev-1.13"` is pay-as-you-go. One
+`OPENCODE_API_KEY` serves both when [OpenCode Go](https://opencode.ai/docs/console/go/) covers that
+key; a `/connect` login is not enough.
+The plugin never switches routes, but OpenCode itself can charge your balance after the OpenCode Go
+limit when **Use balance** is on, and Go Teams starts with it on.
+
+The `opencode/` prefix accepts only Jev models as System One reviewers, so Gemini and GPT-6 Luna
+decision models need `opencode-go/`. OpenCode Go serves `jev-1.14`, `jev-1.16`, `gemini-decision-1`,
+`gemini-decision-2` and `gpt-6-luna-decision`; `jev-1.13` is not on it. The GPT-6 Luna ID is
+`gpt-6-luna-decision` on OpenCode Go and `openai/gpt-6-luna-decisions` on OpenRouter. The benchmark
+scores below were measured through OpenRouter and other routes, not OpenCode Go. For how the models
+compare, see [Choosing a decision model](#choosing-a-decision-model).
 
 Command Code requires an API-enabled plan such as GOAT, Pro, Max, Team, or Provider. The Go plan
 has no Provider API access. Put a Command Code API key from Studio in `CMD_API_KEY`. Jev is a
@@ -63,7 +78,7 @@ plugin refuses to send a key that is not shaped like a Liquid AI key, and the re
 failure settings instead. The error message never contains the key.
 
 Liquid AI and Baseten models may answer with a release-date suffix (`-YYYYMMDD`) on the model name;
-the plugin accepts it as the same model.
+the plugin accepts it as the same model, and accepts the same form from OpenCode Go.
 
 ### Choosing a decision model
 

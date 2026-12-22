@@ -36,6 +36,9 @@ const LIQUID_DECISION_MODEL = /^d\d(?:[.-][a-z0-9.-]+)?$/;
 const BASETEN_DECISION_MODEL = /^decision-models\/baseten-[a-z0-9.-]+$/;
 // Only Snap is a decision model; Savant is SubQ's chat model.
 const SUBQ_DECISION_MODEL = /^subq-snap-[a-z0-9.-]+$/;
+// Go also serves chat models, so match only its decision families.
+const GO_DECISION_MODEL =
+  /^(?:jev-\d[a-z0-9.-]*|gemini-decision-\d[a-z0-9.-]*|gpt-[a-z0-9.-]+-decision)$/;
 
 const isJev = (modelID: string): boolean => JEV_MODEL.test(modelID);
 const returnsJev = (_modelID: string, returned: string): boolean =>
@@ -97,6 +100,12 @@ export const SYSTEM_ONE_PROVIDERS: Readonly<Record<string, SystemOneProvider>> =
       baseURL: "https://opencode.ai/zen",
       accepts: isJev,
       acceptsResponse: returnsJev,
+    },
+    "opencode-go": {
+      keyEnv: "OPENCODE_API_KEY",
+      baseURL: "https://opencode.ai/inference/go/systemone",
+      accepts: (modelID: string): boolean => GO_DECISION_MODEL.test(modelID),
+      acceptsResponse: sameOrDatedModel,
     },
     "typesafe-ai": {
       keyEnv: "TYPESAFE_API_KEY",

@@ -219,6 +219,9 @@ missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
   (`<id>-YYYYMMDD`); any other model is rejected.
 - With `modelIDs`, only those models are System One models. Other models on the same provider stay
   usable as an `escalationReviewer`. The built-in providers keep priority over `systemOneProvider`.
+  That includes `opencode-go`: a `systemOneProvider` for it does not apply to OpenCode Go's
+  decision models. Its `baseURL` and `apiKeyEnv` are ignored for those models, and requests go to
+  `opencode.ai` with `OPENCODE_API_KEY`. A proxy needs a provider ID that is not built in.
 - An invalid value in a trusted layer is ignored and degrades the run: automatic approval stays off
   until it is fixed (see [Degraded config](#degraded-config)).
 - `doctor` prints one `system one:` line with the provider ID, the model IDs (or `all`), the base

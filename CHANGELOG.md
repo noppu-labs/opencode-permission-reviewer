@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A built-in System One provider, `opencode-go`, reviews with OpenCode Go's decision models on a Go
+  subscription, for example `opencode-go/jev-1.16`
+  ([#244](https://github.com/noppu-labs/opencode-permission-reviewer/issues/244)). Set
+  `OPENCODE_API_KEY` in the OpenCode server environment. `jev-<n>`, `gemini-decision-<n>` and
+  `gpt-…-decision` models are matched by family; other Go models stay chat reviewers.
 - A fifth benchmark round (2026-12-22) adds `liquid/d1.3`, `typesafe/jev-1.16`,
   `google/gemini-decision-2`, `perplexity/guardian-1-decider`, `nvidia/nemotron-3.5-decision-8b`,
   `celeris/celeris-1.1-decision` and `levanto/sage2`, alone and with DeepSeek V4.1 Flash high, to
@@ -21,6 +26,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A `systemOneProvider` with `providerID: "opencode-go"` no longer applies to OpenCode Go's decision
+  models: the built-in provider takes priority, and a config warning says the setting is inactive.
+  Its `baseURL` and `apiKeyEnv` are ignored for those models: requests go to `opencode.ai` with the
+  key in `OPENCODE_API_KEY`, even if that variable was set for something else. If it is not set, the
+  call fails with "Missing OPENCODE_API_KEY". The failure follows `riskPolicy.onReviewerFailure`, or
+  with `systemOneEscalation: "reasoning-first"` goes to the reasoning reviewer, which can approve the
+  request. To keep using your own proxy or gateway, give `systemOneProvider` a provider ID that is
+  not built in, and use that ID in `model`. If it covers only those decision models, you can remove
+  it instead.
+- One of OpenCode Go's decision models set as `model` without a `systemOneProvider` was treated as a
+  chat reviewer. It now uses the System One API and needs `OPENCODE_API_KEY`.
+- The warning that a built-in provider replaces `systemOneProvider` now says that its `baseURL` and
+  `apiKeyEnv` are not used.
+- One of OpenCode Go's decision models set as `escalationReviewer` is now ignored as invalid, like
+  any System One model there, and automatic approval stays off until it is changed.
+- When `systemOneProvider.apiKeyEnv` is `OPENCODE_API_KEY`, the config warning names both built-in
+  providers that use it, `opencode` and `opencode-go`.
 - Benchmark costs use regular prices, without temporary discounts. This raises the published cost of
   `cloudflare/clef`, `heygen/heygen-decision-1` and `upstage/solar-decide-flash`.
 - The README shows the decision-model chart in a new Benchmarks section.
