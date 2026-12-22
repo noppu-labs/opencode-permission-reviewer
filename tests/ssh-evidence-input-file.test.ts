@@ -81,11 +81,83 @@ describe("a file redirected into ssh", () => {
     expect(result.text).not.toContain('"stdin"');
     expect(result.audit[0]).not.toHaveProperty("stdinSource");
   });
+});
 
-  test("a file piped in as well keeps its record and its denial", async () => {
-    const piped = await enrich("cat p.sh | ssh h bash < sub/q.sh");
-    expect(piped.audit[0]?.stdinSource).toBe(join(directory, "p.sh"));
-    const missing = await enrich("cat missing.sh | ssh h bash < p.sh");
-    expect(missing.preflightDenial).toContain(join(directory, "missing.sh"));
+/** The ssh record of `command` and its audit entry. */
+async function recordOf(command: string): Promise<{
+  stdin: unknown;
+  executesStdin: unknown;
+  source: string | undefined;
+  text: string;
+}> {
+  const { text, audit } = await enrich(command);
+  const [record] = JSON.parse(text.slice("SSH_ANALYSIS\n".length));
+  return {
+    stdin: record.stdin,
+    executesStdin: record.signals.executesStdin,
+    source: audit[0]?.stdinSource,
+    text,
+  };
+}
+
+const UNRESOLVED = {
+  status: "unresolved",
+  reason: "the redirection into ssh does not name a file",
+};
+
+describe("a redirection into ssh next to a pipe", () => {
+  test.each([
+    ["< sub/q.sh", "included", "sub/q.sh"],
+    ["< .env", "blocked", ".env"],
+    ["< missing.sh", "unavailable", "missing.sh"],
+    ["<<< ls < sub/q.sh", "included", "sub/q.sh"],
+  ])("%s: the file it names is shown", async (redirection, status, path) => {
+    const record = await recordOf(`cat p.sh | ssh h bash ${redirection}`);
+    expect(record.stdin).toMatchObject({ status });
+    expect(record.source).toBe(join(directory, path));
+    expect(record.executesStdin).toBe(true);
+    expect(record.text).not.toContain("from-p");
   });
+
+  test("an expanded path is unavailable", async () => {
+    const record = await recordOf("cat p.sh | ssh h bash < $X");
+    expect(record.stdin).toMatchObject({ path: "$X", status: "unavailable" });
+    expect(record.executesStdin).toBe(true);
+  });
+
+  test.each([
+    ["cat p.sh | ssh h bash < <(gen)", UNRESOLVED, true],
+    ["ssh h bash < <(gen)", UNRESOLVED, true],
+    ["ssh h bash< <(gen) > out", UNRESOLVED, true],
+    ["ssh h bash < p.sh < <(gen)", UNRESOLVED, true],
+    ["cat p.sh | ssh h bash <&3", UNRESOLVED, true],
+    ["ssh h 'cat > f' < <(gen)", UNRESOLVED, false],
+    ["cat p.sh | ssh h bash <<E\nls\nE", undefined, true],
+    ["cat p.sh | ssh h bash <<< ls", undefined, true],
+    ["cat p.sh | ssh h bash < /dev/null", undefined, false],
+    ["cat p.sh | ssh h bash <&-", undefined, false],
+    ["cat p.sh | ssh h python - < /dev/null", undefined, true],
+    ["gen | ssh h python - < /dev/null", undefined, false],
+    ["ssh h bash <(gen)", undefined, false],
+  ])("%s", async (command, stdin, executesStdin) => {
+    const record = await recordOf(command);
+    expect(record).toMatchObject({ executesStdin });
+    expect(record.stdin).toEqual(stdin);
+    expect(record.source).toBeUndefined();
+    expect(record.text).not.toContain("from-p");
+  });
+
+  test("a redirection of its own stdin leaves the pipe", async () => {
+    const record = await recordOf("cat p.sh | ssh h bash <&0");
+    expect(record.source).toBe(join(directory, "p.sh"));
+    expect(record.executesStdin).toBe(true);
+  });
+
+  test.each(["", "< p.sh", "< $X", "< <(gen)", "<<< ls", "< /dev/null"])(
+    "a missing piped file is denied as before with %p",
+    async (redirection) => {
+      const result = await enrich(`cat missing.sh | ssh h bash ${redirection}`);
+      expect(result.preflightDenial).toContain(join(directory, "missing.sh"));
+    },
+  );
 });

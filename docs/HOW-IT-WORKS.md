@@ -209,14 +209,19 @@ and `ssh ... python - < script` patterns. Sensitive paths, credential-like liter
 files, unresolved shell expressions, and symlinks escaping approved roots are excluded.
 
 The `executesStdin` signal says that the remote side runs what arrives on ssh's stdin. It needs
-something to supply that stdin: a pipe, or a file, heredoc or here-string redirected into ssh. It is
-set for a shell, Python, Node, Ruby or Perl that has no script of its own (`bash`, `bash -s`,
-`python3 -`), also after `sudo` and similar wrappers or inside `docker exec`, `podman exec` and
-`kubectl exec`, and for an ssh with no remote command, which starts a login shell. It is not set when
-another command or a redirection inside the remote command supplies the interpreter's stdin, or when
-ssh does not pass its stdin on (`-n`, `-f`, `-N`). A nested command string with several commands
-(`sh -c 'cd /srv && bash'`) is not read. A remote command that ends in an interpreter and
-`-` always counts once something supplies the stdin.
+something to supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a
+here-string or a process substitution. A redirection replaces a pipe, so the evidence shows the
+redirected file, and `< /dev/null` supplies nothing. The signal is set for a shell, Python, Node, Ruby
+or Perl that has no script of its own (`bash`, `bash -s`, `python3 -`), also after `sudo` and similar
+wrappers or inside `docker exec`, `podman exec` and `kubectl exec`, and for an ssh with no remote
+command, which starts a login shell. It is not set when another command or a redirection inside the
+remote command supplies the interpreter's stdin, or when ssh does not pass its stdin on (`-n`, `-f`,
+`-N`).
+
+Some forms are not read: a nested command string with several commands (`sh -c 'cd /srv && bash'`),
+and a redirection into a group around ssh (`(ssh h bash) < p.sh`, `{ ssh h bash; } < p.sh`). A remote
+command that ends in an interpreter and `-` always counts when something supplies the stdin or a
+`cat` pipes a file into ssh.
 
 ### Verified remote shell scripts
 

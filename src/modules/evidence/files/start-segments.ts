@@ -1,6 +1,5 @@
 // Shell command segments for the evidence providers, located from the directory the command starts in.
 
-import { pickRedirectedStdin } from "../../analysis/shell/shell-input-redirection.ts";
 import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import { directorySegments } from "../../analysis/walk/command-segments.ts";
 import {
@@ -21,11 +20,11 @@ export function startSegments(
   if (start.directory !== undefined)
     return shellCommandSegmentsWithDirectory(command, start.directory);
   return directorySegments(command).map(
-    ({ tokens, preceding, endedBy, ...segment }) => ({
+    ({ tokens, preceding, endedBy, stdinFrom }) => ({
       tokens,
       ...(preceding === undefined ? {} : { preceding }),
       ...(endedBy === undefined ? {} : { endedBy }),
-      ...pickRedirectedStdin(segment),
+      ...(stdinFrom === undefined ? {} : { stdinFrom }),
       directoryReason: start.reason ?? "working directory is unresolved",
     }),
   );

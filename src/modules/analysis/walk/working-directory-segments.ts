@@ -1,19 +1,18 @@
 // Shell command segments with the working directory tracked across cd chains and subshell groups,
 // shared by the ssh, local-script, package-script and git evidence.
 
-import {
-  pickRedirectedStdin,
-  type RedirectedStdin,
-} from "../shell/shell-input-redirection.ts";
+import type { StdinRedirection } from "../shell/shell-input-redirection.ts";
 import {
   type CommandDirectory,
   trackCommandDirectories,
 } from "./command-directories.ts";
 import { directorySegments } from "./command-segments.ts";
 
-export interface ShellCommandSegmentWithDirectory extends RedirectedStdin {
+export interface ShellCommandSegmentWithDirectory {
   tokens: string[];
   preceding?: string;
+  /** Where the segment's own redirections take its stdin from. */
+  stdinFrom?: StdinRedirection;
   directory?: string;
   directoryReason?: string;
 }
@@ -26,11 +25,11 @@ export function shellCommandSegmentsWithDirectory(
 ): ShellCommandSegmentWithDirectory[] {
   const segments = directorySegments(command);
   const directories = trackCommandDirectories(segments, initialDirectory);
-  return segments.map(({ tokens, preceding, endedBy, ...segment }, index) => ({
+  return segments.map(({ tokens, preceding, endedBy, stdinFrom }, index) => ({
     tokens,
     ...(preceding === undefined ? {} : { preceding }),
     ...(endedBy === undefined ? {} : { endedBy }),
-    ...pickRedirectedStdin(segment),
+    ...(stdinFrom === undefined ? {} : { stdinFrom }),
     ...directoryFields(directories[index]),
   }));
 }

@@ -73,6 +73,18 @@ describe("remote commands that run the script on stdin", () => {
     "kubectl exec -i p -- sh",
     "kubectl -n ns exec p -i -c web -- bash",
     "docker exec -i app python -",
+    "docker exec -iu node app bash",
+    "docker exec -itu node app bash",
+    "docker exec -ie A=1 app bash",
+    "docker exec -iw /srv app bash",
+    "docker exec -iunode app bash",
+    "docker exec -ue app bash",
+    "podman exec -i --preserve-fds 2 app bash",
+    "podman exec -il bash",
+    "podman exec -i --latest bash",
+    "kubectl exec --kubeconfig f -i p -- bash",
+    "kubectl exec --kubeconfig f -ic web p bash",
+    "kubectl exec -i p -c web bash",
     "ssh h2",
     "ssh h2 bash",
   ])("%s", async (remote) => {
@@ -131,6 +143,13 @@ describe("remote commands that do not run the script on stdin", () => {
     "docker exec -i app which python3",
     "docker exec -i app bash -c ls",
     "docker ps",
+    "docker exec -d app bash",
+    "docker exec -id app bash",
+    "podman exec --detach app bash",
+    "docker exec -ie bash app",
+    "bash <(echo hi)",
+    "bash < <(echo hi)",
+    "cat <(echo hi) | bash",
     "docker exec -i app",
     "ssh -n h2 bash",
     "echo bash",
@@ -184,7 +203,8 @@ describe("where the stdin of ssh comes from", () => {
     ["ssh h bash < p.sh < /dev/null", false],
     ["ssh h bash < /dev/null", false],
     ["ssh h python - < /dev/null", false],
-    ["ssh h bash <&3", false],
+    ["ssh h bash <&3", true],
+    ["ssh h bash <&-", false],
     ["ls; ssh h bash", false],
   ])("%s", async (command, expected) => {
     expect(await executesStdin(command)).toBe(expected);
@@ -199,4 +219,17 @@ describe("where the stdin of ssh comes from", () => {
     expect(signal(`${long}bash -`)).toBe(true);
     expect(signal("true; bash")).toBe(true);
   });
+
+  // The first is over the limit on words, which the lexer reports; the second
+  // only over the one on commands, which the walk reports.
+  test.each([
+    ["the lexer", `bash; echo ${"a ".repeat(20_000)}`],
+    ["the walk", `bash; ${"true;".repeat(5_000)}`],
+  ])(
+    "an interpreter before the part %s leaves out does not count",
+    (_, remote) => {
+      expect(sshRunsStdin(["ssh", "h", remote], 0)).toBe(false);
+      expect(sshRunsStdin(["ssh", "h", remote.slice(0, 500)], 0)).toBe(true);
+    },
+  );
 });

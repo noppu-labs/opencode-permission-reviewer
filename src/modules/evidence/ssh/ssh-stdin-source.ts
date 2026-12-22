@@ -3,11 +3,12 @@
 
 import { basename, isAbsolute } from "node:path";
 import { UNRESOLVED_EXPANSION } from "../../analysis/git/git-execution-directory.ts";
+import { sshRunsStdin } from "../../analysis/ssh/ssh-remote-stdin.ts";
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import { includeEvidenceFile } from "../files/evidence-file-reader.ts";
 import { type FileEvidence, isMissingFile } from "../files/file-evidence.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
-import { catSource } from "./ssh-command-segments.ts";
+import { catSource, findSshIndex } from "./ssh-command-segments.ts";
 
 // The pipeline producer runs where IT runs, not where ssh runs: a group
 // like `(cd sub && cat p.py) | ssh …` reads the stdin file from sub even
@@ -37,7 +38,7 @@ export function earlierSegments(
   return segments.slice(0, Math.max(0, producerIndex));
 }
 
-export function isPiped(segment: ShellCommandSegmentWithDirectory): boolean {
+function isPiped(segment: ShellCommandSegmentWithDirectory): boolean {
   return segment.preceding === "|" || segment.preceding === "|&";
 }
 
@@ -74,12 +75,12 @@ export async function stdinEvidence(
 
 /** The evidence for the file redirected into ssh (`ssh h bash < p.sh`). It is
  *  never a ground for `deterministicDenial`. */
-export async function redirectedEvidence(
+async function redirectedEvidence(
+  inputFile: string,
   segment: ShellCommandSegmentWithDirectory,
   scope: EvidenceScope,
-): Promise<FileEvidence | undefined> {
-  const { inputFile, directory } = segment;
-  if (inputFile === undefined) return;
+): Promise<FileEvidence> {
+  const { directory } = segment;
   const unavailable = (reason: string): FileEvidence => ({
     source: "file",
     path: inputFile,
@@ -99,6 +100,55 @@ export async function redirectedEvidence(
     scope.worktree,
     scope.maxChars,
   );
+}
+
+/** What is on ssh's stdin, and what becomes of it. */
+export interface SshStdin {
+  /** The one file it comes from, when there is one. */
+  file?: FileEvidence;
+  /** Why no file is known, when something other than text in the command
+   *  supplies it. */
+  unresolved?: string;
+  /** A file, text or a pipe supplies it. */
+  supplied: boolean;
+  /** The far side runs it as code. */
+  runs: boolean;
+}
+
+/** The stdin of the ssh in `segment`. A redirection of its own replaces the
+ *  pipe, whose file is `piped`. */
+export async function sshStdin(
+  segment: ShellCommandSegmentWithDirectory,
+  piped: FileEvidence | undefined,
+  scope: EvidenceScope,
+): Promise<SshStdin> {
+  const { tokens, stdinFrom } = segment;
+  const supplied = stdinFrom ? stdinFrom.kind !== "nothing" : isPiped(segment);
+  const runs = supplied && sshRunsStdin(tokens, findSshIndex(tokens));
+  if (stdinFrom?.kind === "file") {
+    const file = await redirectedEvidence(stdinFrom.path, segment, scope);
+    return { file, supplied, runs };
+  }
+  if (stdinFrom === undefined && piped !== undefined)
+    return { file: piped, supplied, runs };
+  const unresolved = unresolvedReason(segment);
+  return {
+    ...(unresolved === undefined ? {} : { unresolved }),
+    supplied,
+    runs,
+  };
+}
+
+function unresolvedReason(
+  segment: ShellCommandSegmentWithDirectory,
+): string | undefined {
+  if (segment.stdinFrom === undefined)
+    return isPiped(segment)
+      ? "pipeline producer is not one regular cat file"
+      : undefined;
+  return segment.stdinFrom.kind === "unnamed"
+    ? "the redirection into ssh does not name a file"
+    : undefined;
 }
 
 // Redirect targets are not kept in segment tokens, so any earlier command with
