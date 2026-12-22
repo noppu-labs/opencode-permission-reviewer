@@ -2,6 +2,7 @@ import type {
   ReviewerConfig,
   SystemOneProviderConfig,
 } from "../../../kernel/reviewer-config.ts";
+import { trimmedText } from "../models/config-fields.ts";
 import { systemOneProviderWarnings } from "../models/system-one-provider-config.ts";
 import {
   isSystemOneReviewerModel,
@@ -111,7 +112,8 @@ function preview(value: unknown): string {
     : json;
 }
 
-/** A present source value the resolver did not keep was invalid. */
+/** A present source value the resolver did not keep was invalid. A blank or
+ *  non-text `auditPath` counts as absent. */
 function invalidValueWarnings(
   config: ReviewerConfig,
   source: Record<string, unknown>,
@@ -127,6 +129,14 @@ function invalidValueWarnings(
   if (denial !== undefined && denial !== config.systemOneDenialReview) {
     warnings.push(
       `systemOneDenialReview ${preview(denial)} is not a boolean; using false`,
+    );
+  }
+  if (
+    trimmedText(source.auditPath) !== undefined &&
+    config.auditPath === undefined
+  ) {
+    warnings.push(
+      `auditPath ${preview(source.auditPath)} is not an absolute path or under ~/; using the default path`,
     );
   }
   return warnings;

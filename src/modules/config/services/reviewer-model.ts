@@ -59,8 +59,12 @@ export function isSystemOneReviewerModel(
   return systemOneProviderFor(model, generic) !== undefined;
 }
 
+/** A provider, a slash, then a model that does not itself start with one. The
+ *  model may hold more slashes, as in `openrouter/vendor/model`. */
 export function isProviderModelId(value: unknown): value is string {
-  return typeof value === "string" && value.includes("/");
+  if (typeof value !== "string") return false;
+  const slash = value.indexOf("/");
+  return slash > 0 && slash < value.length - 1 && value[slash + 1] !== "/";
 }
 
 /** The escalation reviewer object with a provider/model id that is not a

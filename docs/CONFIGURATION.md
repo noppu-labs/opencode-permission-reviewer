@@ -114,7 +114,7 @@ falls back to the default.
 
 | Option                                           | Default                                                            | Bounds / type                       | Description                                                                                                                     |
 | ------------------------------------------------ | ------------------------------------------------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `model`                                          | `openai/gpt-6-luna`                                                | `provider/model`                    | Reviewer model (override with any provider/model)                                                                               |
+| `model`                                          | `openai/gpt-6-luna`                                                | `provider/model`                    | Reviewer model (any provider/model); an invalid one [degrades the run](#degraded-config)                                        |
 | `variant`                                        | `medium`                                                           | non-empty string                    | Reasoning variant passed to OpenCode                                                                                            |
 | `outputFormat`                                   | `json_schema`                                                      | `json_schema` / `text`              | How the reviewer returns its decision (`text` for models without structured output)                                             |
 | `escalationReviewer`                             | unset                                                              | trusted object                      | Optional reasoning reviewer for difficult System One decisions, and for `systemOneEscalation` and `systemOneDenialReview`       |
@@ -138,7 +138,7 @@ falls back to the default.
 | `historyMessages`                                | `200`                                                              | `20` to `500`                       | Operational messages fetched; literal user intent is recovered separately                                                       |
 | `retainReviewSessions`                           | `false`                                                            | boolean                             | Keep reviewer child sessions (debug only)                                                                                       |
 | `audit`                                          | `true`                                                             | boolean                             | Append one JSONL audit record per review                                                                                        |
-| `auditPath`                                      | `~/.local/share/opencode/permission-reviewer-audit.jsonl`          | path                                | Audit file location                                                                                                             |
+| `auditPath`                                      | `~/.local/share/opencode/permission-reviewer-audit.jsonl`          | absolute or `~/` path               | Audit file location; a relative path is ignored with a [warning](#config-warnings)                                              |
 | `policy`                                         | built-in default                                                   | string                              | Full local override of the tenant policy text                                                                                   |
 | `debug`                                          | `false`                                                            | boolean                             | Verbose logs to stderr                                                                                                          |
 | `enforcementMode`                                | `observe`                                                          | `observe` / `enforce`               | `enforce` applies declarative policy routes; `observe` audits them only                                                         |
@@ -377,8 +377,9 @@ startup.
   `systemOneEscalation: "standard"` and `systemOneDenialReview: false`; it cannot lower a
   threshold or set `timeoutMs` or `reviewBudgetMs`. Deleting the project file keeps the values it
   raised until a readable file returns.
-- A reload prints the loader's warnings about an unusable file, an invalid escalation reviewer or
-  dropped policy rules, on each edit of either file. The per-value warnings are not printed again.
+- A reload prints the loader's warnings about an unusable file, an invalid model or escalation
+  reviewer, or dropped policy rules, on each edit of either file. The per-value warnings are not
+  printed again.
 
 ## Degraded config
 
@@ -389,6 +390,9 @@ marks the run as degraded:
   its last good live settings (see [Live reload](#live-reload-v2)) and stays degraded until the file
   is fixed.
 - Trusted `policyRules` dropped by validation.
+- An invalid `model` in the global config or trusted inline options: a value that is not text in
+  `provider/model` form, with something on both sides of the first slash and no second slash right
+  after it. The default model reviews instead.
 - An invalid `escalationReviewer`, `enforcementMode`, or `escalationMode` in the global config.
 - An invalid `systemOneProvider` in the global config or trusted inline options.
 - An `escalationReviewer` on the `systemOneProvider`'s provider is dropped, which degrades the run,
@@ -415,6 +419,9 @@ You get a warning when:
   its `apiKeyEnv` names the key variable of a built-in provider, or `model` is not a System One
   model on the provider (another provider, a model `modelIDs` leaves out, or one a built-in provider
   already covers), so it is inactive.
+- `auditPath` in the global config or trusted inline options is relative, so it would depend on the
+  directory OpenCode runs in. It is ignored and records go to the default path. Use an absolute path
+  or one under `~/`; `~name/...` counts as relative.
 - `systemOneEscalation` or `systemOneDenialReview` has an invalid value in the global config or
   trusted inline options. It falls back to `"standard"` or `false`, which adds no hand-off to
   `escalationReviewer`, so unlike an invalid `escalationMode` it does not degrade the run. A

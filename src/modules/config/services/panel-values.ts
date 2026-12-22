@@ -1,19 +1,12 @@
 import { lstatSync } from "node:fs";
-import { isAbsolute } from "node:path";
 import { hasErrorCode } from "../../../utils/errno.ts";
-import { expandHome } from "../../../utils/expand-home.ts";
+import { expandHome, isAbsoluteOrHome } from "../../../utils/expand-home.ts";
 import type { KeySpec } from "../models/panel-keys.ts";
+import { isProviderModelId } from "./reviewer-model.ts";
 
 function describeBounds(spec: KeySpec & { kind: "int" | "number" }): string {
   const noun = spec.kind === "int" ? "an integer" : "a number";
   return `${noun} from ${spec.min} to ${spec.max}`;
-}
-
-/** A provider, a slash, then a model that does not itself start with one:
- *  what the reviewer can split into a provider and a model at run time. */
-function hasProviderAndModel(value: string): boolean {
-  const slash = value.indexOf("/");
-  return slash > 0 && slash < value.length - 1 && value[slash + 1] !== "/";
 }
 
 function textProblem(
@@ -24,7 +17,7 @@ function textProblem(
   if (typeof value !== "string" || value.trim() === "") {
     return `${key} must be non-empty text`;
   }
-  return spec.shape === "provider/model" && !hasProviderAndModel(value)
+  return spec.shape === "provider/model" && !isProviderModelId(value)
     ? `${key} must look like provider/model`
     : undefined;
 }
@@ -71,7 +64,7 @@ export function valueProblem(
  *  to the audit writer. One that exists and is not a regular file (a device, a
  *  directory, a pipe, a link), or cannot be checked, is refused. */
 export function filePathProblem(key: string, path: string): string | undefined {
-  if (!(isAbsolute(path) || path.startsWith("~/"))) {
+  if (path === "~" || !isAbsoluteOrHome(path)) {
     return `${key} must be an absolute path or start with ~/, not ${path}`;
   }
   if (path.endsWith("/"))

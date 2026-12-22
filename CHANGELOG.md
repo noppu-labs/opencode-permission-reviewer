@@ -60,6 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `langchain/raven-1` is listed as incompatible, also as `:free`: it accepts only agent trajectories, so
   every review with it fails, and the config notice now says so.
 - The list of TUI files to ship is now kept in one place, `scripts/tui-ship-paths.ts`.
+- A `model` that is not in `provider/model` form, in the global config or trusted inline options, is
+  now reported and the default model is used. A config with such a model turns automatic approval off
+  until it is fixed. An `escalationReviewer` whose model has nothing on one side of the slash, or two
+  slashes in a row after the provider, is now reported as invalid in the same way.
+- A relative `auditPath` is now ignored with a config warning, and records go to the default path.
+  Use an absolute path or one under `~/`.
 
 ### Fixed
 

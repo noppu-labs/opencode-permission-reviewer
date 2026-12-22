@@ -174,14 +174,14 @@ describe("resolveConfig flags, modes and text fields", () => {
     ).toEqual([true, false, false, false, false]);
   });
 
-  test.each(["policy", "auditPath"])(
-    "%s is trimmed and omitted when blank",
-    (key) => {
-      expect(resolved(key, "  text  ")).toBe("text");
-      const blanks = ["", "   ", 5, null];
-      expect(
-        blanks.map((blank) => key in resolveConfig({ [key]: blank })),
-      ).toEqual([false, false, false, false]);
-    },
-  );
+  test.each([
+    ["policy", "text"],
+    ["auditPath", "/tmp/text"],
+  ])("%s is trimmed and omitted when blank", (key, text) => {
+    expect(resolved(key, `  ${text}  `)).toBe(text);
+    const blanks = ["", "   ", 5, null];
+    expect(
+      blanks.map((blank) => key in resolveConfig({ [key]: blank })),
+    ).toEqual([false, false, false, false]);
+  });
 });

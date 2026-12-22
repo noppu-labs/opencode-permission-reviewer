@@ -2,7 +2,10 @@ import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts
 import { countInvalidPolicyRules } from "../models/config-policy-rules.ts";
 import { systemOneProviderIssue } from "../models/system-one-provider-config.ts";
 import type { ConfigLayer } from "./layer-read.ts";
-import { isValidEscalationReviewer } from "./reviewer-model.ts";
+import {
+  isProviderModelId,
+  isValidEscalationReviewer,
+} from "./reviewer-model.ts";
 import type { InlineOptionsTrust } from "./sources.ts";
 
 /** Trusted mode fields and the values resolveConfig honors. A mistyped mode
@@ -13,6 +16,15 @@ const MODE_FIELDS = [
   ["enforcementMode", ["enforce", "observe"]],
   ["escalationMode", ["manual", "deny"]],
 ] as const;
+
+function invalidModel(
+  raw: Record<string, unknown>,
+  layer: "global" | "inline",
+): string[] {
+  return raw.model === undefined || isProviderModelId(raw.model)
+    ? []
+    : [`${layer} config model is invalid and was ignored`];
+}
 
 /** `systemOneProvider` is the one the merged trusted layers resolve to, so a
  *  reviewer is judged against the provider the final config will have. */
@@ -86,9 +98,10 @@ export function globalLayerDegradation(
   if (layer.status === "read-error")
     return ["global config file exists but could not be read"];
   if (layer.status !== "ok") return [];
-  const degraded = warnUntilFixed(
-    invalidEscalationReviewer(layer.raw, "global", systemOneProvider),
-  );
+  const degraded = warnUntilFixed([
+    ...invalidModel(layer.raw, "global"),
+    ...invalidEscalationReviewer(layer.raw, "global", systemOneProvider),
+  ]);
   const invalidRules = countInvalidPolicyRules(layer.raw.policyRules);
   if (invalidRules > 0) {
     degraded.push(
@@ -124,6 +137,7 @@ export function inlineDegradation(
   if (inlineOptions === undefined) return degraded;
   return [
     ...degraded,
+    ...invalidModel(inlineOptions, "inline"),
     ...invalidEscalationReviewer(inlineOptions, "inline", systemOneProvider),
     ...invalidSystemOneProvider(inlineOptions, "inline"),
     ...invalidModes(inlineOptions, "inline"),

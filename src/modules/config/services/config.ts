@@ -1,5 +1,6 @@
 import { DEFAULT_EMERGENCY_BRAKE } from "../../../kernel/emergency-brake-settings.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import { isAbsoluteOrHome } from "../../../utils/expand-home.ts";
 import { resolveEmergencyBrake } from "../models/config-emergency-brake.ts";
 import {
   isStringArray,
@@ -83,6 +84,13 @@ function flag(source: Record<string, unknown>, key: FlagKey): boolean {
   return typeof value === "boolean" ? value : DEFAULT_CONFIG[key];
 }
 
+/** A relative path would depend on the directory the host runs in, so it is
+ *  dropped here and reported by system-one-routing.ts as a config warning. */
+function resolveAuditPathOption(value: unknown): string | undefined {
+  const path = trimmedText(value);
+  return path !== undefined && isAbsoluteOrHome(path) ? path : undefined;
+}
+
 export function resolveConfig(
   options: Record<string, unknown> | undefined,
 ): ReviewerConfig {
@@ -112,7 +120,7 @@ export function resolveConfig(
     ...optional("systemOneProvider", systemOneProvider),
     retainReviewSessions: flag(source, "retainReviewSessions"),
     audit: flag(source, "audit"),
-    ...optional("auditPath", trimmedText(source.auditPath)),
+    ...optional("auditPath", resolveAuditPathOption(source.auditPath)),
     ...optional("policy", trimmedText(source.policy)),
     debug: flag(source, "debug"),
     enforcementMode:

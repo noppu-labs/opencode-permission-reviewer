@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { systemOneProviderIssue } from "../src/modules/config/models/system-one-provider-config.ts";
+import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import { loadConfig, loadLayers } from "./config-layer-fixtures.ts";
 
 const BAD_RULE = { id: "", source: "global", effect: "deny", reason: "x" };
@@ -118,6 +119,71 @@ describe("trusted layers that cannot be honored degrade the config", () => {
   });
 });
 
+describe("an invalid model degrades the config", () => {
+  const INVALID_MODELS = ["a/", "/b", "/", "a//b", "nope", "", 5, null];
+
+  test.each(INVALID_MODELS)(
+    "global %j is recorded and warned about, and the default is used",
+    (model) => {
+      const { config, warnings } = loadLayers({ global: { model } });
+      const entry = "global config model is invalid and was ignored";
+      expect(config.model).toBe(DEFAULT_CONFIG.model);
+      expect(config.configDegraded).toEqual([entry]);
+      expect(warnings).toEqual([
+        `permission-reviewer: ${entry}; ${UNTIL_FIXED}`,
+      ]);
+    },
+  );
+
+  test.each(INVALID_MODELS)(
+    "trusted inline %j is recorded without a warning, and the default is used",
+    (model) => {
+      const { config, warnings } = loadLayers({ inline: { model } });
+      expect(config.model).toBe(DEFAULT_CONFIG.model);
+      expect(config.configDegraded).toEqual([
+        "inline config model is invalid and was ignored",
+      ]);
+      expect(warnings).toEqual([]);
+    },
+  );
+
+  test("a valid or absent model adds nothing", () => {
+    const model = "openrouter/vendor/model";
+    for (const layers of [{ global: { model } }, { inline: { model } }]) {
+      const { config, warnings } = loadLayers(layers);
+      expect(config.model).toBe(model);
+      expect(config.configDegraded).toBeUndefined();
+      expect(warnings).toEqual([]);
+    }
+    expect(loadConfig({ global: {}, inline: {} }).configDegraded).toBe(
+      undefined,
+    );
+  });
+
+  test("an untrusted layer cannot set the model, so it never degrades", () => {
+    for (const layers of [
+      { project: { model: "nope" } },
+      { inline: { model: "nope" }, trust: "unknown" as const },
+      { inline: { model: "nope" }, trust: "project" as const },
+    ]) {
+      const { config, warnings } = loadLayers(layers);
+      expect(config.model).toBe(DEFAULT_CONFIG.model);
+      expect(config.configDegraded).toBeUndefined();
+      expect(warnings).toEqual([]);
+    }
+  });
+
+  test("the model comes before the escalation reviewer", () => {
+    const raw = { model: "nope", escalationReviewer: { model: "a/" } };
+    expect(loadConfig({ global: raw, inline: raw }).configDegraded).toEqual([
+      "global config model is invalid and was ignored",
+      "global config escalationReviewer is invalid and was ignored",
+      "inline config model is invalid and was ignored",
+      "inline config escalationReviewer is invalid and was ignored",
+    ]);
+  });
+});
+
 describe("an invalid systemOneProvider degrades the config", () => {
   const INSECURE = { providerID: "a", baseURL: "http://10.0.0.5" };
   const issue = (value: unknown): string => {
@@ -221,6 +287,19 @@ describe("config warnings reach stderr without degrading", () => {
       `permission-reviewer: ${INVALID_ESCALATION}`,
       `permission-reviewer: ${INVALID_DENIAL}`,
     ]);
+  });
+
+  test("a relative auditPath is ignored and warned about, from either trusted layer", () => {
+    const warning =
+      'auditPath "logs/a.jsonl" is not an absolute path or under ~/; using the default path';
+    const raw = { auditPath: "logs/a.jsonl" };
+    for (const layers of [{ global: raw }, { inline: raw }]) {
+      const { config, warnings } = loadLayers(layers);
+      expect(config.auditPath).toBeUndefined();
+      expect(config.configDegraded).toBeUndefined();
+      expect(config.configWarnings).toEqual([warning]);
+      expect(warnings).toEqual([`permission-reviewer: ${warning}`]);
+    }
   });
 
   test("an inert global setting warns", () => {

@@ -83,6 +83,51 @@ describe("resolveConfig structured fields", () => {
   });
 });
 
+describe("reviewer model", () => {
+  test.each(["a/", "/b", "/", "a//b", "nope", "", 5, null])(
+    "%j falls back to the default",
+    (model) => {
+      expect(resolveConfig({ model }).model).toBe(DEFAULT_CONFIG.model);
+    },
+  );
+
+  test.each(["a/b", "openrouter/vendor/model", "a/b/"])(
+    "%j is kept",
+    (model) => {
+      expect(resolveConfig({ model }).model).toBe(model);
+    },
+  );
+});
+
+describe("auditPath", () => {
+  test.each(["logs/a.jsonl", "./a.jsonl", "../a.jsonl", "~foo/a", "  a  "])(
+    "%j is relative, so it is ignored with a warning",
+    (auditPath) => {
+      const config = resolveConfig({ auditPath });
+      expect("auditPath" in config).toBe(false);
+      expect(config.configWarnings).toEqual([
+        `auditPath ${JSON.stringify(auditPath)} is not an absolute path or under ~/; using the default path`,
+      ]);
+      expect(config.configDegraded).toBeUndefined();
+    },
+  );
+
+  test.each(["~", "~/a", "/var/log/a.jsonl"])("%j is kept", (auditPath) => {
+    const config = resolveConfig({ auditPath });
+    expect(config.auditPath).toBe(auditPath);
+    expect(config.configWarnings).toBeUndefined();
+  });
+
+  test.each(["", "   ", 5, null])(
+    "%j counts as absent, without a warning",
+    (auditPath) => {
+      const config = resolveConfig({ auditPath });
+      expect("auditPath" in config).toBe(false);
+      expect(config.configWarnings).toBeUndefined();
+    },
+  );
+});
+
 describe("escalation reviewer", () => {
   const reviewer = (value: unknown): unknown =>
     resolveConfig({ escalationReviewer: value }).escalationReviewer;
@@ -111,6 +156,9 @@ describe("escalation reviewer", () => {
     });
     const rejected = [
       { model: "no-slash" },
+      { model: "a/" },
+      { model: "/b" },
+      { model: "a//b" },
       { model: "opencode/jev" },
       { model: 5 },
       Object.assign(["x"], { model: "a/b" }),
@@ -128,6 +176,10 @@ describe("escalation reviewer", () => {
     ],
     [{ model: "a/b", outputFormat: "json_schema" }, true],
     [{ model: "no-slash" }, false],
+    [{ model: "a/" }, false],
+    [{ model: "/b" }, false],
+    [{ model: "a//b" }, false],
+    [{ model: "openrouter/vendor/model" }, true],
     [{ model: "opencode/jev-2" }, false],
     [{ model: "a/b", variant: "" }, false],
     [{ model: "a/b", variant: 5 }, false],
