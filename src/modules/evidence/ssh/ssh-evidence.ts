@@ -19,6 +19,7 @@ import {
   earlierSegments,
   isPiped,
   pipelineProducer,
+  redirectedEvidence,
   stdinEvidence,
 } from "./ssh-stdin-source.ts";
 
@@ -67,10 +68,11 @@ export async function enrichSshEvidence(
     const found = pipelineProducer(segments, segmentIndex);
     const producer = found?.producer;
     // biome-ignore lint/performance/noAwaitInLoops: kept sequential on the evidence trust path: the segment count comes from the reviewed command, so one stdin evidence file is open at a time; records, audit entries and preflight denials are appended in command order
-    const stdin = await stdinEvidence(segment, producer, scope);
+    const piped = await stdinEvidence(segment, producer, scope);
+    const stdin = piped ?? (await redirectedEvidence(segment, scope));
     const remoteCommandSha256 = remoteCommandDigest(parsed);
     const denial = deterministicDenial(
-      stdin,
+      piped,
       found === undefined ? [] : earlierSegments(segments, found.index),
     );
     if (denial) preflightDenials.push(denial);

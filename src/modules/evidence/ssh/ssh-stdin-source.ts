@@ -1,7 +1,8 @@
-// The file a pipeline feeds into ssh's stdin: its producing command, the evidence read for it, and the
-// preflight denial when it is missing.
+// The file a pipeline or a redirection feeds into ssh's stdin: a pipeline's producing command, the
+// evidence read for the file, and the preflight denial when a pipeline's file is missing.
 
 import { basename, isAbsolute } from "node:path";
+import { UNRESOLVED_EXPANSION } from "../../analysis/git/git-execution-directory.ts";
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import { includeEvidenceFile } from "../files/evidence-file-reader.ts";
 import { type FileEvidence, isMissingFile } from "../files/file-evidence.ts";
@@ -65,6 +66,35 @@ export async function stdinEvidence(
   return includeEvidenceFile(
     stdinPath,
     producer?.directory ?? segment.directory ?? scope.directory,
+    scope.directory,
+    scope.worktree,
+    scope.maxChars,
+  );
+}
+
+/** The evidence for the file redirected into ssh (`ssh h bash < p.sh`). It is
+ *  never a ground for `deterministicDenial`. */
+export async function redirectedEvidence(
+  segment: ShellCommandSegmentWithDirectory,
+  scope: EvidenceScope,
+): Promise<FileEvidence | undefined> {
+  const { inputFile, directory } = segment;
+  if (inputFile === undefined) return;
+  const unavailable = (reason: string): FileEvidence => ({
+    source: "file",
+    path: inputFile,
+    status: "unavailable",
+    reason,
+  });
+  if (UNRESOLVED_EXPANSION.test(inputFile) || inputFile.startsWith("~"))
+    return unavailable("the redirected file is not one literal path");
+  if (directory === undefined && !isAbsolute(inputFile))
+    return unavailable(
+      segment.directoryReason ?? "working directory of ssh is unresolved",
+    );
+  return includeEvidenceFile(
+    inputFile,
+    directory ?? scope.directory,
     scope.directory,
     scope.worktree,
     scope.maxChars,

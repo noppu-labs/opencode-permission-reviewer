@@ -2,7 +2,10 @@
 // working-directory tracker needs.
 
 import { COMPOUND_STARTS } from "../shell/command-header.ts";
-import { inputRedirection } from "../shell/shell-input-redirection.ts";
+import {
+  type RedirectedStdin,
+  redirectedStdin,
+} from "../shell/shell-input-redirection.ts";
 import { SHELL_KEYWORDS } from "../shell/shell-lexer-tables.ts";
 import { normalizeShellRedirections } from "../shell/shell-redirections.ts";
 import { lexSegments } from "../shell/shell-scanner.ts";
@@ -22,9 +25,7 @@ export interface CommandSegment {
 /** A segment as the working-directory tracker reads it. Build it with `directorySegment`: the
  *  flags are facts only the lexer tokens hold, and the tracker's answers are sound only when
  *  they are true to them. */
-export interface DirectorySegment extends CommandSegment {
-  /** The segment's own redirection supplies its stdin: see `inputRedirection`. */
-  stdinRedirected?: true;
+export interface DirectorySegment extends CommandSegment, RedirectedStdin {
   /** The segment has a here-document or here-string, so its body lines may follow as segments
    *  (the lexing is not sanitised). A producer that lexed text with the bodies already taken
    *  out may set it false. */
@@ -84,9 +85,7 @@ export function directorySegment(segment: ShellSegment): DirectorySegment {
       ? {}
       : { preceding: segment.precededBy }),
     ...(segment.endedBy === undefined ? {} : { endedBy: segment.endedBy }),
-    ...(inputRedirection(redirections) === undefined
-      ? {}
-      : { stdinRedirected: true }),
+    ...redirectedStdin(redirections),
     heredoc: redirections.some((redirection) =>
       HEREDOC_OPERATOR.test(redirection.operator),
     ),
