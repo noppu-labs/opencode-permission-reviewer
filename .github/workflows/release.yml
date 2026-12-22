@@ -4,10 +4,10 @@ name: release
 # and stops there if `v<version>` already exists. Otherwise it checks the
 # commit (`quality`, `build`), then `tag` creates `v<version>` and dispatches
 # this workflow at it; nothing is published in that run. A pushed
-# `v*` tag builds and publishes the package with provenance, then creates
-# checksums, an SBOM, and a GitHub Release. Manual dispatch retries an
-# existing tag without moving it; always dispatch at the tag so provenance
-# records it:
+# `v*` tag builds the package, attests it on GitHub and publishes it with
+# provenance, then creates checksums, an SBOM, and a GitHub Release. Manual
+# dispatch retries an existing tag without moving it; always dispatch at the
+# tag so provenance records it:
 #   gh workflow run release.yml --ref vX.Y.Z -f tag=vX.Y.Z
 #
 # The workflow is split so the job that installs dependencies and builds
@@ -344,6 +344,14 @@ jobs:
           set -euo pipefail
           sha256sum --check checksums-sha256.txt
 
+      # The attested tarball is the one published to npm; it and its Sigstore
+      # bundle are attached to the GitHub Release.
+      - name: Attest build provenance
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: artifacts/*.tgz
+
       # Trusted publishing needs Node >= 22.14 and npm >= 11.5.1; Node 24
       # bundles a new enough npm. npm exchanges the job's OIDC token itself.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -378,6 +386,7 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
         run: |
           # Extract the matching section from CHANGELOG.md (falls back to
           # auto-generated notes if the section is not found).
@@ -403,8 +412,12 @@ jobs:
             gh release edit "$tag" --generate-notes
           fi
 
+          set -- artifacts/*.tgz
+          [ "$#" -eq 1 ]
+          cp "$BUNDLE_PATH" "$1.intoto.jsonl"
           gh release upload "$tag" \
-            artifacts/*.tgz \
+            "$1" \
+            "$1.intoto.jsonl" \
             artifacts/checksums-sha256.txt \
             artifacts/sbom.cdx.json \
             --clobber

@@ -56,6 +56,7 @@ ignore_names = ["do_POST", "log_message"]
 # benchmarks/permission-reviewer/data holds verbatim dataset cases that contain misspellings and
 # foreign-language text on purpose.
 skip = "bun.lock,*.lock,./node_modules,./dist,./coverage,benchmarks/permission-reviewer/data/*,tests/live-fixture/*"
+# intoto: the `.intoto.jsonl` extension of a release's attestation bundle.
 # afterall: Bun's `afterAll` test hook.
 # unparseable: the runtime reason string in src/adapters/opencode/v1/v1-review-decision.ts, asserted by
 #   tests and quoted in docs and the CHANGELOG.
@@ -63,7 +64,7 @@ skip = "bun.lock,*.lock,./node_modules,./dist,./coverage,benchmarks/permission-r
 #   benchmarks/permission-reviewer/lib/pinned-blobs.mjs hashes that file).
 # opeator: a deliberate invalid enum value under test in
 #   tests/trust-hardening/trust-rule-conditions.test.ts.
-ignore-words-list = "afterall,unparseable,truncat,opeator"
+ignore-words-list = "afterall,unparseable,truncat,opeator,intoto"
 
 # Security lint (bandit, run by pre-commit with `-c pyproject.toml`). Each accepted finding is a
 # `# nosec <id> # <reason>` on its line.

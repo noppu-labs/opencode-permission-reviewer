@@ -116,6 +116,10 @@ requirements:
 security:
   scorecard: true
   bestPractices: 17186
+  verify:
+    commands:
+      - gh attestation verify noppu-labs-opencode-permission-reviewer-*.tgz --repo noppu-labs/opencode-permission-reviewer
+    note: Download the tarball from the latest GitHub release first.
   onYourMachine:
     - >-
       A model review sends the reviewer the pending request, transcript excerpts, your messages and
