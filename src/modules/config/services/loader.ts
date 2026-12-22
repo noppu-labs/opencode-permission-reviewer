@@ -1,7 +1,10 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
-import { countProjectRuleIssues } from "../models/config-policy-rules.ts";
+import {
+  countProjectRuleIssues,
+  UNKNOWN_KEY_KEPT,
+} from "../models/config-policy-rules.ts";
 import { resolveSystemOneProvider } from "../models/system-one-provider-config.ts";
 import { DEFAULT_CONFIG, resolveConfig } from "./config.ts";
 import { type ConfigLayer, readConfigLayer } from "./layer-read.ts";
@@ -88,7 +91,7 @@ export function loadResolvedConfig(
   }
   if (projectRules.unknownKey > 0) {
     console.warn(
-      `permission-reviewer: ${projectRules.unknownKey} policy rule(s) in the project config have a key that is not recognised; each applies as if the key were not there`,
+      `permission-reviewer: ${projectRules.unknownKey} policy rule(s) in the project config ${UNKNOWN_KEY_KEPT}`,
     );
   }
   if (degraded.length > 0) out.configDegraded = degraded;

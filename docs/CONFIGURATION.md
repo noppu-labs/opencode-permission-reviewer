@@ -408,7 +408,7 @@ marks the run as degraded:
 - A malformed or unreadable global config. A running V2 session that meets this after an edit keeps
   its last good live settings (see [Live reload](#live-reload-v2)) and stays degraded until the file
   is fixed.
-- Trusted `policyRules` dropped by validation, including a rule with an
+- Trusted `policyRules` dropped by validation, or with an
   [unrecognised key](#declarative-policy-rules).
 - An invalid `model` in the global config or trusted inline options: a value that is not text in
   `provider/model` form, with text on both sides of the first slash, no spaces around either part and
@@ -467,11 +467,12 @@ You get a warning when:
 A rule in `policyRules` has the keys `id`, `source`, `effect` and `reason`, and optionally `when`.
 Any other key, `description` and `enabled` included, is not recognised:
 
-- In the global config or trusted inline options, the rule is dropped and the run is
+- In the global config or trusted inline options, an `allow` rule with such a key is dropped. A `deny`,
+  `manual` or `review` rule still applies, as if the key were not there. Either way the run is
   [degraded](#degraded-config), so automatic approval stays off until the key is fixed or removed.
-- In the project config, the rule applies as if the key were not there, and a warning on stderr says
-  how many rules have one. Project rules can only add restrictions, so none is dropped for this.
-  Plugin options in `opencode.json` are treated the same way, without the warning.
+- In the project config, a `deny`, `manual` or `review` rule also applies as if the key were not
+  there. A warning on stderr says how many such rules there are, and the run is not degraded. Plugin
+  options in `opencode.json` are treated the same way, without the warning.
 
 `source` is `"global"` in the global config and `"inline"` in trusted inline options, and a rule
 without it is dropped there. In the project config you can leave it out: it is always set to

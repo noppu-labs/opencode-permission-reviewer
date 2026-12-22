@@ -48,8 +48,6 @@ function hasRuleFields(r: Record<string, unknown>): r is RuleFields & {
   );
 }
 
-/** An unrecognised key may be a misspelled `when`, without which the rule
- *  would match every request. */
 function hasUnknownKey(rule: object): boolean {
   return Object.entries(rule).some(
     ([key, value]) => value !== undefined && !RULE_KEYS.has(key),
@@ -80,51 +78,86 @@ function parsePolicyRule(raw: unknown): PolicyRule | null {
   };
 }
 
-/** Tag a project layer's entries as project rules, whatever `source` they
- *  declare. */
-export function asProjectRules(rules: readonly unknown[]): object[] {
-  return rules.map((rule) => ({ ...(rule as object), source: "project" }));
+/** The rule an entry gives, or null when it is dropped. An unrecognised key may
+ *  be a misspelled `when`, so the rule may match more than its author meant: an
+ *  `allow` is dropped, and a rule that restricts applies without the key. */
+function checkRule(raw: unknown): {
+  rule: PolicyRule | null;
+  unknownKey: boolean;
+} {
+  const rule = parsePolicyRule(raw);
+  const unknownKey = rule !== null && hasUnknownKey(raw as object);
+  return {
+    rule: unknownKey && rule?.effect === "allow" ? null : rule,
+    unknownKey,
+  };
 }
 
-/** Parse declarative policy rules. Malformed entries are dropped, and so is a
- *  rule with an unrecognised key, unless it is a project rule: those can only
- *  tighten, so dropping one would lose a restriction. */
+/** Parse declarative policy rules, leaving out the dropped ones. */
 export function resolvePolicyRules(value: unknown): PolicyRule[] {
   if (!Array.isArray(value)) return [];
-  const out: PolicyRule[] = [];
-  for (const raw of value) {
-    const rule = parsePolicyRule(raw);
-    if (rule === null) continue;
-    if (rule.source === "project" || !hasUnknownKey(raw as object))
-      out.push(rule);
-  }
-  return out;
+  return value
+    .map((raw) => checkRule(raw).rule)
+    .filter((rule): rule is PolicyRule => rule !== null);
 }
 
-/** How many entries of a trusted layer's policyRules are invalid. Trusted
- *  layers use this to refuse silent degradation: an admin rule that vanishes on
- *  a typo must block auto-approval, not just disappear. An unrecognised key
- *  counts even in a rule that calls itself a project rule. */
-export function countInvalidPolicyRules(value: unknown): number {
-  if (value === undefined) return 0;
-  if (!Array.isArray(value)) return 1;
-  return value.filter(
-    (raw) => parsePolicyRule(raw) === null || hasUnknownKey(raw),
-  ).length;
-}
+/** Ends each message about the `unknownKey` count. */
+export const UNKNOWN_KEY_KEPT =
+  "have a key that is not recognised; each applies as if the key were not there";
 
-/** How many project entries are dropped, and how many apply despite an
- *  unrecognised key. */
-export function countProjectRuleIssues(value: unknown): {
+export interface RuleIssues {
   dropped: number;
+  /** Rules that apply despite an unrecognised key. */
   unknownKey: number;
-} {
+}
+
+/** What `resolvePolicyRules` does with a policyRules value. Trusted layers use
+ *  this to refuse silent degradation: an admin rule that vanishes on a typo
+ *  must block auto-approval, not just disappear. */
+export function countRuleIssues(value: unknown): RuleIssues {
   if (!Array.isArray(value))
     return { dropped: value === undefined ? 0 : 1, unknownKey: 0 };
-  const rules = asProjectRules(value);
-  const applied = rules.filter((rule) => parsePolicyRule(rule) !== null);
+  const kept = value.map(checkRule).filter(({ rule }) => rule !== null);
   return {
-    dropped: rules.length - applied.length,
-    unknownKey: applied.filter(hasUnknownKey).length,
+    dropped: value.length - kept.length,
+    unknownKey: kept.filter(({ unknownKey }) => unknownKey).length,
+  };
+}
+
+/** The degradation entries for a trusted layer's policyRules. */
+export function ruleDegradation(value: unknown, layer: string): string[] {
+  const { dropped, unknownKey } = countRuleIssues(value);
+  const entries: string[] = [];
+  if (dropped > 0)
+    entries.push(
+      `${dropped} policy rule(s) from ${layer} were dropped by validation`,
+    );
+  if (unknownKey > 0)
+    entries.push(
+      `${unknownKey} policy rule(s) from ${layer} ${UNKNOWN_KEY_KEPT}`,
+    );
+  return entries;
+}
+
+function tagProject(rule: unknown): object {
+  return { ...(rule as object), source: "project" };
+}
+
+/** A project layer's entries as the merge adds them: tagged as project rules,
+ *  whatever `source` they declare, and without unrecognised keys, which cost a
+ *  project rule nothing. */
+export function asProjectRules(rules: readonly unknown[]): object[] {
+  return rules.map((rule) =>
+    Object.fromEntries(
+      Object.entries(tagProject(rule)).filter(([key]) => RULE_KEYS.has(key)),
+    ),
+  );
+}
+
+export function countProjectRuleIssues(value: unknown): RuleIssues {
+  if (!Array.isArray(value)) return countRuleIssues(value);
+  return {
+    dropped: countRuleIssues(asProjectRules(value)).dropped,
+    unknownKey: countRuleIssues(value.map(tagProject)).unknownKey,
   };
 }

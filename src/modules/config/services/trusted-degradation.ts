@@ -2,7 +2,11 @@ import type {
   ReviewerConfig,
   SystemOneProviderConfig,
 } from "../../../kernel/reviewer-config.ts";
-import { countInvalidPolicyRules } from "../models/config-policy-rules.ts";
+import {
+  countRuleIssues,
+  ruleDegradation,
+  UNKNOWN_KEY_KEPT,
+} from "../models/config-policy-rules.ts";
 import { systemOneProviderIssue } from "../models/system-one-provider-config.ts";
 import type { ConfigLayer } from "./layer-read.ts";
 import {
@@ -158,17 +162,20 @@ export function globalLayerDegradation(
       invalidEscalationReviewer(layer.raw, "global", systemOneProvider),
     ),
   ];
-  const invalidRules = countInvalidPolicyRules(layer.raw.policyRules);
-  if (invalidRules > 0) {
-    degraded.push(
-      `${invalidRules} policy rule(s) from the global config were dropped by validation`,
-    );
+  const { dropped, unknownKey } = countRuleIssues(layer.raw.policyRules);
+  if (dropped > 0) {
     console.warn(
-      `permission-reviewer: ${invalidRules} policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed`,
+      `permission-reviewer: ${dropped} policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed`,
+    );
+  }
+  if (unknownKey > 0) {
+    console.warn(
+      `permission-reviewer: ${unknownKey} policy rule(s) in the global config ${UNKNOWN_KEY_KEPT}, and automatic approval stays disabled until they are fixed`,
     );
   }
   return [
     ...degraded,
+    ...ruleDegradation(layer.raw.policyRules, "the global config"),
     ...warnUntilFixed(invalidSystemOneProvider(layer.raw, "global")),
     ...warnUntilFixed(invalidModes(layer.raw, "global")),
   ];
@@ -183,16 +190,9 @@ export function inlineDegradation(
   systemOneProvider?: SystemOneProviderConfig,
 ): string[] {
   if (inlineTrust !== "trusted") return [];
-  const invalidRules = countInvalidPolicyRules(inlineOptions?.policyRules);
-  const degraded =
-    invalidRules > 0
-      ? [
-          `${invalidRules} policy rule(s) from inline config were dropped by validation`,
-        ]
-      : [];
-  if (inlineOptions === undefined) return degraded;
+  if (inlineOptions === undefined) return [];
   return [
-    ...degraded,
+    ...ruleDegradation(inlineOptions.policyRules, "inline config"),
     ...invalidModel(inlineOptions, "inline"),
     ...invalidEscalationReviewer(inlineOptions, "inline", systemOneProvider),
     ...invalidSystemOneProvider(inlineOptions, "inline"),
