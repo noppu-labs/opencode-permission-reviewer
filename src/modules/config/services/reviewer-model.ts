@@ -59,8 +59,23 @@ export function isSystemOneReviewerModel(
   return systemOneProviderFor(model, generic) !== undefined;
 }
 
+function isUnpaddedText(text: string): boolean {
+  return text !== "" && text === text.trim();
+}
+
+/** A provider, a slash, then a model that does not itself start with one, with
+ *  no whitespace around either. The model may hold more slashes, as in
+ *  `openrouter/vendor/model`. */
 export function isProviderModelId(value: unknown): value is string {
-  return typeof value === "string" && value.includes("/");
+  if (typeof value !== "string") return false;
+  const slash = value.indexOf("/");
+  if (slash === -1) return false;
+  const model = value.slice(slash + 1);
+  return (
+    isUnpaddedText(value.slice(0, slash)) &&
+    isUnpaddedText(model) &&
+    !model.startsWith("/")
+  );
 }
 
 /** The escalation reviewer object with a provider/model id that is not a

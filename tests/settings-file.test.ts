@@ -552,3 +552,46 @@ describe("the timing and audit settings in the file", () => {
     expect(stored()).toEqual({ debug: true, audit: false });
   });
 });
+
+const INVALID_STORED = [
+  ["model", { model: "a/" }, '"a/"', DEFAULTS.model],
+  ["model", { model: null }, "null", DEFAULTS.model],
+  ["auditPath", { auditPath: "logs/a.jsonl" }, '"logs/a.jsonl"', undefined],
+  ["auditPath", { auditPath: "~/" }, '"~/"', undefined],
+  [
+    "escalationReviewerModel",
+    { escalationReviewer: { model: "a/" } },
+    '"a/"',
+    undefined,
+  ],
+  [
+    "escalationReviewerModel",
+    { escalationReviewer: "a/b" },
+    '"a/b"',
+    undefined,
+  ],
+] as const;
+
+describe("a stored text value the loader does not use", () => {
+  test.each(INVALID_STORED)(
+    "%s in %j is reported as stored",
+    (key, raw, shown, resolved) => {
+      writeFileSync(path, JSON.stringify(raw));
+      const read = readSettingsFile(path);
+      if (read.status === "error") throw new Error(read.message);
+      expect(read.settings[key]).toBe(resolved);
+      expect(read.invalid).toEqual({ [key]: shown });
+    },
+  );
+
+  test.each([
+    {},
+    { model: "a/b", variant: "high", auditPath: " /var/log/a.jsonl " },
+    { auditPath: "/x/audit.jsonl/" },
+    { escalationReviewer: { model: "a/b" } },
+    { timeoutMs: 1, escalationMode: "DENY" },
+  ])("%j reports none", (raw) => {
+    writeFileSync(path, JSON.stringify(raw));
+    expect(readSettingsFile(path)).not.toHaveProperty("invalid");
+  });
+});

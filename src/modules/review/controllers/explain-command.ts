@@ -13,6 +13,7 @@ import {
   startDirectoryFor,
 } from "../../evidence/files/shell-workdir.ts";
 import { evaluatePolicy } from "../../policy/policy-engine.ts";
+import { namedReviewer } from "../../status/models/ui-protocol.ts";
 import { type ExplainRequest, normalizeRequest } from "./explain-request.ts";
 
 export async function runExplain(argv: string[]): Promise<number> {
@@ -52,7 +53,7 @@ Reads a permission request JSON, runs the capability analyzer and policy engine
     permission: request.permission,
     command,
     configuration: values.defaults ? "defaults" : "effective",
-    model: config.model,
+    model: namedReviewer(config).model,
     ...(nativeResources
       ? {
           resources: request.patterns,

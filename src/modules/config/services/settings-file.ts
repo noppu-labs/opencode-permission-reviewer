@@ -5,6 +5,7 @@ import {
   type PanelEdit,
   type PanelSettings,
 } from "../models/panel-keys.ts";
+import { invalidTextField } from "./invalid-text-values.ts";
 import { parseJsoncStrict } from "./jsonc.ts";
 import { readConfigText } from "./layer-read.ts";
 import {
@@ -44,10 +45,12 @@ export function readSettingsFile(path: string): PanelRead {
   try {
     const raw = parseJsoncStrict(configText(read.text));
     const issue = storedProviderIssue(raw);
+    const settings = resolvePanelSettings(raw);
     return {
       status: "ok",
-      settings: resolvePanelSettings(raw),
+      settings,
       ...(issue === undefined ? {} : { providerIssue: issue }),
+      ...invalidTextField(raw, settings),
     };
   } catch (error) {
     return { status: "error", message: notJsonc(path, error) };

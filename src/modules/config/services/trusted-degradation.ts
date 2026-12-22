@@ -1,8 +1,14 @@
-import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
+import type {
+  ReviewerConfig,
+  SystemOneProviderConfig,
+} from "../../../kernel/reviewer-config.ts";
 import { countInvalidPolicyRules } from "../models/config-policy-rules.ts";
 import { systemOneProviderIssue } from "../models/system-one-provider-config.ts";
 import type { ConfigLayer } from "./layer-read.ts";
-import { isValidEscalationReviewer } from "./reviewer-model.ts";
+import {
+  isProviderModelId,
+  isValidEscalationReviewer,
+} from "./reviewer-model.ts";
 import type { InlineOptionsTrust } from "./sources.ts";
 
 /** Trusted mode fields and the values resolveConfig honors. A mistyped mode
@@ -13,6 +19,62 @@ const MODE_FIELDS = [
   ["enforcementMode", ["enforce", "observe"]],
   ["escalationMode", ["manual", "deny"]],
 ] as const;
+
+function invalidModelEntry(layer: "global" | "inline"): string {
+  return `${layer} ${INVALID_MODEL}`;
+}
+
+/** The entry of a config resolved without the loader, which names the layer. */
+const INVALID_MODEL = "config model is invalid and was ignored";
+
+export function isInvalidModelEntry(entry: string): boolean {
+  return (
+    entry === INVALID_MODEL ||
+    entry === invalidModelEntry("global") ||
+    entry === invalidModelEntry("inline")
+  );
+}
+
+export function isInvalidModel(model: unknown): boolean {
+  return model !== undefined && !isProviderModelId(model);
+}
+
+/** `entries`, with one for an invalid `model` when they have none. */
+export function withInvalidModel(
+  entries: readonly string[],
+  model: unknown,
+): string[] {
+  return isInvalidModel(model) && !entries.some(isInvalidModelEntry)
+    ? [...entries, INVALID_MODEL]
+    : [...entries];
+}
+
+/** Stands in for the entry above once the file is fixed: `model` is read at
+ *  startup only. */
+export const MODEL_NEEDS_RESTART =
+  "the model was invalid when OpenCode started; restart OpenCode to use the corrected one";
+
+/** Why no model may review under `config`, or undefined when one may.
+ *  `config.model` then holds a model the user's file does not ask for: the
+ *  default, or the one a running session started with. */
+export function noModelReason(
+  config: Pick<ReviewerConfig, "configDegraded">,
+): string | undefined {
+  const entries = config.configDegraded ?? [];
+  const invalid = entries.find(isInvalidModelEntry);
+  if (invalid !== undefined)
+    return `${invalid}. Set model to a provider/model ID in the trusted config, and restart OpenCode if it started with the invalid one.`;
+  return entries.includes(MODEL_NEEDS_RESTART)
+    ? `${MODEL_NEEDS_RESTART}.`
+    : undefined;
+}
+
+function invalidModel(
+  raw: Record<string, unknown>,
+  layer: "global" | "inline",
+): string[] {
+  return isInvalidModel(raw.model) ? [invalidModelEntry(layer)] : [];
+}
 
 /** `systemOneProvider` is the one the merged trusted layers resolve to, so a
  *  reviewer is judged against the provider the final config will have. */
@@ -63,11 +125,12 @@ function invalidModes(
   return invalid;
 }
 
-function warnUntilFixed(entries: string[]): string[] {
+function warnUntilFixed(
+  entries: string[],
+  effect = "automatic approval stays disabled until it is fixed",
+): string[] {
   for (const entry of entries) {
-    console.warn(
-      `permission-reviewer: ${entry}; automatic approval stays disabled until it is fixed`,
-    );
+    console.warn(`permission-reviewer: ${entry}; ${effect}`);
   }
   return entries;
 }
@@ -86,9 +149,15 @@ export function globalLayerDegradation(
   if (layer.status === "read-error")
     return ["global config file exists but could not be read"];
   if (layer.status !== "ok") return [];
-  const degraded = warnUntilFixed(
-    invalidEscalationReviewer(layer.raw, "global", systemOneProvider),
-  );
+  const degraded = [
+    ...warnUntilFixed(
+      invalidModel(layer.raw, "global"),
+      "requests are not reviewed and automatic approval stays disabled until it is fixed and, if OpenCode started with it, OpenCode is restarted",
+    ),
+    ...warnUntilFixed(
+      invalidEscalationReviewer(layer.raw, "global", systemOneProvider),
+    ),
+  ];
   const invalidRules = countInvalidPolicyRules(layer.raw.policyRules);
   if (invalidRules > 0) {
     degraded.push(
@@ -124,6 +193,7 @@ export function inlineDegradation(
   if (inlineOptions === undefined) return degraded;
   return [
     ...degraded,
+    ...invalidModel(inlineOptions, "inline"),
     ...invalidEscalationReviewer(inlineOptions, "inline", systemOneProvider),
     ...invalidSystemOneProvider(inlineOptions, "inline"),
     ...invalidModes(inlineOptions, "inline"),

@@ -60,6 +60,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `langchain/raven-1` is listed as incompatible, also as `:free`: it accepts only agent trajectories, so
   every review with it fails, and the config notice now says so.
 - The list of TUI files to ship is now kept in one place, `scripts/tui-ship-paths.ts`.
+- A `model` that is not in `provider/model` form, in the global config or trusted inline options, is
+  now reported. A config with such a model turns automatic approval off until it is fixed and, if
+  OpenCode started with it, OpenCode is restarted. Until then no model reviews requests, the default
+  one included: the emergency brake and policy rules still apply, and the rest go to you, or are
+  denied with `escalationMode: "deny"`. The `status` RPC, `doctor`, `explain` and
+  `config print-effective` then show `no model`.
+- An `escalationReviewer` whose model has nothing on one side of the slash, spaces around either
+  part, or two slashes in a row after the provider, is now reported as invalid too.
+- An `auditPath` that is relative, or is `~`, `~/` or `/`, is now ignored with a config warning, and
+  records go to the default path. Use the absolute path of a file or one under `~/`.
+- The settings menu shows a stored `model`, `variant`, `auditPath` or escalation reviewer model that
+  is invalid, and can replace it with the default or remove the optional ones.
 
 ### Fixed
 

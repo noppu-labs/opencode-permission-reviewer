@@ -65,6 +65,7 @@ export const TUI_SHIP_PATHS: readonly string[] = [
   "modules/config/services/panel-values.ts",
   "modules/config/services/panel-loosening.ts",
   "modules/config/services/settings-file.ts",
+  "modules/config/services/invalid-text-values.ts",
   "modules/config/services/trust-boundary.ts",
   "modules/config/services/trust-boundary-keys.ts",
   "modules/config/services/risk-policy-clamp.ts",

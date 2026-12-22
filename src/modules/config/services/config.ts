@@ -26,11 +26,13 @@ import {
   resolveRiskPolicy,
 } from "../models/config-risk-policy.ts";
 import { resolveSystemOneProvider } from "../models/system-one-provider-config.ts";
+import { namesFixedFile } from "./panel-values.ts";
 import {
   isProviderModelId,
   resolveEscalationReviewer,
 } from "./reviewer-model.ts";
 import { withSystemOneRoutingWarnings } from "./system-one-routing.ts";
+import { withInvalidModel } from "./trusted-degradation.ts";
 
 export const DEFAULT_CONFIG: ReviewerConfig = {
   model: "openai/gpt-6-luna",
@@ -83,12 +85,24 @@ function flag(source: Record<string, unknown>, key: FlagKey): boolean {
   return typeof value === "boolean" ? value : DEFAULT_CONFIG[key];
 }
 
+/** A relative path would depend on the directory the host runs in, and `~`, `~/` and `/`
+ *  name no file, so they are dropped here and reported by system-one-routing.ts
+ *  as a config warning. */
+function resolveAuditPathOption(value: unknown): string | undefined {
+  const path = trimmedText(value);
+  return path !== undefined && namesFixedFile(path) ? path : undefined;
+}
+
 export function resolveConfig(
   options: Record<string, unknown> | undefined,
 ): ReviewerConfig {
   const source = options ?? {};
   const brake = resolveEmergencyBrake(source.emergencyBrake);
   const systemOneProvider = resolveSystemOneProvider(source.systemOneProvider);
+  const configDegraded = withInvalidModel(
+    isStringArray(source.configDegraded) ? source.configDegraded : [],
+    source.model,
+  );
   // Key order is part of the output: the server hashes the serialized config.
   const resolved: ReviewerConfig = {
     model: isProviderModelId(source.model)
@@ -112,7 +126,7 @@ export function resolveConfig(
     ...optional("systemOneProvider", systemOneProvider),
     retainReviewSessions: flag(source, "retainReviewSessions"),
     audit: flag(source, "audit"),
-    ...optional("auditPath", trimmedText(source.auditPath)),
+    ...optional("auditPath", resolveAuditPathOption(source.auditPath)),
     ...optional("policy", trimmedText(source.policy)),
     debug: flag(source, "debug"),
     enforcementMode:
@@ -127,9 +141,7 @@ export function resolveConfig(
     policyRules: resolvePolicyRules(source.policyRules),
     askDecisions: flag(source, "askDecisions"),
     emergencyBrake: brake.settings,
-    ...(isStringArray(source.configDegraded) && source.configDegraded.length > 0
-      ? { configDegraded: source.configDegraded }
-      : {}),
+    ...(configDegraded.length > 0 ? { configDegraded } : {}),
   };
   return withSystemOneRoutingWarnings(resolved, source, brake.warnings);
 }

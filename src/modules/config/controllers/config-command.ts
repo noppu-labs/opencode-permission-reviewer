@@ -5,6 +5,7 @@ import {
   filterProjectAllowRules,
   hashEffectivePolicy,
 } from "../../policy/policy-engine.ts";
+import { namedReviewer } from "../../status/models/ui-protocol.ts";
 import { loadResolvedConfig } from "../services/loader.ts";
 import { inspectConfigSources } from "./config-sources.ts";
 
@@ -29,7 +30,7 @@ export async function runConfig(argv: string[]): Promise<number> {
     command: "print-effective",
     directory,
     sources,
-    config: redactConfig(config),
+    config: { ...redactConfig(config), ...namedReviewer(config) },
     policy: {
       ruleCount: config.policyRules.length,
       effectivePolicyHash: hashEffectivePolicy(
