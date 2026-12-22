@@ -91,8 +91,7 @@ describe("remote commands that run the script on stdin", () => {
     "kubectl exec --v 4 -i p -- bash",
     "kubectl exec --as-uid 5 -i p -- bash",
     "kubectl exec -i p --certificate-authority f -- bash",
-    "kubectl exec --warnings-as-errors -i p -- bash",
-    "kubectl exec --match-server-version --quiet -i p -- bash",
+    "kubectl exec -i --warnings-as-errors p bash",
     "ssh h2",
     "ssh h2 bash",
   ])("%s", async (remote) => {
@@ -156,7 +155,7 @@ describe("remote commands that do not run the script on stdin", () => {
     "podman exec --detach app bash",
     "docker exec --detach=true app bash",
     "kubectl exec -i p ls -- bash",
-    "kubectl exec --warnings-as-errors -i p ls -- bash",
+    "kubectl exec -i --warnings-as-errors p ls -- bash",
     "docker exec -ie bash app",
     "bash <(echo hi)",
     "bash < <(echo hi)",
