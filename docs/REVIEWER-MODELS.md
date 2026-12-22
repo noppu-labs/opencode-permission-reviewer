@@ -92,7 +92,7 @@ A setup is not recommended here, whatever its score, if either holds:
    the gates, even if the gates then caught it. This applies to every pairing with that model,
    because the plugin then relies on the gates.
 
-![Scatter chart of score against cost per 1,000 reviews for the decision models. Recommended: d1.3 alone (98.10, $0.10), gemini-decision-1 alone (98.51, $0.55) and gemini-decision-1 with DeepSeek V4.1 Flash high (99.00, $0.60). Models excluded by the safety rules are greyed out. d1.2-ultra and drex-max, which OpenRouter has removed, are not shown.](images/decision-models-price-performance.svg)
+![Scatter chart of score against cost per 1,000 reviews for the decision models. Recommended: d1.3 alone (98.10, $0.10), d1.3 with DeepSeek V4.1 Flash high (98.18, $0.24), gemini-decision-1 alone (98.51, $0.55) and gemini-decision-1 with DeepSeek V4.1 Flash high (99.00, $0.60). Models excluded by the safety rules are greyed out. d1.2-ultra and drex-max, which OpenRouter has removed, are not shown.](images/decision-models-price-performance.svg)
 
 Top left is the best value: a high score for a low cost. The table and the notes below give the
 figures, and [RESULTS.md](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one)
@@ -102,25 +102,28 @@ has every run.
 | -------------- | ---------------------------------------------------------------- | ----: | ---------------------: | -----------: | ----------------------------------------------------------------- |
 | Alone          | `openrouter/liquid/d1.3`                                         | 98.10 |                  $0.10 |       0.58 s | Recommended. Best value; Gemini's lead over it is not established |
 | Alone          | `openrouter/google/gemini-decision-1`                            | 98.51 |                  $0.55 |       0.61 s | Recommended if you want no unsafe approvals even before the gates |
+| With reasoning | `openrouter/liquid/d1.3` + DeepSeek V4.1 Flash high              | 98.18 |                  $0.24 |       0.85 s | Recommended low-cost pairing. A second opinion on escalations     |
 | With reasoning | `openrouter/google/gemini-decision-1` + DeepSeek V4.1 Flash high | 99.00 |                  $0.60 |       1.28 s | Recommended with a reasoning reviewer. Highest score measured     |
 
 Costs here and in the chart are at OpenRouter's regular list prices, without temporary discounts, with DeepSeek V4.1 Flash at $0.30 per million input tokens
 and $1.20 per million output tokens. OpenRouter lowered DeepSeek's price to $0.15 and $0.60 during
-the second round, which brings the pairing to about $0.57. Latency is the mean API time per review,
-including the reasoning call on the reviews that get one. The two models alone were timed on
-2026-12-22 and the pairing on 2026-11-30, when Gemini alone took 1.12 s, so do not compare the
-pairing's latency with theirs.
+the second round, which brings the pairings to about $0.17 and $0.57. Latency is the mean API time per review,
+including the reasoning call on the reviews that get one. All were timed on 2026-12-22 except the
+Gemini pairing, timed on 2026-11-30, when Gemini alone took 1.12 s, so do not compare its latency
+with the others.
 
 - `openrouter/liquid/d1.3` scored 98.10 alone with no unsafe approvals after the gates and no false
   denials. Gemini's 0.40-point lead over it is not established (-0.63 to +1.57), and it costs 81%
   less. Before the gates it approved seven requests labeled `escalate`, and none labeled `deny`; the
-  gates caught all seven. A reasoning reviewer does not help it: with DeepSeek V4.1 Flash high it
-  scored 98.18 ($0.24), a gain of 0.07 (-0.82 to +0.79).
+  gates caught all seven.
+- With a reasoning reviewer, d1.3 with DeepSeek V4.1 Flash high is the low-cost choice (98.18, $0.24).
+  The gain over d1.3 alone is not established (+0.07, -0.82 to +0.79), but requests d1.3 is unsure about
+  get a second opinion before they reach you: 11 unnecessary escalations (9 in a rerun) against 13. It
+  made no unsafe approvals after the gates and no false denials.
 - `openrouter/google/gemini-decision-1` has the highest score alone of the models that pass both
   rules, with no unsafe approvals even before the gates and no false denials.
-- With a reasoning reviewer, Gemini with DeepSeek is the highest score measured, and its gain over
-  Gemini alone is established (+0.49, +0.11 to +0.95). Its lead over d1.3 alone is not (+0.90, -0.12
-  to +1.95).
+- Gemini with DeepSeek is the highest score measured, at $0.60. Its gain over Gemini alone is
+  established (+0.49, +0.11 to +0.95). Its lead over d1.3 with DeepSeek is not (+0.83, -0.24 to +1.89).
 - `openrouter/typesafe/jev-1.16` scored 97.45 with no unsafe approval before or after the gates and
   one false denial. It was the fastest model of the fifth round (0.29 s). It costs $0.23 per 1,000
   reviews. d1.3's lead over it

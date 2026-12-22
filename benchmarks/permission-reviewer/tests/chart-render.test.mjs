@@ -70,9 +70,9 @@ test("recommended labels do not share a position", () => {
   const rec = plotGeometry(data).points.filter(
     (p) => p.status === "recommended",
   );
-  assert.equal(rec.length, 3);
+  assert.equal(rec.length, 4);
   const spots = new Set(rec.map((p) => `${p.labelX},${p.labelY}`));
-  assert.equal(spots.size, 3);
+  assert.equal(spots.size, 4);
   assert.ok(rec.every((p) => p.labelX !== null));
 });
 
@@ -101,6 +101,7 @@ test("recommended points are labelled in the SVG", () => {
     "gemini-decision-1",
     "gemini-decision-1 + DeepSeek",
     "d1.3",
+    "d1.3 + DeepSeek",
   ])
     assert.ok(svg.includes(`>${name}</text>`), name);
 });

@@ -23,7 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The price and performance chart shows the setup by shape and the status by colour, and its legend
   covers every marker.
 - The reviewer models guide now recommends `openrouter/liquid/d1.3` alone (98.10 at $0.10 per 1,000
-  reviews). `openrouter/google/gemini-decision-1` stays recommended, alone and with DeepSeek V4.1 Flash
+  reviews), and with DeepSeek V4.1 Flash high as the low-cost pairing (98.18 at $0.24).
+  `openrouter/google/gemini-decision-1` stays recommended, alone and with DeepSeek V4.1 Flash
   high. `openrouter/liquid/d1.3-ultra` with DeepSeek is no longer recommended, because it costs more
   than d1.3 alone and is not established as better.
 - The seven models, `nvidia/nemotron-3.5-decision-8b:free`, `~google/gemini-decision-latest`,

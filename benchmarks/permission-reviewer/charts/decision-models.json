@@ -202,7 +202,7 @@
     {
       "name": "d1.3 + DeepSeek",
       "kind": "paired",
-      "status": "passes",
+      "status": "recommended",
       "score": 98.18,
       "costPer1000": 0.24
     },

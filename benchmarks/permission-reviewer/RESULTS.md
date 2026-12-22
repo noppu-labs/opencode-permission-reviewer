@@ -839,7 +839,10 @@ sage2, alone and with DeepSeek, and rule 2 also excludes nemotron-3.5-8b.
 After the fifth round we recommend d1.3 alone: 98.10 at $0.061 billed for the 600 cases, 81% less
 than gemini-decision-1, whose lead is not established. gemini-decision-1 is still the highest score
 alone that passes both rules, and unlike d1.3 it made no unsafe approval before the gates. With a
-reasoning reviewer, gemini-decision-1 with DeepSeek high is still the highest score measured (99.00).
+reasoning reviewer, gemini-decision-1 with DeepSeek high is still the highest score measured (99.00),
+and d1.3 with DeepSeek high is the low-cost choice: 98.18 at $0.146, 59% less, with no unsafe approval
+after the gates and no false denial. Its gain over d1.3 alone is not established, but it made 11
+unnecessary escalations (9 in the rerun) against 13, and Gemini's pairing is not established above it.
 d1.3-ultra with DeepSeek high is no longer recommended: it costs over four times as much as d1.3 alone
 and is not established above it. Jev 1.16 (97.45) passes both rules with no unsafe approval at either
 layer. gemini-decision-2 passes both rules but scores below gemini-decision-1 at about the same cost,
