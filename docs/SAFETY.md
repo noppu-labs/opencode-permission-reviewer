@@ -512,14 +512,28 @@ action class `package-management` does not match it.
 
 Limits: a runner's subcommand is read from the word right after it, so `npm --prefix dir start`
 is not seen as `npm start`; a program named by a variable (`$CMD`) has no path to read; a program
-path that is a glob or a brace expansion (`./*.sh`, `./{a,b}.sh`) is not counted. A program path that
-follows a substitution in the same simple command (`echo $(date) ./x.sh`, `x=$(date) ./x.sh`) is read
-as an argument and not counted. A command string (`sh -c '...'`) is read the same way, except that an
-assignment first in the string does not hide the program after it. After a `)`, a program path is also
-missed in `if (test $(date)) then ./x.sh; fi`, and at the top level or after an earlier substitution in
-the string, in a function body (`f() { ./x.sh; }`) and in `while (true) do ./x.sh; done`. In the other
-direction, a command that is only a redirection to a path that starts with a substitution
-(`> $(pwd)/x.log`) counts as a program path, though it runs nothing.
+path that is a glob or a brace expansion (`./*.sh`, `./{a,b}.sh`) is not counted.
+
+A program path that comes after a substitution is judged by its position, so some commands are misread.
+A "string" below is a command string (`sh -c '...'`) or a double-quoted substitution.
+
+- Not counted: a program path later in a simple command that already holds a substitution
+  (`echo $(date) ./x.sh`). That is right for an argument, but a program that follows an assignment or a
+  keyword is missed too (`x=$(date) ./x.sh`, `{ > $(mktemp) ./x.sh; }`).
+- Not counted: a program after a `)` in `if (test $(date)) then ./x.sh; fi`, in a function body
+  (`f() { ./x.sh; }`), in `while (true) do ./x.sh; done` and after a `case` pattern written `(a)`. In a
+  string, neither is one that follows `case` pattern `a)` and a redirection to a substitution when the
+  `case` is in a group.
+- In a string, the programs missed above are counted while no earlier word or command there, apart from
+  assignments and redirections, holds a substitution: `sh -c 'x=$(date) ./x.sh'` is.
+- Counted, though no program path runs: a command that starts with a redirection to a path that begins
+  with a substitution, with or without words after it (`> $(pwd)/x.log`, `> $(pwd)/x.log ls`), and the
+  end of a word after a substitution that holds a `case` (`cat $(case x in a) ls;; esac)/x.txt`).
+- Counted at the top level, though no program path runs: a redirection to such a path right after a
+  `)` (`echo $(date) > $(pwd)/x.log`, `npm install $(cat p) > $(pwd)/x.log`, `(ls) > $(pwd)/x.log`), and
+  an argument after it (`echo $(date) > $(mktemp) ./x.sh`).
+- Counted in a string, though no program path runs: a redirection to such a path when no earlier
+  word or command there holds a substitution (`sh -c 'ls > $(pwd)/x.log'`).
 
 ### Evidence and intent
 
