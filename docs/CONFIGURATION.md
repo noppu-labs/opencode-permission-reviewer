@@ -416,9 +416,10 @@ own timeout. V1 loads everything at startup.
   `systemOneEscalation: "standard"` and `systemOneDenialReview: false`; it cannot lower a
   threshold or set `timeoutMs` or `reviewBudgetMs`. Deleting the project file keeps the values it
   raised until a readable file returns.
-- A reload prints the loader's warnings about an unusable file, an invalid model or escalation
-  reviewer, or policy rules that were dropped or have an unrecognised key, on each edit of either
-  file. The per-value warnings are not printed again.
+- A reload prints the loader's warnings on each edit of either file: an unusable file, or policy rules
+  that were dropped or have an unrecognised key, in either one, and an invalid `model`,
+  `escalationReviewer`, `systemOneProvider`, `enforcementMode` or `escalationMode` in the global file.
+  The per-value warnings are not printed again.
 
 ## Degraded config
 

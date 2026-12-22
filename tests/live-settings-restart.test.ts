@@ -352,6 +352,27 @@ test("only the bad rule removed needs no restart", () => {
   expect(live.current().configDegraded).toEqual([restartFor("policyRules")]);
 });
 
+const RULE_A: typeof RULE = { ...RULE, id: "a" };
+const RULE_B: typeof RULE = { ...RULE, id: "b" };
+
+test.each([
+  ["reordered", [RULE_B, RULE_A], [restartFor("policyRules")]],
+  [
+    "edited",
+    [{ ...RULE_A, effect: "manual" }, RULE_B],
+    [restartFor("policyRules")],
+  ],
+  ["unchanged", [RULE_A, RULE_B], undefined],
+])("rules kept from a bad startup and then %s", (_name, rules, expected) => {
+  write(
+    globalPath,
+    JSON.stringify({ policyRules: [RULE_A, { id: "" }, RULE_B] }),
+  );
+  const live = source();
+  write(globalPath, JSON.stringify({ policyRules: rules }));
+  expect(live.current().configDegraded).toEqual(expected);
+});
+
 test("a removed value waits when it cannot be compared", () => {
   write(globalPath, '{ "systemOneProvider": null }');
   const { live, failing } = failingSource();
