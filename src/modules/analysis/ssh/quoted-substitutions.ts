@@ -1,4 +1,4 @@
-// Keeps each substitution in one word: double quotes around the unquoted `$(…)` of a command, before the lexer would end the command there, and the words of a backtick substitution, which it splits, joined again.
+// Puts double quotes around the unquoted `$(…)` of a command, so that the lexer keeps each in its word instead of ending the command there.
 
 import { substitutionBodyEnd } from "../shell/shell-substitution-end.ts";
 
@@ -37,21 +37,4 @@ function literalAt(command: string, index: number, inDouble: boolean): string {
   const literal = inDouble ? QUOTED_LITERAL : LITERAL;
   literal.lastIndex = index;
   return literal.exec(command)?.[0] ?? command.charAt(index);
-}
-
-/** `words` with each backtick substitution in one word. One that is not
- *  closed changes nothing. */
-export function joinBackticks(words: readonly string[]): readonly string[] {
-  const joined: string[] = [];
-  let open: string[] = [];
-  for (const word of words) {
-    const isEdge = word.split("`").length % 2 === 0;
-    if (open.length === 0 && !isEdge) joined.push(word);
-    else open.push(word);
-    if (isEdge && open.length > 1) {
-      joined.push(open.join(" "));
-      open = [];
-    }
-  }
-  return [...joined, ...open];
 }

@@ -258,7 +258,9 @@ signal is not set when another command or a redirection inside the remote comman
 interpreter's stdin, or when ssh does not pass its stdin on (`-n`, `-f`, `-N` and the `-o` settings
 `StdinNull`, `ForkAfterAuthentication` and `SessionType=none`). The ssh modes that run nothing on the
 remote side (`-G`, `-V`, `-O` and `-Q`) leave it off too. Only an option that is written out turns it off:
-what a variable or a substitution holds is not known (`ssh -v$OPTS h bash`).
+what a variable or a substitution holds is not known (`ssh -v$OPTS h bash`). With a backtick among
+ssh's options, their values or the destination, or with a bracket other than `${NAME}` or a plain
+`$(cmd)`, no option is taken as known, and only a command that ends in an interpreter and `-` counts.
 
 Some forms are not read: a nested command string with several commands (`sh -c 'cd /srv && bash'`),
 a remote interpreter that takes a process substitution (`bash -s <(cmd)`), a pipe or a redirection
@@ -266,7 +268,8 @@ into a group or loop around ssh (`cat p.sh | (ssh h bash)`, `{ ssh h bash; } < p
 redirection of a group or loop inside the remote command (`{ bash; } < /srv/x`), where the signal is
 set although the interpreter reads something else. A redirection that an earlier `exec` makes for the
 whole shell (`exec < p.sh; ssh h bash`) is not read either. The lines of a heredoc that no shell runs
-(`cat > f <<E`) are read as if they ran.
+(`cat > f <<E`) are read as if they ran. ``cat p.sh | ssh `cat host` bash`` and
+`cat p.sh | ssh ${HOST:-h} bash` are not marked, but the file is still shown.
 When the reading of a remote command does not tell, one that ends in an interpreter and `-` counts.
 
 ### Verified remote shell scripts

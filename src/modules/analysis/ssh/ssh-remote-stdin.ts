@@ -12,7 +12,7 @@ import { COMPOUND_STARTS } from "../shell/command-header.ts";
 import { lexSegmentsBounded, newAnalysisBudget } from "../shell/shell-lexer.ts";
 import { isSubstitutionSegment } from "../shell/shell-substitution-lex.ts";
 import type { ShellSegment } from "../shell/shell-token.ts";
-import { joinBackticks, quoteSubstitutions } from "./quoted-substitutions.ts";
+import { quoteSubstitutions } from "./quoted-substitutions.ts";
 import { isSshCommand, stdinRoute } from "./ssh-stdin-options.ts";
 import { passesStdin, runsStdin, segmentReader } from "./ssh-stdin-reader.ts";
 import { LITERAL_SSH_READING, readSshArguments } from "./ssh-value-options.ts";
@@ -34,13 +34,28 @@ export function sshStdinUse(
 ): SshStdinUse {
   if (!isSshCommand(words, sshIndex))
     return { reaches: undefined, runs: undefined };
-  const args = joinBackticks(words.slice(sshIndex + 1));
-  const route = stdinRoute(args, 0);
+  const start = sshIndex + 1;
+  const { remoteCommand = words.length } = readSshArguments(
+    words,
+    start,
+    LITERAL_SSH_READING,
+  );
+  if (words.slice(start, remoteCommand).some(mayBeSplit))
+    return { reaches: true, runs: undefined };
+  const route = stdinRoute(words, start);
   if (route === "nowhere") return { reaches: false, runs: false };
   if (route === "address") return { reaches: true, runs: undefined };
-  const { remoteCommand } = readSshArguments(args, 0, LITERAL_SSH_READING);
-  const remote = args.slice(remoteCommand ?? args.length).join(" ");
+  const remote = words.slice(remoteCommand).join(" ");
   return { reaches: true, runs: remoteRunsStdin(remote) };
+}
+
+/** Whether an expansion in `word` may go on in the next words, which are then
+ *  no options. Quotes and escapes are gone from the words, so where it ends
+ *  is not known: any backtick counts, and any bracket but a plain `${NAME}`
+ *  or a `$(…)` of one word. The `}` of `${X:-}` may be a quoted one. */
+function mayBeSplit(word: string): boolean {
+  const open = word.replace(/\$\{\w+\}|\$\([^()]*\)/g, "");
+  return open.includes("`") || /\$[{[(]/.test(open);
 }
 
 /** An empty command starts a login shell, which runs its stdin. A command
