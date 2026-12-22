@@ -22,8 +22,8 @@ export interface SshStdinUse {
   /** ssh sends its stdin to the far side. `undefined` when it is not known
    *  to be the command: an operand, or behind a wrapper that is not known. */
   reaches: boolean | undefined;
-  /** The far side runs it as code. `false` only where ssh or a container is
-   *  known to drop it, `undefined` when the reading does not tell. */
+  /** The far side runs it as code. `false` only where ssh is known to drop
+   *  it, `undefined` when the reading does not tell. */
   runs: boolean | undefined;
 }
 
@@ -86,7 +86,6 @@ function someCommandRunsStdin({
     const reader = reads
       ? segmentReader(part, segmentHeads[index] ?? [])
       : undefined;
-    if (reader === "no-stdin" && parts.length === 1) return false;
     if (runsStdin(reader)) return true;
     noteFlow(flow, inner, reads, passesStdin(reader));
   }

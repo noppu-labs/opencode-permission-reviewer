@@ -249,6 +249,16 @@ describe("a line of a heredoc body that runs here", () => {
   });
 });
 
+test("a relative path in a substitution of a heredoc is not looked up", async () => {
+  const { audit } = await enrich("ssh h1 bash <<E\n$(ssh h2 bash < p.sh)\nE");
+  expect(audit[1]).toMatchObject({
+    destination: "h2",
+    stdinSource: "p.sh",
+    stdinStatus: "unavailable",
+    stdinReason: "a here-document may hide the working directory",
+  });
+});
+
 describe("a redirection in a heredoc body sent to the far side", () => {
   test.each([
     "ssh h bash <<E\nssh h2 bash < p.sh\nE",

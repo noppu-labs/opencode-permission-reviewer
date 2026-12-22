@@ -222,8 +222,9 @@ number of redirections left out. The audit holds that number too. Each file is r
 
 A redirection is read only when ssh is the command and uses its stdin. It is not read when it is a line
 of a heredoc that goes to another ssh, where the file is remote. A heredoc that a local shell reads, and
-a `$(...)` that the local shell expands in a heredoc, run here, so their files are read. When ssh may be
-an operand, or follows a wrapper that the analysis does not know (`grep ssh hosts < hosts`,
+a `$(...)` that the local shell expands in a heredoc, run here, so their files are read. In such a
+`$(...)` only an absolute path is read: a relative one is reported as `unavailable`, because the working
+directory there is not known. When ssh may be an operand, or follows a wrapper that the analysis does not know (`grep ssh hosts < hosts`,
 `flock lock ssh h bash < p.sh`), the evidence has one unresolved source and the file is not read.
 
 The `executesStdin` signal says that the remote side runs what may arrive on ssh's stdin. It needs
@@ -231,10 +232,13 @@ something that may supply that stdin: a pipe, or a redirection into ssh from a f
 here-string or a process substitution. The signal is set for a shell, Python, Node, Ruby
 or Perl that has no script of its own (`bash`, `bash -s`, `python3 -`), also after `sudo` and similar
 wrappers or inside `docker exec`, `podman exec` and `kubectl exec`, and for a login shell: an ssh with
-no remote command, `sudo -i`, `sudo -s` or `su`. Those `exec` commands need `-i` (`--stdin` for
-kubectl), except `docker compose exec`, which passes stdin on by default. `exec` must be the subcommand:
-in `docker run -i img bundle exec ruby -` it is not. For another subcommand, or with an option that the
-analysis does not know, only a command that ends in an interpreter and `-` counts. The signal is not set when
+no remote command, `sudo -i`, `sudo -s` or `su`. Those `exec` commands count with or without `-i`
+(`--stdin` for kubectl) and `-d`: a variable among the options may hold `-i`, and a signal that is set
+without need costs less than one that is missing. In `docker exec $OPTS app bash` the variable is taken
+for the container's name and `app` for the command, so the signal is not set. `exec` must be the
+subcommand: in `docker run -i img bundle exec ruby -` it is not. For another subcommand, or with an option
+that the analysis does not know, only a command that ends in an interpreter and `-` counts, and so it does
+after a variable (`docker exec $OPTS app python -`). The signal is not set when
 another command or a redirection inside the remote command supplies the interpreter's stdin, or when
 ssh does not pass its stdin on (`-n`, `-f`, `-N` and the `-o` settings `StdinNull`,
 `ForkAfterAuthentication` and `SessionType=none`).

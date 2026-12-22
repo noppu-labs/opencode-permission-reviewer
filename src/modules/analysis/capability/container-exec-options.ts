@@ -1,10 +1,9 @@
 // The options that may stand between `docker`, `podman`, `docker-compose` or `kubectl` and the command its `exec` runs, from the help and manual of each tool.
 
 /** What an option means for an `exec`: one that takes a value, in its word or
- *  as the next one, and flags that pass stdin on, run the command in the
- *  background, take the place of the container's name, or do none of these. */
-export type OptionEffect =
-  "value" | "stdin" | "detach" | "names-container" | "none";
+ *  as the next one, a flag that takes the place of the container's name, or
+ *  another flag. */
+type OptionEffect = "value" | "names-container" | "none";
 
 export type OptionTable = ReadonlyMap<string, OptionEffect>;
 
@@ -16,8 +15,6 @@ export interface ExecTool {
   exec: OptionTable;
   /** `exec` also takes options after the container's name. */
   interspersed?: true;
-  /** `exec` passes stdin on without an option that says so. */
-  attachesStdin?: true;
 }
 
 function options(
@@ -30,12 +27,7 @@ function options(
   return new Map([...as(valued, "value"), ...as(flags, "none"), ...exec]);
 }
 
-const ENGINE_EXEC: ReadonlyArray<[string, OptionEffect]> = [
-  ["-i", "stdin"],
-  ["--interactive", "stdin"],
-  ["-d", "detach"],
-  ["--detach", "detach"],
-];
+const ENGINE_FLAGS = "-i --interactive -d --detach -t --tty --privileged";
 
 const COMPOSE: ExecTool = {
   global: options(
@@ -45,23 +37,23 @@ const COMPOSE: ExecTool = {
   ),
   exec: options(
     "-e --env -u --user -w --workdir --index",
-    "-t --tty -T --no-tty --no-TTY --privileged --dry-run",
-    ENGINE_EXEC,
+    `${ENGINE_FLAGS} -T --no-tty --no-TTY --dry-run`,
   ),
-  attachesStdin: true,
 };
 
 const DOCKER_EXEC = options(
   "-e --env --env-file -u --user -w --workdir --detach-keys",
-  "-t --tty --privileged",
-  ENGINE_EXEC,
+  ENGINE_FLAGS,
 );
 
 const PODMAN_EXEC = options(
   `-e --env --env-file -u --user -w --workdir --detach-keys --cidfile
    --preserve-fd --preserve-fds`,
-  "-t --tty --privileged --no-session",
-  [...ENGINE_EXEC, ["-l", "names-container"], ["--latest", "names-container"]],
+  `${ENGINE_FLAGS} --no-session`,
+  [
+    ["-l", "names-container"],
+    ["--latest", "names-container"],
+  ],
 );
 
 /** `kubectl options`: every subcommand takes them too. */
@@ -117,11 +109,7 @@ export const EXEC_TOOLS: ReadonlyMap<string, ExecTool> = new Map<
       global: options(KUBECTL_VALUED, KUBECTL_FLAGS),
       exec: options(
         `${KUBECTL_VALUED} -c --container -f --filename --pod-running-timeout`,
-        `${KUBECTL_FLAGS} -t --tty -q --quiet`,
-        [
-          ["-i", "stdin"],
-          ["--stdin", "stdin"],
-        ],
+        `${KUBECTL_FLAGS} -i --stdin -t --tty -q --quiet`,
       ),
       interspersed: true,
     },
