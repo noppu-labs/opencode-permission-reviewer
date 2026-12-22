@@ -39,12 +39,12 @@ export function opensInputSubstitution({
 }
 
 /** Whether `path` is the stdin of the process that opens it. */
-function isStdinPath(path: string): boolean {
+export function isStdinPath(path: string): boolean {
   return STDIN_PATH.test(path);
 }
 
 /** Whether a redirection leaves stdin as it is: `<&0` or `< /dev/stdin`. */
-function keepsOwnStdin({ operator, target }: ShellRedirection): boolean {
+export function keepsOwnStdin({ operator, target }: ShellRedirection): boolean {
   if (!STDIN_OPERATOR.test(operator)) return false;
   return operator.endsWith("<&")
     ? target === "0"
