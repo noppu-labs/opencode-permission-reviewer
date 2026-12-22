@@ -83,6 +83,15 @@ in the trusted process environment. An identity check rejects a server that is
 not running this plugin. Provider credentials stay inside OpenCode. See
 [Migration and rollback](MIGRATION.md) for the full connection requirements.
 
+OpenCode's `OPENCODE_CONFIG_PROJECT_DISABLE` switch (older name `OPENCODE_DISABLE_PROJECT_CONFIG`)
+must be off in the OpenCode server's environment. The plugin that isolates the reviewer loads from an
+`opencode.json` in the reviewer's own directory, which OpenCode treats as project config. With the
+switch on, every review by an OpenCode model fails after 15 seconds, or sooner if the review budget
+runs out, and follows `riskPolicy.onReviewerFailure`. System One reviews still run, with two
+exceptions. A hand-off to `escalationReviewer` fails. So does a review whose `systemOneProvider`
+leaves out `baseURL` or `apiKeyEnv`, because the missing value is read from your OpenCode provider
+config at that same location.
+
 ### Structured output, retention, and budget
 
 Structured output uses a dedicated schema-validated result tool. All operational tools stay

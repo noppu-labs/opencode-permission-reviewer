@@ -75,3 +75,28 @@ export async function waitForIsolationActive(
     await pollDelay(signal);
   }
 }
+
+/** The project-config switch that is on, read as OpenCode reads it: the older
+ *  name counts only when the newer one is unset, and only "1" and "true" are on. */
+function projectConfigSwitch(): string | undefined {
+  const name =
+    process.env.OPENCODE_CONFIG_PROJECT_DISABLE === undefined
+      ? "OPENCODE_DISABLE_PROJECT_CONFIG"
+      : "OPENCODE_CONFIG_PROJECT_DISABLE";
+  const value = process.env[name]?.toLowerCase();
+  return value === "1" || value === "true" ? name : undefined;
+}
+
+/** The error for an isolation plugin that never loaded. It loads through the
+ *  isolated directory's own `opencode.json`, which is project config to OpenCode. */
+export function isolationTimeout(cause: unknown): Error {
+  const name = projectConfigSwitch();
+  const hint =
+    name === undefined
+      ? ""
+      : `: ${name} is set, and it makes OpenCode ignore the config that loads this plugin. Unset it in the OpenCode server's environment and restart OpenCode`;
+  return new Error(
+    `OpenCode did not load the reviewer's isolation plugin in time${hint}`,
+    { cause },
+  );
+}

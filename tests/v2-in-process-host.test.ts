@@ -13,6 +13,8 @@ import {
   rememberIsolatedContext,
 } from "../src/adapters/opencode/v2/isolated-contexts.ts";
 import { openReviewerLocation } from "../src/adapters/opencode/v2/v2-review-location.ts";
+import { formatFailureReason } from "../src/modules/decision/failure-reason.ts";
+import { failureKind } from "../src/modules/status/models/failure-kind.ts";
 
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
 
@@ -371,4 +373,95 @@ test("openReviewerLocation bounds a mount touch that never resolves by the owner
   const pending = openReviewerLocation(client, owner, reviewerBase);
   controller.abort(new Error("backend shutting down"));
   await expect(pending).rejects.toThrow("backend shutting down");
+});
+
+const SWITCHES = [
+  "OPENCODE_CONFIG_PROJECT_DISABLE",
+  "OPENCODE_DISABLE_PROJECT_CONFIG",
+] as const;
+
+/** The activation failure when the host never lists the isolation plugin. */
+async function unloadedFailure(
+  env: Partial<Record<(typeof SWITCHES)[number], string>>,
+  mountError?: Error,
+): Promise<Error> {
+  const saved = SWITCHES.map((name) => [name, process.env[name]] as const);
+  for (const name of SWITCHES) delete process.env[name];
+  Object.assign(process.env, env);
+  try {
+    const { client } = isolationClient(
+      async () => {},
+      () => [],
+    );
+    if (mountError)
+      client.mcp = {
+        list: (): Promise<never> => Promise.reject(mountError),
+      };
+    const owner = {
+      closing: (): boolean => false,
+      register: async (_ctx: Context) => async (): Promise<void> => {},
+      signal: new AbortController().signal,
+    };
+    const failure = await openReviewerLocation(
+      client,
+      owner,
+      reviewerBase,
+      20,
+    ).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(Error);
+    return failure as Error;
+  } finally {
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+}
+
+test("openReviewerLocation says the isolation plugin did not load when the wait times out", async () => {
+  for (const env of [
+    {},
+    { OPENCODE_CONFIG_PROJECT_DISABLE: "0" },
+    { OPENCODE_CONFIG_PROJECT_DISABLE: "false" },
+    // OpenCode turns the switch on only for "1" and "true".
+    { OPENCODE_CONFIG_PROJECT_DISABLE: "off" },
+    { OPENCODE_CONFIG_PROJECT_DISABLE: "yes" },
+    { OPENCODE_CONFIG_PROJECT_DISABLE: " 1" },
+    // OpenCode reads the older name only when the newer one is unset.
+    {
+      OPENCODE_CONFIG_PROJECT_DISABLE: "false",
+      OPENCODE_DISABLE_PROJECT_CONFIG: "1",
+    },
+  ]) {
+    const failure = await unloadedFailure(env);
+    expect(failure.message).toBe(
+      "OpenCode did not load the reviewer's isolation plugin in time",
+    );
+    expect((failure.cause as Error).name).toBe("TimeoutError");
+    expect(
+      failureKind(formatFailureReason("reviewer session call", failure)),
+    ).toBe("timeout");
+  }
+});
+
+test("openReviewerLocation keeps a failed mount as the cause when the isolation plugin never loads", async () => {
+  const failure = await unloadedFailure({}, new Error("mount failed"));
+  expect(failure.message).toBe(
+    "OpenCode did not load the reviewer's isolation plugin in time",
+  );
+  expect((failure.cause as Error).message).toBe("mount failed");
+});
+
+test("openReviewerLocation names the switch that stops the isolation plugin from loading", async () => {
+  for (const name of SWITCHES) {
+    for (const value of ["1", "true", "TRUE"]) {
+      const failure = await unloadedFailure({ [name]: value });
+      expect(failure.message).toBe(
+        `OpenCode did not load the reviewer's isolation plugin in time: ${name} is set, and it makes OpenCode ignore the config that loads this plugin. Unset it in the OpenCode server's environment and restart OpenCode`,
+      );
+    }
+  }
 });

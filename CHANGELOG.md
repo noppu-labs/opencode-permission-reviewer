@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- V2: a reviewer whose isolation plugin does not load within 15 seconds now says so, instead of only
+  "The operation timed out". If `OPENCODE_CONFIG_PROJECT_DISABLE` or its older name
+  `OPENCODE_DISABLE_PROJECT_CONFIG` is on, the error names it as the cause. Reviews by OpenCode models
+  cannot run with that switch on, and the docs now say so.
+
 ## [3.11.0] - 2026-12-22
 
 ### Added
