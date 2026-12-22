@@ -19,7 +19,7 @@ the slim TUI source graph into `dist/tui/` as raw TSX. The package exports map o
 
 The TUI must stay unbundled. OpenCode's host compiles plugin `.tsx` with its own Solid/OpenTUI
 pipeline, and a prebundled TUI entry loads but never renders, so do not add one. When you
-change the TUI, keep the file list in `scripts/copy-tui.ts` in sync with the imports of
+change the TUI, keep the file list in `scripts/tui-ship-paths.ts` in sync with the imports of
 `src/tui.tsx` and its copied modules (no server engine, no `node:` builtins).
 
 `dist/` is gitignored and rebuilt explicitly with `bun run build`. Installs run no lifecycle

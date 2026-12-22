@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unbenchmarked config notice. Marked benchmarked does not mean recommended.
 - `langchain/raven-1` is listed as incompatible, also as `:free`: it accepts only agent trajectories, so
   every review with it fails, and the config notice now says so.
+- The list of TUI files to ship is now kept in one place, `scripts/tui-ship-paths.ts`.
 
 ### Fixed
 
