@@ -222,10 +222,12 @@ The `executesStdin` signal says that the remote side runs what may arrive on ssh
 something that may supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a
 here-string or a process substitution. The signal is set for a shell, Python, Node, Ruby
 or Perl that has no script of its own (`bash`, `bash -s`, `python3 -`), also after `sudo` and similar
-wrappers or inside `docker exec`, `podman exec` and `kubectl exec`, and for an ssh with no remote
-command, which starts a login shell. It is not set when another command or a redirection inside the
-remote command supplies the interpreter's stdin, or when ssh does not pass its stdin on (`-n`, `-f`,
-`-N` and the `-o` settings `StdinNull`, `ForkAfterAuthentication` and `SessionType=none`).
+wrappers or inside `docker exec`, `podman exec` and `kubectl exec`, and for a login shell: an ssh with
+no remote command, `sudo -i`, `sudo -s` or `su`. Those `exec` commands need `-i` (`--stdin` for
+kubectl), except `docker compose exec`, which passes stdin on by default. The signal is not set when
+another command or a redirection inside the remote command supplies the interpreter's stdin, or when
+ssh does not pass its stdin on (`-n`, `-f`, `-N` and the `-o` settings `StdinNull`,
+`ForkAfterAuthentication` and `SessionType=none`).
 
 Some forms are not read: a nested command string with several commands (`sh -c 'cd /srv && bash'`), a
 remote interpreter that takes a process substitution (`bash -s <(cmd)`), a pipe or a redirection into a

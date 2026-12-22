@@ -8,33 +8,21 @@ import {
 import { extractHeredocs } from "../capability/heredoc/heredoc-extractor.ts";
 import { withScanBudget } from "../capability/heredoc/heredoc-scan-budget.ts";
 import { separatePlaceholders } from "../capability/heredoc/heredoc-scripts.ts";
-import { runsStdinAsCode } from "../capability/stdin-interpreters.ts";
 import { COMPOUND_STARTS } from "../shell/command-header.ts";
-import { opensInputSubstitution } from "../shell/shell-input-redirection.ts";
 import { lexSegmentsBounded, newAnalysisBudget } from "../shell/shell-lexer.ts";
-import type { ShellRedirection } from "../shell/shell-redirections.ts";
-import type { SegmentFeedParts } from "../shell/shell-script-feed-input.ts";
-import { catPassesStdin } from "../shell/shell-script-readers.ts";
-import { stdinSource } from "../shell/shell-stdin-source.ts";
-import type { ShellSegment, ShellToken } from "../shell/shell-token.ts";
-import type { PeeledHead } from "../walk/walk-sink.ts";
-import {
-  headsPassStdin,
-  isSshCommand,
-  stdinRoute,
-} from "./ssh-stdin-options.ts";
+import { isSubstitutionSegment } from "../shell/shell-substitution-lex.ts";
+import type { ShellSegment } from "../shell/shell-token.ts";
+import { quoteSubstitutions } from "./quoted-substitutions.ts";
+import { isSshCommand, stdinRoute } from "./ssh-stdin-options.ts";
+import { passesStdin, runsStdin, segmentReader } from "./ssh-stdin-reader.ts";
 import { readSshArguments } from "./ssh-value-options.ts";
-
-/** What reads the stdin a segment was given: the words of one command, or the
- *  login shell of an ssh with no remote command. */
-type StdinReader = ShellToken[] | "login-shell";
 
 /** What becomes of an ssh's stdin. */
 export interface SshStdinUse {
   /** ssh is the command and sends its stdin to the far side. */
   reaches: boolean;
-  /** The far side runs it as code. `false` only where ssh is known to drop
-   *  it, `undefined` when the reading does not tell. */
+  /** The far side runs it as code. `false` only where ssh or a container is
+   *  known to drop it, `undefined` when the reading does not tell. */
   runs: boolean | undefined;
 }
 
@@ -60,62 +48,71 @@ function remoteRunsStdin(remoteCommand: string): boolean | undefined {
   if (remoteCommand.trim() === "") return true;
   return withScanBudget(remoteCommand.length, () => {
     const { sanitizedCommand } = extractHeredocs(remoteCommand);
-    const lex = lexSegmentsBounded(separatePlaceholders(sanitizedCommand));
+    const lex = lexSegmentsBounded(
+      quoteSubstitutions(separatePlaceholders(sanitizedCommand)),
+    );
     if (lex.truncated) return;
     const walked = newWalked();
     if (walkSegments(lex.segments, newAnalysisBudget(), walked)) return;
-    return someCommandRunsStdin(walked) ? true : undefined;
+    return someCommandRunsStdin(walked);
   });
 }
 
-function someCommandRunsStdin({ parts, segmentHeads }: Walked): boolean {
-  // Whether the segment before the current one passes ssh's stdin on.
-  let passedOn = false;
+/** Whether each segment passes ssh's stdin on, for the main line and for the
+ *  substitutions of its last command, which share that command's stdin. */
+interface StdinFlow {
+  passedOn: boolean;
+  hostReads: boolean;
+  innerPassedOn: boolean;
+}
+
+function someCommandRunsStdin({
+  parts,
+  segmentHeads,
+}: Walked): boolean | undefined {
+  const flow: StdinFlow = {
+    passedOn: false,
+    hostReads: false,
+    innerPassedOn: false,
+  };
   for (const [index, part] of parts.entries()) {
-    if (isPiped(part.segment) && !passedOn) {
-      // What a group reads is not followed: once another command feeds one,
-      // nothing after it counts.
-      if (opensGroup(part.segment)) return false;
-      continue;
-    }
-    const reader = stdinReader(part, segmentHeads[index] ?? []);
+    const { segment } = part;
+    const inner = isSubstitutionSegment(segment);
+    const reads = readsStdin(segment, inner, flow);
+    // What a group reads is not followed: once another command feeds one,
+    // nothing after it counts.
+    if (!reads && isPiped(segment) && opensGroup(segment)) return;
+    const reader = reads
+      ? segmentReader(part, segmentHeads[index] ?? [])
+      : undefined;
+    if (reader === "no-stdin" && parts.length === 1) return false;
     if (runsStdin(reader)) return true;
-    passedOn = Array.isArray(reader) && catPassesStdin(reader);
+    noteFlow(flow, inner, reads, passesStdin(reader));
   }
-  return false;
+  return;
 }
 
-function runsStdin(reader: StdinReader | undefined): boolean {
-  if (reader === undefined) return false;
-  return reader === "login-shell" || runsStdinAsCode(reader);
+function noteFlow(
+  flow: StdinFlow,
+  inner: boolean,
+  reads: boolean,
+  passedOn: boolean,
+): void {
+  if (inner) {
+    flow.innerPassedOn = passedOn;
+    return;
+  }
+  flow.passedOn = passedOn;
+  flow.hostReads = reads;
 }
 
-/** The command of the segment that reads the stdin the segment was given, if
- *  its wrappers and redirections leave it that. */
-function stdinReader(
-  part: SegmentFeedParts,
-  heads: readonly PeeledHead[],
-): StdinReader | undefined {
-  // A background command reads from /dev/null.
-  if (part.segment.endedBy === "&") return;
-  // `<(cmd)` is its script or its stdin.
-  if (opensInputSubstitution(part.segment)) return;
-  if (!headsPassStdin(heads) || !heads.every(nestedSshPassesStdin)) return;
-  const [command, ...others] = part.effective;
-  if (command === undefined)
-    return part.bareSsh.some(keepsStdin) ? "login-shell" : undefined;
-  if (others.length > 0 || !keepsStdin(part.redirections[0] ?? [])) return;
-  return [...command];
-}
-
-function nestedSshPassesStdin({ head, tokens, index }: PeeledHead): boolean {
-  if (head !== "ssh") return true;
-  const words = tokens.map(({ value }) => value);
-  return stdinRoute(words, index + 1) === "session";
-}
-
-function keepsStdin(redirections: readonly ShellRedirection[]): boolean {
-  return stdinSource(redirections).kind === "pipe";
+function readsStdin(
+  segment: ShellSegment,
+  inner: boolean,
+  flow: StdinFlow,
+): boolean {
+  if (isPiped(segment)) return inner ? flow.innerPassedOn : flow.passedOn;
+  return !inner || flow.hostReads;
 }
 
 function isPiped({ precededBy }: ShellSegment): boolean {
