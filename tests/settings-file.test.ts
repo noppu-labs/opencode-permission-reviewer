@@ -557,7 +557,7 @@ const INVALID_STORED = [
   ["model", { model: "a/" }, '"a/"', DEFAULTS.model],
   ["model", { model: null }, "null", DEFAULTS.model],
   ["auditPath", { auditPath: "logs/a.jsonl" }, '"logs/a.jsonl"', undefined],
-  ["auditPath", { auditPath: "/var/log/" }, '"/var/log/"', undefined],
+  ["auditPath", { auditPath: "~/" }, '"~/"', undefined],
   [
     "escalationReviewerModel",
     { escalationReviewer: { model: "a/" } },
@@ -587,6 +587,7 @@ describe("a stored text value the loader does not use", () => {
   test.each([
     {},
     { model: "a/b", variant: "high", auditPath: " /var/log/a.jsonl " },
+    { auditPath: "/x/audit.jsonl/" },
     { escalationReviewer: { model: "a/b" } },
     { timeoutMs: 1, escalationMode: "DENY" },
   ])("%j reports none", (raw) => {

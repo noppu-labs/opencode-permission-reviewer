@@ -26,7 +26,7 @@ import {
   resolveRiskPolicy,
 } from "../models/config-risk-policy.ts";
 import { resolveSystemOneProvider } from "../models/system-one-provider-config.ts";
-import { filePathShapeProblem } from "./panel-values.ts";
+import { namesFixedFile } from "./panel-values.ts";
 import {
   isProviderModelId,
   resolveEscalationReviewer,
@@ -85,15 +85,12 @@ function flag(source: Record<string, unknown>, key: FlagKey): boolean {
   return typeof value === "boolean" ? value : DEFAULT_CONFIG[key];
 }
 
-/** A relative path would depend on the directory the host runs in, and `~` or a
- *  trailing slash names no file, so it is dropped here and reported by
- *  system-one-routing.ts as a config warning. */
+/** A relative path would depend on the directory the host runs in, and `~`, `~/` and `/`
+ *  name no file, so they are dropped here and reported by system-one-routing.ts
+ *  as a config warning. */
 function resolveAuditPathOption(value: unknown): string | undefined {
   const path = trimmedText(value);
-  return path !== undefined &&
-    filePathShapeProblem("auditPath", path) === undefined
-    ? path
-    : undefined;
+  return path !== undefined && namesFixedFile(path) ? path : undefined;
 }
 
 export function resolveConfig(

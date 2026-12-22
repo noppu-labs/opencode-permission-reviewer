@@ -143,9 +143,9 @@ describe("auditPath", () => {
     "~",
     "~/",
     " ~/ ",
-    "~/logs/",
-    "/var/log/",
+    "~//",
     "/",
+    "//",
   ])(
     "%j is relative or names no file, so it is ignored with a warning",
     (auditPath) => {
@@ -158,14 +158,17 @@ describe("auditPath", () => {
     },
   );
 
-  test.each(["~/a", "/var/log/a.jsonl", tmpdir()])(
-    "%j is kept",
-    (auditPath) => {
-      const config = resolveConfig({ auditPath });
-      expect(config.auditPath).toBe(auditPath);
-      expect(config.configWarnings).toBeUndefined();
-    },
-  );
+  test.each([
+    "~/a",
+    "/var/log/a.jsonl",
+    "/x/audit.jsonl/",
+    "~/x/audit.jsonl/",
+    tmpdir(),
+  ])("%j is kept", (auditPath) => {
+    const config = resolveConfig({ auditPath });
+    expect(config.auditPath).toBe(auditPath);
+    expect(config.configWarnings).toBeUndefined();
+  });
 
   test.each(["", "   ", 5, null])(
     "%j counts as absent, without a warning",

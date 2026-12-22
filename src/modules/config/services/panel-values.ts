@@ -57,17 +57,11 @@ export function valueProblem(
   }
 }
 
-/** The part of `filePathProblem` that depends on the text alone. */
-export function filePathShapeProblem(
-  key: string,
-  path: string,
-): string | undefined {
-  if (path === "~" || !isAbsoluteOrHome(path)) {
-    return `${key} must be an absolute path or start with ~/, not ${path}`;
-  }
-  return path.endsWith("/")
-    ? `${key} ${path} ends with a slash; name a file`
-    : undefined;
+/** Whether `path` names one file whatever the working directory is: the root and
+ *  the home directory, with or without slashes after them, are not files. A slash
+ *  after a file name is dropped when the path is expanded. */
+export function namesFixedFile(path: string): boolean {
+  return isAbsoluteOrHome(path) && !/^~?\/*$/.test(path);
 }
 
 /** Why `path` cannot be an audit file, checked where the writer will open it
@@ -77,8 +71,11 @@ export function filePathShapeProblem(
  *  to the audit writer. One that exists and is not a regular file (a device, a
  *  directory, a pipe, a link), or cannot be checked, is refused. */
 export function filePathProblem(key: string, path: string): string | undefined {
-  const shape = filePathShapeProblem(key, path);
-  if (shape !== undefined) return shape;
+  if (path.endsWith("/"))
+    return `${key} ${path} ends with a slash; name a file`;
+  if (!namesFixedFile(path)) {
+    return `${key} must be an absolute path or start with ~/, not ${path}`;
+  }
   const resolved = expandHome(path);
   try {
     return lstatSync(resolved).isFile()

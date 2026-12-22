@@ -366,8 +366,10 @@ startup.
   global file is mistyped in this sense too: it keeps its last good value.
 - `model` is read at startup. After you fix one that was invalid when OpenCode started, restart
   OpenCode: until then no model reviews, and requests go to you or are denied with
-  `escalationMode: "deny"`. `doctor` loads the file afresh, so it does not list this reason. No restart is needed if
-  you remove `model` or set it to the default, because the default is what OpenCode loaded.
+  `escalationMode: "deny"`. `doctor` loads the file afresh, so it does not list this reason. No
+  restart is needed if you remove `model` or set it to the default, because the default is what
+  OpenCode loaded. If that file is later broken or deleted, no model reviews until it is readable
+  again.
 - Removing a key from a readable file returns it to the default.
 - On V2 the `status` RPC reports the live `configDegraded` and the live hash. `configWarnings`,
   `model` and `variant` are those of startup, except that while no model may review they are
@@ -431,7 +433,7 @@ You get a warning when:
   model on the provider (another provider, a model `modelIDs` leaves out, or one a built-in provider
   already covers), so it is inactive.
 - `auditPath` in the global config or trusted inline options is relative, so it would depend on the
-  directory OpenCode runs in, or names no file (`~`, or a path that ends in `/`). It is ignored and
+  directory OpenCode runs in, or names no file (`~`, `~/` or `/`). It is ignored and
   records go to the default path. Use an absolute path or one under `~/`; `~name/...` counts as
   relative.
 - `systemOneEscalation` or `systemOneDenialReview` has an invalid value in the global config or

@@ -68,7 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `config print-effective` then show `no model`.
 - An `escalationReviewer` whose model has nothing on one side of the slash, spaces around either
   part, or two slashes in a row after the provider, is now reported as invalid too.
-- An `auditPath` that is relative, is `~` or ends in `/` is now ignored with a config warning, and
+- An `auditPath` that is relative, or is `~`, `~/` or `/`, is now ignored with a config warning, and
   records go to the default path. Use the absolute path of a file or one under `~/`.
 - The settings menu shows a stored `model`, `variant`, `auditPath` or escalation reviewer model that
   is invalid, and can replace it with the default or remove the optional ones.
