@@ -5,7 +5,10 @@ import {
   rememberIsolatedContext,
 } from "./isolated-contexts.ts";
 import { createIsolatedLocation } from "./isolated-location.ts";
-import { waitForIsolationActive } from "./v2-isolation-activation.ts";
+import {
+  isolationTimeout,
+  waitForIsolationActive,
+} from "./v2-isolation-activation.ts";
 import { withAbort } from "./with-abort.ts";
 
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
@@ -28,6 +31,7 @@ export async function openReviewerLocation(
   client: V2HostApi,
   owner: LocationOwner,
   base?: string,
+  activationMs = 15_000,
 ): Promise<ReviewerLocation> {
   const registrations = new Set<() => Promise<void>>();
   const dispose = async (): Promise<void> => {
@@ -50,7 +54,8 @@ export async function openReviewerLocation(
     return registration;
   }, base);
   try {
-    const signal = AbortSignal.any([owner.signal, AbortSignal.timeout(15_000)]);
+    const timeout = AbortSignal.timeout(activationMs);
+    const signal = AbortSignal.any([owner.signal, timeout]);
     // The server API loads a location on the first query; the in-process host
     // only sees locations the host has already mounted, so touch this one
     // before polling its plugin inventory. The touch races the same signal as
@@ -75,6 +80,7 @@ export async function openReviewerLocation(
       if (registrations.size === 0)
         throw new Error("Reviewer isolation hooks did not activate");
     } catch (error) {
+      if (error === timeout.reason) throw isolationTimeout(error);
       // Report the mount failure as the cause of the activation failure; keep
       // the activation failure's own message otherwise.
       if (

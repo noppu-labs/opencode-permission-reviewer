@@ -213,6 +213,7 @@ The server part reads these from the OpenCode server's environment.
 | `TYPESAFE_BASE_URL` | Read by the TypeSafe SDK as the endpoint for the `typesafe-ai` provider only, the one provider the plugin gives no fixed URL | Default `https://api.typesafe.ai`. Must be the final address, because redirects are refused. The plugin does not check this value, so whoever sets it decides where that provider's key and request go, over HTTP or HTTPS. |
 | `XDG_CONFIG_HOME` | `init`'s OpenCode config directory | See [Configuration files](#configuration-files) |
 | `HOME` | Where `~` paths and the V2 isolated location land | |
+| `OPENCODE_CONFIG_PROJECT_DISABLE`, else `OPENCODE_DISABLE_PROJECT_CONFIG` | V2: naming the cause when the reviewer's isolation plugin does not load | OpenCode's own switch. Reviews by OpenCode models need it off ([Reviewer sessions and host connection](CONFIGURATION.md#reviewer-sessions-and-host-connection)) |
 
 `git` runs with the server's whole environment plus `GIT_OPTIONAL_LOCKS=0`,
 `GIT_TERMINAL_PROMPT=0` and `GIT_CONFIG_NOSYSTEM=1`, and with fsmonitor and hooks turned off on
