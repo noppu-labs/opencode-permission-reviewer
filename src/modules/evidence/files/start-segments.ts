@@ -3,6 +3,7 @@
 import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import { directorySegments } from "../../analysis/walk/command-segments.ts";
 import {
+  locatedFields,
   type ShellCommandSegmentWithDirectory,
   shellCommandSegmentsWithDirectory,
 } from "../../analysis/walk/working-directory-segments.ts";
@@ -19,13 +20,8 @@ export function startSegments(
 ): ShellCommandSegmentWithDirectory[] {
   if (start.directory !== undefined)
     return shellCommandSegmentsWithDirectory(command, start.directory);
-  return directorySegments(command).map(
-    ({ tokens, preceding, endedBy, stdinFrom }) => ({
-      tokens,
-      ...(preceding === undefined ? {} : { preceding }),
-      ...(endedBy === undefined ? {} : { endedBy }),
-      ...(stdinFrom === undefined ? {} : { stdinFrom }),
-      directoryReason: start.reason ?? "working directory is unresolved",
-    }),
-  );
+  return directorySegments(command).map((segment) => ({
+    ...locatedFields(segment),
+    directoryReason: start.reason ?? "working directory is unresolved",
+  }));
 }

@@ -87,11 +87,13 @@ function needsScriptGuidance(
     request.permission === "bash" &&
     /\bssh\b/.test(sourceCommand(request)) &&
     (envelope.verifiedScript?.status === "unavailable" ||
-      envelope.sshAudit.some((entry) =>
-        ["truncated", "unavailable", "blocked", "unresolved"].includes(
-          entry.stdinStatus ?? "",
-        ),
-      ) ||
+      envelope.sshAudit
+        .flatMap((entry) => [entry, ...(entry.otherStdin ?? [])])
+        .some(({ stdinStatus }) =>
+          ["truncated", "unavailable", "blocked", "unresolved"].includes(
+            stdinStatus ?? "",
+          ),
+        ) ||
       /(?:(?:script|guion).{0,120}(?:truncat|truncad|unavailable|incomplet|not inspect|no.{0,20}inspeccion)|(?:truncat|truncad|incomplet).{0,120}(?:script|guion))/i.test(
         disposed.reason,
       ))

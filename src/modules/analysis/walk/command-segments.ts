@@ -4,7 +4,7 @@
 import { COMPOUND_STARTS } from "../shell/command-header.ts";
 import {
   type StdinRedirection,
-  stdinRedirection,
+  stdinRedirections,
 } from "../shell/shell-input-redirection.ts";
 import { SHELL_KEYWORDS } from "../shell/shell-lexer-tables.ts";
 import { normalizeShellRedirections } from "../shell/shell-redirections.ts";
@@ -26,8 +26,8 @@ export interface CommandSegment {
  *  flags are facts only the lexer tokens hold, and the tracker's answers are sound only when
  *  they are true to them. */
 export interface DirectorySegment extends CommandSegment {
-  /** Where the segment's own redirections take its stdin from. */
-  stdinFrom?: StdinRedirection;
+  /** What the segment's own redirections may put on its stdin, in order. Unset when nothing. */
+  stdinFrom?: readonly StdinRedirection[];
   /** The segment has a here-document or here-string, so its body lines may follow as segments
    *  (the lexing is not sanitised). A producer that lexed text with the bodies already taken
    *  out may set it false. */
@@ -81,14 +81,14 @@ export function directorySegments(command: string): DirectorySegment[] {
 export function directorySegment(segment: ShellSegment): DirectorySegment {
   const normalized = normalizeShellRedirections(segment.tokens);
   const { redirections } = normalized;
-  const stdinFrom = stdinRedirection(segment, redirections);
+  const stdinFrom = stdinRedirections(segment, redirections);
   return {
     tokens: normalized.tokens.map((token) => token.value),
     ...(segment.precededBy === undefined
       ? {}
       : { preceding: segment.precededBy }),
     ...(segment.endedBy === undefined ? {} : { endedBy: segment.endedBy }),
-    ...(stdinFrom === undefined ? {} : { stdinFrom }),
+    ...(stdinFrom.length === 0 ? {} : { stdinFrom }),
     heredoc: redirections.some((redirection) =>
       HEREDOC_OPERATOR.test(redirection.operator),
     ),

@@ -5,19 +5,19 @@ import type { FileEvidence } from "./file-evidence.ts";
 const INTERPRETER_WITH_DASH =
   /\b(?:(?:python|pypy|node|ruby|perl)[\d.]*t?|bash|sh|zsh|dash|ksh|ash)\s+-$/;
 
-/** `hasStdin`: something supplies ssh's stdin. `runsStdin`: the analysis of
- *  the ssh found that the far side runs it. The pattern counts without that,
- *  as for a remote command too long to analyze. */
+/** `hasStdin`: something may supply ssh's stdin. `runsStdin`: whether the
+ *  analysis found that the far side runs it. Where it cannot tell, as for a
+ *  remote command too long to analyze, the dash pattern decides. */
 export function commandSignals(
   remoteCommand: string,
   hasStdin: boolean,
-  runsStdin: boolean,
+  runsStdin: boolean | undefined,
 ): Record<string, boolean> {
   return {
     stagingHint: /\bstag(?:e|ing)?\b/i.test(remoteCommand),
     productionHint: /\bprod(?:uction)?\b/i.test(remoteCommand),
     executesStdin:
-      runsStdin || (hasStdin && INTERPRETER_WITH_DASH.test(remoteCommand)),
+      hasStdin && (runsStdin ?? INTERPRETER_WITH_DASH.test(remoteCommand)),
     secretReadHint:
       /\b(?:env|printenv)\b|(?:^|[\s/])\.env\b|\/proc\/\d+\/environ\b|(?:cat|sed|grep)\s+[^\n;]*(?:credential|secret|token|private[_-]?key)/i.test(
         remoteCommand,
@@ -68,8 +68,9 @@ export function analyzeScriptContent(content: string): Record<string, unknown> {
 }
 
 export function stdinSignals(
-  stdin: FileEvidence | undefined,
+  files: readonly FileEvidence[],
 ): Record<string, unknown> | undefined {
-  if (!stdin?.content) return;
-  return analyzeScriptContent(stdin.content);
+  const contents = files.flatMap(({ content }) => (content ? [content] : []));
+  if (contents.length === 0) return;
+  return analyzeScriptContent(contents.join("\n"));
 }
