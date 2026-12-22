@@ -89,6 +89,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`sh -c 'echo $(date); > $(pwd)/x.log'`). Commands that now count and were classed as package
   management, a workspace or temporary write, or unknown are now classed as code execution, so in
   `enforce` mode a policy rule on their former class no longer matches them.
+- `npm --prefi`, which npm 10 and 11 read as `--prefix`, now counts as choosing a directory, so the
+  package script is left unresolved.
 
 ## [3.11.0] - 2026-12-22
 

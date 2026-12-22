@@ -44,6 +44,8 @@ test.each([
   "npm run",
   "npm exec check",
   "npm run check.ts",
+  // Only npm reads `--prefi`, so here `app` is not taken as its value.
+  "pnpm --prefi app run check",
 ])("%p gathers nothing", async (command) => {
   const directory = await manifestFixture(SCRIPTS);
   expect(await packageEvidence(directory, command)).toBe("");
@@ -161,6 +163,10 @@ describe("workspace selection", () => {
     "pnpm --filter app run t",
     "pnpm --filter=app run t",
     "bun --filter app run t",
+    "npm --prefi=app run t",
+    "npm --prefi app run t",
+    "npm run t --prefi=app",
+    "npm run t --prefi app",
   ])("%s is not resolved to the root manifest", async (command) => {
     const text = await packageEvidence(await rootManifest(), command);
     expect(text).not.toContain("echo ROOT");
@@ -172,6 +178,10 @@ describe("workspace selection", () => {
     "pnpm run t",
     "yarn run t",
     "npm run t -- --prefix x",
+    "npm run t -- --prefi=app",
+    "yarn run t --prefi=app",
+    "pnpm --prefi=app run t",
+    "bun --prefi=app run t",
   ])("%s still shows the root script", async (command) => {
     const text = await packageEvidence(await rootManifest(), command);
     expect(text).toContain("echo ROOT");

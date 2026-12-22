@@ -33,11 +33,21 @@ const VALUED_MANAGER_OPTIONS = [
   "-C",
 ];
 
+// npm 10 and 11 also read `--prefi` as `--prefix`.
+const NPM_SHORT_PREFIX = /^--prefi(?:=|$)/;
+
+function selectsDirectory(manager: string, option: string): boolean {
+  return (
+    DIRECTORY_SELECTION.test(option) ||
+    (manager === "npm" && NPM_SHORT_PREFIX.test(option))
+  );
+}
+
 // npm's `-w <name>` takes a value; pnpm's `-w` (`--workspace-root`) does not.
 function takesValue(manager: string, option: string): boolean {
   return (
     VALUED_MANAGER_OPTIONS.includes(option) ||
-    (manager === "npm" && option === "-w")
+    (manager === "npm" && (option === "-w" || option === "--prefi"))
   );
 }
 
@@ -54,7 +64,7 @@ function skipManagerOptions(
   while (tokens[scan.cursor]?.startsWith("-")) {
     const option = elementAt(tokens, scan.cursor, "tokens");
     scan.cursor += 1;
-    if (DIRECTORY_SELECTION.test(option)) scan.ambiguous = true;
+    if (selectsDirectory(manager, option)) scan.ambiguous = true;
     if (takesValue(manager, option)) scan.cursor += 1;
   }
 }
@@ -64,7 +74,7 @@ function skipManagerOptions(
 function npmSelectsAfterScript(scriptArguments: string[]): boolean {
   const end = scriptArguments.indexOf("--");
   return (end < 0 ? scriptArguments : scriptArguments.slice(0, end)).some(
-    (token) => DIRECTORY_SELECTION.test(token),
+    (token) => selectsDirectory("npm", token),
   );
 }
 
