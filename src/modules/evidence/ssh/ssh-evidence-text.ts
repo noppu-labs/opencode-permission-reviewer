@@ -25,7 +25,8 @@ export async function evidenceText(
   const sources = calls.flatMap(distinctSources);
   if (sources.length === 0) return bounded(base, maxChars);
   const marked = [...calls.map(markedRecordOf), REDIRECTED_NOTE];
-  const head = evidenceJson(marked);
+  // Saves a second serialization when there is no room: `base` gives the same.
+  const head = base.length < maxChars ? evidenceJson(marked) : base;
   // The redaction of a key that a record holds in part runs to the end of the
   // text. It takes the note then, and would take what follows.
   const room = head.includes(REDIRECTED_NOTE.text) ? maxChars - head.length : 0;
