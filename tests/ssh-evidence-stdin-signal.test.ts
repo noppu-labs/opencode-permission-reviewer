@@ -20,7 +20,9 @@ afterAll(async () => {
   await rm(directory, { recursive: true });
 });
 
-async function executesStdin(command: string): Promise<boolean> {
+async function firstRecord(
+  command: string,
+): Promise<{ destination: string; signals: { executesStdin: boolean } }> {
   const { text } = await enrichSshEvidence(
     request({ patterns: [command], metadata: { command } }),
     directory,
@@ -28,7 +30,11 @@ async function executesStdin(command: string): Promise<boolean> {
     24_000,
   );
   const [record] = JSON.parse(text.slice("SSH_ANALYSIS\n".length));
-  return record.signals.executesStdin;
+  return record;
+}
+
+async function executesStdin(command: string): Promise<boolean> {
+  return (await firstRecord(command)).signals.executesStdin;
 }
 
 /** `remote` as the remote command of an ssh that a script is piped into. */
@@ -363,7 +369,8 @@ describe("options of ssh and the words before it", () => {
 });
 
 // What an expansion holds is not known, so only the letters before it are
-// options, and the words of a substitution are none.
+// options. Where it may be split into several words, none of the options is
+// known, and only an interpreter with a `-` counts, whatever ssh's options are.
 describe("options of ssh that hold an expansion", () => {
   test.each([
     ["-v$VERBOSE", true],
@@ -379,16 +386,12 @@ describe("options of ssh that hold an expansion", () => {
     ["-$W", true],
     ["-$O$n", true],
     ['"-v$(echo N)"', true],
-    ["-v`echo N`", true],
-    ["-v`echo -n x`", true],
     ["-p$PORT", true],
-    ["-p`echo -n 22`", true],
     ["-l$USER", true],
     ["-o$SETTING", true],
     ["-o StdinNull=$X", true],
     ["-n$V", false],
     ["-Nv$X", false],
-    ["-n`echo x`", false],
     ["-v$X -n", false],
     ["-p$PORT -n", false],
     ["-o StdinNull=yes -v$X", false],
@@ -402,15 +405,60 @@ describe("options of ssh that hold an expansion", () => {
     }
   });
 
+  // biome-ignore-start lint/suspicious/noTemplateCurlyInString: shell text
+  test.each([
+    "ssh `cat host`",
+    "ssh u@`head -n 1 hosts`",
+    "ssh `echo \\`hostname -f\\``",
+    "ssh `basename \\`cat -n f\\``",
+    "ssh `head \\`echo -n x\\` -n 1`",
+    "ssh `awk '/x/ {print \"\\`\"}' -f`",
+    "ssh -v`uname -n` h",
+    "ssh h -v`echo N`",
+    "ssh -p`echo -n 22` h",
+    "ssh -v`echo \\`echo -n x\\`` h",
+    "ssh -n`echo x` h",
+    "ssh `head -n 1 hosts` -n",
+    "ssh -l '`' -n h",
+    "ssh -l '`' h",
+    "ssh -l '`' `head -n 1 a`",
+    "ssh -p $[P -n] h",
+    "ssh ${V:+-v -N} h",
+    "ssh ${OPTS:--q -o BatchMode=yes -n} h",
+    "ssh -J ${J:-a -n} h",
+    "ssh -i ${KEY:-~/.ssh/id -new} h",
+    "ssh -v${X:-a -n} h",
+    "ssh ${A:-${B:-x} -n} h",
+    "ssh ${X:-\\} -n } h",
+    'ssh "${X:-"a -n"}" h',
+    'ssh "a$(echo "b -n c")"',
+  ])("%s: only an interpreter with a - counts", async (ssh) => {
+    const dash = await executesStdin(`cat p.sh | ${ssh} python3 -`);
+    const bare = await executesStdin(`cat p.sh | ${ssh} bash`);
+    expect([dash, bare]).toEqual([true, false]);
+  });
+
   test.each([
     ["ssh h -v$(echo N) python3 -", true],
     ["ssh h -v$(echo -n x) bash", true],
-    ["ssh `head -n 1 hosts` python3 -", true],
-    ["ssh u@`head -n 1 hosts` bash", true],
-    ["ssh `head -n 1 hosts` -n bash", false],
-    ["ssh -l '`' -n h bash", false],
+    ["ssh $(head -n 1 hosts) bash", true],
+    ['ssh "$(head -n 1 hosts)" bash', true],
+    ["ssh ${HOST} bash", true],
+    ["ssh -p${PORT} h bash", true],
+    ["ssh -n ${HOST} python3 -", false],
+    ["ssh h 'ssh -v`uname -n` h2 bash'", true],
+    ["ssh h 'echo `date -n`; bash'", true],
   ])("%s", async (command, expected) => {
     expect(await executesStdin(`cat p.sh | ${command}`)).toBe(expected);
+  });
+  // biome-ignore-end lint/suspicious/noTemplateCurlyInString: shell text
+
+  test("the record keeps the words that the signal does not read", async () => {
+    const record = await firstRecord("cat p.sh | ssh -$O h python3 -");
+    expect(record).toMatchObject({
+      destination: "python3",
+      signals: { executesStdin: true },
+    });
   });
 });
 

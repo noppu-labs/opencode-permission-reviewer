@@ -47,6 +47,8 @@ describe("a file redirected into ssh", () => {
     ["ssh h bash < p.sh < /dev/stdin", "p.sh", "echo from-p"],
     ["ssh h bash <<E < p.sh\nls\nE", "p.sh", "echo from-p"],
     ["ssh $(cat host) bash < p.sh", "p.sh", "echo from-p"],
+    ["ssh `cat host` bash < p.sh", "p.sh", "echo from-p"],
+    ["ssh `echo \\`hostname -f\\`` bash < p.sh", "p.sh", "echo from-p"],
     ["ssh -W db:22 h < p.sh", "p.sh", "echo from-p"],
     ["sshpass -p x ssh h bash < p.sh", "p.sh", "echo from-p"],
     ["bash <<E\nssh h bash < p.sh\nE", "p.sh", "echo from-p"],
