@@ -659,6 +659,29 @@ describe("generic System One provider transport", () => {
     }
   });
 
+  test("a built-in provider's redirect is an error and the Location is never requested", async () => {
+    await withSyntheticCommandCodeKey(async () => {
+      for (const status of [302, 307, 308]) {
+        const { calls, fetchImpl } = recorder(
+          () =>
+            new Response(null, {
+              status,
+              headers: { Location: "https://evil.example.com/steal" },
+            }),
+        );
+        const invoke = createSystemOneInvoker(
+          resolveConfig({ model: "commandcode/typesafe/jev" }),
+          fetchImpl,
+        );
+        await expect(invoke(state, signal)).rejects.toThrow(
+          /redirects are not followed/,
+        );
+        expect(calls).toHaveLength(1);
+        expect(calls[0]?.init.redirect).toBe("manual");
+      }
+    });
+  });
+
   test("every redirect status and an opaque redirect are errors", async () => {
     for (const status of [300, 301, 303, 307, 308, 399]) {
       const { calls, fetchImpl } = recorder(
