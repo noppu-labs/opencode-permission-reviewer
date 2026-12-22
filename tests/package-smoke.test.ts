@@ -238,6 +238,7 @@ describe("npm pack ship set", () => {
       "dist/rpc.js",
       "docs/MIGRATION.md",
       "dist/explain.js",
+      "dist/tui/tui.tsx",
       // TUI ships as raw TSX so the host compiles it with its Solid pipeline.
       ...TUI_SHIP_FILES,
     ]) {
