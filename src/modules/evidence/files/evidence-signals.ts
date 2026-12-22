@@ -2,18 +2,22 @@
 
 import type { FileEvidence } from "./file-evidence.ts";
 
+const INTERPRETER_WITH_DASH =
+  /\b(?:(?:python|pypy|node|ruby|perl)[\d.]*t?|bash|sh|zsh|dash|ksh|ash)\s+-$/;
+
+/** `hasStdin`: something supplies ssh's stdin. `runsStdin`: the analysis of
+ *  the ssh found that the far side runs it. The pattern counts without that,
+ *  as for a remote command too long to analyze. */
 export function commandSignals(
   remoteCommand: string,
   hasStdin: boolean,
+  runsStdin: boolean,
 ): Record<string, boolean> {
   return {
     stagingHint: /\bstag(?:e|ing)?\b/i.test(remoteCommand),
     productionHint: /\bprod(?:uction)?\b/i.test(remoteCommand),
     executesStdin:
-      hasStdin &&
-      /\b(?:(?:python|pypy|node|ruby|perl)[\d.]*t?|bash|sh|zsh|dash|ksh|ash)\s+-$/.test(
-        remoteCommand,
-      ),
+      runsStdin || (hasStdin && INTERPRETER_WITH_DASH.test(remoteCommand)),
     secretReadHint:
       /\b(?:env|printenv)\b|(?:^|[\s/])\.env\b|\/proc\/\d+\/environ\b|(?:cat|sed|grep)\s+[^\n;]*(?:credential|secret|token|private[_-]?key)/i.test(
         remoteCommand,

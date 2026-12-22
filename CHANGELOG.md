@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The SSH evidence now recognises more remote commands that run the script on stdin: `bash`,
+  `bash -s`, `python3`, the same inside `docker exec`, `podman exec` and `kubectl exec`, an ssh with no
+  remote command, `sudo -i` and `su`. A script from any pipe, heredoc, here-string or redirected file
+  counts. The `exec` commands count with or without `-i`. An ssh that passes no stdin on, as with `-n`,
+  does not count.
+- The reviewer now sees the content of a script redirected into ssh (`ssh host bash < script.sh`), as
+  it does for `cat script.sh | ssh host bash`. A missing file is reported and not rejected.
+  When ssh has both a pipe and a redirection, or several redirections, which one it gets depends on the
+  shell, so the evidence shows them all. The redirected files are listed after the records of the ssh
+  calls, in the space that those leave, and the number of redirections that do not fit is given at the
+  end. When a private key or credential may be involved, they are listed without their content.
+
 ### Fixed
 
 - V2: a reviewer whose isolation plugin does not load within 15 seconds now says so, instead of only

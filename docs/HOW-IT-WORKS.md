@@ -208,6 +208,16 @@ secret, and stdin signals, plus bounded stdin content for the common `cat script
 pattern. Sensitive paths, credential-like literal content, binary files, unresolved shell
 expressions, and symlinks escaping approved roots are excluded.
 
+The `executesStdin` signal says that the remote side runs what arrives on ssh's stdin. It needs
+something to supply that stdin: a pipe, or a file, heredoc or here-string redirected into ssh. It is
+set for a shell, Python, Node, Ruby or Perl that has no script of its own (`bash`, `bash -s`,
+`python3 -`), also after `sudo` and similar wrappers or inside `docker exec`, `podman exec` and
+`kubectl exec`, and for an ssh with no remote command, which starts a login shell. It is not set when
+another command or a redirection inside the remote command supplies the interpreter's stdin, or when
+ssh does not pass its stdin on (`-n`, `-f`, `-N`). A nested command string with several commands
+(`sh -c 'cd /srv && bash'`) is not read. A remote command that ends in an interpreter and
+`-` always counts once something supplies the stdin.
+
 ### Verified remote shell scripts
 
 Verified remote shell scripts have an opt-in command form. Stage the exact script locally inside

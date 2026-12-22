@@ -36,15 +36,17 @@ export function earlierSegments(
   return segments.slice(0, Math.max(0, producerIndex));
 }
 
+export function isPiped(segment: ShellCommandSegmentWithDirectory): boolean {
+  return segment.preceding === "|" || segment.preceding === "|&";
+}
+
 export async function stdinEvidence(
   segment: ShellCommandSegmentWithDirectory,
   producer: ShellCommandSegmentWithDirectory | undefined,
   scope: EvidenceScope,
 ): Promise<FileEvidence | undefined> {
   const stdinPath =
-    (segment.preceding === "|" || segment.preceding === "|&") && producer
-      ? catSource(producer.tokens)
-      : undefined;
+    isPiped(segment) && producer ? catSource(producer.tokens) : undefined;
   if (stdinPath === undefined) return undefined;
   if (
     producer !== undefined &&
