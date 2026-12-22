@@ -3,7 +3,12 @@
 import { analyzeSegmentRedirections } from "../shell/shell-effective-commands.ts";
 import { skipWrapperArguments } from "../shell/shell-wrapper-options.ts";
 import type { PeeledHead } from "../walk/walk-sink.ts";
-import { readSshArguments, sshValueOption } from "./ssh-value-options.ts";
+import {
+  beforeExpansion,
+  LITERAL_SSH_READING,
+  readSshArguments,
+  sshValueOption,
+} from "./ssh-value-options.ts";
 
 /** `-n` and `-f` read nothing from stdin, `-N` runs nothing on the far side,
  *  and `-G` and `-V` print and exit. */
@@ -81,7 +86,11 @@ export function stdinRoute(
   words: readonly string[],
   start: number,
 ): StdinRoute {
-  const { destination, remoteCommand } = readSshArguments(words, start);
+  const { destination, remoteCommand } = readSshArguments(
+    words,
+    start,
+    LITERAL_SSH_READING,
+  );
   if (destination === undefined) return "nowhere";
   const options = [
     ...optionsIn(words, start, destination),
@@ -112,9 +121,9 @@ function optionsIn(
   for (let index = start; index < end; index += 1) {
     const word = words[index] ?? "";
     if (word === "--") continue;
-    const valued = sshValueOption(word);
+    const valued = sshValueOption(word, LITERAL_SSH_READING);
     if (valued === undefined) {
-      options.push({ flags: word, option: "", value: "" });
+      options.push({ flags: beforeExpansion(word), option: "", value: "" });
       continue;
     }
     const { option, attached } = valued;
