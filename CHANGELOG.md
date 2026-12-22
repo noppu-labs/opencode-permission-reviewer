@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- System One requests, to built-in providers and to a `systemOneProvider`, now identify themselves as
+  `noppu-permission-reviewer/<version>` in `User-Agent` instead of `typesafe-sdk/<version>`.
 - A `systemOneProvider` with `providerID: "opencode-go"` no longer applies to OpenCode Go's decision
   models: the built-in provider takes priority, and a config warning says the setting is inactive.
   Its `baseURL` and `apiKeyEnv` are ignored for those models: requests go to `opencode.ai` with the
