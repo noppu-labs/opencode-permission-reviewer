@@ -19,8 +19,9 @@ import { readSshArguments } from "./ssh-value-options.ts";
 
 /** What becomes of an ssh's stdin. */
 export interface SshStdinUse {
-  /** ssh is the command and sends its stdin to the far side. */
-  reaches: boolean;
+  /** ssh sends its stdin to the far side. `undefined` when it is not known
+   *  to be the command: an operand, or behind a wrapper that is not known. */
+  reaches: boolean | undefined;
   /** The far side runs it as code. `false` only where ssh or a container is
    *  known to drop it, `undefined` when the reading does not tell. */
   runs: boolean | undefined;
@@ -32,7 +33,7 @@ export function sshStdinUse(
   sshIndex: number,
 ): SshStdinUse {
   if (!isSshCommand(words, sshIndex))
-    return { reaches: false, runs: undefined };
+    return { reaches: undefined, runs: undefined };
   const route = stdinRoute(words, sshIndex + 1);
   if (route === "nowhere") return { reaches: false, runs: false };
   if (route === "address") return { reaches: true, runs: undefined };

@@ -36,26 +36,40 @@ const NO_STDIN_SETTINGS: ReadonlyMap<string, RegExp> = new Map([
 ]);
 
 /** Whether the `ssh` at `sshIndex` of `words` is the command they run: after
- *  wrappers or `sshpass`, and not an operand (`grep ssh file`). */
+ *  wrappers or one `sshpass`, and not an operand (`grep ssh file`). */
 export function isSshCommand(
   words: readonly string[],
   sshIndex: number,
 ): boolean {
-  const heads: PeeledHead[] = [];
-  const tokens = words
-    .slice(0, sshIndex + 1)
-    .map((value) => ({ raw: value, value }));
-  analyzeSegmentRedirections({ tokens }, undefined, heads);
-  const last = heads.at(-1);
-  if (last === undefined || !headsPassStdin(heads)) return false;
-  if (last.head !== "sshpass") return last.index === last.tokens.length - 1;
+  const last = commandHead(words.slice(0, sshIndex + 1));
+  if (last?.head !== "sshpass") return isLastWord(last);
   const rest = [...last.tokens];
-  const command = rest
-    .slice(
-      skipWrapperArguments(rest, last.index, "sshpass", SSHPASS_VALUE_OPTIONS),
-    )
-    .map(({ value }) => value);
-  return command.length > 0 && isSshCommand(command, command.length - 1);
+  return isLastWord(
+    commandHead(
+      rest
+        .slice(
+          skipWrapperArguments(
+            rest,
+            last.index,
+            "sshpass",
+            SSHPASS_VALUE_OPTIONS,
+          ),
+        )
+        .map(({ value }) => value),
+    ),
+  );
+}
+
+/** The command that `words` run, if its wrappers leave it their stdin. */
+function commandHead(words: readonly string[]): PeeledHead | undefined {
+  const heads: PeeledHead[] = [];
+  const tokens = words.map((value) => ({ raw: value, value }));
+  analyzeSegmentRedirections({ tokens }, undefined, heads);
+  return headsPassStdin(heads) ? heads.at(-1) : undefined;
+}
+
+function isLastWord(head: PeeledHead | undefined): boolean {
+  return head !== undefined && head.index === head.tokens.length - 1;
 }
 
 /** Where the options of an ssh send its stdin: to the command or login shell

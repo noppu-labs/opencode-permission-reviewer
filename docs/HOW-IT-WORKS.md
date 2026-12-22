@@ -214,9 +214,18 @@ the shell: bash and sh use the last redirection, and zsh sends the pipe and then
 file. The reviewer does not know the shell, so the evidence shows every file that may reach ssh:
 `stdin` holds the first source and `otherStdin` the rest, in order. A source with no file to read
 (`< <(cmd)`, another producer than one `cat`) is listed as unresolved. `< /dev/null` and `<&-` add nothing
-and remove nothing. Redirected files are read in the space that the rest of the SSH evidence leaves, so
-they never displace a piped file. A redirection is read only when ssh is the command and uses its
-stdin, and not when it is a line of a heredoc that goes to another ssh, where the file is remote.
+and remove nothing. A source that several redirections name is listed once, with their number in `times`.
+
+Redirected files get only the space that the rest of the SSH evidence leaves, so they never displace or
+shorten a piped file or another record. At most 64 redirected sources are shown for one request. Once
+one does not fit, no more files are opened, and a last line, `ssh_redirections_not_shown`, gives the
+number of redirections left out. The audit holds that number too. Each file is read once for a request.
+
+A redirection is read only when ssh is the command and uses its stdin. It is not read when it is a line
+of a heredoc that goes to another ssh, where the file is remote. A heredoc that a local shell reads, and
+a `$(...)` that the local shell expands in a heredoc, run here, so their files are read. When ssh may be
+an operand, or follows a wrapper that the analysis does not know (`grep ssh hosts < hosts`,
+`flock lock ssh h bash < p.sh`), the evidence has one unresolved source and the file is not read.
 
 The `executesStdin` signal says that the remote side runs what may arrive on ssh's stdin. It needs
 something that may supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a
@@ -224,7 +233,9 @@ here-string or a process substitution. The signal is set for a shell, Python, No
 or Perl that has no script of its own (`bash`, `bash -s`, `python3 -`), also after `sudo` and similar
 wrappers or inside `docker exec`, `podman exec` and `kubectl exec`, and for a login shell: an ssh with
 no remote command, `sudo -i`, `sudo -s` or `su`. Those `exec` commands need `-i` (`--stdin` for
-kubectl), except `docker compose exec`, which passes stdin on by default. The signal is not set when
+kubectl), except `docker compose exec`, which passes stdin on by default. `exec` must be the subcommand:
+in `docker run -i img bundle exec ruby -` it is not. For another subcommand, or with an option that the
+analysis does not know, only a command that ends in an interpreter and `-` counts. The signal is not set when
 another command or a redirection inside the remote command supplies the interpreter's stdin, or when
 ssh does not pass its stdin on (`-n`, `-f`, `-N` and the `-o` settings `StdinNull`,
 `ForkAfterAuthentication` and `SessionType=none`).
@@ -233,8 +244,9 @@ Some forms are not read: a nested command string with several commands (`sh -c '
 a remote interpreter that takes a process substitution (`bash -s <(cmd)`), a pipe or a redirection
 into a group or loop around ssh (`cat p.sh | (ssh h bash)`, `{ ssh h bash; } < p.sh`), and a
 redirection of a group or loop inside the remote command (`{ bash; } < /srv/x`), where the signal is
-set although the interpreter reads something else. After a wrapper that the analysis does not know
-(`flock lock ssh h bash < p.sh`), ssh is taken for an operand, and a redirected file is not shown.
+set although the interpreter reads something else. A redirection that an earlier `exec` makes for the
+whole shell (`exec < p.sh; ssh h bash`) is not read either. The lines of a heredoc that no shell runs
+(`cat > f <<E`) are read as if they ran.
 When the reading of a remote command does not tell, one that ends in an interpreter and `-` counts.
 
 ### Verified remote shell scripts
