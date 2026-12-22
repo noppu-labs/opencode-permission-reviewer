@@ -157,6 +157,35 @@ describe("remote commands that run the script on stdin", () => {
     "python3 -I -",
     "python3 -sI",
     "mksh",
+    // `exec` is a word of another subcommand, or of another program.
+    "docker run -i --rm img bundle exec ruby -",
+    "podman run -i img bundle exec ruby -",
+    "sudo docker run -i img bundle exec ruby -",
+    "docker run -i img npm exec node -",
+    "docker compose run app bundle exec ruby -",
+    "docker compose -f exec run app bundle exec ruby -",
+    "kubectl run x -i --rm --image=ruby -- bundle exec ruby -",
+    "pipenv exec python -",
+    "npm exec node -",
+    "docker constructor exec app python -",
+    // Options before `exec`, and values that are spelled like it.
+    "docker --context exec exec -i app python -",
+    "docker -c exec -D exec -i app bash",
+    "docker -Hexec container exec -i app bash",
+    "docker compose --project-name exec exec app bash",
+    "docker-compose -p exec --dry-run exec app bash",
+    "podman -r --url exec exec -i app bash",
+    "podman --log-level=debug container exec -i app bash",
+    "kubectl -n exec --as exec exec -i p -- bash",
+    // The last value of a flag counts.
+    "docker exec -d --detach=false -i app python -",
+    "docker exec -d --detach=false -i app bash",
+    "docker exec -i=false -i app bash",
+    // With an option that is not known, the dash pattern decides.
+    "docker --new-option x exec app python -",
+    "docker container --new-option exec app python -",
+    "docker exec --new-option app python -",
+    "kubectl exec p --new-option -- python -",
   ])("%s", async (remote) => {
     expect(await piped(remote)).toBe(true);
   });
@@ -261,6 +290,16 @@ describe("remote commands that do not run the script on stdin", () => {
     "docker exec $(docker ps -q) bash",
     "python3 -I a.py",
     "python3 -s a.py",
+    "docker --context exec exec app python -",
+    "docker -c exec exec app python -",
+    "docker container exec app python -",
+    "docker exec -i -d app python -",
+    "docker exec -i --detach=false --detach app python -",
+    "docker compose -f f.yml exec -d app python -",
+    "podman --remote exec app sh -",
+    "kubectl -n exec exec p -- python -",
+    "docker run -i --rm img bash exec",
+    "docker --new-option x exec -i app bash",
   ])("%s", async (remote) => {
     expect(await piped(remote)).toBe(false);
   });
