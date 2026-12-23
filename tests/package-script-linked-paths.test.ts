@@ -1,19 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
+import type { ScriptRecord } from "../src/modules/evidence/package-script/package-script-records.ts";
 import { useLinkedTree } from "./linked-path-fixtures.ts";
 import { PREFIX, packageEvidence } from "./package-script-fixtures.ts";
 
 const tree = useLinkedTree();
 
-interface PackageRecord {
-  directory?: string;
-  manifest?: string;
-  command?: string;
-  status: string;
-  reason?: string;
-  referencedCode?: string;
-}
+type PackageRecord = Pick<
+  ScriptRecord,
+  "directory" | "manifest" | "command" | "status" | "reason" | "referencedCode"
+>;
 
 function manifest(folder: string, run: string): Promise<number> {
   return Bun.write(

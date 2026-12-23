@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import * as fsPromises from "node:fs/promises";
+import { chmod, mkdir, symlink } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { includeEvidenceFile } from "../src/modules/evidence/files/evidence-file-reader.ts";
 import type { FileEvidence } from "../src/modules/evidence/files/file-evidence.ts";
@@ -20,21 +21,19 @@ function read(source: string, directory = tree.root): Promise<FileEvidence> {
   return includeEvidenceFile(source, directory, tree.root, tree.root, 1_000);
 }
 
-interface ScriptRecord {
-  path: string;
-  status: string;
-  reason?: string;
-  content?: string;
-}
+type LocalScriptRecord = Pick<
+  FileEvidence,
+  "path" | "status" | "reason" | "content"
+>;
 
-async function scriptRecords(command: string): Promise<ScriptRecord[]> {
+async function scriptRecords(command: string): Promise<LocalScriptRecord[]> {
   const { text } = await enrichLocalScriptEvidence(
     request({ patterns: [command], metadata: { command } }),
     tree.root,
     tree.root,
     12_000,
   );
-  return JSON.parse(text.slice(text.indexOf("\n") + 1)) as ScriptRecord[];
+  return JSON.parse(text.slice(text.indexOf("\n") + 1)) as LocalScriptRecord[];
 }
 
 function piped(command: string): ReturnType<typeof enrichSshEvidence> {
@@ -116,7 +115,7 @@ describe("evidence file reads through links", () => {
   });
 
   test("no path with .. reaches the file system", async () => {
-    // Bun before 1.4 removes `link/..` as text inside these calls.
+    // Bun 1.3.14 removes `link/..` as text inside `realpath`.
     const spies = [
       spyOn(fsPromises, "realpath"),
       spyOn(fsPromises, "lstat"),
@@ -137,6 +136,7 @@ describe("evidence file reads through links", () => {
         await read(source);
       await read("../../p.sh", join(tree.root, "link/new"));
       await scriptRecords("cd link && node .././link/../p.js");
+      await scriptRecords("cd link && bun ../er/../p.js; bun link/../p.js/");
       await piped("cat link/../p.sh | ssh h.invalid 'bash -'");
       await collectVerifiedSshScript(
         {
@@ -165,7 +165,7 @@ describe("evidence file reads through links", () => {
           12_000,
         );
       const given = spies.flatMap((spy) =>
-        (spy.mock.calls as unknown[][]).map(([path]) => String(path)),
+        spy.mock.calls.map(([path]) => String(path)),
       );
       expect(given.length).toBeGreaterThan(20);
       expect(given.filter((path) => path.split("/").includes(".."))).toEqual(
@@ -182,6 +182,18 @@ describe("evidence file reads through links", () => {
     const result = await read(`link/../${steps}p.sh`);
     expect(result.status).toBe("unavailable");
     expect(result.reason).toContain("ENAMETOOLONG");
+  });
+
+  test("the time to follow a path does not grow with the square of its length", async () => {
+    for (const source of [
+      `${"a/".repeat(40_000)}p.sh`,
+      `a/../${"a/".repeat(40_000)}p.sh`,
+    ]) {
+      const start = performance.now();
+      expect(await read(source)).toMatchObject({ status: "unavailable" });
+      // 7 seconds when each step resolves the path so far.
+      expect(performance.now() - start).toBeLessThan(1_000);
+    }
   });
 
   test.each([
@@ -202,6 +214,32 @@ describe("evidence file reads through links", () => {
     expect(result.reason).toContain("ENOENT");
     expect(JSON.stringify(result)).toContain("/out/../gone.sh");
     expect(JSON.stringify(result)).not.toContain(tree.outside);
+  });
+
+  test("no reason names the place behind a link out of the roots", async () => {
+    await symlink("loop", join(tree.outside, "loop"));
+    await mkdir(join(tree.outside, "shut/a"), { recursive: true });
+    await chmod(join(tree.outside, "shut"), 0o000);
+    try {
+      for (const source of [
+        "out/../loop/../p.sh",
+        "out/../loop/a/../p.sh",
+        "out/../loop/p.sh",
+        "out/../loop",
+        "out/../shut/a/../p.sh",
+        "out/../shut/p.sh",
+        "out/../in/../gone/../p.sh",
+        "out/../p.sh/../p.sh",
+      ]) {
+        const result = await read(source);
+        // Root can search every folder, so the file is found there and blocked.
+        expect(result.status).not.toBe("included");
+        expect(JSON.stringify(result)).not.toContain(tree.outside);
+        expect(result.reason).toMatch(/^E[A-Z]+: |outside approved/);
+      }
+    } finally {
+      await chmod(join(tree.outside, "shut"), 0o700);
+    }
   });
 
   test.each([
@@ -241,6 +279,28 @@ describe("local script evidence through links", () => {
     ["node missing/../p.js", "p.js", "TOP"],
     ["node p.js/../deep/p.js", "deep/p.js", "DEEP"],
     ["node p.js/", "p.js", "TOP"],
+    ["node p.js/.", "p.js", "TOP"],
+    ["node p.js/./", "p.js", "TOP"],
+    ["node p.js//.", "p.js", "TOP"],
+    ["node plain/../p.js/.", "p.js", "TOP"],
+    ["cd link && node ../p.js/.", "deep/p.js", "DEEP"],
+    ["bun p.js/", "p.js", "TOP"],
+    ["bun p.js/.", "p.js", "TOP"],
+    ["bun p.js//", "p.js", "TOP"],
+    ["bun run ./p.js/", "p.js", "TOP"],
+    ["bun run p.js/./", "p.js", "TOP"],
+    ["bun --preload ./p.js/ -e 0", "p.js", "TOP"],
+    ["bun link/p.js/", "link/p.js", "INNER"],
+    ["bun link/../p.js/", "p.js", "TOP"],
+    ["bun run link/../p.js/.", "p.js", "TOP"],
+    ["cd link && bun ../p.js/", "deep/p.js", "DEEP"],
+    ["deno run p.js/", "p.js", "TOP"],
+    ["tsx p.js/.", "p.js", "TOP"],
+    ["cd link && bun ../er/../p.js", "deep/p.js", "DEEP"],
+    ["cd link && bun run ../er/../p.js", "deep/p.js", "DEEP"],
+    ["bun sibling/../p.js", "p.js", "TOP"],
+    ["bun missing/../p.js", "p.js", "TOP"],
+    ["bun p.js/../p.js", "p.js", "TOP"],
     ["node --require ./link/../p.js -e 0", "p.js", "TOP"],
     ["node --import=./link/../p.js -e 0", "p.js", "TOP"],
     ["node --test link/../p.js", "p.js", "TOP"],
@@ -317,6 +377,44 @@ describe("local script evidence through links", () => {
     ]);
   });
 
+  test.each([
+    ["bash p.sh/; bash p.sh", [undefined, "echo TOP\n"]],
+    ["bash p.sh/. || bash p.sh", [undefined, "echo TOP\n"]],
+    ["bash p.sh; bash p.sh/", ["echo TOP\n", undefined]],
+    ["python3 p.py/; python3 p.py", [undefined, 'print("TOP")\n']],
+    [
+      "(cd link && bun ../p.js); bun --preload ./link/../p.js deep/er/p.js",
+      ['console.log("DEEP");\n', undefined, 'console.log("INNER");\n'],
+    ],
+  ])("%s keeps the runs apart", async (command, contents) => {
+    const records = await scriptRecords(command);
+    expect(records.map(({ content }) => content)).toEqual(contents);
+  });
+
+  test("a bun path whose two readings reach one file over a link is shown", async () => {
+    await symlink("../plain", join(tree.root, "deep/back"));
+    expect(await scriptRecords("bun link/../back/../p.js")).toMatchObject([
+      { path: join(tree.root, "p.js"), status: "included" },
+    ]);
+    await symlink("../p.js", join(tree.root, "deep/same.js"));
+    await symlink("p.js", join(tree.root, "same.js"));
+    expect(await scriptRecords("bun link/../same.js")).toMatchObject([
+      { path: join(tree.root, "same.js"), status: "included" },
+    ]);
+  });
+
+  test("one script named with and without an end slash is one record for node and bun", async () => {
+    expect(
+      await scriptRecords("node p.js/; node p.js/.; node p.js"),
+    ).toHaveLength(1);
+    expect(
+      await scriptRecords("bun p.js; bun p.js/; bun run ./p.js/."),
+    ).toHaveLength(1);
+    expect(
+      await scriptRecords("tsx link/../p.js; tsx link/../p.js/"),
+    ).toHaveLength(1);
+  });
+
   test("node's text reading of a path is one record with the plain path", async () => {
     const records = await scriptRecords("node p.js && node link/../p.js");
     expect(records.map(({ path }) => path)).toEqual([join(tree.root, "p.js")]);
@@ -345,15 +443,19 @@ describe("local script evidence through links", () => {
   });
 
   test.each([
-    "bun missing/../p.js",
     "bun link/../p.js",
     "bun run link/../p.js",
+    "bun missing/../link/../p.js",
+    "bun link/../missing/../p.js",
+    "bun gone/../p.js",
+    "deno run link/../p.js/",
     "deno run link/../p.js",
     "tsx link/../p.js",
   ])("%s shows neither of the files it may run", async (command) => {
+    await symlink("deep/later", join(tree.root, "gone"));
     const [record] = await scriptRecords(command);
     expect(record?.status).toBe("unavailable");
-    expect(record?.path).toMatch(/\/(?:link|missing)\/\.\.\/p\.js$/);
+    expect(record?.path).toMatch(/\/(?:link|missing|gone)\/\.\.\/p\.js$/);
     expect(record?.reason).toContain("symbolic link or a missing folder");
     expect(record?.content).toBeUndefined();
   });

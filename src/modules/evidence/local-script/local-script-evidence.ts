@@ -9,6 +9,7 @@ import type { FileEvidence } from "../files/file-evidence.ts";
 import { startDirectoryFor } from "../files/shell-workdir.ts";
 import { startSegments } from "../files/start-segments.ts";
 import { localExecutableCommand } from "../providers/local-command.ts";
+import type { EvidenceScope } from "../providers/provider.ts";
 import { sourceCommand } from "../providers/source-command.ts";
 import { localScriptText, recordFor } from "./local-script-record.ts";
 import {
@@ -82,16 +83,15 @@ function unlocatedEvidence(
   };
 }
 
-interface EvidenceScope {
+type ReadScope = Pick<EvidenceScope, "worktree" | "maxChars"> & {
+  /** The approved evidence root. */
   rootDirectory: string;
-  worktree: string;
-  maxChars: number;
-}
+};
 
 async function scriptEvidence(
   source: ScriptSource,
   directory: string,
-  scope: EvidenceScope,
+  scope: ReadScope,
 ): Promise<FileEvidence> {
   if (source.ambiguous)
     return {
@@ -135,7 +135,7 @@ export async function enrichLocalScriptEvidence(
     const base = segment.directory ?? directory;
     // biome-ignore lint/performance/noAwaitInLoops: kept sequential on the evidence trust path: the script count comes from the reviewed command, so one script evidence file is open at a time (includeEvidenceFile closes its handle and retries a missing file once after 100 ms); records are appended in command order
     const source = await locatedSource(script, segment, base);
-    const key = `${script.interpreter}\0${source?.name ?? `unresolved:${script.path}`}`;
+    const key = `${script.interpreter}\0${source?.key ?? `unresolved:${script.path}`}`;
     if (seen.has(key)) continue;
     seen.add(key);
     const file =

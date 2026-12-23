@@ -90,7 +90,7 @@ async function includeFileOnce(
     }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    // The place behind a link is not named for a file that was not read.
+    // The error names `opened`, which can show where a link leads, so `name` takes its place.
     return unavailable(reason.replace(opened, () => name));
   }
 }

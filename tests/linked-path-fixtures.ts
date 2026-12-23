@@ -7,9 +7,7 @@ import { join } from "node:path";
 const FOLDERS = { TOP: ".", DEEP: "deep", INNER: "deep/er" } as const;
 
 export interface LinkedTree {
-  /** The approved root. */
   root: string;
-  /** A directory outside the approved roots. */
   outside: string;
 }
 

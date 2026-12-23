@@ -79,7 +79,7 @@ async function manifestEvidence(
  * Where the search climbs from. A package manager climbs from its real directory, so a `cwd` below
  * a link is followed; one without a link keeps its path. Folders that do not exist yet keep their
  * names below the nearest one that does. The session directory and the ones above it are taken as
- * given. Undefined when a link leads nowhere.
+ * given. Undefined when a lookup fails, as for a link that leads nowhere.
  */
 async function climbStart(
   cwd: string,

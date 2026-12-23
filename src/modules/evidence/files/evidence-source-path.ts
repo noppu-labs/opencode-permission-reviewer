@@ -13,8 +13,9 @@ const SYSTEM_PATH_LIMIT = process.platform === "darwin" ? 1024 : 4096;
 const TOO_LONG = "ENAMETOOLONG: name too long";
 
 interface SourceName {
-  /** What to call the file: the path resolved as text when that is the same file, otherwise the
-   *  path as given without its `.` and empty steps. */
+  /** The path resolved as text when every `..` leads where the text says. Otherwise the path as
+   *  given, without its `.` and empty steps and any `..` taken off a folder that does not exist
+   *  yet. */
   name: string;
 }
 
@@ -22,14 +23,18 @@ interface SourceName {
 export type EvidenceSourcePath = SourceName &
   ({ opened: string; problem?: never } | { opened?: never; problem: string });
 
+/** What a `..` after a missing name or a file does: it fails, or it drops the name as text does. */
+export type NoFolder = "fails" | "dropped";
+
 /**
- * `source` is opened from `directory`, whose names below its nearest existing folder count as
- * ordinary folders: an earlier part of the command may create them. A missing folder inside
- * `source` does not.
+ * `workingSource` is opened from `workingDirectory`, whose names below its nearest existing folder
+ * count as ordinary folders: an earlier part of the command may create them. A missing folder
+ * inside `workingSource` does not, unless `noFolder` says so.
  */
 export async function evidenceSourcePath(
   workingDirectory: string,
   workingSource: string,
+  noFolder: NoFolder = "fails",
 ): Promise<EvidenceSourcePath> {
   const { directory, source } = await fromExisting(
     workingDirectory,
@@ -39,9 +44,8 @@ export async function evidenceSourcePath(
   let name = path.replaceAll(/\/(?:\.?\/)+/g, "/");
   let shown = path;
   try {
-    const { opened, asText } = await followed(path);
-    // A trailing slash asks for a folder.
-    const folder = /\/\.?$/.test(path);
+    const { opened, asText } = await followed(path, noFolder);
+    const folder = asksForFolder(path);
     if (asText) {
       name = opened;
       shown = folder ? `${opened}/` : opened;
@@ -51,6 +55,11 @@ export async function evidenceSourcePath(
   } catch (error) {
     return { name, problem: problemAt(shown, error) };
   }
+}
+
+/** Whether `path` ends in `/` or `/.`, so that the system opens it only when it is a folder. */
+export function asksForFolder(path: string): boolean {
+  return /\/\.?$/.test(path);
 }
 
 /** The nearest folder at or above `directory` that exists. A link counts, wherever it leads. A
@@ -69,7 +78,8 @@ async function isFolderOrLink(path: string): Promise<boolean> {
     const info = await lstat(path);
     return info.isDirectory() || info.isSymbolicLink();
   } catch (error) {
-    // What cannot be looked up is left to the read, which reports why.
+    // Anything else that cannot be looked up counts as a folder, so the caller's own lookup of it
+    // fails.
     return !(hasErrorCode(error, "ENOENT") || hasErrorCode(error, "ENOTDIR"));
   }
 }
@@ -101,33 +111,35 @@ interface Reached {
   asText: boolean;
 }
 
-/** Follows `path` step by step. A `..` is never handed to the file system: some runtimes remove it
- *  as text, with the link before it, inside `realpath` and `lstat`. */
-async function followed(path: string): Promise<Reached> {
+/** Follows `path` step by step. Never hand a `..` to the file system: some runtimes remove it as
+ *  text, with the link before it, inside `realpath`. */
+async function followed(path: string, noFolder: NoFolder): Promise<Reached> {
   const steps = path.split("/");
+  if (!steps.includes("..")) return { opened: resolve(path), asText: true };
   const length = Buffer.byteLength(path);
-  if (steps.includes("..") && length > MAX_PATH_LENGTH)
-    throw new Error(TOO_LONG);
+  if (length > MAX_PATH_LENGTH) throw new Error(TOO_LONG);
   let opened = isAbsolute(path) ? "/" : process.cwd();
   let asText = true;
-  for (const step of steps) {
+  for (const step of steps.filter((name) => name !== "" && name !== ".")) {
     if (step !== "..") {
-      opened = resolve(opened, step);
+      opened += opened === "/" ? step : `/${step}`;
       continue;
     }
     // biome-ignore lint/performance/noAwaitInLoops: each step starts from the folder the step before it reached
-    const above = await parentOf(opened);
+    const above = await parentOf(opened, noFolder);
     asText &&= above === dirname(opened);
     opened = above;
   }
-  // The place reached can have a shorter path than the one the system is given.
+  // The place reached can have a shorter path than the one the system is given. A path that holds as
+  // text is read all the same: it can only mean that file.
   if (!asText && length >= SYSTEM_PATH_LIMIT) throw new Error(TOO_LONG);
   return { opened, asText };
 }
 
 /** The folder above the one `folder` is or links to, under its path as text when that is the same. */
-async function parentOf(folder: string): Promise<string> {
+async function parentOf(folder: string, noFolder: NoFolder): Promise<string> {
   const asText = dirname(folder);
+  if (noFolder === "dropped" && !(await isFolderOrLink(folder))) return asText;
   if ((await lstat(folder)).isDirectory()) return asText;
   const real = await realpath(folder);
   await requireFolder(real);
@@ -137,14 +149,13 @@ async function parentOf(folder: string): Promise<string> {
 
 async function requireFolder(path: string): Promise<void> {
   if (!(await stat(path)).isDirectory())
-    throw Object.assign(new Error("not a directory"), { code: "ENOTDIR" });
+    throw new Error("ENOTDIR: not a directory");
 }
 
-/** Why `path` cannot be opened, in the words of a failed read of it. */
+/** Why `path` cannot be opened. The error names the step that failed, which can show where a link
+ *  leads, so only its cause is kept. */
 function problemAt(path: string, error: unknown): string {
-  if (hasErrorCode(error, "ENOENT"))
-    return `ENOENT: no such file or directory, realpath '${path}'`;
-  if (hasErrorCode(error, "ENOTDIR"))
-    return `ENOTDIR: not a directory, realpath '${path}'`;
-  return error instanceof Error ? error.message : String(error);
+  const message = error instanceof Error ? error.message : String(error);
+  const cause = /^E[A-Z0-9]+: [^,']+/.exec(message)?.[0];
+  return `${cause ?? "the path cannot be followed"}, realpath '${path}'`;
 }
