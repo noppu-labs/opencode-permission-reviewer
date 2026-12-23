@@ -7,7 +7,7 @@ import { literalAt } from "./quoted-substitutions.ts";
 const HEREDOC = /(?<!<)<<(?!<)|<HEREDOC:/;
 /** What may define a function or an alias, or pass one on. */
 const DEFINITION =
-  /alias|function|declare|typeset|\b(?:eval|source)\b|\(\s*\)|(?:^|[;&|({\n])[ \t]*\.\s/;
+  /alias|function|declare|typeset|\b(?:eval|source)\b|\(\s*\)|(?:^|[\s;&|({])\.[ \t]+(?:<\(|[^-\s;&|<>)])/;
 /** A `${…}` with more than plain text in it, and `$[`. */
 const EXPANSION = /\$\[|\$\{[^}]*(?:[;&|<>()\n"'`{\\]|\s#)/;
 const SUBSTITUTION = /^(?:\$\(|`)/;

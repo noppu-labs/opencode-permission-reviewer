@@ -79,6 +79,10 @@ describe("no file is shown in a command that may define a command", () => {
     "source env.sh; LINE",
     ". ./env.sh; LINE",
     "cd / && . ./env.sh\nLINE",
+    "if ls; then . ./env.sh; fi; LINE",
+    "X=1 . ./env.sh; LINE",
+    'builtin "." "./env.sh"; LINE',
+    ". <(gen); LINE",
   ])("%s", (command) => expectNoContent(command.replace("LINE", LINE)));
 });
 
@@ -123,6 +127,7 @@ describe("a file is shown beside", () => {
     "for h in a b; do LINE; done",
     "if (ls); then LINE; fi",
     "find . -name x; docker build . && LINE",
+    "du -sh . | sort; (ls .); ls . > f; LINE; ls .",
     "ssh h2 'bash -s' <<< ls < FILE",
     "# it's\nLINE",
   ])("%s", async (command) => {
