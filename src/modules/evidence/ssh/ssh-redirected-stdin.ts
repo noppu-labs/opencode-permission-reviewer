@@ -3,7 +3,7 @@
 import { isAbsolute } from "node:path";
 import { UNRESOLVED_EXPANSION } from "../../analysis/git/git-execution-directory.ts";
 import type { StdinRedirection } from "../../analysis/shell/shell-input-redirection.ts";
-import { linesElsewhere } from "../../analysis/ssh/ssh-heredoc-lines.ts";
+import { mayRunElsewhere } from "../../analysis/ssh/ssh-lines-elsewhere.ts";
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
 import type { SshCallEvidence } from "./ssh-call-evidence.ts";
@@ -43,13 +43,14 @@ export async function addRedirected(
 ): Promise<number> {
   if (room <= MIN_SOURCE_CHARS) return recordNotShown(pending);
   const found: FoundSource[] = [];
-  const isElsewhere = linesElsewhere(command);
+  const elsewhere = mayRunElsewhere(command);
   for (const one of pending.slice(0, MAX_SOURCES)) {
     // biome-ignore lint/performance/noAwaitInLoops: one file is open at a time
-    const source = await foundSource(one, readFile, isElsewhere);
+    const source = await foundSource(one, readFile, elsewhere);
     found.push(source);
   }
-  const held = holdBack || found.some(({ file }) => mayHoldPrivateKey(file));
+  const held =
+    holdBack || found.some(({ listed }) => mayHoldPrivateKey(listed));
   let left = room;
   let shown = 0;
   for (const { call, times, listed } of found) {
@@ -101,31 +102,23 @@ export function distinctSources(call: SshCallEvidence): CallSource[] {
 interface FoundSource extends CallSource {
   /** What the evidence says of the source. */
   listed: StdinEvidence;
-  /** The file of that name here, looked at for a private key. */
-  file: StdinEvidence;
 }
 
 async function foundSource(
   one: CallSource,
   readFile: StdinFileReader,
-  isElsewhere: ReturnType<typeof linesElsewhere>,
+  elsewhere: boolean,
 ): Promise<FoundSource> {
   const { source, call } = one;
-  if (source === "not-the-command")
-    return { ...one, listed: NOT_THE_COMMAND, file: NOT_THE_COMMAND };
-  if (source.kind === "unnamed")
-    return { ...one, listed: UNNAMED, file: UNNAMED };
+  if (source === "not-the-command") return { ...one, listed: NOT_THE_COMMAND };
+  if (source.kind === "unnamed") return { ...one, listed: UNNAMED };
   const { path } = source;
-  const reason = unreadable(path, call.segment);
-  const file = withoutKeyMarkers(
+  const reason = elsewhere ? ELSEWHERE : unreadable(path, call.segment);
+  const file =
     reason === undefined
       ? await readFile(path, call.segment.directory, "once")
-      : unavailable(path, reason),
-  );
-  const listed = isElsewhere(call.line())
-    ? withoutKeyMarkers(unavailable(path, ELSEWHERE))
-    : file;
-  return { ...one, listed, file };
+      : unavailable(path, reason);
+  return { ...one, listed: withoutKeyMarkers(file) };
 }
 
 const unavailable = (path: string, reason: string): FileEvidence => ({

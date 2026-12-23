@@ -20,7 +20,6 @@ const NO_SESSION_OPTIONS: ReadonlySet<string> = new Set(["-O", "-Q"]);
 /** Wrappers whose command may not get the stdin they were given. */
 const STDIN_TAKERS: ReadonlySet<string> = new Set(["xargs", "watch"]);
 
-/** Whether the commands `heads` start leave stdin to the last of them. */
 export function headsPassStdin(heads: readonly PeeledHead[]): boolean {
   return heads.every(({ head }) => !STDIN_TAKERS.has(head));
 }
