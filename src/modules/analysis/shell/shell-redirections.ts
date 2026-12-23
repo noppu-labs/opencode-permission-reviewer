@@ -22,6 +22,11 @@ const HEREDOC_MARKER = /^<HEREDOC:sha256:[a-f0-9]+>$/;
 /** The operator of a heredoc redirection, with its descriptor if any. */
 const HEREDOC_OPERATOR = /^[0-9]*<<-?$/;
 
+/** Whether `redirection` is a heredoc (`<<`, `<<-`), not a here-string. */
+export function isHeredoc(redirection: ShellRedirection): boolean {
+  return HEREDOC_OPERATOR.test(redirection.operator);
+}
+
 interface RedirectionSplit {
   words: ShellToken[];
   redirections: ShellRedirection[];
@@ -35,7 +40,7 @@ function noteMarker(split: RedirectionSplit, marker: string): void {
   const index = split.redirections.length - 1;
   const last = split.redirections[index];
   if (split.markers === undefined || last === undefined) return;
-  if (!HEREDOC_OPERATOR.test(last.operator) || split.markers.has(index)) return;
+  if (!isHeredoc(last) || split.markers.has(index)) return;
   split.markers.set(index, marker);
 }
 

@@ -18,10 +18,18 @@ import {
 import { remoteCommandTexts } from "../ssh/ssh-remote-command.ts";
 import { peelEnv } from "./env-readings.ts";
 import { operandTailIndex } from "./operand-tail-index.ts";
-import { continuedSegments } from "./substitution-tail-segments.ts";
+import {
+  continuedSegments,
+  segmentsAfterHeredoc,
+} from "./substitution-tail-segments.ts";
 import { walkLimitReached } from "./walk-limits.ts";
 import { reanalysisSegments } from "./walk-reanalysis.ts";
-import type { EnvOptionsReading, WalkLevel, WalkSink } from "./walk-sink.ts";
+import type {
+  EnvOptionsReading,
+  WalkLevel,
+  WalkSink,
+  WalkTail,
+} from "./walk-sink.ts";
 import { peelWatch } from "./watch-command.ts";
 
 export function walk(
@@ -31,7 +39,7 @@ export function walk(
   depth: number,
   remote = false,
   reading: EnvOptionsReading = "both",
-  tail = false,
+  tail: WalkTail = "none",
 ): void {
   // Depth and expansion budget: recursion here is driven by the (untrusted)
   // command text, so both bounds are hard stops, not tuning knobs. Hitting
@@ -119,7 +127,7 @@ function peelCommand(
   }
   const { sink } = level;
   sink.commands.push(words.slice(i));
-  sink.tails?.push(level.tail);
+  sink.tails.push(level.tail !== "none");
   sink.redirections.push(level.redirections);
   sink.budget.remainingCommands -= 1;
 }
@@ -132,10 +140,13 @@ function reanalyzeIfPresent(text: string | null, level: WalkLevel): boolean {
 
 /** Re-lex a command string and walk each of its segments one level deeper. */
 function reanalyze(text: string, level: WalkLevel): void {
-  const segments = reanalysisSegments(text, level.sink) ?? [];
+  const { segments, heredoc } = reanalysisSegments(text, level.sink);
   const tails = continuedSegments(segments);
+  const unread = new Set(heredoc ? segmentsAfterHeredoc(segments) : []);
   segments.forEach((segment, index) => {
-    const tail = tails.has(segment) || (index === 0 && level.tail);
+    let tail: WalkTail = tails.has(segment) ? "word" : "none";
+    if (index === 0 && level.tail === "word") tail = "word";
+    if (level.tail === "unread" || unread.has(segment)) tail = "unread";
     walkDeeper(segment.tokens, { ...level, tail });
   });
 }

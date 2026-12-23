@@ -14,7 +14,7 @@ import type { Redirection } from "./models/capability-types.ts";
 export interface Walked {
   segments: ShellSegment[];
   effective: ShellToken[][];
-  /** For each of `effective`, whether it carries on a word after a
+  /** For each of `effective`, whether it may carry on a word after a
    *  substitution in the line or command string it came from. */
   tails: boolean[];
   redirections: Redirection[][];
@@ -83,7 +83,8 @@ export function walkSegments(
     for (const [index, cmd] of analysis.commands.entries()) {
       into.effective.push(cmd);
       into.tails.push(
-        analysis.tails?.[index] === true || continued.has(segment),
+        elementAt(analysis.tails, index, "analysis.tails") ||
+          continued.has(segment),
       );
       into.owners.push(part);
       into.redirections.push(

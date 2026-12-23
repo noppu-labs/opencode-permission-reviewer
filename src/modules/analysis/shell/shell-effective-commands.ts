@@ -76,7 +76,7 @@ export function analyzeSegmentRedirections(
   walk(segment.tokens, sink, [], 0);
   return {
     commands: sink.commands,
-    ...(sink.tails !== undefined && { tails: sink.tails }),
+    tails: sink.tails,
     redirections: sink.redirections,
     truncated: sink.truncated,
     segmentRedirections: sink.segmentRedirections,

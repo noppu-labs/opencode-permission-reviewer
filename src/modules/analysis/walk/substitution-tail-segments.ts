@@ -1,6 +1,10 @@
 // Which segments of a line carry on a word after a substitution the lexer split out of it.
 
-import { normalizeShellRedirections } from "../shell/shell-redirections.ts";
+import {
+  heredocPlaceholders,
+  isHeredoc,
+  normalizeShellRedirections,
+} from "../shell/shell-redirections.ts";
 import { substitutionBodyOf } from "../shell/shell-substitution-lex.ts";
 import type { ShellSegment } from "../shell/shell-token.ts";
 
@@ -9,21 +13,24 @@ interface LineSegment {
   tokens: readonly unknown[];
   preceding?: string | undefined;
   endedBy?: string | undefined;
-  /** The segment holds redirections and no words. When unset, such a segment
-   *  opens a group, as one with nothing in it does. */
-  onlyRedirections?: boolean;
+  /** The segment holds redirections and no words. When false, a segment with
+   *  no words opens a group. */
+  onlyRedirections: boolean;
 }
 
-/** What a `(` opens: a substitution in a command that has words, one in the
- *  target of a redirection that comes before any word, or a group. */
+/** What a `(` opens. Any `(` after a word is read as a substitution
+ *  (`"word"`), also in `f()` and `case a in (a)`. `"target"` is one in the
+ *  target of a redirection before any word. */
 type Opened = "word" | "target" | "group";
 
 /** What the `(` that ends `segment` opens, where `closed` is what the last
  *  `)` closed. A redirection right after a `)` belongs to the command the
- *  `)` is in, unless that `)` ended a `case` pattern, which opens nothing. */
+ *  `)` is in, unless that `)` closed nothing, as in a `case` pattern `a)`.
+ *  The `)` of a pattern `(a)`, or of `a)` inside a group, is read as the end of
+ *  a substitution or group. */
 function openedBy(segment: LineSegment, closed: Opened | undefined): Opened {
   if (segment.tokens.length > 0) return "word";
-  if (segment.onlyRedirections !== true) return "group";
+  if (!segment.onlyRedirections) return "group";
   const carriesOn = closed === "word" || closed === "group";
   return segment.preceding === ")" && carriesOn ? "word" : "target";
 }
@@ -80,4 +87,25 @@ function tailsAmong(segments: readonly ShellSegment[]): ShellSegment[] {
     }),
   );
   return segments.filter((_, index) => tails.has(index));
+}
+
+/** The segments of a command string that come after the first one with a
+ *  heredoc whose body lines are among them. */
+export function segmentsAfterHeredoc(
+  segments: readonly ShellSegment[],
+): readonly ShellSegment[] {
+  const first = segments.findIndex(hasInlineHeredoc);
+  return first < 0 ? [] : segments.slice(first + 1);
+}
+
+/** Whether `segment` has a heredoc with no placeholder. One in a
+ *  double-quoted substitution has it: its body is taken out before lexing. */
+function hasInlineHeredoc({ tokens }: ShellSegment): boolean {
+  const { redirections } = normalizeShellRedirections(tokens);
+  if (!redirections.some(isHeredoc)) return false;
+  const placeholders = heredocPlaceholders(tokens);
+  return redirections.some(
+    (redirection, index) =>
+      isHeredoc(redirection) && placeholders[index] === undefined,
+  );
 }

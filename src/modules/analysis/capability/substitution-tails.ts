@@ -1,5 +1,6 @@
 // The effective commands that carry on a word after a substitution the lexer split out of it.
 
+import { elementAt } from "../../../utils/element-at.ts";
 import { substitutionTails } from "../walk/substitution-tail-segments.ts";
 import type { ParsedCommand } from "./models/capability-types.ts";
 
@@ -9,16 +10,22 @@ const OPENS_SUBSTITUTION = /\$$/;
 /** For each effective command of `parsed`, whether it is the rest of a word
  *  after a substitution. The commands of a `sh -c` string all have the same
  *  owner, so there a command after one that opens a substitution is a tail
- *  unless the walk of the string found that it is not. */
+ *  unless the walk of the string found that it is not, which it cannot tell
+ *  after a heredoc. */
 export function afterSubstitution(parsed: ParsedCommand): boolean[] {
   const map = parsed.directories;
-  const tails = substitutionTails(map?.directorySegments ?? []);
+  const tails = substitutionTails(
+    (map?.directorySegments ?? []).map((segment) => ({
+      ...segment,
+      onlyRedirections: false,
+    })),
+  );
   const opened = new Set<number>();
   return parsed.effective.map((cmd, index) => {
     const owner = map?.effectiveOwners[index] ?? -1;
     const after =
       tails.has(owner) ||
-      (opened.has(owner) && parsed.tails?.[index] !== false);
+      (opened.has(owner) && elementAt(parsed.tails, index, "parsed.tails"));
     if (owner >= 0 && OPENS_SUBSTITUTION.test(cmd.at(-1)?.value ?? ""))
       opened.add(owner);
     return after;

@@ -26,6 +26,15 @@ const testRunner: Probe = (a: CapabilityAssessment) =>
 const networkPossible: Probe = (a: CapabilityAssessment) =>
   a.network.possible.value;
 
+function expectNoProgram(
+  command: string,
+  actionClass: CapabilityActionClass,
+): void {
+  const assessed = assess(command);
+  expect(executes(assessed)).toBe("unknown");
+  expect(assessed.actionClass.value).toBe(actionClass);
+}
+
 describe("code execution forms", () => {
   test.each([
     'eval "$X"',
@@ -399,8 +408,9 @@ describe("wrapper class for code builtins", () => {
   });
 });
 
-describe("program paths after a substitution in a command string", () => {
+describe("program paths after a substitution", () => {
   test.each([
+    // In a command string.
     "sh -c 'echo $(date); ./x.sh'",
     "sh -c 'echo $(date) && ./x.sh'",
     "sh -c 'echo $(date)\n./x.sh'",
@@ -413,83 +423,136 @@ describe("program paths after a substitution in a command string", () => {
     "sh -c 'sh -c \"echo \\$(date); ./x.sh\"'",
     "sh -c 'echo $(date); sh -c \"./x.sh\"'",
     "ssh host 'echo $(date); ./x.sh'",
-  ])("%s runs a program", (command) => {
-    expect(executes(assess(command))).toBe(true);
-  });
-
-  test("a program path after an assignment from a substitution is counted", () => {
-    expect(executes(assess("sh -c 'x=$(date) ./y'"))).toBe(true);
-  });
-
-  test("a redirection to a substitution opens no word, as at the top level", () => {
-    const line = "echo $(date); > $(mktemp) ./x.sh";
-    expect(executes(assess(line))).toBe(true);
-    expect(executes(assess(`sh -c '${line}'`))).toBe(true);
-  });
-
-  test("a program path at the top level after a substitution is counted", () => {
-    expect(executes(assess("echo $(date); ./x.sh"))).toBe(true);
-  });
-
-  test.each([
-    "sh -c 'cat $(dirname $0)/x.txt'",
-    "sh -c 'cat $(dirname $(pwd))/x.txt'",
-    "sh -c 'cat $(echo $(pwd)/a)/x.txt'",
-    "sh -c 'sh -c \"cat \\$(dirname \\$0)/x.txt\"'",
-    "sh -c 'cat $(pwd)/env /x.txt'",
-    "sh -c 'echo $(date) sh -c \"./x.sh\"'",
-    "sh -c 'cat $(dirname \"$( (echo a) )\")/x.txt'",
-    'x="$(cat $(dirname "$( (echo a) )")/x.txt)"',
-  ])("%s only continues an argument", (command) => {
-    expect(executes(assess(command))).toBe("unknown");
-  });
-});
-
-describe("a path that ends a word inside a nested substitution", () => {
-  test.each<[string, CapabilityActionClass]>([
-    ['x="$(cat $(dirname $0)/lib/a.txt)"', "unknown"],
-    ['npm install "$(cat $(pwd)/pkgs.txt)"', "package-management"],
-    ["cat `cat $(pwd)/x.txt`", "unknown"],
-    [`sh -c 'npm install "$(cat $(pwd)/pkgs.txt)"'`, "package-management"],
-  ])("%s runs no program and is %s", (command, actionClass) => {
-    const assessed = assess(command);
-    expect(executes(assessed)).toBe("unknown");
-    expect(assessed.actionClass.value).toBe(actionClass);
-  });
-
-  test("a program path after it, in the same substitution, is counted", () => {
-    expect(executes(assess('x="$(cat $(pwd)/x.txt; ./y.sh)"'))).toBe(true);
-  });
-});
-
-describe("a redirection to a substitution in a command that already has words", () => {
-  test.each<[string, CapabilityActionClass]>([
-    ["sh -c 'echo $(date) >> $(dirname $0)/x.log'", "workspace-write"],
-    ["sh -c 'npm install $(cat p) > $(pwd)/x.log'", "package-management"],
-    ['x="$(echo $(date) > $(pwd)/x.log)"', "workspace-write"],
-    ["sh -c 'diff <(echo $(date)) <(sort b) ./c.txt'", "unknown"],
-    ["sh -c 'echo $(date) > $(mktemp) ./x.sh'", "workspace-write"],
-    ["sh -c 'echo $(date) 2> $(pwd)/e > $(pwd)/x.log'", "workspace-write"],
-    ["sh -c 'echo $(date); (ls) > $(pwd)/x.log'", "workspace-write"],
-  ])("%s runs no program and is %s", (command, actionClass) => {
-    const assessed = assess(command);
-    expect(executes(assessed)).toBe("unknown");
-    expect(assessed.actionClass.value).toBe(actionClass);
-  });
-
-  test.each([
+    "sh -c 'x=$(date) ./y'",
+    // At the top level and in a double-quoted substitution.
+    "echo $(date); ./x.sh",
+    'x="$(cat $(pwd)/x.txt; ./y.sh)"',
+    // After a redirection to a substitution.
     "sh -c 'echo $(date) > $(pwd)/x.log; ./y.sh'",
     "sh -c 'echo $(date); case a in a) > $(mktemp) ./x.sh;; esac'",
   ])("%s runs a program", (command) => {
     expect(executes(assess(command))).toBe(true);
   });
+
+  test("a redirection to a substitution before any word opens no word, as at the top level", () => {
+    const line = "echo $(date); > $(mktemp) ./x.sh";
+    expect(executes(assess(line))).toBe(true);
+    expect(executes(assess(`sh -c '${line}'`))).toBe(true);
+  });
+
+  /** Commands that run no program, by the class they keep. */
+  const noProgram: [CapabilityActionClass, string[]][] = [
+    [
+      "unknown",
+      [
+        // The rest of an argument.
+        "sh -c 'cat $(dirname $0)/x.txt'",
+        "sh -c 'cat $(dirname $(pwd))/x.txt'",
+        "sh -c 'cat $(echo $(pwd)/a)/x.txt'",
+        "sh -c 'sh -c \"cat \\$(dirname \\$0)/x.txt\"'",
+        "sh -c 'cat $(pwd)/env /x.txt'",
+        "sh -c 'echo $(date) sh -c \"./x.sh\"'",
+        "sh -c 'cat $(dirname \"$( (echo a) )\")/x.txt'",
+        'x="$(cat $(dirname "$( (echo a) )")/x.txt)"',
+        "sh -c 'diff <(echo $(date)) <(sort b) ./c.txt'",
+        // The end of a word inside a nested substitution.
+        'x="$(cat $(dirname $0)/lib/a.txt)"',
+        "cat `cat $(pwd)/x.txt`",
+      ],
+    ],
+    [
+      "package-management",
+      [
+        'npm install "$(cat $(pwd)/pkgs.txt)"',
+        `sh -c 'npm install "$(cat $(pwd)/pkgs.txt)"'`,
+        "sh -c 'npm install $(cat p) > $(pwd)/x.log'",
+      ],
+    ],
+    [
+      // A redirection to a substitution in a command that already has words.
+      "workspace-write",
+      [
+        "sh -c 'echo $(date) >> $(dirname $0)/x.log'",
+        'x="$(echo $(date) > $(pwd)/x.log)"',
+        "sh -c 'echo $(date) > $(mktemp) ./x.sh'",
+        "sh -c 'echo $(date) 2> $(pwd)/e > $(pwd)/x.log'",
+        "sh -c 'echo $(date); (ls) > $(pwd)/x.log'",
+      ],
+    ],
+  ];
+  for (const [actionClass, commands] of noProgram)
+    test.each(commands)(`%s runs no program and is ${actionClass}`, (command) =>
+      expectNoProgram(command, actionClass),
+    );
+});
+
+describe("a heredoc in a command string that has a substitution", () => {
+  const delimiters = ["<<EOF", '<<"EOF"', "<<-EOF"];
+
+  test.each<[string, CapabilityActionClass]>([
+    ["echo $(date)\ncat > out.txt", "workspace-write"],
+    ["npm install $(cat p); cat > n.txt", "package-management"],
+    [
+      "cd $(git rev-parse --show-toplevel) && cat >> .gitignore",
+      "external-write",
+    ],
+    ["echo $(date); cat", "unknown"],
+    ["cat $(date)", "unknown"],
+  ])(
+    "the lines after %s run no program and the class is %s",
+    (opener, actionClass) => {
+      for (const delimiter of delimiters) {
+        const line = `${opener} ${delimiter}\n/usr/share/foo is a path\nEOF`;
+        expectNoProgram(`sh -c '${line}'`, actionClass);
+        expectNoProgram(`ssh host '${line}'`, "remote-operation");
+      }
+    },
+  );
+
+  test.each([
+    "echo `cat <<EOF\n/usr/share/foo\nEOF\n`",
+    "echo $(cat <<EOF\n/usr/share/foo\nEOF\n)",
+  ])("the lines in the substitution of %s run no program", (line) => {
+    expectNoProgram(`sh -c 'echo $(date); ${line}'`, "unknown");
+  });
+
+  test.each([
+    'sh -c "ls; /usr/share/foo"',
+    'env -S "sh -c \\"ls; /usr/share/foo\\""',
+    "timeout 5 /usr/share/foo",
+  ])("the line %s runs no program", (line) => {
+    const command = `sh -c 'echo $(date); cat <<EOF\n${line}\nEOF'`;
+    expectNoProgram(command, "unknown");
+  });
+
+  test.each([
+    // Before a heredoc in the string, or with one of its own.
+    "sh -c 'echo $(date); ./x.sh; cat <<EOF\n/usr/share/foo\nEOF'",
+    "sh -c 'echo $(date); ./x.sh <<EOF\ntext\nEOF'",
+    // After a heredoc that is not one of the string's own lines.
+    "sh -c 'echo $(date); sh -c \"cat <<EOF\n/usr/share/foo\nEOF\"; ./x.sh'",
+    "sh -c 'echo $(date); echo \"$(cat <<EOF\n/usr/share/foo\nEOF\n)\"; ./x.sh'",
+    "sh -c 'echo $(date); echo \"$(cat <<EOF\na\nEOF\n)\"; ./x.sh; cat <<EOF\na\nEOF'",
+    // After a `<<` that opens no heredoc.
+    "sh -c 'echo $(date); cat <<< a; ./x.sh'",
+    "sh -c 'echo $(date) $((1<<2)); ./x.sh'",
+    "sh -c 'echo $(date); ((x=1<<2)); ./x.sh'",
+  ])("the program in %s is still counted", (command) => {
+    expect(executes(assess(command))).toBe(true);
+  });
 });
 
 describe("known limits of the program path rule", () => {
-  test("a program path as a later word of the command that holds a substitution is not counted", () => {
+  test("a program path after an assignment from a substitution is not counted when an earlier command in the string holds a substitution", () => {
     expect(executes(assess("sh -c 'echo $(date); x=$(date) ./x.sh'"))).toBe(
       "unknown",
     );
+  });
+
+  test("a program path after a heredoc in a string is not counted when an earlier command in the string holds a substitution", () => {
+    const line = "echo $(date); cat <<EOF\ntext\nEOF\n./x.sh";
+    expect(executes(assess(line))).toBe(true);
+    expect(executes(assess(`sh -c '${line}'`))).toBe("unknown");
   });
 });
 
