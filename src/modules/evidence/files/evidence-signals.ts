@@ -73,10 +73,12 @@ export function analyzeScriptContent(
 
 const MAX_URLS = 8;
 const URL = /https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/g;
-/** The scheme and host of a text that is one whole URL, up to a space or a line
- *  break. A tab leaves the host open: the redaction reads on after it. */
+/** The scheme and host at the start of a text, when they are certain: the path
+ *  or the end of the word follows, and no `@` comes before the next space or
+ *  line break. After a tab the redaction reads on, so it ends no host. A name
+ *  without a dot may be a user, except for `localhost`. */
 const CERTAIN_ORIGIN =
-  /^(https?:\/\/[\w-]+(?:\.[\w-]+)+(?::\d+)?)(?:[/?#][\w.~:/?#[\]!$&(*+,;=%-]*)?(?:["'<>)][^\s@]*)?(?![^ \r\n])/;
+  /^https?:\/\/(?:localhost|[\w-]+(?:\.[\w-]+)+)(?::\d+)?(?![^/?#"'<>) \r\n])(?![^ \r\n]*@)/;
 
 /** The first URLs of `content` as the evidence shows it: a URL that is taken
  *  out before the redaction may lose what the redaction knows a value by. One
@@ -91,7 +93,7 @@ export function outboundUrls(content: string): string[] {
     .filter((url) => !later.has(url))
     .slice(0, MAX_URLS);
   for (const [at, { index }] of first.entries()) {
-    const origin = CERTAIN_ORIGIN.exec(content.slice(index))?.[1];
+    const origin = CERTAIN_ORIGIN.exec(content.slice(index))?.[0];
     if (origin === undefined || redactSecrets(origin) !== origin) continue;
     if (!urls.some((url) => /^https?:\/\/[\w.:-]+/.exec(url)?.[0] === origin))
       urls.splice(at, 0, origin);
