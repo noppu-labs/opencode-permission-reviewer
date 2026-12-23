@@ -69,6 +69,7 @@ function parse(rawCommand: string): ParsedCommand {
     sanitizedCommand,
     segments: walked.segments,
     effective: walked.effective,
+    tails: walked.tails,
     redirections: walked.redirections,
     heredocs,
     hasDynamicConstructs: dynamic,

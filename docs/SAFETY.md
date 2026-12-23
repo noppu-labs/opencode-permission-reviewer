@@ -512,9 +512,27 @@ action class `package-management` does not match it.
 
 Limits: a runner's subcommand is read from the word right after it, so `npm --prefix dir start`
 is not seen as `npm start`; a program named by a variable (`$CMD`) has no path to read; a program
-path that is a glob or a brace expansion (`./*.sh`, `./{a,b}.sh`) is not counted. Inside a `sh -c`
-string, a command after a word that opens a substitution is read as the rest of that word, so a
-program path there (`sh -c 'echo $(date); ./x.sh'`) is not counted.
+path that is a glob or a brace expansion (`./*.sh`, `./{a,b}.sh`) is not counted.
+
+Substitutions and parentheses can make a command misread. These are examples, not a full list. A
+"string" is a command string (`sh -c '...'`) or a double-quoted substitution.
+
+- Some programs are missed, so the command keeps another class, usually `unknown` or
+  `workspace-write`: after an assignment that holds a substitution (`x=$(date) ./x.sh`), and right
+  after `f() {` or a `case` pattern written `(a)`, each at the top level or in a string after an
+  earlier substitution; in `if (test $(date)) then ./x.sh; fi`; and after a heredoc in a command
+  string, when a command before the program has a substitution.
+- Some commands count as `code-execution` though no program path runs, mostly when a redirection
+  target holds an unquoted `$(...)` followed by a path: `> $(pwd)/x.log`,
+  `echo $(date) > $(pwd)/x.log` at the top level, `sh -c 'ls > $(pwd)/x.log'`. Quoting the target
+  (`> "$(pwd)/x.log"`) avoids this.
+- A path that is only data can count in the same way after a `(`, a `|` or a `)`: in an array
+  (`files=(src/a.ts src/b.ts)`), a `case` pattern, `[[ ]]`, an extended glob or unquoted arithmetic,
+  or as the rest of an argument whose substitution holds a `case`. So can a line of a heredoc body in
+  a command string that has no substitution before it, or in a group that starts with `((`.
+
+A policy rule that must cover such workspace writes should therefore use the `writesWorkspace`
+condition, which matches them in either class, and not the action class `workspace-write`.
 
 ### Evidence and intent
 

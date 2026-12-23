@@ -115,6 +115,7 @@ describe("analyzeCapability credential operands", () => {
       sanitizedCommand: "",
       segments: [],
       effective: [[]],
+      tails: [false],
       redirections: [[{ operator: "<", target: ".env", quoted: false }]],
       heredocs: [],
       hasDynamicConstructs: false,

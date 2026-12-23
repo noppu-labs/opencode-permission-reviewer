@@ -13,7 +13,7 @@ const EXEC_ACTIONS = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
 /** The commands a find expression's exec actions run, with their wrappers
  *  peeled like those of any shell command. `truncated` is true when a walk
  *  hit a limit of the request's analysis budget. */
-export type ExecCommands = SegmentRedirectionsAnalysis;
+export type ExecCommands = Omit<SegmentRedirectionsAnalysis, "tails">;
 
 /** A find expression split into the words outside every exec action's argv
  *  and the commands those actions run. */

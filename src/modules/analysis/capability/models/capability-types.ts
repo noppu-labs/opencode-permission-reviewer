@@ -56,6 +56,9 @@ export interface ParsedCommand {
   segments: import("../../shell/shell-token.ts").ShellSegment[];
   /** Effective commands (wrappers peeled) per segment. */
   effective: import("../../shell/shell-token.ts").ShellToken[][];
+  /** For each of `effective`, whether it may carry on a word after a
+   *  substitution in the line or command string it came from. */
+  tails: readonly boolean[];
   /** Redirections grouped by segment index. */
   redirections: Redirection[][];
   /** Heredocs extracted before lexing. */

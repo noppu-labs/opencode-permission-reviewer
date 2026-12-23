@@ -6,18 +6,25 @@ import type { AnalysisBudget } from "../shell/shell-lexer.ts";
 import { lexSegments } from "../shell/shell-scanner.ts";
 import type { ShellSegment } from "../shell/shell-token.ts";
 
+interface Reanalysis {
+  segments: ShellSegment[];
+  /** The string holds a heredoc (see `keepStringBodies`). Its body lines are
+   *  lexed as commands. */
+  heredoc: boolean;
+}
+
 /** Re-lex a command string for the walk to descend into. Its length is
  *  charged to the re-analysis budget first, then each substitution body as it
  *  is lexed. The commands its heredoc bodies run go to the budget's `bodies`,
- *  when it has them. `undefined` when the budget is spent. */
+ *  when it has them. No segments when the budget is spent. */
 export function reanalysisSegments(
   text: string,
   sink: { budget: AnalysisBudget; truncated: boolean },
-): ShellSegment[] | undefined {
+): Reanalysis {
   sink.budget.remainingReanalysisChars -= text.length;
   if (sink.budget.remainingReanalysisChars < 0) {
     sink.truncated = true;
-    return;
+    return { segments: [], heredoc: false };
   }
   const { bodies } = sink.budget;
   const lexBudget: SubstitutionBudget = {
@@ -28,9 +35,9 @@ export function reanalysisSegments(
     quoting: sink.budget.quoting ?? "bash",
   };
   if (bodies !== undefined) lexBudget.bodies = bodies;
-  keepStringBodies(bodies, text);
+  const heredoc = keepStringBodies(bodies, text);
   const segments = lexSegments(text, lexBudget);
   sink.budget.remainingReanalysisChars = lexBudget.substitutionCharsRemaining;
   if (lexBudget.tokensRemaining <= 0) sink.truncated = true;
-  return segments;
+  return { segments, heredoc };
 }

@@ -137,7 +137,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/brake/brake-find-root.ts":
     "498bd12e916f37573a41db78ec2cd5c125235cef",
   "src/modules/analysis/brake/brake-find-exec.ts":
-    "6b52bc78c4acc6dab5b6db7a6df0b3c75f9017c7",
+    "6cd05af2971222dff8b29adf815dc040e2aac921",
   "src/modules/analysis/brake/brake-block-device.ts":
     "300e92f32ec8fb54c6d52e1ab4b101a191e217b4",
   "src/modules/analysis/brake/brake-device-copy.ts":
@@ -163,7 +163,7 @@ export const PINNED_BLOBS = {
   "src/utils/redaction-hides-part.ts":
     "0ddbff1844abb3a687e989229d0cbcfd24b613fe",
   "src/modules/analysis/capability/command-parser.ts":
-    "b5ee8072a69eb9ebeff43a6cb044e3bd18b9164a",
+    "c90adf9f69a01fdc3718f7bd4928698b6ed0a6a3",
   "src/modules/analysis/capability/bash-analyzer.ts":
     "272d70b15e3c8ce98911bd8680aafadff9e35d2e",
   "src/modules/analysis/capability/bash-command-tables.ts":
@@ -173,9 +173,9 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/bash-mutation.ts":
     "16a94d493590de426830a76a41b60dbfe60555d5",
   "src/modules/analysis/shell/shell-effective-commands.ts":
-    "2bb231f309bbeedbc693a7322daa582fc7dd5f32",
+    "574ae3eac233448952e8669a8dd9129fad629826",
   "src/modules/analysis/walk/effective-command-walk.ts":
-    "211cb562cf0de331cf1f718cf49dcdd4d52e4ea5",
+    "8dbb5b16c4129fca64165aa6c2b2a672236ca6a6",
   "src/modules/analysis/shell/shell-wrapper-options.ts":
     "22217f6cd35fed60890077e75307f7db4b23d0eb",
   "src/modules/analysis/shell/command-header.ts":
@@ -194,7 +194,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-token.ts":
     "14fe9ec0b1a43a031101e1be2fb57381df17e096",
   "src/modules/analysis/shell/shell-redirections.ts":
-    "709ab988ade7f92c1b302ea6baa11abfced9123a",
+    "d05e6848c3718d9631c86b5af05f831b76b972e9",
   "src/modules/analysis/shell/shell-redirection-operators.ts":
     "545337ac0023100e74c1d405f31971098c471090",
   "src/modules/analysis/shell/shell-lex-state.ts":
@@ -220,7 +220,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-substitution-frames.ts":
     "821a5ebd99243275446315a17ea58b1e38125537",
   "src/modules/analysis/shell/shell-substitution-lex.ts":
-    "04410dfd07b5fef88109dd945a54f449939c9238",
+    "10285bfc7e87a8ad4c0bb1f16a4eecc1d3b58372",
   "src/modules/analysis/shell/shell-substitution-heredoc.ts":
     "937578f6d5839cda6d8e08f35337a0e7591131be",
   "src/modules/analysis/shell/shell-substitution-pairs.ts":
@@ -324,7 +324,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/heredoc/heredoc-operator-scan.ts":
     "575f60cec3ceac759dcbf84741a4707bfae9efb3",
   "src/modules/analysis/capability/command-walk.ts":
-    "0456778d23dcd9bfc839a63c0c1e5e2e1d055c80",
+    "476c09b25aa05b73e2e1ece158327f847bef76cd",
   "src/modules/analysis/capability/heredoc/heredoc-body-commands.ts":
     "9dd3b6796daabab97c397e5b8ab53c56c4f79b16",
   "src/modules/analysis/capability/heredoc/heredoc-sanitized.ts":
@@ -342,7 +342,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/brake/brake-find-walk.ts":
     "089ca5939ad3244de5f027ae94573402bba4e853",
   "src/modules/analysis/capability/heredoc/heredoc-string-bodies.ts":
-    "d9f59e88cb2e70259a7a819c603943c66dd190ab",
+    "6ea84418be837b5e78ca0b2a13ca9ba6c5a6e8e5",
   "src/modules/analysis/walk/command-segments.ts":
     "7be01ae549c25be85d45e7fa85030ceb50d35b66",
   "src/modules/analysis/shell/shell-substitution-arithmetic.ts":

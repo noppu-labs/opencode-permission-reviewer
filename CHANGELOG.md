@@ -79,6 +79,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The emergency brake also reads a `#` right after a substitution (`$(…)`, `$((…))`, `<(…)` or `>(…)`)
   as part of the word, as the shells do, and a `#` right after an array (`x=(…)`), as bash does. This
   can only add a stop. The action class, the evidence and the TUI's list of commands are unchanged.
+- A program path that comes after a substitution in a command string (`sh -c 'echo $(date); ./x.sh'`)
+  or in a double-quoted substitution (`x="$(echo $(date); ./x.sh)"`) now counts as running code, as it
+  does outside one. An argument such as the one in `sh -c 'cat $(dirname $0)/x.txt'` still does not,
+  and a program after a heredoc in a command string is still missed. Some paths that are only data now
+  count there too, as they already do outside a string: in an array (`files=(src/a.ts src/b.ts)`), a
+  `case` pattern, `[[ ]]` or unquoted arithmetic, in the lines of a heredoc in a group that starts with
+  `((`, and in a later command that starts with a redirection to a path that begins with a substitution
+  (`sh -c 'echo $(date); > $(pwd)/x.log'`). Commands that now count and were classed as package
+  management, a workspace or temporary write, or unknown are now classed as code execution, so in
+  `enforce` mode a policy rule on their former class no longer matches them.
 
 ## [3.11.0] - 2026-12-22
 
