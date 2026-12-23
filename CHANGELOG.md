@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README opens with a link to a [demo video](https://youtu.be/LaF6-S0e88c), and "How it works" shows
+  screenshots of real sessions. The hand-off progress image is now only in the
+  [TUI guide](docs/TUI.md#progress-strip-v2).
+
 ### Fixed
 
 - V2: a reviewer whose isolation plugin does not load within 15 seconds now says so, instead of only
