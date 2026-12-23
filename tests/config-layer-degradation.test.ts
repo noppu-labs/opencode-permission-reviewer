@@ -10,8 +10,8 @@ const INVALID: Record<string, unknown> = {
   enforcementMode: "ENFORCE",
   escalationMode: "DENY",
 };
-const UNTIL_FIXED = "automatic approval stays disabled until it is fixed";
-const UNTIL_RELOADED = `${UNTIL_FIXED} and, if OpenCode started with it, OpenCode is restarted`;
+const UNTIL_FIXED =
+  "automatic approval stays disabled until it is fixed; restart OpenCode if approval stays off after the fix";
 
 describe("trusted layers that cannot be honored degrade the config", () => {
   test("every invalid global and inline field is recorded, in a fixed order", () => {
@@ -31,8 +31,8 @@ describe("trusted layers that cannot be honored degrade the config", () => {
     ]);
     // Only the global file is warned about; inline input is recorded only.
     expect(warnings).toEqual([
-      `permission-reviewer: global config escalationReviewer is invalid and was ignored; ${UNTIL_RELOADED}`,
-      "permission-reviewer: 2 policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed and, if OpenCode started with them, OpenCode is restarted",
+      `permission-reviewer: global config escalationReviewer is invalid and was ignored; ${UNTIL_FIXED}`,
+      "permission-reviewer: 2 policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed; restart OpenCode if approval stays off after the fix",
       `permission-reviewer: global config enforcementMode is invalid and was ignored; ${UNTIL_FIXED}`,
       `permission-reviewer: global config escalationMode is invalid and was ignored; ${UNTIL_FIXED}`,
     ]);
@@ -118,7 +118,7 @@ describe("trusted layers that cannot be honored degrade the config", () => {
       "permission-reviewer.jsonc is malformed and was ignored",
     );
     expect(warnings[2]).toBe(
-      `permission-reviewer: global config file is malformed and was ignored; requests are not reviewed and ${UNTIL_RELOADED}`,
+      `permission-reviewer: global config file is malformed and was ignored; requests are not reviewed and ${UNTIL_FIXED}`,
     );
   });
 });
@@ -149,7 +149,7 @@ describe("an invalid model degrades the config", () => {
       expect(config.model).toBe(DEFAULT_CONFIG.model);
       expect(config.configDegraded).toEqual([entry]);
       expect(warnings).toEqual([
-        `permission-reviewer: ${entry}; requests are not reviewed and ${UNTIL_RELOADED}`,
+        `permission-reviewer: ${entry}; requests are not reviewed and ${UNTIL_FIXED}`,
       ]);
     },
   );
@@ -218,9 +218,7 @@ describe("an invalid systemOneProvider degrades the config", () => {
     const entry = `global config systemOneProvider is invalid and was ignored: ${issue(INSECURE)}`;
     expect(config.configDegraded).toEqual([entry]);
     expect(config.systemOneProvider).toBeUndefined();
-    expect(warnings).toEqual([
-      `permission-reviewer: ${entry}; ${UNTIL_RELOADED}`,
-    ]);
+    expect(warnings).toEqual([`permission-reviewer: ${entry}; ${UNTIL_FIXED}`]);
   });
 
   test("a null global value is recorded as not an object", () => {
@@ -351,7 +349,7 @@ describe("a message about an invalid setting does not repeat its value", () => {
     );
     expect(warnings[1]).toEndWith("(top-level value is not a JSON object)");
     expect(warnings[2]).toBe(
-      `permission-reviewer: global config file is malformed and was ignored; requests are not reviewed and ${UNTIL_RELOADED}`,
+      `permission-reviewer: global config file is malformed and was ignored; requests are not reviewed and ${UNTIL_FIXED}`,
     );
   });
 });

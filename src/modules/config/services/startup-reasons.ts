@@ -28,7 +28,6 @@ function isUnusableFileEntry(entry: string): boolean {
   );
 }
 
-/** The entry of `count` rules that have `problem`, dropped or not. */
 export function policyRulesEntry(
   count: number,
   source: string,
@@ -41,9 +40,23 @@ function isPolicyRulesEntry(entry: string): boolean {
   return /^\d+ policy rule\(s\) from /.test(entry);
 }
 
+const LOST_FILE =
+  " config file is missing or unusable since it was last read; the last good live settings stay in force";
+
+/** The entry of a file that was readable, or present, and no longer is. */
+export function lostFileEntry(layer: "global" | "project"): string {
+  return `${layer}${LOST_FILE}`;
+}
+
+function isLostFileEntry(entry: string): boolean {
+  return (
+    entry === lostFileEntry("global") || entry === lostFileEntry("project")
+  );
+}
+
+/** A setting read at startup only that is ignored when it is invalid. */
 type IgnoredSetting = "escalationReviewer" | "systemOneProvider";
 
-/** The entry of a setting that was ignored; `problem` says why. */
 export function ignoredSettingEntry(
   layer: "global" | "inline",
   setting: IgnoredSetting,
@@ -62,13 +75,10 @@ function isIgnoredSettingEntry(
   );
 }
 
-/** What is read at startup only and can be reported as degraded. */
+/** What can wait for a restart: the global file, and each startup-only setting
+ *  that is reported when invalid. */
 export type StartupSubject =
-  | "the global config file"
-  | "the model"
-  | "policyRules"
-  | "escalationReviewer"
-  | "systemOneProvider";
+  "the global config file" | "the model" | "policyRules" | IgnoredSetting;
 
 /** In the order a restart entry names them. */
 const STARTUP_SUBJECTS: Readonly<
@@ -85,16 +95,19 @@ const STARTUP_SUBJECTS: Readonly<
 
 const SUBJECT_NAMES = Object.keys(STARTUP_SUBJECTS) as StartupSubject[];
 
-/** The startup-only subjects `entries` report, in a fixed order. */
 function startupSubjects(entries: readonly string[]): StartupSubject[] {
   return SUBJECT_NAMES.filter((name) => entries.some(STARTUP_SUBJECTS[name]));
 }
 
+/** Holds for a value applied while OpenCode runs and for one read at startup. */
+export const RESTART_IF_STILL_OFF =
+  "restart OpenCode if approval stays off after the fix";
+
 const NEEDS_RESTART =
   " when OpenCode started; restart OpenCode to load the current config";
 
-/** The one entry that stands in for the entries of `subjects` while what
- *  OpenCode loaded at startup is not what the config asks for. */
+/** The one entry that stands in for the entries of `subjects` until OpenCode
+ *  restarts or a readable global file asks for what is loaded. */
 function restartEntry(subjects: readonly StartupSubject[]): string {
   const invalid = subjects.filter((name) => name !== "the global config file");
   const names = [invalid.slice(0, -1).join(", "), ...invalid.slice(-1)]
@@ -123,8 +136,8 @@ function isRestartWithoutModel(entry: string): boolean {
   );
 }
 
-/** The entries about values that a readable file holds and that are read at
- *  startup only. */
+/** The entries about startup-only settings, without those about the file
+ *  itself. */
 export function startupValueEntries(entries: readonly string[] = []): string[] {
   return entries.filter((entry) =>
     startupSubjects([entry]).some((name) => name !== "the global config file"),
@@ -147,8 +160,9 @@ export function withRestartEntry(
 
 /** Why no model may review under `config`, or undefined when one may: the
  *  global file is unusable, the `model` is invalid, or either was at startup
- *  and a restart is due. `config.model` is then not known to be the user's
- *  choice. An unusable file comes first, because it is the one to fix now. */
+ *  and a restart is due. An unusable file comes first, because it is the one to
+ *  fix now. A lost file is named with the restart, because restoring it can make
+ *  the restart unnecessary. */
 export function noModelReason(
   config: Pick<ReviewerConfig, "configDegraded">,
 ): string | undefined {
@@ -158,7 +172,9 @@ export function noModelReason(
     return `${unusable}. Fix the global config file, and restart OpenCode if it started with a problem in it.`;
   const invalid = entries.find(isInvalidModelEntry);
   if (invalid !== undefined)
-    return `${invalid}. Set model to a provider/model ID in the trusted config, and restart OpenCode if it started with the invalid one.`;
+    return `${invalid}. Set model to a provider/model ID in the trusted config, and restart OpenCode if it started with a problem in it.`;
   const restart = entries.find(isRestartWithoutModel);
-  return restart === undefined ? undefined : `${restart}.`;
+  return restart === undefined
+    ? undefined
+    : `${[restart, ...entries.filter(isLostFileEntry)].join("; ")}.`;
 }

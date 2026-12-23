@@ -16,6 +16,7 @@ import {
   ignoredSettingEntry,
   invalidModelEntry,
   isInvalidModelEntry,
+  RESTART_IF_STILL_OFF,
   UNUSABLE_GLOBAL_FILE,
 } from "./startup-reasons.ts";
 
@@ -110,28 +111,21 @@ function invalidModes(
   return invalid;
 }
 
-const UNTIL_RELOADED =
-  "automatic approval stays disabled until it is fixed and, if OpenCode started with it, OpenCode is restarted";
-const NOT_REVIEWED = `requests are not reviewed and ${UNTIL_RELOADED}`;
+const UNTIL_FIXED = `automatic approval stays disabled until it is fixed; ${RESTART_IF_STILL_OFF}`;
+const NOT_REVIEWED = `requests are not reviewed and ${UNTIL_FIXED}`;
+const RULES_UNTIL_FIXED = `automatic approval stays disabled until they are fixed; ${RESTART_IF_STILL_OFF}`;
 
-const RULES_UNTIL_RELOADED =
-  "automatic approval stays disabled until they are fixed and, if OpenCode started with them, OpenCode is restarted";
-
-function warnUntilFixed(
-  entries: string[],
-  effect = "automatic approval stays disabled until it is fixed",
-): string[] {
+function warnUntilFixed(entries: string[], effect = UNTIL_FIXED): string[] {
   for (const entry of entries) {
     console.warn(`permission-reviewer: ${entry}; ${effect}`);
   }
   return entries;
 }
 
-/** A TRUSTED layer that exists but cannot be honored may have lost the very
+/** A trusted layer that exists but cannot be honored may have lost the
  *  restrictions it was supposed to carry (deny rules, enforce mode, stricter
- *  thresholds). That must degrade the config — automatic approval stays off
- *  until the file is fixed — instead of quietly reactivating defaults. Each
- *  reason is also warned about. */
+ *  thresholds). It degrades the config instead of quietly reactivating defaults.
+ *  Each reason is also warned about. */
 export function globalLayerDegradation(
   layer: ConfigLayer,
   systemOneProvider?: SystemOneProviderConfig,
@@ -143,27 +137,23 @@ export function globalLayerDegradation(
     ...warnUntilFixed(invalidModel(layer.raw, "global"), NOT_REVIEWED),
     ...warnUntilFixed(
       invalidEscalationReviewer(layer.raw, "global", systemOneProvider),
-      UNTIL_RELOADED,
     ),
   ];
   const rules = countRuleIssues(layer.raw.policyRules);
   if (rules.invalid > 0) {
     console.warn(
-      `permission-reviewer: ${rules.invalid} policy rule(s) in the global config are invalid and were dropped; ${RULES_UNTIL_RELOADED}`,
+      `permission-reviewer: ${rules.invalid} policy rule(s) in the global config are invalid and were dropped; ${RULES_UNTIL_FIXED}`,
     );
   }
   if (rules.unknownKey > 0) {
     console.warn(
-      `permission-reviewer: ${rules.unknownKey} policy rule(s) in the global config ${HAVE_UNKNOWN_KEY}; ${RULES_UNTIL_RELOADED}`,
+      `permission-reviewer: ${rules.unknownKey} policy rule(s) in the global config ${HAVE_UNKNOWN_KEY}; ${RULES_UNTIL_FIXED}`,
     );
   }
   return [
     ...degraded,
     ...ruleDegradation(rules, "the global config"),
-    ...warnUntilFixed(
-      invalidSystemOneProvider(layer.raw, "global"),
-      UNTIL_RELOADED,
-    ),
+    ...warnUntilFixed(invalidSystemOneProvider(layer.raw, "global")),
     ...warnUntilFixed(invalidModes(layer.raw, "global")),
   ];
 }

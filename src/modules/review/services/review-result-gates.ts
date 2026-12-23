@@ -5,7 +5,10 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
-import { isRestartEntry } from "../../config/services/startup-reasons.ts";
+import {
+  isRestartEntry,
+  RESTART_IF_STILL_OFF,
+} from "../../config/services/startup-reasons.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
 import { applyEscalationDisposition } from "../../decision/escalation.ts";
 import { sourceCommand } from "../../evidence/providers/source-command.ts";
@@ -37,7 +40,7 @@ export function gateReviewedResult(
 function howToRestore(degraded: readonly string[]): string {
   return degraded.every(isRestartEntry)
     ? "Restart OpenCode to restore auto-approval."
-    : "Fix the trusted config, and restart OpenCode if it started with the problem, to restore auto-approval.";
+    : `Fix the trusted config to restore auto-approval; ${RESTART_IF_STILL_OFF}.`;
 }
 
 function allowBlockedReason(

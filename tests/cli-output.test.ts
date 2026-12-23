@@ -451,7 +451,7 @@ audit
     const human = await cli(["doctor"]);
     expect(human.code).toBe(0);
     expect(human.stderr).toStartWith(
-      `permission-reviewer: ${DEGRADED}; automatic approval stays disabled until it is fixed\npermission-reviewer: ${NOT_JEV}\nopencode-permission-reviewer doctor`,
+      `permission-reviewer: ${DEGRADED}; automatic approval stays disabled until it is fixed; restart OpenCode if approval stays off after the fix\npermission-reviewer: ${NOT_JEV}\nopencode-permission-reviewer doctor`,
     );
     expect(human.stderr).toContain(
       `  warning:    ${NOT_JEV}\n  degraded:   ${DEGRADED}\naudit\n`,

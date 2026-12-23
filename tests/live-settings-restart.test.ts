@@ -6,6 +6,7 @@ import {
   type LiveSettingsSource,
 } from "../src/modules/config/services/live-settings-source.ts";
 import { loadResolvedConfig } from "../src/modules/config/services/loader.ts";
+import { noModelReason } from "../src/modules/config/services/startup-reasons.ts";
 import {
   DEGRADED_FILE,
   files,
@@ -242,7 +243,7 @@ test.each([
   { policyRules: [{ id: "" }] },
   { escalationReviewer: { model: "a/" } },
   { systemOneProvider: null },
-])("%j at startup clears once fixed", (raw) => {
+])("%j at startup clears once removed", (raw) => {
   write(files.globalPath, JSON.stringify(raw));
   const live = source();
   expect(live.current().configDegraded).toHaveLength(1);
@@ -266,7 +267,7 @@ const makeUnreadable = (): void => {
   mkdirSync(files.globalPath);
 };
 
-/** An invalid value of each setting read at startup only, and a valid one. */
+/** A setting, a value of it that degrades the run, and a valid one. */
 const STARTUP_ONLY: [name: string, bad: object, good: object][] = [
   ["policyRules", { policyRules: [{ id: "" }] }, { policyRules: [RULE] }],
   [
@@ -567,5 +568,109 @@ test("a file that was malformed at startup is not called malformed once it is re
   expect(live.current().configDegraded).toEqual([
     "config could not be reloaded",
     FILE_RESTART,
+  ]);
+});
+
+const PROJECT_LOST =
+  "project config file is missing or unusable since it was last read; the last good live settings stay in force";
+const noModelIn = (live: LiveSettingsSource): string | undefined =>
+  noModelReason({ configDegraded: live.current().configDegraded ?? [] });
+const loseGlobal = (): void => write(files.globalPath, "{ nope");
+
+/** A session whose unusable global file was fixed while the project file asked
+ *  for a rule, so that the settings loaded at startup are the ones asked for. */
+function settledWithProjectRule(): LiveSettingsSource {
+  loseGlobal();
+  write(files.projectPath, JSON.stringify({ policyRules: [RULE] }));
+  const live = source();
+  write(files.globalPath, "{}");
+  expect(live.current().configDegraded).toBeUndefined();
+  return live;
+}
+
+describe.each([
+  ["deleted", (): void => rmSync(files.projectPath)],
+  ["malformed", (): void => write(files.projectPath, "{ nope")],
+])("a project file %s after an unusable startup was settled", (_name, lose) => {
+  test("keeps the model reviewing, without approval", () => {
+    const live = settledWithProjectRule();
+    lose();
+    expect(live.current().configDegraded).toEqual([PROJECT_LOST]);
+    expect(noModelIn(live)).toBeUndefined();
+    write(files.globalPath, " {} ");
+    expect(live.current().configDegraded).toEqual([PROJECT_LOST]);
+  });
+
+  test("asks for the restart while the global file differs, and names both files", () => {
+    const live = settledWithProjectRule();
+    lose();
+    write(files.globalPath, '{ "variant": "high" }');
+    expect(live.current().configDegraded).toEqual([PROJECT_LOST, FILE_RESTART]);
+    expect(noModelIn(live)).toBe(`${FILE_RESTART}; ${PROJECT_LOST}.`);
+    write(files.globalPath, "{}");
+    expect(live.current().configDegraded).toEqual([PROJECT_LOST]);
+  });
+
+  test("clears once it is back as it was", () => {
+    const live = settledWithProjectRule();
+    lose();
+    live.current();
+    write(files.projectPath, JSON.stringify({ policyRules: [RULE] }));
+    expect(live.current().configDegraded).toBeUndefined();
+  });
+
+  test("still waits once the global file is broken and fixed", () => {
+    const live = settledWithProjectRule();
+    lose();
+    loseGlobal();
+    expect(noModelIn(live)).toContain("is malformed");
+    write(files.globalPath, "{}");
+    expect(live.current().configDegraded).toEqual([PROJECT_LOST]);
+  });
+});
+
+test("a project file edited before it was lost is the one that counts", () => {
+  const live = settledWithProjectRule();
+  write(files.projectPath, '{ "variant": "high", "policyRules": [] }');
+  expect(live.current().configDegraded).toEqual([FILE_RESTART]);
+  rmSync(files.projectPath);
+  expect(live.current().configDegraded).toEqual([PROJECT_LOST, FILE_RESTART]);
+});
+
+test("a project file edited while the global file was broken is the one that counts", () => {
+  const live = settledWithProjectRule();
+  loseGlobal();
+  live.current();
+  write(files.projectPath, JSON.stringify({ policyRules: [RULE, RULE] }));
+  live.current();
+  rmSync(files.projectPath);
+  live.current();
+  write(files.globalPath, "{}");
+  expect(live.current().configDegraded).toEqual([PROJECT_LOST, FILE_RESTART]);
+});
+
+test("a project rule added after the start and then deleted needs no restart", () => {
+  loseGlobal();
+  const live = source();
+  write(files.globalPath, "{}");
+  live.current();
+  write(files.projectPath, JSON.stringify({ policyRules: [RULE] }));
+  expect(live.current().configDegraded).toEqual([FILE_RESTART]);
+  rmSync(files.projectPath);
+  expect(live.current().configDegraded).toEqual([PROJECT_LOST]);
+});
+
+test("a setting settled with the project file stays settled without it", () => {
+  write(files.globalPath, JSON.stringify({ policyRules: [{ id: "" }] }));
+  write(files.projectPath, JSON.stringify({ policyRules: [RULE] }));
+  const live = source();
+  write(files.globalPath, "{}");
+  expect(live.current().configDegraded).toBeUndefined();
+  rmSync(files.projectPath);
+  expect(live.current().configDegraded).toEqual([PROJECT_LOST]);
+  write(files.globalPath, JSON.stringify({ policyRules: [RULE] }));
+  expect(live.current().configDegraded).toEqual([
+    PROJECT_LOST,
+    restartFor("policyRules"),
   ]);
 });

@@ -245,7 +245,7 @@ describe("evaluateReview", () => {
     expect(result).toEqual({
       kind: "escalate",
       reason:
-        "Automatic approval is disabled: the reviewer configuration is degraded (global config is malformed). Fix the trusted config, and restart OpenCode if it started with the problem, to restore auto-approval.",
+        "Automatic approval is disabled: the reviewer configuration is degraded (global config is malformed). Fix the trusted config to restore auto-approval; restart OpenCode if approval stays off after the fix.",
       reviewSessionID: "ses_review",
       decisionSource: "deterministic-policy",
       escalationDisposition: "manual",
@@ -255,7 +255,7 @@ describe("evaluateReview", () => {
   const POLICY_RESTART =
     "policyRules was invalid when OpenCode started; restart OpenCode to load the current config";
   const FIX =
-    "Fix the trusted config, and restart OpenCode if it started with the problem, to restore auto-approval.";
+    "Fix the trusted config to restore auto-approval; restart OpenCode if approval stays off after the fix.";
   test.each([
     [[POLICY_RESTART], "Restart OpenCode to restore auto-approval."],
     [[POLICY_RESTART, "global config is malformed"], FIX],
@@ -263,6 +263,7 @@ describe("evaluateReview", () => {
       ["1 policy rule(s) from the global config were dropped by validation"],
       FIX,
     ],
+    [["global config enforcementMode is invalid and was ignored"], FIX],
   ])(
     "%j blocks an approval and says what restores it",
     async (entries, fix) => {
@@ -318,7 +319,7 @@ describe("evaluateReview", () => {
         expect(result).toEqual({
           kind,
           reason:
-            "No model reviewed this request: global config model is invalid and was ignored. Set model to a provider/model ID in the trusted config, and restart OpenCode if it started with the invalid one.",
+            "No model reviewed this request: global config model is invalid and was ignored. Set model to a provider/model ID in the trusted config, and restart OpenCode if it started with a problem in it.",
           decisionSource: "deterministic-policy",
           escalationDisposition: escalationMode,
         });

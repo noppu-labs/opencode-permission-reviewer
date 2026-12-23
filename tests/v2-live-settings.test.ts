@@ -1,11 +1,12 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   reviewConfig,
   reviewConfigHash,
 } from "../src/adapters/opencode/v2/review-config.ts";
 import { DEFAULT_EMERGENCY_BRAKE } from "../src/kernel/emergency-brake-settings.ts";
+import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import {
   applyLive,
@@ -22,6 +23,7 @@ import {
 } from "../src/modules/config/services/live-settings-source.ts";
 import {
   loadResolvedConfig,
+  projectConfigPath,
   setGlobalConfigPathForTests,
 } from "../src/modules/config/services/loader.ts";
 import { evaluatePolicy } from "../src/modules/policy/policy-engine.ts";
@@ -169,13 +171,23 @@ interface Seen {
   shown: unknown;
 }
 
-/** The global file's text is replaced, deleted, or left while the load throws. */
+/** The global file is replaced, deleted, made unreadable, or rewritten while the
+ *  load throws. */
 type FileStep =
   | Record<string, unknown>
   | "malformed"
   | "unreadable"
   | "deleted"
   | "load-throws";
+
+/** The same for the project file. */
+interface ProjectStep {
+  projectFile: FileStep;
+}
+
+function isProjectStep(step: FileStep | ProjectStep): step is ProjectStep {
+  return typeof step === "object" && "projectFile" in step;
+}
 
 const FILE_TEXT = { malformed: "{ nope", "load-throws": "{}" } as const;
 
@@ -193,20 +205,35 @@ function seenPerModel(models: readonly string[]): Promise<Seen[]> {
   return seenPerStep(models.map((model) => ({ model })));
 }
 
-/** What an approvable request gives with the global file as each of `steps`
- *  leaves it: the first is there at startup, the others are edits of the same
- *  session. */
+/** What a request gives with the files as each of `steps` leaves them: `atStart`
+ *  and the first step are there at startup, the others are edits of the same
+ *  session. The model approves unless `result` says otherwise. */
 async function seenPerStep(
-  steps: readonly FileStep[],
-  command = "printf safe",
+  steps: readonly (FileStep | ProjectStep)[],
+  {
+    command = "printf safe",
+    atStart,
+    result,
+  }: {
+    command?: string;
+    atStart?: ProjectStep;
+    result?: ReviewExecutionResult;
+  } = {},
 ): Promise<Seen[]> {
   const directory = tempDir("v2-model-fix-");
   const path = join(directory, "global.jsonc");
+  const projectPath = projectConfigPath(directory);
+  mkdirSync(dirname(projectPath));
+  const apply = (step: FileStep | ProjectStep): void =>
+    isProjectStep(step)
+      ? applyStep(projectPath, step.projectFile)
+      : applyStep(path, step);
   const { restore } = captureWarnings();
   setGlobalConfigPathForTests(path);
   let failing = false;
   try {
-    applyStep(path, steps[0] ?? "malformed");
+    if (atStart) apply(atStart);
+    apply(steps[0] ?? "malformed");
     const load = (): ReviewerConfig => {
       if (failing) throw new Error("load failed");
       return loadResolvedConfig({}, directory);
@@ -217,9 +244,13 @@ async function seenPerStep(
       config: startup,
       liveSettings: createLiveSettingsSource(
         load,
-        [{ label: "global", path }],
+        [
+          { label: "global", path },
+          { label: "project", path: projectPath },
+        ],
         () => startup,
       ),
+      ...(result && { result }),
       emit: async (name: string, payload: unknown): Promise<void> => {
         if (name === "review.updated")
           statuses.push((payload as { status: (typeof statuses)[0] }).status);
@@ -227,7 +258,7 @@ async function seenPerStep(
     });
     const seen: Seen[] = [];
     for (const [index, step] of steps.entries()) {
-      if (index > 0) applyStep(path, step);
+      if (index > 0) apply(step);
       failing = step === "load-throws";
       const input = { ...harness.input(), metadata: { command } };
       await harness.evaluate(input);
@@ -397,6 +428,57 @@ test("a global file deleted while running still gets reviews, without approval",
   ]);
 });
 
+describe.each(["deleted", "malformed"] as const)(
+  "a project file %s after an unusable startup was settled",
+  (lost) => {
+    const [rule] = DENY_RULE.policyRules ?? [];
+    const projectFile = {
+      policyRules: [{ ...rule, when: { deletion: true } }],
+    };
+    const steps = [
+      "malformed",
+      {},
+      { projectFile: lost },
+      { variant: "high" },
+      {},
+      { projectFile },
+    ] as const;
+
+    test("still gets reviews, without approval, until the global file differs", async () => {
+      const seen = await seenPerStep(steps, { atStart: { projectFile } });
+      expect(effects(seen)).toEqual([
+        ["ask", 0],
+        ["allow", 1],
+        ["ask", 2],
+        ["ask", 2],
+        ["ask", 3],
+        ["allow", 4],
+      ]);
+      for (const { record } of seen.slice(2, -1))
+        expect(record?.reason).toContain("project config file is missing");
+      expect(seen[2]?.record?.reason).toContain("Automatic approval");
+      expect(seen[3]?.record?.reason).toContain("No model reviewed");
+    });
+
+    test("leaves a denial by the model in force", async () => {
+      const seen = await seenPerStep(steps.slice(0, 3), {
+        atStart: { projectFile },
+        result: {
+          kind: "deny",
+          reason: "no",
+          decision: decision("deny"),
+          decisionSource: "llm-reviewer",
+        },
+      });
+      expect(effects(seen)).toEqual([
+        ["ask", 0],
+        ["deny", 1],
+        ["deny", 2],
+      ]);
+    });
+  },
+);
+
 test.each([
   ["rm -rf /", "emergency-brake"],
   ["printf safe", "deterministic-policy"],
@@ -405,7 +487,7 @@ test.each([
   async (command, source) => {
     const seen = await seenPerStep(
       [{ enforcementMode: "enforce", ...DENY_RULE }, "malformed"],
-      command,
+      { command },
     );
     expect(effects(seen)).toEqual([
       ["deny", 0],
@@ -676,7 +758,7 @@ test.each([
         "1 policy rule(s) from the global config have a key other than id, source, when, effect and reason";
       expect(edited.configDegraded).toEqual([entry]);
       expect(warnings).toEqual([
-        "permission-reviewer: 1 policy rule(s) in the global config have a key other than id, source, when, effect and reason; automatic approval stays disabled until they are fixed and, if OpenCode started with them, OpenCode is restarted",
+        "permission-reviewer: 1 policy rule(s) in the global config have a key other than id, source, when, effect and reason; automatic approval stays disabled until they are fixed; restart OpenCode if approval stays off after the fix",
       ]);
       expect(route(edited)).toBe(step.running);
       const restarted = run()();
