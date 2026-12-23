@@ -122,7 +122,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     the check does not know still goes to you;
   - an edit of a repository file that only has a name like the config, such as
     `modules/opencode/permission-reviewer.jsonc`. A file that a link in the config directory leads to
-    still goes to you, and so does an edit that V2 states with a relative path;
+    still goes to you, and so do a plugin or instruction file that the global `opencode.json` lists and
+    an edit that V2 states with a relative path;
   - `webfetch` and `websearch`, and the `external_directory` request of a `read`, `glob`, `grep` or `list`
     call or of a command that only reads.
 - The question for a request that could change the global config says what matched, for example

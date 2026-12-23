@@ -525,6 +525,9 @@ name. An edit of `modules/opencode/permission-reviewer.jsonc` in a repository do
 - it has a second name (a hard link);
 - it is a project's `.opencode/permission-reviewer.jsonc`, or in a place that `OPENCODE_CONFIG` or
   `OPENCODE_CONFIG_DIR` names;
+- the global `opencode.json` lists it under `instructions`, or lists a local plugin in the same
+  package, because reviewer sessions load those files. If that config cannot be read, or an entry has
+  `{env:…}` or `{file:…}` in it, the name decides;
 - the request does not state its full path. On V2 a relative path starts at the session's working
   directory, which the request does not state, and a patch states only such names;
 - the request has more than 100 files to look up.

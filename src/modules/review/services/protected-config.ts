@@ -62,7 +62,9 @@ export function protectedConfigMatch(
   if (isReadingTool(request, context.tool)) return undefined;
   const protectedPaths = protectedPathForms(protectedPath);
   const targets = reachTargets(protectedPaths);
-  const places = { targets, named: namedPlaces(context.directories) };
+  const named = (): readonly string[] | undefined =>
+    namedPlaces(context.directories, targets);
+  const places = { targets, named };
   if (!isReadingCommand(request, context, places)) {
     const match = textMatch(request, protectedPaths, context, places);
     if (match !== undefined) return match;

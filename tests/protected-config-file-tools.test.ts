@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { touchesProtectedConfig } from "../src/modules/review/services/protected-config.ts";
+import { outsideOf } from "../src/modules/review/services/protected-config-edits.ts";
 import { linkTargetsIn } from "../src/modules/review/services/protected-config-links.ts";
 import { request } from "./helpers.ts";
 
@@ -265,19 +266,80 @@ describe("a file tool's request that hides where a file is", () => {
     expect(asks(v1Edit(join(linked, "reviewer.js")))).toBe(false);
   });
 
-  test("a patch of many files keeps the question and is read quickly", () => {
-    const paths = Array.from({ length: 240 }, (_, i) =>
+  test("a request looks up at most 100 paths", () => {
+    const paths = Array.from({ length: 101 }, (_, i) =>
       join(project, "a/".repeat(i), "reviewer.js"),
     );
-    const pending = request({
-      permission: "edit",
-      patterns: paths.map((path) => relative(project, path)),
-      metadata: { files: paths.map((filePath) => ({ filePath })) },
-      always: [],
-    });
-    const started = performance.now();
-    expect(asks(pending)).toBe(true);
-    expect(performance.now() - started).toBeLessThan(5000);
+    const patch = (files: string[]): Pending =>
+      request({
+        permission: "edit",
+        patterns: files.map((path) => relative(project, path)),
+        metadata: { files: files.map((filePath) => ({ filePath })) },
+        always: [],
+      });
+    expect(asks(patch(paths.slice(1)))).toBe(false);
+    expect(asks(patch(paths))).toBe(true);
+  });
+});
+
+describe("files that the global config lists", () => {
+  const listed = (text: string): void =>
+    writeFileSync(join(config, "opencode.jsonc"), text);
+  const plugin = (): string => join(project, "plug", "dist", "reviewer.js");
+  const rules = (): string => join(project, "stow/.config/opencode/rules.md");
+
+  beforeEach(() => {
+    mkdirSync(join(project, "plug", "dist"), { recursive: true });
+    writeFileSync(join(project, "plug", "package.json"), "{}");
+    writeFileSync(join(project, "plug", "index.js"), "");
+  });
+
+  test("are not in the way when it lists none of them", () => {
+    listed('{ "plugin": ["some-package@1.0.0"] } // no local file');
+    expect(asks(v1Edit(plugin()))).toBe(false);
+    expect(asks(v1Edit(rules()))).toBe(false);
+  });
+
+  test("the package of a plugin keeps the question", () => {
+    const file = join(project, "plug", "index.js");
+    for (const entry of [
+      JSON.stringify(file),
+      JSON.stringify(`file://${file}`),
+      JSON.stringify([relative(config, join(project, "plug")), {}]),
+      JSON.stringify({ package: file }),
+    ]) {
+      listed(`{ "plugin": [${entry}], }`);
+      expect(asks(v1Edit(plugin()))).toBe(true);
+      expect(asks(v1Edit(rules()))).toBe(false);
+    }
+  });
+
+  test("an instruction file or pattern keeps the question", () => {
+    for (const entry of [rules(), join(project, "stow/.config/**/*.md")]) {
+      listed(JSON.stringify({ instructions: [entry] }));
+      expect(asks(v1Edit(rules()))).toBe(true);
+      expect(asks(v1Edit(plugin()))).toBe(false);
+    }
+  });
+
+  test("a list that cannot be read keeps the question", () => {
+    for (const text of ['{ "plugin": [', '{ "plugin": ["{env:X}/a.js"] }']) {
+      listed(text);
+      expect(asks(v1Edit(plugin()))).toBe(true);
+    }
+  });
+});
+
+describe("a link in another directory a reviewer session loads", () => {
+  test("is followed", () => {
+    const other = join(root, "home", ".opencode");
+    mkdirSync(join(other, "agents"), { recursive: true });
+    const real = join(project, "stow/.config/opencode/x.md");
+    writeFileSync(real, "");
+    symlinkSync(real, join(other, "agents", "x.md"));
+    const outside = outsideOf({ targets: [config, other], named: () => [] });
+    expect(outside(real)).toBe(false);
+    expect(outside(join(project, "stow/.config/opencode/y.md"))).toBe(true);
   });
 });
 

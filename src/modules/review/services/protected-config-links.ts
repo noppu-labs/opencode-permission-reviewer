@@ -45,6 +45,7 @@ function visit(directory: string, walk: Walk): boolean {
   walk.left -= entries.length;
   if (walk.left < 0) return false;
   return entries.every((entry) => {
+    if (entry.name === ".git") return true;
     if (entry.isDirectory())
       return visit(walkedPart(directory, entry.name), walk);
     if (!entry.isSymbolicLink()) return true;
@@ -55,7 +56,7 @@ function visit(directory: string, walk: Walk): boolean {
 }
 
 /** The real path of every link in `directories`, at any depth and through
- *  linked directories. A file among them has none. Undefined when one of them
+ *  linked directories, but not in a `.git`. A file among them has none. Undefined when one of them
  *  cannot be read in full. */
 export function linkTargetsIn(
   directories: readonly string[],

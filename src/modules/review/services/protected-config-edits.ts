@@ -7,6 +7,7 @@ import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
 import { projectConfigPath } from "../../config/services/loader.ts";
 import { linkTargetsIn } from "./protected-config-links.ts";
+import { listedPlaces } from "./protected-config-listed.ts";
 import { physicalPath, reachesTarget } from "./protected-config-reach.ts";
 
 /** The reviewer's config of a project. */
@@ -18,20 +19,26 @@ const MAX_LOOKUPS = 100;
 /** Files and directories that must not change. */
 export interface ProtectedPlaces {
   targets: readonly string[];
-  /** Those that count only when a name in the request matched: the project's
-   *  reviewer config and the places that OpenCode's variables name. */
-  named: readonly string[];
+  /** Those that count only when a name in the request matched. Undefined when
+   *  they cannot be told. */
+  named: () => readonly string[] | undefined;
 }
 
-/** The `named` places of a session in `directories`. */
-export function namedPlaces(directories: readonly string[]): string[] {
+/** The project's reviewer config, the places that OpenCode's variables name,
+ *  and the files that the config files in all of these and in `targets` list.
+ *  Undefined when a config file cannot be read. */
+export function namedPlaces(
+  directories: readonly string[],
+  targets: readonly string[],
+): readonly string[] | undefined {
   const { OPENCODE_CONFIG, OPENCODE_CONFIG_DIR } = process.env;
-  const places = [
-    ...directories.filter((path) => isAbsolute(path)).map(projectConfigPath),
-    ...[OPENCODE_CONFIG, OPENCODE_CONFIG_DIR].filter(
-      (path) => path !== undefined && isAbsolute(path),
-    ),
-  ] as string[];
+  const stated = [OPENCODE_CONFIG, OPENCODE_CONFIG_DIR].filter(
+    (path): path is string => path !== undefined && isAbsolute(path),
+  );
+  const listed = listedPlaces([...targets, ...stated]);
+  if (listed === undefined) return undefined;
+  const projects = directories.filter((path) => isAbsolute(path));
+  const places = [...projects.map(projectConfigPath), ...stated, ...listed];
   return [...new Set(places.flatMap((path) => [path, physicalPath(path)]))];
 }
 
@@ -70,22 +77,31 @@ function hasOtherNames(path: string): boolean {
   }
 }
 
-/** Tells whether a full path is outside the protected places, looked up on
- *  disk. The links in those places are read once, when first needed. False
- *  when they cannot be read in full, or after too many different paths. */
-export function outsideOf({
+/** Every protected place and where the links in them lead, or undefined when
+ *  that cannot be read in full. */
+function allPlaces({
   targets,
   named,
-}: ProtectedPlaces): (path: string) => boolean {
+}: ProtectedPlaces): readonly string[] | undefined {
+  const more = named();
+  if (more === undefined) return undefined;
+  const places = [...targets, ...more];
+  const links = linkTargetsIn(places);
+  return links === undefined ? undefined : [...places, ...links];
+}
+
+/** Tells whether a full path is outside the protected places, looked up on
+ *  disk. Those places are read once, when first needed. False when they cannot
+ *  be read in full, or after too many different paths. */
+export function outsideOf(places: ProtectedPlaces): (path: string) => boolean {
   const answers = new Map<string, boolean>();
-  const all = [...targets, ...named];
-  let links: readonly string[] | undefined | null = null;
+  let all: readonly string[] | undefined | null = null;
   const look = (path: string): boolean => {
     if (answers.size >= MAX_LOOKUPS) return false;
-    if (links === null) links = linkTargetsIn(all);
+    if (all === null) all = allPlaces(places);
     return (
-      links !== undefined &&
-      !reachesTarget(path, [], [...all, ...links]) &&
+      all !== undefined &&
+      !reachesTarget(path, [], all) &&
       !hasOtherNames(path) &&
       !PROJECT_CONFIG.test(path) &&
       !PROJECT_CONFIG.test(physicalPath(path))

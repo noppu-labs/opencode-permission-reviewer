@@ -87,7 +87,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/review-result-gates.ts":
     "5684d5a04c7107ddf9f943689647a7c89712cf12",
   "src/modules/review/services/protected-config.ts":
-    "c9a477e0a35047156080b0e1565e7bbf9491367b",
+    "8666422deaa796dce95670f99e799e01dacf1214",
   "src/modules/review/services/protected-config-reach.ts":
     "4b33b3393b7624a9a3a6caa584a128dfc478958d",
   "src/modules/review/services/protected-config-text.ts":
@@ -111,9 +111,9 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-writes.ts":
     "93dcdaa5dd06302d8d6ed617943ff04a4f1bfea1",
   "src/modules/review/services/protected-config-edits.ts":
-    "3f34723ff5f6711cfd09127645943dcab97efc95",
+    "0c9559e9aa9a50d6c31f4a0110f542643e301f9a",
   "src/modules/review/services/protected-config-links.ts":
-    "7703e4d9c338267b2f329f62f25c1e6789d7e333",
+    "35654f8afd37d127ac2971b779eea3ee3f314562",
   "src/modules/review/services/protected-config-targets.ts":
     "c27c9b0dac24ba6c8dd35f41afb225a631bfae98",
   "src/modules/analysis/reads/command-lines.ts":
@@ -140,6 +140,8 @@ export const PINNED_BLOBS = {
     "2daa81620bb607d394bb9cfe230c07037432f69c",
   "src/modules/analysis/reads/text-forms.ts":
     "96e14fb9fbbbcabad215f49240ad24279d544003",
+  "src/modules/review/services/protected-config-listed.ts":
+    "6d4c720ee5cc4a84b94b87c6822de733bf092216",
   "src/modules/review/services/protected-config-plain-reach.ts":
     "fb226447fadcb2f2319df15eb7267f2628108d7a",
   "src/modules/analysis/brake/emergency-brake.ts":
