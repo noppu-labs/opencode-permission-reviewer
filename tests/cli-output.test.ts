@@ -18,7 +18,7 @@ function fresh(): void {
 const USAGE = `Usage:
   opencode-permission-reviewer init [--project <dir>] [--global] [--tui] [--dry-run] [--print] [--yes]
   opencode-permission-reviewer explain [--event <file>] [--project <dir>]
-  opencode-permission-reviewer doctor [--project <dir>] [--json]
+  opencode-permission-reviewer doctor [--project <dir>] [--endpoint <url>] [--binary <path>] [--json]
   opencode-permission-reviewer config print-effective [--project <dir>]
   opencode-permission-reviewer audit report [--path <file>] [--project <dir>] [--json]
   opencode-permission-reviewer script command --file <path> --host <host> [--port <port>] [--shell bash|sh]`;
@@ -339,6 +339,7 @@ version
 config
   global:     <TMP>/home/.config/opencode/permission-reviewer.jsonc  exists=no  sha256=-
   project:    <TMP>/proj/.opencode/permission-reviewer.jsonc  exists=no  sha256=-
+  options:    inline plugin options are not read here; warnings about them are on OpenCode's stderr, and on V2 in doctor --endpoint <url> --json
   model:      openai/gpt-6-luna
   mode:       observe (declarative rules audited only; reviewer auto-allow/deny remains active)
   trust:      unknown

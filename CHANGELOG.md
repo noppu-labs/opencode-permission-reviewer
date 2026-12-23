@@ -19,7 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   config file may now show warnings after you upgrade. The warnings change no setting and no decision.
   On V1, the config hash in the audit changes for a config with such a mistake.
   Invalid `policyRules` in inline options, which were dropped without a word, are counted too. A file
-  with more than 65,536 characters of JSON is not checked, and a warning says so.
+  with more than 65,536 characters of JSON is not checked, and a warning says so. `doctor` and
+  `config print-effective` show these warnings for the two files. They do not read the plugin options,
+  which `doctor` now says; [Configuration](docs/CONFIGURATION.md#config-warnings) says where to see
+  warnings about those.
 - The package ships a JSON Schema for the config file, `dist/config.schema.json`. Point `$schema` at it
   and your editor can complete and check the settings; see
   [Configuration](docs/CONFIGURATION.md#shared-reviewer-settings).
@@ -47,7 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Messages about an invalid setting name the setting and no longer print its value:
   `emergencyBrake.trustedHosts` entries (now given by position), `enforcementMode`, `escalationMode`,
   `systemOneEscalation`, `systemOneDenialReview` and `auditPath`. A message about a malformed config
-  file no longer repeats the text that the parser quotes from it.
+  file no longer repeats the text that the parser quotes from it. The message about an unknown key in
+  `systemOneProvider` leaves out a name with a digit, a space or another unusual character, or over 50
+  characters.
 - The "Missing credentials" message and `doctor` show the variable in `systemOneProvider.apiKeyEnv`
   whole only when it is plainly a name, such as `OPENAI_API_KEY`. Otherwise they show the first four
   characters, or none of a short value. The host settings in `doctor --endpoint --json` follow the
