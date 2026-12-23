@@ -14,7 +14,8 @@ import { request } from "./helpers.ts";
 
 const header = (kind: string, edge = "BEGIN"): string =>
   `-----${edge} ${kind}PRIVATE KEY${kind === "PGP " ? " BLOCK" : ""}-----`;
-/** Kinds that a file may hold and still be included. */
+/** Kinds that a piped file may hold and still be included. A redirected file
+ *  with one is blocked. */
 const KINDS = ["PGP ", "DSA ", "ENCRYPTED "];
 const KEY_PATH = ["AbCdEfGh", "1234567890", "QwErTyUiOp"].join("");
 const PATHS: string[] = ["deploy.sh", KEY_PATH];
@@ -25,7 +26,8 @@ const HELD_BACK = {
     "the content is not shown because a private key or credential may be involved",
 };
 
-const FAR_SIDE = "the redirected file is on the far side of another ssh";
+const FAR_SIDE =
+  "the redirected file is on a heredoc line that may run elsewhere";
 
 /** Text with the characters of a key body, the same in every run. */
 const BASE64 = Array.from({ length: 40 }, (_, at) =>
@@ -174,6 +176,29 @@ describe("where the redirected files are listed", () => {
     expect(alone.notes).toEqual([]);
     const beside = split((await enrich("ssh h bash <<< ls < z.sh")).text);
     expect(beside.records[0]?.redirections).toBe(1);
+  });
+
+  test("a source is listed where it is redirected last", async () => {
+    const { redirected } = split(
+      (await enrich("ssh h bash < z.sh < p.sh < z.sh")).text,
+    );
+    expect(redirected.map(({ path, times }) => [path, times])).toEqual([
+      [join(directory, "p.sh"), undefined],
+      [join(directory, "z.sh"), 2],
+    ]);
+  });
+
+  test("the note says where text is the last redirection", async () => {
+    const noteOf = async (command: string): Promise<unknown> =>
+      split((await enrich(command)).text).notes[0]?.text;
+    const last = "is text in the command, which is not listed.";
+    expect(await noteOf("ssh h bash < p.sh <<< ls")).toBe(
+      `${REDIRECTED_NOTE.text} The last redirection of call 1 ${last}`,
+    );
+    expect(
+      await noteOf("ssh h < p.sh <<E; ssh h; ssh h < p.sh <<< ls\nls\nE"),
+    ).toBe(`${REDIRECTED_NOTE.text} The last redirection of call 1, 3 ${last}`);
+    expect(await noteOf("ssh h bash <<< ls < p.sh")).toBe(REDIRECTED_NOTE.text);
   });
 
   test.each([1, 700, 900, 1200, 1600, 2400, 5000])(
@@ -344,6 +369,22 @@ describe("a private key header in a record", () => {
   });
 });
 
+test("a key that is written as the target of a redirection is not shown", async () => {
+  const key = [header("RSA "), ...LINES, header("RSA ", "END")].join("\n");
+  const parts = [key, `/x/${key}`, `$\{X:-${key}}`, LINES.join("\n") + key];
+  for (const target of [...parts, `${header("RSA ")}\n${LINES.join("\n")}`])
+    for (const command of [
+      `ssh h 'cat > .ssh/k' < "${target}"`,
+      `ssh h cat < z.sh < "${target}"`,
+      `ssh a bash <<'E'\nssh h cat < "${target}"\nE`,
+    ]) {
+      const { text, audit } = await enrich(command);
+      const all = `${text}${JSON.stringify(audit)}`;
+      expect(LINES.filter((line) => all.includes(line))).toEqual([]);
+      expect(all).toContain("[REDACTED:pem]");
+    }
+});
+
 describe("a file that is blocked for its content", () => {
   const SENSITIVE = {
     status: "blocked",
@@ -462,20 +503,15 @@ describe("a file that is blocked for its content", () => {
     );
   });
 
-  test("it counts also where a far-side file leaves it no room", async () => {
+  test("it counts also where it is only counted itself", async () => {
     await write("header", `${header("RSA ")}\n`);
-    const command =
-      "ssh h1 bash < p.sh\nautossh h bash <<E\nssh h2 bash < /etc/hosts < header\nE";
-    const shown: number[] = [];
-    let counted = 0;
-    for (let max = 1000; max < 2600; max += 5) {
-      const { text } = await enrich(command, max);
-      if (!text.includes("/etc/hosts")) continue;
-      if (text.includes("echo from-p")) shown.push(max);
-      if (text.includes("ssh_redirections_not_shown")) counted += 1;
-    }
-    expect(shown).toEqual([]);
-    expect(counted).toBeGreaterThan(0);
+    await write("body", `${LINES.join("\n")}\n`);
+    await write("big.sh", "echo hello world\n".repeat(3000));
+    const { text } = await enrich(
+      "ssh h bash < body < big.sh < header",
+      24_000,
+    );
+    expect(LINES.filter((line) => text.includes(line))).toEqual([]);
   });
 
   test("it counts also where its own entry does not fit", async () => {
@@ -483,7 +519,7 @@ describe("a file that is blocked for its content", () => {
     await write("body", `${LINES.join("\n")}\n`);
     const fits = (await enrich("ssh h1 bash < body")).text.length;
     const seen = new Set<string>();
-    for (let max = fits - 300; max < fits + 400; max += 10) {
+    for (let max = fits - 900; max < fits + 400; max += 10) {
       const { text, audit } = await enrich("ssh h1 bash < body < header", max);
       const [json = "", count = ""] = text.split("\n<");
       const [entry] = split(json).redirected;

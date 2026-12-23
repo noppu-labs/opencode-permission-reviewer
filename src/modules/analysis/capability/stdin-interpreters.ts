@@ -22,7 +22,7 @@ const NOT_FROM_STDIN: ReadonlyMap<string, RegExp> = new Map([
  *  one with a value and `-s` for inline code. */
 const PYTHON_FLAGS = /^-[bBdEiIOPqsSuvx]+$/;
 
-/** Whether `words`, one command without its wrappers, runs its stdin as code. */
+/** `words` are one command without its wrappers. */
 export function runsStdinAsCode(words: readonly ShellToken[]): boolean {
   const [first, ...args] = words;
   if (first === undefined) return false;

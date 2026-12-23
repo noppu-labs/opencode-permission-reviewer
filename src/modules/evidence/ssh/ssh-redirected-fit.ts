@@ -3,54 +3,74 @@
 import { evidenceJson } from "../../../utils/evidence-json.ts";
 import { withoutOpenEnd } from "../files/evidence-content.ts";
 import {
+  analyzeScriptContent,
+  outboundUrls,
+} from "../files/evidence-signals.ts";
+import {
   headWithin,
   omittedOnly,
   shortenedMetadata,
 } from "../files/shortened-content.ts";
-import { entryOf, type RedirectedEntry } from "./ssh-redirected-entries.ts";
+import type { RedirectedEntry } from "./ssh-redirected-entries.ts";
 import type { StdinEvidence } from "./ssh-stdin-source.ts";
 
 interface Fitted {
   entry: RedirectedEntry;
-  /** The characters left for the next source: none after a cut. */
+  /** The characters left for the next source: none after a cut to fit `room`. */
   left: number;
 }
 
+type Signals = Record<string, unknown>;
+
 /** The entry of `source`, cut where it takes more than `room` characters.
- *  `undefined` when it does not fit. The cut goes through redacted text, so it
- *  never leaves the start of a credential that redaction removes whole. */
+ *  `undefined` when it does not fit. The signals cover all that was read, also
+ *  what the cut leaves out. */
 export function fittedEntry(
   call: number,
   source: StdinEvidence,
   room: number,
 ): Fitted | undefined {
   const { content } = source;
-  if (source.path === undefined || content === undefined)
-    return within(entryOf(call, source), room);
+  if (source.path === undefined || !content)
+    return within({ kind: "ssh-redirected-stdin", call, ...source }, room);
   // Where the reader stopped, a credential may be cut already.
   const text =
     source.status === "truncated" ? withoutOpenEnd(content) : content;
+  const { outboundUrls: _urls, ...hints } = analyzeScriptContent(content);
+  const signals = { ...hints, outboundUrls: outboundUrls(text) };
   const metadata = shortenedMetadata(source);
-  const headed = (head: string): RedirectedEntry =>
-    entryOf(call, { ...metadata, content: head });
-  const marked = entryOf(
+  const entryWith = (some?: Signals, shown?: string): RedirectedEntry => ({
+    kind: "ssh-redirected-stdin",
     call,
-    { ...metadata, content: omittedOnly(content) },
-    "",
+    ...(some === undefined ? {} : { stdinSignals: some }),
+    ...(shown === undefined ? source : { ...metadata, content: shown }),
+  });
+  const omitted = omittedOnly(content);
+  const whole = text === content ? undefined : text || omitted;
+  return (
+    within(entryWith(signals, whole), room) ??
+    // Long URLs could take the place of the content.
+    cutEntry(text, room, (shown) => entryWith(signals, shown)) ??
+    cutEntry(text, room, (shown) => entryWith(hints, shown)) ??
+    asLast(within(entryWith(hints, omitted), room)) ??
+    asLast(within(entryWith(undefined, omitted), room))
   );
-  if (text === "" && content !== "") return within(marked, room);
-  const whole = within(
-    text === content ? entryOf(call, source) : headed(text),
-    room,
-  );
-  if (whole !== undefined) return whole;
-  // The signals grow with the head, so the search measures the whole entry.
-  const head = headWithin(redactedText(text) ?? "", room - 2, (value) =>
-    evidenceJson([headed(String(value))]),
-  );
-  const cut = within(head === undefined ? marked : headed(head), room);
-  return cut && { ...cut, left: 0 };
 }
+
+/** The cut goes through redacted text, so it never leaves the start of a
+ *  credential that redaction removes whole. */
+function cutEntry(
+  text: string,
+  room: number,
+  entryWith: (shown: string) => RedirectedEntry,
+): Fitted | undefined {
+  const share = within(entryWith(""), room)?.left ?? 0;
+  const head = headWithin(redactedText(text) ?? "", share, evidenceJson);
+  return head === undefined ? undefined : asLast(within(entryWith(head), room));
+}
+
+const asLast = (fitted: Fitted | undefined): Fitted | undefined =>
+  fitted && { ...fitted, left: 0 };
 
 function within(entry: RedirectedEntry, room: number): Fitted | undefined {
   const left = room - evidenceJson([entry]).length;

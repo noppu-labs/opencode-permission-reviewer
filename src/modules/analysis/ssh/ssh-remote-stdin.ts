@@ -18,18 +18,40 @@ import { passesStdin, runsStdin, segmentReader } from "./ssh-stdin-reader.ts";
 import { LITERAL_SSH_READING, readSshArguments } from "./ssh-value-options.ts";
 
 /** `reaches`: ssh sends its stdin to the far side. `undefined` when it is not
- *  known to be the command: an operand, or behind a wrapper that is not known.
- *  `runs`: the far side runs it as code. `false` only where ssh is known to
- *  drop it, `undefined` when the reading does not tell. */
+ *  known to get any: it may be an operand, or it follows a wrapper that is not
+ *  known or that may keep stdin (`xargs`). `runs`: the far side runs it as code.
+ *  `false` only where ssh is known to drop it, `undefined` when the reading does
+ *  not tell. */
 export type SshStdinUse =
   | { reaches: true; runs: true | undefined }
   | { reaches: false; runs: false }
   | { reaches: undefined; runs: undefined };
 
+const VARIABLE = /^\$(?:\w+|\{\w+\})$/;
+
+/** A variable in the place of the destination may hold options, and the next
+ *  word is the destination then. One that has a space is not. */
 export function sshStdinUse(
   words: readonly string[],
   sshIndex: number,
 ): SshStdinUse {
+  const use = readStdinUse(words, sshIndex);
+  if (use.reaches !== true || use.runs) return use;
+  const { destination = words.length } = readSshArguments(
+    words,
+    sshIndex + 1,
+    LITERAL_SSH_READING,
+  );
+  const next = words[destination + 1] ?? " ";
+  if (!VARIABLE.test(words[destination] ?? "") || /\s/.test(next)) return use;
+  const other = readStdinUse(
+    words.filter((_, at) => at !== destination),
+    sshIndex,
+  );
+  return other.runs ? other : use;
+}
+
+function readStdinUse(words: readonly string[], sshIndex: number): SshStdinUse {
   if (!isSshCommand(words, sshIndex))
     return { reaches: undefined, runs: undefined };
   const start = sshIndex + 1;

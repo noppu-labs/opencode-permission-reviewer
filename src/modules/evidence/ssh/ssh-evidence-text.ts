@@ -3,14 +3,17 @@
 import { evidenceJson } from "../../../utils/evidence-json.ts";
 import { recordOf, type SshCallEvidence } from "./ssh-call-evidence.ts";
 import { involvesPrivateKey, mayHoldPrivateKey } from "./ssh-private-key.ts";
-import { markedRecordOf, REDIRECTED_NOTE } from "./ssh-redirected-entries.ts";
+import {
+  markedRecordOf,
+  noteFor,
+  REDIRECTED_NOTE,
+} from "./ssh-redirected-entries.ts";
 import { addRedirected, distinctSources } from "./ssh-redirected-stdin.ts";
 import type { StdinFileReader } from "./ssh-stdin-files.ts";
 
-/** Reads the redirected files into `calls` and gives the text of all: the
- *  records, a note and the redirected sources, and after them the number
- *  of redirections left out. Those get only the room that the records leave,
- *  so they never shorten a record. */
+/** Reads the redirected files into `calls`. The note and the sources get only
+ *  the room that the records leave, so they never shorten a record. The line
+ *  with the number left out is added on top of `maxChars`. */
 export async function readRedirectedAndRender(
   calls: SshCallEvidence[],
   command: string,
@@ -21,7 +24,7 @@ export async function readRedirectedAndRender(
   const base = evidenceJson(records);
   const sources = calls.flatMap(distinctSources);
   if (sources.length === 0) return bounded(base, maxChars);
-  const marked = [...calls.map(markedRecordOf), REDIRECTED_NOTE];
+  const marked = [...calls.map(markedRecordOf), noteFor(calls)];
   // Saves a second serialization when there is no room: `base` gives the same.
   const head = base.length < maxChars ? evidenceJson(marked) : base;
   // The redaction of a key that a record holds in part runs to the end of the
