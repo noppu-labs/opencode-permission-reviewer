@@ -407,7 +407,8 @@ request's `workdir` is tried as well as the session directory, so a session at a
 Files named by `git restore`, `git checkout`, `git rm`, `git mv` and `patch` (its original file,
 `-o` and `-r`) are checked the same way, after `git -C` and `patch -d` are applied, but only from the
 directory the command starts in: the request's `workdir`, or the session directory when it has none.
-So `cd .. && git restore AGENTS.md` in a subdirectory of a repository is left to the reviewer model.
+So `cd .. && git restore AGENTS.md` is left to the reviewer model when it leads from a subdirectory to
+the repository's own file, and goes to you when it leads to `~/AGENTS.md`.
 This check adds nothing to the action class. A form that leaves the file alone is not a write:
 `git restore --staged` without `--worktree`, `git rm --cached`, a dry run, or `git checkout -b`.
 
