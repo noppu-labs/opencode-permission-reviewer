@@ -212,13 +212,14 @@ expressions, and symlinks escaping approved roots are excluded.
 Files that a redirection gives to ssh (`ssh host bash < deploy.sh`) are listed after the records of the
 ssh calls, by path and without their content. The status says what was found at that path on this
 machine at review time: `present`, `missing`, `blocked` (a sensitive path, or one outside the approved
-roots), `unavailable` (not a regular file, or the lookup failed) or `unresolved` (the path or the working
-directory is not known). No file is opened. The reviewer cannot tell which of several files ssh gets, or
-whether this ssh runs on another machine (as in a heredoc for a remote shell), and the evidence says so.
-A redirection is also listed where ssh may be an operand (`grep ssh hosts < hosts`), but not when ssh does
-not use its stdin (`-n`). The list gets the space that the records leave, up to 4,000 characters and 32 files,
-and the number of the others is given at the end. With a private key marker in the command they are only
-counted. The audit keeps the listed files, with credentials in the paths redacted.
+roots), `unavailable` (not a regular file, or the lookup failed) or `unresolved` (the path or the
+working directory is not known). No file is opened. The reviewer cannot tell which of several files ssh
+gets, or whether this ssh runs on another machine (as in a heredoc for a remote shell), and the
+evidence says so. A redirection is also listed where ssh may be an operand (`grep ssh hosts < hosts`),
+but not when ssh does not use its stdin (`-n`). The list gets the space that the records leave, up to
+4,000 characters and 32 files, and the number of the others is given at the end. With a private key
+marker in the command they are only counted. The audit keeps the listed files, with credentials in the
+paths redacted.
 
 The `executesStdin` signal says that the remote side runs what may arrive on ssh's stdin. It needs
 something that may supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a
@@ -261,13 +262,14 @@ the remote command or in the target of a redirection, and also with `-n`
 `&` in it: the command is read only up to that character, so the signal is not set in
 ``ssh h bash 2> `mktemp -t x | head -1` ``.
 
-An unquoted `$(...)` in the local command is not always read. Before ssh it loses the pipe
-(`cat p.sh | env X=$(y) ssh h bash`). In the host, the record shows no remote command, so one that counts
-only because it ends in an interpreter and `-` is not marked (`ssh $(cat host) 'cat x | python3 -'`). In
-the value of an option it leaves no record (`ssh -i $(pwd)/key h bash`). In the target of a redirection,
-the word after it may belong to the target or to the remote command, and the signal is set when it would
-be for any reading. With more than three such words it is always set. The work for one command is limited too: when
-variables leave many readings of a very long ssh command, the signal is set without reading them all.
+An unquoted `$(...)` in the local command is not always read. Before ssh it loses the pipe (`cat p.sh |
+env X=$(y) ssh h bash`). In the host, the record shows no remote command, so one that counts only
+because it ends in an interpreter and `-` is not marked (`ssh $(cat host) 'cat x | python3 -'`). In the
+value of an option it leaves no record (`ssh -i $(pwd)/key h bash`). In the target of a redirection,
+the word after it may belong to the target or to the remote command, and the signal is set when it
+would be for any reading. With more than three such words it is always set. The work for one command is
+limited too: when variables leave many readings of a very long ssh command, the signal is set without
+reading them all.
 
 ### Verified remote shell scripts
 
