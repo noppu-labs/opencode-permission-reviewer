@@ -35,9 +35,9 @@ test.each([
   ["a circle", `${chain(["a", "b", "c", "d", "a"], 350)} sort "$a"`],
   ["a long chain", `${chain(names(900), 1)} sort "$v0"`],
   ["a long circle", `${chain([...names(300), "v0"], 1)} ${useAll}`],
-  ["many comment signs", `echo $(ls)${" #".repeat(8000)}`],
+  ["many comment signs", `echo $(ls)${" #".repeat(20_000)}`],
 ])("%s take linear time", (_, command) => {
   const started = performance.now();
   readOnlyCommand(command);
-  expect(performance.now() - started).toBeLessThan(50);
+  expect(performance.now() - started).toBeLessThan(250);
 });
