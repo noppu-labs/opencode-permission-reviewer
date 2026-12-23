@@ -1,17 +1,25 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { evidenceJson } from "../../../utils/evidence-json.ts";
+import { newRemoteReads } from "../../analysis/ssh/ssh-remote-reads.ts";
 import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import { type FileEvidence, sha256 } from "../files/file-evidence.ts";
 import { startDirectoryFor } from "../files/shell-workdir.ts";
 import { startSegments } from "../files/start-segments.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
 import { sourceCommand } from "../providers/source-command.ts";
+import { sshCalls } from "./ssh-call.ts";
+import { type CallStdin, callStdin } from "./ssh-call-stdin.ts";
 import {
   findSshIndex,
   parseSsh,
   type SshInvocation,
 } from "./ssh-command-segments.ts";
 import { sshRecord } from "./ssh-record.ts";
+import {
+  type RedirectedFile,
+  type RedirectedPath,
+  redirectedSection,
+} from "./ssh-redirected-files.ts";
 import {
   deterministicDenial,
   earlierSegments,
@@ -26,6 +34,10 @@ export interface SshAuditSummary {
   stdinSource?: string;
   stdinStatus?: string;
   stdinReason?: string;
+  /** Set with a redirected file: whether the far side may run it. */
+  executesStdin?: boolean;
+  /** The redirected files that the evidence lists for this ssh. */
+  redirectedFiles?: RedirectedFile[];
 }
 
 export interface SshEnrichmentResult {
@@ -56,6 +68,9 @@ export async function enrichSshEvidence(
   const records: Array<Record<string, unknown>> = [];
   const audit: SshAuditSummary[] = [];
   const preflightDenials: string[] = [];
+  const callAt = sshCalls(segments);
+  const reads = newRemoteReads();
+  const redirected: RedirectedPath[] = [];
 
   for (const [segmentIndex, segment] of segments.entries()) {
     const parsed = sshInvocation(segment.tokens);
@@ -71,16 +86,34 @@ export async function enrichSshEvidence(
       found === undefined ? [] : earlierSegments(segments, found.index),
     );
     if (denial) preflightDenials.push(denial);
-    records.push(
-      sshRecord(parsed, segment.preceding, stdin, remoteCommandSha256),
+    const input = callStdin(
+      callAt.get(segmentIndex),
+      parsed.remoteCommand,
+      segment.preceding,
+      reads,
     );
-    audit.push(auditEntry(parsed, stdin, remoteCommandSha256));
+    records.push(
+      sshRecord(
+        parsed,
+        segment.preceding,
+        stdin,
+        remoteCommandSha256,
+        input.executes,
+      ),
+    );
+    audit.push(auditEntry(parsed, stdin, remoteCommandSha256, input));
+    const call = records.length;
+    redirected.push(...input.files.map((path) => ({ call, path, segment })));
   }
 
   if (records.length === 0) return { text: "", audit: [] };
+  const section = await redirectedSection(redirected, command, scope);
   return {
-    text: `SSH_ANALYSIS\n${boundedRecords(records, maxChars)}`,
-    audit,
+    text: `SSH_ANALYSIS\n${boundedRecords(records, maxChars)}${section.text}`,
+    audit: audit.map((entry, index) => ({
+      ...entry,
+      ...section.audit.get(index + 1),
+    })),
     ...(preflightDenials.length === 0
       ? {}
       : { preflightDenial: preflightDenials.join(" ") }),
@@ -101,6 +134,7 @@ function auditEntry(
   parsed: SshInvocation,
   stdin: FileEvidence | undefined,
   remoteCommandSha256: string | undefined,
+  { executes, files }: CallStdin,
 ): SshAuditSummary {
   return {
     destination: parsed.destination,
@@ -110,6 +144,7 @@ function auditEntry(
       ? {}
       : { stdinSource: stdin.path, stdinStatus: stdin.status }),
     ...(stdin?.reason === undefined ? {} : { stdinReason: stdin.reason }),
+    ...(files.length === 0 ? {} : { executesStdin: executes }),
   };
 }
 

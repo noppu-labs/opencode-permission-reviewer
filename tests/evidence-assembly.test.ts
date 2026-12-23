@@ -10,6 +10,7 @@ import {
   buildIntentHistory,
   buildTranscript,
 } from "../src/modules/context/services/prompt/context.ts";
+import { enrichSshEvidence } from "../src/modules/evidence/ssh/ssh-evidence.ts";
 import { CURRENT, PARENT } from "./evidence-assembly-fakes.ts";
 import { assemble, delegatedSessions } from "./evidence-assembly-fixtures.ts";
 import {
@@ -412,5 +413,50 @@ describe("pending permission redaction", () => {
     expect(
       pendingPermissionSection(split.request, DEFAULT_CONFIG).text,
     ).not.toContain(KEY_BODY);
+  });
+});
+
+describe("the files redirected into ssh and the total limit", () => {
+  const hosts = Array.from({ length: 28 }, (_, at) => at);
+  const ssh = (operator: string): string =>
+    hosts
+      .map((at) => `ssh h${at} bash ${operator} scripts/deploy-part-${at}.sh`)
+      .join("; ");
+  const cappedEnrichment = "x".repeat(DEFAULT_CONFIG.maxEnrichmentChars);
+
+  async function evidenceOf(command: string): Promise<string> {
+    const pending = request({ metadata: { command } });
+    const { text, audit } = await enrichSshEvidence(
+      pending,
+      "/repo",
+      "/repo",
+      DEFAULT_CONFIG.maxEnrichmentChars,
+    );
+    const { envelope, config } = await assemble(pending, {
+      fragments: [
+        ["ssh", { kind: "ssh", text, audit }],
+        ["local", { kind: "local_script", text: cappedEnrichment }],
+      ],
+    } as never);
+    const transcript = "t".repeat(DEFAULT_CONFIG.maxContextChars * 2);
+    return buildEvidenceResult({ ...envelope, transcript }, config).text;
+  }
+
+  test("the list takes no room from the other evidence", async () => {
+    const without = await evidenceOf(ssh(">"));
+    const files = await evidenceOf(ssh("<"));
+    const kept = (text: string): number =>
+      text.split("RECENT_TRANSCRIPT\n")[1]?.length ?? 0;
+    expect(files).toContain("SSH_REDIRECTED_FILES");
+    expect(kept(files)).toBeGreaterThanOrEqual(kept(without));
+    expect(files.length - without.length).toBe(2_000);
+  });
+
+  test("a counted file alone gets the same room", async () => {
+    const marker = ["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ");
+    const files = await evidenceOf(`grep '${marker}' f; ${ssh("<")}`);
+    const without = await evidenceOf(`grep '${marker}' f; ${ssh(">")}`);
+    expect(files).toContain('_not_listed count="28"');
+    expect(files.length - without.length).toBe(2_000);
   });
 });

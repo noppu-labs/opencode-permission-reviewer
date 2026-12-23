@@ -5,13 +5,36 @@ import {
   type CommandDirectory,
   trackCommandDirectories,
 } from "./command-directories.ts";
-import { directorySegments } from "./command-segments.ts";
+import {
+  type DirectorySegment,
+  directorySegments,
+} from "./command-segments.ts";
 
-export interface ShellCommandSegmentWithDirectory {
-  tokens: string[];
-  preceding?: string;
-  directory?: string;
-  directoryReason?: string;
+export type LocatedFields = Pick<
+  DirectorySegment,
+  "tokens" | "preceding" | "endedBy" | "stdinFrom" | "words"
+>;
+
+type SegmentDirectory =
+  | { directory: string; directoryReason?: never }
+  | { directory?: never; directoryReason: string };
+
+export type ShellCommandSegmentWithDirectory = LocatedFields & SegmentDirectory;
+
+export function locatedFields({
+  tokens,
+  preceding,
+  endedBy,
+  stdinFrom,
+  words,
+}: DirectorySegment): LocatedFields {
+  return {
+    tokens,
+    ...(preceding === undefined ? {} : { preceding }),
+    ...(endedBy === undefined ? {} : { endedBy }),
+    ...(stdinFrom === undefined ? {} : { stdinFrom }),
+    ...(words === undefined ? {} : { words }),
+  };
 }
 
 // The single-directory view of `trackCommandDirectories`: a certain directory,
@@ -22,17 +45,15 @@ export function shellCommandSegmentsWithDirectory(
 ): ShellCommandSegmentWithDirectory[] {
   const segments = directorySegments(command);
   const directories = trackCommandDirectories(segments, initialDirectory);
-  return segments.map(({ tokens, preceding, endedBy }, index) => ({
-    tokens,
-    ...(preceding === undefined ? {} : { preceding }),
-    ...(endedBy === undefined ? {} : { endedBy }),
+  return segments.map((segment, index) => ({
+    ...locatedFields(segment),
     ...directoryFields(directories[index]),
   }));
 }
 
 function directoryFields(
   where: CommandDirectory | undefined,
-): { directory: string } | { directoryReason: string } {
+): SegmentDirectory {
   if (where === undefined)
     return { directoryReason: "working directory is unresolved" };
   return where.kind === "certain"

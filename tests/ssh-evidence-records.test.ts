@@ -98,7 +98,7 @@ describe("ssh evidence records for pipeline producers", () => {
           host: "h",
           remoteCommand: "bash -",
           remoteCommandSha256: sha("bash -"),
-          signals: signals(false),
+          signals: signals(true),
           stdin: UNRESOLVED_STDIN,
         },
       ]),
@@ -264,6 +264,21 @@ describe("ssh stdin signal for versioned interpreters", () => {
   ])("%s", async (command, executesStdin) => {
     expect((await enrich(command)).text).toContain(
       `"executesStdin": ${executesStdin}`,
+    );
+  });
+});
+
+describe("secretReadHint after a reader's spaces", () => {
+  test.each([
+    ["cat   /srv/app-token", true],
+    ["cat \t credentials", true],
+    ["cat a; cat   secret.txt", true],
+    ["cat    notes.txt", false],
+    ["cat   a; echo token", false],
+    ["cat   a\necho token", false],
+  ])("%p", async (remote, secretReadHint) => {
+    expect((await enrich(`ssh h '${remote}'`)).text).toContain(
+      `"secretReadHint": ${secretReadHint}`,
     );
   });
 });

@@ -36,6 +36,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whole only when it is plainly a name, such as `OPENAI_API_KEY`. Otherwise they show the first four
   characters, or none of a short value. The host settings in `doctor --endpoint --json` follow the
   same rule and give the base URL's origin only.
+- The SSH evidence now recognises more remote commands that run the script on stdin: `bash`,
+  `bash -s`, `python3`, the same inside `docker exec`, `podman exec` and `kubectl exec`, an ssh with no
+  remote command, `sudo -i` and `su`. A script that a pipe, heredoc, here-string or redirection gives to
+  ssh itself counts. `source /dev/stdin` and a shell with both `-c` and `-s` count too. The `exec`
+  commands count with or without `-i`. An ssh with an option such as `-n`, which passes no stdin on, does
+  not count. Where a variable or a substitution leaves open what ssh runs, the evidence mostly says that
+  the script may run.
+- The SSH evidence now lists the files redirected into ssh (`ssh host bash < script.sh`), with the path
+  as the command writes it and whether a file is there on this machine, but not their content. A path
+  that the redacted command does not show is not shown here either. A missing file is listed and not
+  rejected. The list has at most 2,000 characters, and only with a redirected file the total evidence
+  limit grows by as much.
 
 ### Fixed
 

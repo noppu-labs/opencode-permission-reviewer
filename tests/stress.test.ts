@@ -21,6 +21,7 @@ import {
   encodeUiStatus,
 } from "../src/modules/status/models/ui-protocol.ts";
 import { ReviewUiState } from "../src/modules/status/services/ui-state.ts";
+import { redactSecrets } from "../src/utils/redact.ts";
 import { decision, defined, MockClient, request, runtime } from "./helpers.ts";
 
 const execFileAsync = promisify(execFile);
@@ -409,6 +410,13 @@ describe("stress and adversarial robustness", () => {
     lexSegments(command);
     expect(Date.now() - started).toBeLessThan(LINEAR_TIME_LIMIT_MS);
   }, 60_000);
+
+  test("redacts long words with a URL scheme and many colons in linear time", () => {
+    const word = `${"a-".repeat(250)}://${":".repeat(500)} `;
+    const start = performance.now();
+    expect(redactSecrets(word.repeat(100))).toBe(word.repeat(100));
+    expect(performance.now() - start).toBeLessThan(LINEAR_TIME_LIMIT_MS);
+  });
 
   test("lexes double parentheses holding heredocs well past the input cap in linear time", () => {
     const unit =

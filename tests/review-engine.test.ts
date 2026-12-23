@@ -573,6 +573,38 @@ describe("evaluateReview", () => {
     });
   });
 
+  test.each([
+    [true, "present", true],
+    [false, "present", false],
+    [true, "missing", false],
+    [true, "blocked", false],
+  ] as const)(
+    "a redirected file, executesStdin %p and %s: script guidance %p",
+    async (executesStdin, status, expected) => {
+      const command = "ssh host.invalid bash < b";
+      const pending = request({ metadata: { command }, patterns: [command] });
+      const result = await evaluateReview(
+        pending,
+        DEFAULT_CONFIG,
+        loggedPorts([], {
+          envelope: {
+            sshAudit: [
+              {
+                destination: "host.invalid",
+                executesStdin,
+                redirectedFiles: [{ path: "/w/b", status }],
+              },
+            ],
+          },
+          review: { kind: "escalate", reason: "needs a look" },
+        }),
+      );
+      expect(result.reason.includes("stage its exact bytes locally")).toBe(
+        expected,
+      );
+    },
+  );
+
   test("an allow is never given the script guidance", async () => {
     const pending = request({
       metadata: { command: "ssh host.invalid 'bash -s'" },

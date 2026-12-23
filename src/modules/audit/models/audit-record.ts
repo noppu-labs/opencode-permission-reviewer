@@ -16,6 +16,7 @@ import type {
   SystemOneScores,
 } from "../../../kernel/review-result.ts";
 import type { ActorProfile } from "../../../kernel/reviewer-config.ts";
+import type { RedirectedFile } from "../../evidence/ssh/ssh-redirected-files.ts";
 
 export interface ReviewAuditRecord {
   /**
@@ -133,6 +134,9 @@ export interface ReviewAuditRecord {
     stdinSource?: string;
     stdinStatus?: string;
     stdinReason?: string;
+    /** Set with a redirected file: whether the far side may run it. */
+    executesStdin?: boolean;
+    redirectedFiles?: RedirectedFile[];
   }>;
   /** Additive capability snapshot for audit (observe-only). */
   capability?: {

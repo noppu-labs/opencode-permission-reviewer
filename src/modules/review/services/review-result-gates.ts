@@ -92,6 +92,11 @@ function needsScriptGuidance(
           entry.stdinStatus ?? "",
         ),
       ) ||
+      envelope.sshAudit.some(
+        ({ executesStdin, redirectedFiles }) =>
+          executesStdin &&
+          redirectedFiles?.some(({ status }) => status === "present"),
+      ) ||
       /(?:(?:script|guion).{0,120}(?:truncat|truncad|unavailable|incomplet|not inspect|no.{0,20}inspeccion)|(?:truncat|truncad|incomplet).{0,120}(?:script|guion))/i.test(
         disposed.reason,
       ))

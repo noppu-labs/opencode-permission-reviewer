@@ -135,9 +135,10 @@ const RULES: ReadonlyArray<Rule> = [
   },
   // Credentials embedded in a URL userinfo component. A password is optional:
   // token-as-username URLs are credentials too, while SCP-style git@host paths
-  // have no URL scheme and stay untouched.
+  // have no URL scheme and stay untouched. The user part takes the `:password`
+  // too: a group of its own for it would only cost time.
   {
-    re: /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@[\]]+)(?::[^\s/@[\]]*)?@/gi,
+    re: /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@[\]]+@/gi,
     replace: (_m: string, g: string[]) => `${g[0] ?? ""}${REDACT("userinfo")}@`,
   },
   // Auth-scheme prefixes (Bearer / Basic / Token) followed by a token.

@@ -210,6 +210,19 @@ describe("ssh", () => {
       expect(result.preflightDenial).toBeUndefined();
       expect(result.text).not.toContain("ROOT_P");
       expect(result.audit[0]?.stdinStatus).toBe("unavailable");
+
+      const redirected = await enrichSshEvidence(
+        req("ssh host python3 < p.py", workdir),
+        fx.dir,
+        fx.dir,
+        8000,
+        start,
+      );
+      expect(redirected.text).toContain('"executesStdin": true');
+      expect(redirected.text).not.toContain("ROOT_P");
+      expect(redirected.audit[0]?.redirectedFiles).toMatchObject([
+        { path: "p.py", status: "unresolved" },
+      ]);
     },
   );
 });

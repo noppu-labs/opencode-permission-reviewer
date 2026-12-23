@@ -34,7 +34,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/capability-section.ts":
     "c8e4bee049460fa0130424e76ff1cf8653824bf0",
   "src/modules/context/services/evidence-layout.ts":
-    "81d44aeb010f81c98c9817444996483d92d6b82d",
+    "ae9c6b9d14a6f8602559df8dd14f9febb590ec91",
   "src/modules/context/services/intent-history.ts":
     "38cdd5e0c4a9c59e17f492731fba53161604f012",
   "src/modules/context/services/message-summary.ts":
@@ -85,7 +85,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/review-engine.ts":
     "5eb9f76ae61857209aa969a2cf603163c7605a19",
   "src/modules/review/services/review-result-gates.ts":
-    "d9fef32d812ba90ee99ea570412eddd5fb8fc690",
+    "39065005c24e184bf47e2a5ceaf4483561e52649",
   "src/modules/review/services/protected-config.ts":
     "8087a02cee71741f40e1274008f0b81a06a23b2b",
   "src/modules/review/services/protected-config-reach.ts":
@@ -156,7 +156,7 @@ export const PINNED_BLOBS = {
     "30c8898cdc53a467422f0e0341a466ffff6246a5",
   "src/modules/analysis/walk/gnu-long-option-tables.ts":
     "1f476b7a4e329b0096eaaf07ee6079ea4be280ec",
-  "src/utils/redact.ts": "4d4f9e3f823f62155da428a93d1d47177f45edde",
+  "src/utils/redact.ts": "ea827cf576539dd74df976120fc08abb89becc5f",
   "src/utils/evidence-json.ts": "45381827aad167ddace54a518d637a2d4d916e60",
   "src/utils/redaction-hides-part.ts":
     "0ddbff1844abb3a687e989229d0cbcfd24b613fe",
@@ -228,7 +228,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-pair-text.ts":
     "30c850d6ac27dea8955cb5ac31e1539fd32d1400",
   "src/modules/analysis/ssh/ssh-value-options.ts":
-    "019a1adcb3840b41cbc8415b833afffbe53279df",
+    "3a0351e20646266283e13b3dbcb67203a0ecc7ea",
   "src/modules/analysis/walk/watch-command.ts":
     "5091cdd9eefd7b2a5a5256f74dcc1220ca7c0959",
   "src/modules/analysis/capability/heredoc/heredoc-extractor.ts":
@@ -342,7 +342,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/heredoc/heredoc-string-bodies.ts":
     "d9f59e88cb2e70259a7a819c603943c66dd190ab",
   "src/modules/analysis/walk/command-segments.ts":
-    "86a623060892e81ad6d3908c29da7b56462e843e",
+    "7be01ae549c25be85d45e7fa85030ceb50d35b66",
   "src/modules/analysis/shell/shell-substitution-arithmetic.ts":
     "c999a306376d875de0baac214c79edcd844602de",
   "src/modules/analysis/shell/shell-substitution-expansion.ts":

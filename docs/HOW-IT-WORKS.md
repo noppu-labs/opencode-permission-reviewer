@@ -209,6 +209,58 @@ secret, and stdin signals, plus bounded stdin content for the common `cat script
 pattern. Sensitive paths, credential-like literal content, binary files, unresolved shell
 expressions, and symlinks escaping approved roots are excluded.
 
+Files that a redirection gives to ssh (`ssh host bash < deploy.sh`) are listed after the records of the
+ssh calls, by path and without their content. No file is opened. The status is what this machine has at
+that path at review time: `present`, `missing`, `blocked` (a sensitive path, or an existing one outside
+the approved roots), `unavailable` (not a regular file, or the lookup failed) or `unresolved`. The last
+one means that the working directory is not known, or that the path leads into `/dev` or `/proc`, starts
+with `=`, has 1,024 bytes or more, or holds anything but letters, digits, spaces and
+`._-/+@%,=:`. A link to an open descriptor may also be `unavailable` or `missing`. The evidence says
+that the file an ssh gets depends on the shell and on the machine. A redirection is also listed where
+ssh may be an operand (`grep ssh hosts < hosts`), but not when ssh does not use its stdin (`-n`).
+
+The path is given as the command writes it, relative to the directory of the shell at that redirection
+(`env -C sub ssh host bash < p.sh` opens `p.sh`, not `sub/p.sh`). It is `<not shown>`, in the audit too,
+when the redacted command does not hold the same text (a credential, or a name in several quoted parts),
+when it holds an option or anything but letters, digits, spaces, `._-/+@%,~*[]` and `$NAME`, and when the
+command has more than 1,024 characters without a space. A line break or a tab is no space here, so a long
+base64 block hides the names, and each of these counts as two characters, as do quotes and backslashes.
+The list has at most 2,000 characters, on top of the other evidence limits. Files that do not fit are
+counted, and so are all files when the command holds a private key marker.
+
+The `executesStdin` signal says that the remote side runs what may arrive on ssh's stdin. It needs
+something that may supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a
+here-string, a process substitution or a copied descriptor (`<&3`). It is set for:
+
+- a shell, Python, Node, Ruby or Perl that has no script of its own (`bash`, `bash -s`, `python3 -`),
+  `source /dev/stdin`, and a shell with both `-c` and `-s`;
+- a shell that starts without a command: an ssh with no remote command, `sudo -i`, `sudo -s` or `su`;
+- any of these after `sudo` and similar wrappers, in an ssh inside the remote command, or in
+  `docker exec`, `podman exec` and `kubectl exec`, with or without `-i`;
+- a command that is itself a variable (`ssh h '$CMD'`).
+
+It is not set when another command or a redirection inside the remote command supplies the
+interpreter's stdin (`cat x | bash`, but `cat x | python3 -` does set it), or when ssh does not pass its
+stdin on: with `-n`, `-f`, `-N`, `-G`, `-V`, `-O` or `-Q`, or the `-o` settings `StdinNull`,
+`ForkAfterAuthentication` and `SessionType=none`. When the analysis cannot tell, it looks at the end of
+the remote command only: an interpreter and `-` set the signal (`docker exec $OPTS app python -`), and
+anything else does not.
+
+What a variable or a substitution holds is not known. In the place of the host it may hold options, so
+in `ssh $OPTS $KEY h bash` the signal is set when it would be for any reading, and only an option that is
+written out turns it off (`ssh -v$OPTS h bash` sets it). A backtick substitution or a quoted `"$(cmd)"`
+among ssh's options or in its host leaves the place of the host open, and then the signal is mostly set
+whatever the remote command is.
+
+The analysis reads text only, so a missing signal does not prove that the remote side ignores its
+stdin. Among the forms it does not read are a nested command string with several commands
+(`sh -c 'cd /srv && bash'`), a pipe or a redirection into a group or loop around ssh
+(`cat p.sh | (ssh h bash)`), a redirection that an earlier `exec` makes (`exec < p.sh; ssh h bash`), a
+substitution between a pipe and ssh (`cat p.sh | env X=$(y) ssh h bash`), and a `|`, `;` or `&` inside
+backticks (``ssh h bash 2> `mktemp -t x | head -1` ``). With an unquoted `$(...)` in the value of an
+option before the host there is no record at all (`ssh -i $(pwd)/key h bash`). The other way round, the
+lines of a heredoc that no shell runs (`cat > f <<E`) get records as if they ran.
+
 ### Verified remote shell scripts
 
 Verified remote shell scripts have an opt-in command form. Stage the exact script locally inside
@@ -377,5 +429,6 @@ The only deterministic SSH preflight rejection is an executable stdin file that 
 exist after a 100 ms recheck, when no earlier command in the line other than `cd` could have created
 it. A command that is only a redirection does not count. When one could, the stdin record still reports the file as missing and the reviewer decides. A
 `~` source or a `cat -` input is reported as unresolved, not looked up under the working directory.
+A missing file that is redirected into ssh (`ssh host bash < script`) is listed and not rejected.
 The primary agent gets an actionable instruction to create the file and retry. Every other SSH
 case (sensitive, binary, blocked, or truncated evidence) remains a reviewer decision.
