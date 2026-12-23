@@ -329,6 +329,32 @@ The directory follows `cd` and `pushd` through conditions, loops, braces and pip
 command text cannot tell which directory a later command runs in (a function, `eval` or `source`,
 a here-document after a `cd`), its relative paths are reported as unresolved instead of being read
 from a guessed directory.
+
+How a `..` in a path is read:
+
+- After a symbolic link it leaves the folder the link points to, as when the shell opens the file:
+  with `link -> deep/er`, `bash link/../p.sh` shows `deep/p.sh`, and the root checks apply to that
+  file. `cd link/..` works on the text of the path.
+- After a missing folder the file is unavailable. The missing names of a working directory that does
+  not exist yet count as ordinary folders, so after `mkdir -p build && cd build`,
+  `bash ../configure.sh` is shown.
+- `node` resolves the path as text from its real working directory, so neither rule applies to its
+  scripts. The same holds for a path that ends in `/` or `/.` and is run by `bun`.
+- `bun`, `deno` and `tsx` may do either with other paths. When the two readings lead to different
+  files, neither is shown. A name that leads to no folder is dropped as in text, so
+  `bun missing/../p.js` shows `p.js`.
+- On Windows every path is resolved as text before a link is followed, and the search for
+  `package.json` goes up the path as given.
+
+Links and folders are read as they are on disk at review time. When the command itself first replaces
+or creates a link, as in `ln -s deep/er new && cd new && bash ../p.sh`, or creates the folder that a
+link leads to, the evidence can show another file than the one that runs.
+
+The search for the nearest `package.json` looks in at most 8 directories: the real directory and the
+ones above it. Behind a link to a deeper folder it can end before npm's search does, and then reports
+that no manifest was found. The session directory and the ones above it are taken as given, also when
+one is a link.
+
 When the shell request states a `workdir`, that directory (followed to its real path) is where the
 command starts, and relative paths in script, ssh, package-script and Git evidence resolve from it.
 A `workdir` that is not an existing directory leaves relative paths unresolved (an absolute path is

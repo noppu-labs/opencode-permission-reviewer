@@ -46,6 +46,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A project policy rule without a `source`, or with an unknown one, is no longer reported as dropped.
   It was never dropped: project rules get `source: "project"` when the config is loaded. An `allow` rule
   from a project still has no effect.
+- Evidence files are opened as the shell opens them when a path has `..` after a symbolic link. With
+  `link -> deep/er`, `bash link/../p.sh` and `cd link && bash ../p.sh` run `deep/p.sh`, and the evidence
+  showed `p.sh`. It now shows `deep/p.sh` under its own path. This covers local scripts, files piped to
+  `ssh`, verified ssh scripts and `script command`. After `cd link`, the nearest `package.json` is
+  searched for above the real directory, as npm, pnpm and Bun do.
+- A path with `..` after a folder that does not exist, or one that uses a file as a folder, is
+  reported as unavailable instead of showing a file the shell cannot open. That also holds when an
+  earlier command creates the folder, as in `mkdir -p new && bash new/../p.sh`, which does run. For
+  a file piped to `ssh`, both get the existing "does not exist" denial, unless an earlier command
+  may create the file. Only the path itself counts: after `mkdir -p build && cd build`, `bash
+  ../configure.sh` is still shown. Scripts run by `node`, `bun`, `deno` and `tsx` are still shown
+  too, because `node` and `bun` read such a path as text.
+- `node` resolves a script path as text from its real working directory, and the evidence now does the
+  same for it. `bun`, `deno` and `tsx` may open another file than the shell would, so their script is
+  reported as unavailable when the two readings lead to different files. A script path that ends in
+  `/` or `/.` is still shown for `node` and `bun`, which run the file before that end, and for `deno`
+  and `tsx` when the two readings agree.
+- On Windows these paths are resolved as text, as before.
 
 ## [3.11.0] - 2026-12-22
 
