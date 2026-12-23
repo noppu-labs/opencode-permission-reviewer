@@ -1,11 +1,15 @@
-// Where the links inside protected directories lead, so that a file outside it that is really one of its files is recognised.
+// Where the links inside protected directories lead: a file outside them may be one of their files.
 
 import { readdirSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { hasErrorCode } from "../../../utils/errno.ts";
 import { physicalPath } from "./protected-config-reach.ts";
 
 /** Entries one look at the protected directories may read. */
 const MAX_ENTRIES = 20_000;
+/** Entries that following one link or opening one directory counts for, by
+ *  the time it takes. */
+const LOOKUP_COST = 10;
 
 interface Walk {
   left: number;
@@ -39,25 +43,26 @@ function visit(directory: string, walk: Walk): boolean {
   try {
     entries = readdirSync(directory, { withFileTypes: true });
   } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
-    return code === "ENOENT" || code === "ENOTDIR";
+    return hasErrorCode(error, "ENOENT") || hasErrorCode(error, "ENOTDIR");
   }
-  walk.left -= entries.length;
+  walk.left -= entries.length + LOOKUP_COST;
   if (walk.left < 0) return false;
   return entries.every((entry) => {
     if (entry.name === ".git") return true;
     if (entry.isDirectory())
       return visit(walkedPart(directory, entry.name), walk);
     if (!entry.isSymbolicLink()) return true;
+    walk.left -= LOOKUP_COST;
+    if (walk.left < 0) return false;
     const real = physicalPath(join(directory, entry.name));
     walk.found.add(real);
     return !isDirectory(real) || visit(real, walk);
   });
 }
 
-/** The real path of every link in `directories`, at any depth and through
- *  linked directories, but not in a `.git`. A file among them has none. Undefined when one of them
- *  cannot be read in full. */
+/** The real path of every link below `directories`, through linked directories
+ *  too, but not in a `.git`. An entry that is a file adds nothing. Undefined
+ *  when one of them cannot be read in full. */
 export function linkTargetsIn(
   directories: readonly string[],
   maxEntries = MAX_ENTRIES,

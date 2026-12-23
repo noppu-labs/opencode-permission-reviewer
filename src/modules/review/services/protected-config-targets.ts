@@ -1,10 +1,9 @@
 // The files and directories that the protected-config check guards.
 
-import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { LINKED_ENTRIES } from "./protected-config-entries.ts";
-import { physicalPath } from "./protected-config-reach.ts";
+import { nameOnDisk, physicalPath } from "./protected-config-reach.ts";
 import { reviewerLocationTargets } from "./reviewer-location-targets.ts";
 import { within } from "./shell-pattern-segments.ts";
 
@@ -44,7 +43,7 @@ export function reachTargets(protectedPaths: ReadonlySet<string>): string[] {
 export function protectedPathForms(protectedPath: string): Set<string> {
   const forms = new Set([expandHome(protectedPath)]);
   try {
-    forms.add(realpathSync(protectedPath));
+    forms.add(nameOnDisk(protectedPath));
   } catch {
     // A file that does not exist yet has no real path; the resolved form stands.
   }

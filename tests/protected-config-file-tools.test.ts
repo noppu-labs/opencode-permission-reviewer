@@ -182,8 +182,9 @@ describe("a file tool on a protected file", () => {
 
   test("the links of a directory with too many entries are not known", () => {
     for (const name of ["a", "b", "c"]) writeFileSync(join(config, name), "");
-    expect(linkTargetsIn([config], 4)).toEqual([]);
-    expect(linkTargetsIn([config], 3)).toBeUndefined();
+    // The config directory and the one in it count for ten entries each.
+    expect(linkTargetsIn([config], 24)).toEqual([]);
+    expect(linkTargetsIn([config], 23)).toBeUndefined();
   });
 
   test("a second name of the config file is routed", () => {

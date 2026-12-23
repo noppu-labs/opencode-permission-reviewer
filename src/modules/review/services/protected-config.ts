@@ -47,13 +47,11 @@ const FILE_PATH_KEYS = ["filePath", "file", "movePath", "path"];
 // do not match.
 const BARE_CONFIG_DIR = /\.config(?![\w.-])(?!\/\w)/;
 /** Why a request goes to the user, as a sentence, or undefined when it does
- *  not: it could change the reviewer's global config, its directory or what a
- *  reviewer session loads, by name, by path or by where it writes. A request
- *  that is shown to only read is left out, and so is a file tool's request for
- *  a file that is elsewhere on disk. A command whose effect the text does not
- *  show counts as a possible change when it as much as mentions the config.
- *  Text matching cannot be complete: whatever it misses is still reviewed by
- *  the reviewer model. */
+ *  not. For a command shown to only read, the text match does not count; the
+ *  check of its write targets still does. A file tool's request for a file
+ *  elsewhere on disk is not judged by the names in it, but a name that starts
+ *  like a shell variable or a brace group can still match. Text matching cannot
+ *  be complete: the reviewer model reviews what it misses. */
 export function protectedConfigMatch(
   request: PermissionRequest,
   protectedPath: string,
@@ -65,10 +63,10 @@ export function protectedConfigMatch(
   const named = (): readonly string[] | undefined =>
     namedPlaces(context.directories, targets);
   const places = { targets, named };
-  if (!isReadingCommand(request, context, places)) {
-    const match = textMatch(request, protectedPaths, context, places);
-    if (match !== undefined) return match;
-  }
+  // The text first: a command that names nothing needs no look at the disk.
+  const match = textMatch(request, protectedPaths, context, places);
+  if (match !== undefined && !isReadingCommand(request, context, places))
+    return match;
   const { directories, parsed } = context;
   return relativeWritesReach(request, targets, directories, parsed)
     ? "It writes to one of those files."

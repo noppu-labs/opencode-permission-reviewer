@@ -20,9 +20,20 @@ export function patternReaches(path: string, directory: string): boolean {
   return segmentsReach(path, directory);
 }
 
+/** Where macOS keeps the user's files; `/Users` and others are a second name
+ *  for what is in it. */
+const DATA_VOLUME = /^\/System\/Volumes\/Data(?=\/)/;
+
+/** The one name on disk of an existing `path`, whatever other spelling macOS
+ *  takes for it. Bun gives that name by itself. Node needs `native` for letters
+ *  and case, and leaves the data volume in. Throws when nothing is there. */
+export function nameOnDisk(path: string): string {
+  return realpathSync.native(path).replace(DATA_VOLUME, "");
+}
+
 function physicalDirectory(path: string): string {
   try {
-    return realpathSync(dirname(path));
+    return nameOnDisk(dirname(path));
   } catch {
     return dirname(path);
   }
@@ -42,7 +53,7 @@ function readLink(path: string): string | undefined {
 
 function realPath(path: string): string | undefined {
   try {
-    return realpathSync(path);
+    return nameOnDisk(path);
   } catch {
     return undefined;
   }

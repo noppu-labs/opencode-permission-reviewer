@@ -87,9 +87,9 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/review-result-gates.ts":
     "5684d5a04c7107ddf9f943689647a7c89712cf12",
   "src/modules/review/services/protected-config.ts":
-    "8666422deaa796dce95670f99e799e01dacf1214",
+    "a4522531f971843942ea16f602a9b3ec64431fc7",
   "src/modules/review/services/protected-config-reach.ts":
-    "e4df3cbc19adc0434b9e551e065ebc04e22bf0f4",
+    "d0015da470f86724363899c9a6ef730c9dedfb53",
   "src/modules/review/services/protected-config-text.ts":
     "5a372356a7cecc8bc68b483f02eff5b81d5969c6",
   "src/modules/review/services/shell-path-words.ts":
@@ -111,11 +111,11 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-writes.ts":
     "93dcdaa5dd06302d8d6ed617943ff04a4f1bfea1",
   "src/modules/review/services/protected-config-edits.ts":
-    "e070689d8201eb6cdee8c4d1bfc920472c1c0814",
+    "192af6a84bac57e0859710ec7e59b49407b40b0b",
   "src/modules/review/services/protected-config-links.ts":
-    "35654f8afd37d127ac2971b779eea3ee3f314562",
+    "f595f18f13c183a9c0fd2936c1eea6e245175aca",
   "src/modules/review/services/protected-config-targets.ts":
-    "c27c9b0dac24ba6c8dd35f41afb225a631bfae98",
+    "210af89623c68415af8d0d8a8d22a0658c2edb73",
   "src/modules/analysis/reads/command-lines.ts":
     "10026768f9e2e481d65720a00adba53197bbd366",
   "src/modules/analysis/reads/find-reads.ts":
@@ -135,7 +135,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/reads/variables.ts":
     "34a4aaa02ed457b37264027149d14e02d0e201dc",
   "src/modules/analysis/reads/word-reading.ts":
-    "5790c2a06218fc1296bb09e4195eefaf7af04ac1",
+    "08475613487b9607b37361c2f26123b64481d016",
   "src/modules/review/services/protected-config-reads.ts":
     "2daa81620bb607d394bb9cfe230c07037432f69c",
   "src/modules/analysis/reads/text-forms.ts":
@@ -153,7 +153,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/shell-lead-reach.ts":
     "750738f280fe37b7eb36527b661d9a1874b216d6",
   "src/modules/review/services/protected-config-plain-reach.ts":
-    "fb226447fadcb2f2319df15eb7267f2628108d7a",
+    "50f63818307c21f73474815e03d8ced1e1c06eaf",
   "src/modules/analysis/brake/emergency-brake.ts":
     "cbd98de06f3cce8ac2071214071cee483b49f1c0",
   "src/modules/analysis/brake/brake-body-commands.ts":

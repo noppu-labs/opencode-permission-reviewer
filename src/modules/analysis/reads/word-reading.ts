@@ -101,7 +101,6 @@ function dollar(scan: Scan, quoted: boolean): boolean {
   return true;
 }
 
-/** Reads one character between double quotes. */
 function quotedStep(scan: Scan, char: string): boolean {
   if (char === "`") return substitution(scan);
   if (char === "$") return dollar(scan, true);
@@ -110,7 +109,7 @@ function quotedStep(scan: Scan, char: string): boolean {
   return true;
 }
 
-function doubleQuoted(scan: Scan): boolean {
+function readDoubleQuoted(scan: Scan): boolean {
   scan.index += 1;
   while (scan.index < scan.raw.length) {
     const char = scan.raw.charAt(scan.index);
@@ -124,7 +123,7 @@ function doubleQuoted(scan: Scan): boolean {
   return scan.word.splits;
 }
 
-function singleQuoted(scan: Scan): boolean {
+function readSingleQuoted(scan: Scan): boolean {
   const close = scan.raw.indexOf("'", scan.index + 1);
   if (close === -1) return false;
   if (close > scan.index + 1) put(scan, scan.raw.charAt(scan.index + 1));
@@ -152,8 +151,8 @@ const EMPTY_BRACES = /^\{\}[^},]*$/;
 
 function step(scan: Scan): boolean {
   const char = scan.raw.charAt(scan.index);
-  if (char === "'") return singleQuoted(scan);
-  if (char === '"') return doubleQuoted(scan);
+  if (char === "'") return readSingleQuoted(scan);
+  if (char === '"') return readDoubleQuoted(scan);
   if (char === "`") return substitution(scan);
   if (char === "$") return dollar(scan, false);
   if (char === "\\") escaped(scan);

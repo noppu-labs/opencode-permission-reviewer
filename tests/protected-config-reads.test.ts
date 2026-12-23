@@ -174,7 +174,5 @@ test.each([
   ["mytool a", undefined],
 ])("the reason for %s says what matched", (command, expected) => {
   const context = { directories: ["/srv/project"] };
-  expect(protectedConfigMatch(bash(command), GLOBAL, context)).toBe(
-    expected as string,
-  );
+  expect(protectedConfigMatch(bash(command), GLOBAL, context)).toBe(expected);
 });

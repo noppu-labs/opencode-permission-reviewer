@@ -2,15 +2,15 @@
 
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
 import { projectConfigPath } from "../../config/services/loader.ts";
 import { linkTargetsIn } from "./protected-config-links.ts";
 import { listedPlaces } from "./protected-config-listed.ts";
 import { physicalPath, reachesTarget } from "./protected-config-reach.ts";
+import { fold } from "./shell-pattern-segments.ts";
 
-/** The reviewer's config of a project. */
 const PROJECT_CONFIG = /\/\.opencode\/permission-reviewer\.json[^/]*$/i;
 const LEADING_STEPS = /^(?:\.\.?\/)+/;
 /** Different paths one request may have looked up. */
@@ -42,7 +42,7 @@ export function namedPlaces(
   return [...new Set(places.flatMap((path) => [path, physicalPath(path)]))];
 }
 
-/** The hosts expand a leading `~` in a path and nothing else. */
+/** V2 expands a leading `~` in a path and nothing else. V1 does not. */
 function hostPath(path: string): string {
   return /^~(?:\/|$)/.test(path) ? join(homedir(), path.slice(1)) : path;
 }
@@ -77,17 +77,39 @@ function hasOtherNames(path: string): boolean {
   }
 }
 
-/** Every protected place and where the links in them lead, or undefined when
- *  that cannot be read in full. */
-function allPlaces({
-  targets,
-  named,
-}: ProtectedPlaces): readonly string[] | undefined {
+interface AllPlaces {
+  places: readonly string[];
+  /** Where the links in `places` lead, in lower case. */
+  links: ReadonlySet<string>;
+}
+
+/** Undefined when the places or their links cannot be read in full. */
+function allPlaces({ targets, named }: ProtectedPlaces): AllPlaces | undefined {
   const more = named();
   if (more === undefined) return undefined;
   const places = [...targets, ...more];
   const links = linkTargetsIn(places);
-  return links === undefined ? undefined : [...places, ...links];
+  return links && { places, links: new Set(links.map(fold)) };
+}
+
+/** Whether `path` is one of `places`, which may be many, or below one. */
+function isAmong(path: string, places: ReadonlySet<string>): boolean {
+  let at = fold(path);
+  while (!places.has(at)) {
+    if (dirname(at) === at) return false;
+    at = dirname(at);
+  }
+  return true;
+}
+
+function isOutside(path: string, { places, links }: AllPlaces): boolean {
+  const resolved = resolve(path);
+  const forms = [resolved, ...[...new Set([resolved, path])].map(physicalPath)];
+  return (
+    !forms.some((form) => isAmong(form, links) || PROJECT_CONFIG.test(form)) &&
+    !reachesTarget(path, [], places) &&
+    !hasOtherNames(path)
+  );
 }
 
 /** Tells whether a full path is outside the protected places, looked up on
@@ -95,17 +117,11 @@ function allPlaces({
  *  be read in full, or after too many different paths. */
 export function outsideOf(places: ProtectedPlaces): (path: string) => boolean {
   const answers = new Map<string, boolean>();
-  let all: readonly string[] | undefined | null = null;
+  let all: AllPlaces | undefined | null = null;
   const look = (path: string): boolean => {
     if (answers.size >= MAX_LOOKUPS) return false;
     if (all === null) all = allPlaces(places);
-    return (
-      all !== undefined &&
-      !reachesTarget(path, [], all) &&
-      !hasOtherNames(path) &&
-      !PROJECT_CONFIG.test(path) &&
-      !PROJECT_CONFIG.test(physicalPath(path))
-    );
+    return all !== undefined && isOutside(path, all);
   };
   return (path: string): boolean => {
     const known = answers.get(path);
