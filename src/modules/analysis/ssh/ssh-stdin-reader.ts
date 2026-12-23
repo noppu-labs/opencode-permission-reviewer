@@ -15,6 +15,7 @@ import { catPassesStdin } from "../shell/shell-script-readers.ts";
 import { stdinSource } from "../shell/shell-stdin-source.ts";
 import type { ShellToken } from "../shell/shell-token.ts";
 import type { PeeledHead } from "../walk/walk-sink.ts";
+import { EXPANSION } from "./ssh-expansions.ts";
 import { headsPassStdin, stdinRoute } from "./ssh-stdin-options.ts";
 
 /** What reads the stdin a segment was given: the words of one command, or a
@@ -99,7 +100,12 @@ export function keepsStdin(redirections: readonly ShellRedirection[]): boolean {
 
 export function runsStdin(reader: StdinReader | undefined): boolean {
   if (reader === undefined) return false;
-  return reader === "shell" || runsStdinAsCode(reader);
+  // A command that is an expansion may be a shell.
+  return (
+    reader === "shell" ||
+    EXPANSION.test(reader[0]?.value ?? "") ||
+    runsStdinAsCode(reader)
+  );
 }
 
 /** Whether the reader is a plain `cat`, of `/dev/stdin` too. */

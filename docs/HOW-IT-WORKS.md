@@ -212,24 +212,27 @@ When ssh has both a pipe and a redirection, or several redirections, which of th
 shell: bash and sh use the last redirection, and zsh sends the pipe and then every redirected file. The
 reviewer does not know the shell, so the evidence shows every file that may reach ssh: `stdin` in the
 record of an ssh holds what the pipe gives it, and the redirected files follow after the last record and
-a short note, each in an entry with its own signals, which cover all the text that was read. The `call`
-of an entry is the `call` in the record of its ssh, which also gives the number of its `redirections`. A
-source with no file to read (`< <(cmd)`, another producer than one `cat`) is listed as unresolved.
-`< /dev/null` and `<&-` add nothing and remove nothing. A source that several redirections of one ssh
-write in the same way is listed once, at the last place, with their number in `times`. When text (a
-heredoc or here-string) is the last redirection of an ssh, the note says so. The audit keeps the files of
-a call together: the first in the entry of the call, the rest in `otherStdin`. The content shown is what
-is on disk at review time, and a part of the command that runs before ssh may change it.
+a short note, each in an entry with its own signals. They cover all the text that was read, except that
+the list of URLs, and then the other signals, are left out when space is short. A URL in the signals is
+as redacted as in the content. The `call` of an entry is the `call` in the record of its ssh, which also
+gives the number of its `redirections`, not counting heredocs and here-strings. A source with no file to
+read (`< <(cmd)`, another producer than one `cat`) is listed as unresolved. `< /dev/null` and `<&-` add
+nothing and remove nothing. A source that several redirections of one ssh write in the same way is listed
+once, at the last place, with their number in `times`. When text (a heredoc or here-string) is the last
+redirection of an ssh, the note says so. The audit keeps the files of a call together: the first in the
+entry of the call, the rest in `otherStdin`. The content shown is what is on disk at review time, and a
+part of the command that runs before ssh may change it.
 
 The note, the entries and the two fields in the records get only the space that the records leave without
 them, so they never displace or shorten a piped file or a record. At most 64 redirected sources are shown
 for one request, in the order of the command. A file that does not fit is cut after redaction, with the
-number of characters left out, and has the status `truncated`. A file longer than the evidence limit is
-read up to that limit, and the last word that was read, or a quoted value that is not closed there, is
-left out, since it may be part of a longer one. Once a source is cut to fit or does not fit, no more are
-shown, and a last line, `ssh_redirections_not_shown`, gives the number of redirections left out. So the
-last redirection of an ssh, the one bash uses, may be among those that are only counted. When none fits,
-that line is all that is added. The audit holds that number too. Each file is read once for a request.
+number of characters left out, and has the status `truncated`. That number counts only the part that was
+read, and `size` gives the full length. A file longer than the evidence limit is read up to that limit,
+and the last word that was read, or a quoted value that is not closed there, is left out, since it may be
+part of a longer one. Once a source is cut to fit or does not fit, no more are shown, and a last line,
+`ssh_redirections_not_shown`, gives the number of redirections left out. So the last redirection of an
+ssh, the one bash uses, may be among those that are only counted. When none fits, that line is all that
+is added. The audit holds that number too. Each path is read once for a request.
 
 When a private key header or end marker is in the command, in a record or in one of the first 64
 redirected files, no redirected file of the request is shown with its content, size, hash or signals: the
@@ -242,16 +245,21 @@ status `blocked`, with the reason that a private key or credential may be involv
 its own. When a record holds a header and a part of the key, the redaction runs to the end of the
 evidence, so the redirections are only counted.
 
-A redirection on a line of a heredoc is read only when a plain local shell reads the heredoc: `bash`,
-`sh`, `zsh`, `dash` or `ksh`, with no other words than options without a value (`bash -s <<E`,
+A redirected file is shown only when the line with the redirection is known to run in the local shell. In
+every other case the file is listed with the reason that the line may run elsewhere, and without its
+content. A line of a heredoc is known to run here only when a plain local shell reads the heredoc:
+`bash`, `sh`, `zsh`, `dash` or `ksh`, with no other words than options without a value (`bash -s <<E`,
 `/bin/sh -eu <<E`). For any other command the line may run on another machine, in a container or in
-another directory, or not at all, so the file is listed with that reason and without its content. That
-goes for `ssh h bash <<E`, `docker exec -i app bash <<E`, `sudo bash <<E`, `cat <<E | bash`,
-`bash deploy.sh <<E` and `{ bash; } <<E`, and for a `$(...)` in the shell's own command
-(`bash <<E > $(log)`). In a heredoc in another one, the outer one decides first. A `$(...)` that the
-local shell expands in an unquoted heredoc runs here, so an absolute path in it is read; a relative one
-is `unavailable`, because the working directory there is not known. A line that also stands where it runs
-here counts as such in both places.
+another directory, or not at all. That goes for `ssh h bash <<E`, `docker exec -i app bash <<E`,
+`sudo bash <<E`, `cat <<E | bash`, `bash deploy.sh <<E` and `{ bash; } <<E`, and for a `$(...)` in the
+shell's own command (`bash <<E > $(log)`). In a heredoc in another one, the outer one decides first. A
+`$(...)` that the local shell expands in an unquoted heredoc runs here, so an absolute path in it is
+read; a relative one is `unavailable`, because the working directory there is not known. A line that also
+stands where it runs here counts as such in both places. No heredoc is taken to run here in a command
+that has an `alias`, or a function with the name of a shell. Text inside a quoted `"$(...)"` that the
+analysis takes for a command is not known to run here. The same goes for all lines next to a `<<` that is
+not read as a heredoc, so in a command of several lines `echo "a << b"` has that effect, and for those
+next to a quoted backtick or `${...}` that is split at a space.
 
 A redirection is read only when ssh is the command and uses its stdin. When ssh may be an operand
 (`grep ssh hosts < hosts`), or follows a wrapper that the analysis does not know
@@ -277,31 +285,29 @@ that remote command ends in an interpreter and `-` (`cat x | python3 -`), or whe
 stdin on (`-n`, `-f`, `-N` and the `-o` settings `StdinNull`, `ForkAfterAuthentication` and
 `SessionType=none`). The ssh modes that run nothing on the remote side (`-G`, `-V`, `-O` and `-Q`) leave
 it off too. Only an option that is written out turns it off: what a variable or a substitution holds is
-not known (`ssh -v$OPTS h bash`). A variable in the place of the host may hold options, so in
-`ssh $OPTS h bash` the signal is set when it would be for either reading, and so it is for
-`ssh $HOST wc`, where `wc` could be the host. With a backtick or a quoted `"$(cmd)"` among ssh's options,
-their values or the destination, or with `$[…]` or a `${…}` other than `${NAME}`, no option is taken as
-known, and only a command that ends in an interpreter and `-` counts.
+not known (`ssh -v$OPTS h bash`). Variables and unquoted substitutions in the place of the host may hold
+options, so in `ssh $OPTS $KEY h bash` the signal is set when it would be for any reading, and so it is
+for `ssh $HOST wc`, where `wc` could be the host. With a backtick or a quoted `"$(cmd)"` among ssh's
+options, their values or the destination, or with `$[…]` or a `${…}` other than `${NAME}`, the place of
+the host is not known and the signal is always set. It is also set when the command that reads stdin is
+itself a variable or a substitution (`ssh h '$CMD'`). An ssh inside the remote command is read by the
+same rules, after `sshpass` too.
 
-Some forms are not read: a nested command string with several commands (`sh -c 'cd /srv && bash'`),
-a remote interpreter that takes a process substitution (`bash -s <(cmd)`), a pipe or a redirection
-into a group or loop around ssh (`cat p.sh | (ssh h bash)`, `{ ssh h bash; } < p.sh`), and a
-redirection of a group or loop inside the remote command (`{ bash; } < /srv/x`), where the signal is
-set although the interpreter reads something else. A redirection that an earlier `exec` makes for the
-whole shell (`exec < p.sh; ssh h bash`) is not read either. The lines of a heredoc that no shell runs
-(`cat > f <<E`) get records as if they ran. ``cat p.sh | ssh `cat host` bash``,
-`cat p.sh | ssh "$(cat host)" bash` and `cat p.sh | ssh ${HOST:-h} bash` are not marked, but the file
-is still shown. Without the quotes, `ssh $(cat host) bash` is marked. The general rule behind these
-cases: when the analysis cannot tell whether a remote command runs its stdin, it counts only if it ends
-in an interpreter and `-`.
+Some forms are not read: a nested command string with several commands (`sh -c 'cd /srv && bash'`), a
+remote interpreter that takes a process substitution (`bash -s <(cmd)`), a pipe or a redirection into a
+group or loop around ssh (`cat p.sh | (ssh h bash)`, `{ ssh h bash; } < p.sh`), and a redirection of a
+group or loop inside the remote command (`{ bash; } < /srv/x`), where the signal is set although the
+interpreter reads something else. A redirection that an earlier `exec` makes for the whole shell
+(`exec < p.sh; ssh h bash`) is not read either. The lines of a heredoc that no shell runs (`cat > f <<E`)
+get records as if they ran. The general rule for a remote command without such an expansion: when the
+analysis cannot tell whether it runs its stdin, it counts only if it ends in an interpreter and `-`.
 
 An unquoted `$(...)` in the local command is not always read. Before ssh it loses the pipe
 (`cat p.sh | env X=$(y) ssh h bash`). In the host, the record shows no remote command, so one that counts
-only because it ends in an interpreter and `-` is not marked (`ssh $(cat host) 'cat x | python3 -'`).
-Text attached after it there is read as the start of the remote command (`ssh $(cat h).internal bash`),
-so the signal is not set. In the value of an option it leaves no record (`ssh -i $(pwd)/key h bash`). In
-the target of a redirection, the word after it may belong to the target or to the remote command, and the
-signal is set when it would be for either.
+only because it ends in an interpreter and `-` is not marked (`ssh $(cat host) 'cat x | python3 -'`). In
+the value of an option it leaves no record (`ssh -i $(pwd)/key h bash`). In the target of a redirection,
+the word after it may belong to the target or to the remote command, and the signal is set when it would
+be for any reading. With more than three such words it is always set.
 
 ### Verified remote shell scripts
 

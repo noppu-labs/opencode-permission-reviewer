@@ -10,7 +10,7 @@ import {
 import { REDIRECTED_NOTE } from "../src/modules/evidence/ssh/ssh-redirected-entries.ts";
 import { evidenceJson } from "../src/utils/evidence-json.ts";
 import { PEM_TRUNCATED } from "../src/utils/redact.ts";
-import { request } from "./helpers.ts";
+import { request, type SshEvidenceEntry } from "./helpers.ts";
 
 const header = (kind: string, edge = "BEGIN"): string =>
   `-----${edge} ${kind}PRIVATE KEY${kind === "PGP " ? " BLOCK" : ""}-----`;
@@ -59,19 +59,6 @@ const BODIES: Record<string, string[]> = {
   "short last line": [BASE64.slice(0, 64), BASE64.slice(100, 109)],
 };
 
-interface Entry {
-  kind: string;
-  call?: number;
-  redirections?: number;
-  path?: string;
-  status?: string;
-  reason?: string;
-  content?: string;
-  stdin?: { content?: string };
-  stdinSignals?: unknown;
-  [field: string]: unknown;
-}
-
 let directory = "";
 const write = (path: string, text: string): Promise<void> =>
   writeFile(join(directory, path), text);
@@ -105,16 +92,16 @@ function enrich(
   );
 }
 
-const entriesOf = (text: string): Entry[] =>
+const entriesOf = (text: string): SshEvidenceEntry[] =>
   JSON.parse(text.slice("SSH_ANALYSIS\n".length));
 
 function split(text: string): {
-  records: Entry[];
-  notes: Entry[];
-  redirected: Entry[];
+  records: SshEvidenceEntry[];
+  notes: SshEvidenceEntry[];
+  redirected: SshEvidenceEntry[];
 } {
   const entries = entriesOf(text);
-  const of = (kind: string): Entry[] =>
+  const of = (kind: string): SshEvidenceEntry[] =>
     entries.filter((entry) => entry.kind === kind);
   return {
     records: of("ssh"),
@@ -124,7 +111,7 @@ function split(text: string): {
 }
 
 /** The records without the two fields that a redirection adds. */
-const unmarked = (records: Entry[]): Entry[] =>
+const unmarked = (records: SshEvidenceEntry[]): SshEvidenceEntry[] =>
   records.map(({ call: _call, redirections: _count, ...record }) => record);
 
 describe("where the redirected files are listed", () => {
@@ -420,8 +407,10 @@ describe("a file that is blocked for its content", () => {
         const { text, audit } = await enrich(command);
         expect(lines.filter((line) => line && text.includes(line))).toEqual([]);
         const { records, redirected } = split(text);
-        const ofRecord = ({ signals: _signals, ...record }: Entry): unknown =>
-          record;
+        const ofRecord = ({
+          signals: _signals,
+          ...record
+        }: SshEvidenceEntry): unknown => record;
         expect(unmarked(records).map(ofRecord)).toEqual(
           split(plain.text).records.map(ofRecord),
         );
