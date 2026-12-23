@@ -40,9 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `deny`, `manual` and `review` rules in the project config have one. Rules in the plugin options in
   `opencode.json` are also handled as before. For both, a config warning names the key.
 - TUI: config warnings that arrive together share one toast, with the reasons that keep automatic
-  approval off first. It names up to three entries and counts the rest. Before, each had its own toast
-  and only the last one stayed on screen. On V1, the toast for a request that needs you now comes after
-  it, and a review status that leaves out config warnings says how many.
+  approval off first. It names all of those, adds warnings up to three entries in all and counts the
+  other warnings. Before, each had its own toast and only the last one stayed on screen. On V1, the
+  toast for a request that needs you now comes after it, and a review status that leaves out config
+  warnings says how many.
 - Messages about an invalid setting name the setting and no longer print its value:
   `emergencyBrake.trustedHosts` entries (now given by position), `enforcementMode`, `escalationMode`,
   `systemOneEscalation`, `systemOneDenialReview` and `auditPath`. A message about a malformed config

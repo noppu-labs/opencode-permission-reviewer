@@ -84,9 +84,10 @@ first review.
 
 An unknown or mistyped setting raises a warning toast too, within the limits in
 [Config warnings](CONFIGURATION.md#config-warnings). Entries that arrive together share one toast, the
-reasons for a degraded config first. It names up to three entries and counts the rest, for example
-`2 more config warnings; run doctor`. On V1 a review status carries up to five warnings and five
-reasons for a degraded config; when there are more, the last entry of each says how many.
+reasons for a degraded config first. It names every reason, adds warnings up to three entries in all
+and counts the other warnings, for example `2 more config warnings; run doctor`. On V1 a review status
+carries up to five warnings and five reasons for a degraded config; when there are more, the last
+entry of each says how many.
 
 The sidebar keeps a line for as long as a warning applies. With several warnings it shows the
 count and the first one; `opencode-permission-reviewer doctor` lists them all. A healthy config

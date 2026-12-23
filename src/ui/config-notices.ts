@@ -6,7 +6,7 @@ import {
   leftOutLine,
 } from "../modules/status/services/ui-status-extras.ts";
 import { asObjectLike } from "../utils/is-record.ts";
-import { modelLabel } from "./attribution.ts";
+import { shortWarning } from "./short-warning.ts";
 
 interface NoticeLists {
   configWarnings?: readonly string[] | undefined;
@@ -24,53 +24,14 @@ export interface SidebarLine {
   tone: "warning" | "error";
 }
 
-/** Keyed by the exact text `systemOneRoutingWarnings` emits; a reworded
- *  warning falls back to its full text. */
-const SHORT_WARNINGS: Readonly<Record<string, string>> = {
-  'systemOneEscalation "reasoning-first" is inactive: no escalationReviewer is configured; System One escalations still go to you':
-    "reasoning-first inactive (no escalationReviewer)",
-  'systemOneEscalation "reasoning-first" is inactive: the reviewer model is not a System One model':
-    "reasoning-first inactive (model is not System One)",
-  "systemOneDenialReview is inactive: no escalationReviewer is configured; System One denials stay final":
-    "denial review inactive (no escalationReviewer)",
-  "systemOneDenialReview is inactive: the reviewer model is not a System One model":
-    "denial review inactive (model is not System One)",
-};
-
-const UNBENCHMARKED = /^(\S+) has not been benchmarked as a reviewer/;
-const INCOMPATIBLE = /^(\S+) is known to reject the reviewer's request/;
-const PROVIDER_PREFIXES: readonly (readonly [string, string])[] = [
-  ["systemOneProvider is inactive:", "systemOneProvider inactive"],
-  [
-    "systemOneProvider has no modelIDs:",
-    "systemOneProvider covers every model",
-  ],
-  ["systemOneProvider.apiKeyEnv is ", "systemOneProvider uses a built-in key"],
-];
-
-const shortWarning = (warning: string): string => {
-  const known = SHORT_WARNINGS[warning];
-  if (known !== undefined) return known;
-  const provider = PROVIDER_PREFIXES.find(([prefix]) =>
-    warning.startsWith(prefix),
-  );
-  if (provider !== undefined) return provider[1];
-  const unbenchmarked = UNBENCHMARKED.exec(warning)?.[1];
-  if (unbenchmarked !== undefined)
-    return `${modelLabel(unbenchmarked)} not benchmarked`;
-  const incompatible = INCOMPATIBLE.exec(warning)?.[1];
-  if (incompatible !== undefined)
-    return `${modelLabel(incompatible)} is incompatible`;
-  return warning;
-};
-
 const strings = (value: unknown): string[] =>
   Array.isArray(value)
     ? value.filter((entry): entry is string => typeof entry === "string")
     : [];
 
-/** Neither host limits a toast's text, but it stays for seconds and is at most
- *  60 columns wide. */
+/** Warnings past this many entries, reasons included, are only counted. Neither
+ *  host limits a toast's text, but it stays for seconds and is at most 60
+ *  columns wide. */
 const MAX_TOAST_ENTRIES = 3;
 
 const isNamed = (entry: string): boolean => leftOutCount(entry) === 0;
@@ -84,26 +45,26 @@ function disabledText(reasons: readonly string[]): string {
   return `Automatic approval is disabled${why}.`;
 }
 
-/** One toast for all entries, degraded reasons first, because a host shows only
- *  the newest toast. It counts the entries past the third. No dedupe here:
- *  `ConfigNotices.update` passes each entry once per session. */
+/** One toast for all entries, because a host shows only the newest toast: every
+ *  degraded reason, then the warnings. No dedupe here: `ConfigNotices.update`
+ *  passes each entry once per session. */
 export function configToast(
   warnings: readonly string[],
   degraded: readonly string[],
 ): ConfigToast | undefined {
   if (warnings.length + degraded.length === 0) return;
-  const reasons = degraded.filter(isNamed).slice(0, MAX_TOAST_ENTRIES);
+  const reasons = degraded.filter(isNamed);
   const named = warnings
     .filter(isNamed)
-    .slice(0, MAX_TOAST_ENTRIES - reasons.length);
-  const leftOut =
-    entryCount([...degraded, ...warnings]) - reasons.length - named.length;
+    .slice(0, Math.max(0, MAX_TOAST_ENTRIES - reasons.length));
+  const leftOut = entryCount(warnings) - named.length;
   const isDegraded = degraded.length > 0;
   return {
     variant: isDegraded ? "error" : "warning",
     title: `Permission reviewer config${isDegraded ? " degraded" : ""}`,
     message: [
       ...(isDegraded ? [disabledText(reasons)] : []),
+      ...degraded.filter((entry) => !isNamed(entry)),
       ...named,
       ...(leftOut === 0 ? [] : [leftOutLine(leftOut, "config warning")]),
     ].join("\n"),
@@ -132,6 +93,8 @@ export function sidebarLine(
 
 export class ConfigNotices {
   private readonly shown = new Set<string>();
+  /** The most entries a list has stood for, by tone. */
+  private readonly highest = new Map<string, number>();
   private warnings: readonly string[] = [];
   private degraded: readonly string[] = [];
   private reviewer: string | undefined;
@@ -164,10 +127,18 @@ export class ConfigNotices {
   }
 
   /** The entries not shown yet, which then count as shown. A left-out line is
-   *  the same entry whatever its number, which differs between statuses. */
-  private takeNew(tone: string, entries: readonly string[]): string[] {
+   *  new only when its list stands for more entries than any before it: a long
+   *  status cuts the same list shorter. */
+  private takeNew(
+    tone: ConfigToast["variant"],
+    entries: readonly string[],
+  ): string[] {
+    const count = entryCount(entries);
+    const highest = this.highest.get(tone) ?? 0;
+    this.highest.set(tone, Math.max(highest, count));
     return entries.filter((entry) => {
-      const key = `${tone}:${isNamed(entry) ? entry : "left out"}`;
+      if (!isNamed(entry)) return count > highest;
+      const key = `${tone}:${entry}`;
       if (this.shown.has(key)) return false;
       this.shown.add(key);
       return true;

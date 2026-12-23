@@ -181,7 +181,16 @@ describe("config toast", () => {
       {
         ...ERROR,
         message:
-          "Automatic approval is disabled: a; b; c.\n3 more config warnings; run doctor",
+          "Automatic approval is disabled: a; b; c; d.\n2 more config warnings; run doctor",
+      },
+    ],
+    [
+      ["w", "x"],
+      ["a", "b"],
+      {
+        ...ERROR,
+        message:
+          "Automatic approval is disabled: a; b.\nw\n1 more config warning; run doctor",
       },
     ],
   ])("of %j and %j", (warnings, degraded, toast) => {
@@ -206,8 +215,13 @@ describe("config toast", () => {
     ).toEqual({
       ...ERROR,
       message:
-        "Automatic approval is disabled.\n11 more config warnings; run doctor",
+        "Automatic approval is disabled.\n2 more reasons; run doctor\n9 more config warnings; run doctor",
     });
+    expect(
+      configToast(["w"], ["a", "b", "4 more reasons; run doctor"])?.message,
+    ).toBe(
+      "Automatic approval is disabled: a; b.\n4 more reasons; run doctor\nw",
+    );
   });
 
   test("a warning does not take the place of a degraded reason", () => {
@@ -256,6 +270,36 @@ describe("config notices", () => {
     notices.update({ configWarnings: [more(9)] });
     expect(toasts).toHaveLength(1);
     expect(notices.sidebar()?.text).toBe(`⚠ reviewer: ${more(9)}`);
+  });
+
+  test("a status whose lists are cut after a whole one gives no second toast", () => {
+    const { notices, toasts } = tracked();
+    const reasons = ["r", "s"];
+    notices.update({
+      configWarnings: ["a", "b", "c"],
+      configDegraded: reasons,
+    });
+    notices.update({
+      configWarnings: ["a", "b", "1 more config warning; run doctor"],
+      configDegraded: reasons,
+    });
+    notices.update({
+      configWarnings: ["3 more config warnings; run doctor"],
+      configDegraded: ["2 more reasons; run doctor"],
+    });
+    expect(toasts).toHaveLength(1);
+  });
+
+  test("a cut list with more entries than before gives a toast", () => {
+    const { notices, toasts } = tracked();
+    notices.update({ configWarnings: ["a", "b"] });
+    notices.update({
+      configWarnings: ["a", "2 more config warnings; run doctor"],
+    });
+    expect(toasts.map(({ message }) => message)).toEqual([
+      "a\nb",
+      "2 more config warnings; run doctor",
+    ]);
   });
 
   test("absent lists clear the sidebar line", () => {
