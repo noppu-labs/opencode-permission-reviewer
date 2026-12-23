@@ -12,7 +12,7 @@ type PackageRecord = Pick<
   "directory" | "manifest" | "command" | "status" | "reason" | "referencedCode"
 >;
 
-function manifest(folder: string, run: string): Promise<number> {
+function writeManifest(folder: string, run: string): Promise<number> {
   return Bun.write(
     join(folder, "package.json"),
     JSON.stringify({ scripts: { run } }),
@@ -29,8 +29,8 @@ async function record(command: string): Promise<PackageRecord | undefined> {
 
 describe("package manifests through links", () => {
   test("the search climbs from the real directory", async () => {
-    await manifest(tree.root, "bash p.sh");
-    await manifest(join(tree.root, "deep"), "bash p.sh");
+    await writeManifest(tree.root, "bash p.sh");
+    await writeManifest(join(tree.root, "deep"), "bash p.sh");
     const found = await record("cd link && npm run run");
     expect(found).toMatchObject({
       directory: join(tree.root, "deep"),
@@ -41,7 +41,7 @@ describe("package manifests through links", () => {
   });
 
   test("a manifest above a folder below a link names its real directory", async () => {
-    await manifest(join(tree.root, "deep"), "cd .. && bash p.sh");
+    await writeManifest(join(tree.root, "deep"), "cd .. && bash p.sh");
     await symlink("deep", join(tree.root, "alias"));
     const found = await record("cd alias/er && npm run run");
     expect(found?.manifest).toBe(join(tree.root, "deep/package.json"));
@@ -49,15 +49,15 @@ describe("package manifests through links", () => {
   });
 
   test("a manifest in the linked folder keeps the folder's name", async () => {
-    await manifest(join(tree.root, "deep/er"), "bash ../p.sh");
+    await writeManifest(join(tree.root, "deep/er"), "bash ../p.sh");
     const found = await record("cd link && npm run run");
     expect(found?.manifest).toBe(join(tree.root, "link/package.json"));
     expect(found?.referencedCode).toContain("echo DEEP");
   });
 
   test("a search that leaves the roots through a link is blocked", async () => {
-    await manifest(tree.root, "bash p.sh");
-    await manifest(tree.outside, "echo OUTSIDE_COMMAND");
+    await writeManifest(tree.root, "bash p.sh");
+    await writeManifest(tree.outside, "echo OUTSIDE_COMMAND");
     const found = await record("cd out && npm run run");
     expect(found).toMatchObject({
       manifest: join(tree.outside, "package.json"),
@@ -70,7 +70,7 @@ describe("package manifests through links", () => {
   test.each(["mkdir -p new && cd new", "cd new/er", "cd p.sh/new"])(
     "%s climbs from the nearest existing folder under its own path",
     async (enter) => {
-      await manifest(tree.root, "bash p.sh");
+      await writeManifest(tree.root, "bash p.sh");
       const found = await record(`${enter} && npm run run`);
       expect(found).toMatchObject({
         directory: tree.root,
@@ -82,8 +82,8 @@ describe("package manifests through links", () => {
   );
 
   test("a missing directory below a link climbs from the real folder", async () => {
-    await manifest(tree.root, "bash p.sh");
-    await manifest(join(tree.root, "deep"), "bash p.sh");
+    await writeManifest(tree.root, "bash p.sh");
+    await writeManifest(join(tree.root, "deep"), "bash p.sh");
     const found = await record(
       "mkdir -p link/new && cd link/new && npm run run",
     );
@@ -92,7 +92,7 @@ describe("package manifests through links", () => {
   });
 
   test("a link to nothing has no known real path", async () => {
-    await manifest(tree.root, "bash p.sh");
+    await writeManifest(tree.root, "bash p.sh");
     await symlink("nowhere", join(tree.root, "dangling"));
     const found = await record("cd dangling && npm run run");
     expect(found).toMatchObject({
@@ -104,7 +104,7 @@ describe("package manifests through links", () => {
   });
 
   test("cd works on the text of the path, and an ordinary search is unchanged", async () => {
-    await manifest(tree.root, "bash p.sh");
+    await writeManifest(tree.root, "bash p.sh");
     for (const command of [
       "cd link/.. && npm run run",
       "cd link && cd .. && npm run run",
@@ -120,7 +120,7 @@ describe("package manifests through links", () => {
   test("a session directory reached through a link keeps the path as given", async () => {
     const alias = `${tree.outside}/session`;
     await symlink(tree.root, alias);
-    await manifest(tree.root, "bash p.sh");
+    await writeManifest(tree.root, "bash p.sh");
     const text = await packageEvidence(alias, "cd plain && npm run run");
     expect(text).toContain(`"manifest": "${alias}/package.json"`);
     expect(text).toContain("echo TOP");

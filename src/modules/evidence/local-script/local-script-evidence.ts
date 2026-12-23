@@ -84,7 +84,6 @@ function unlocatedEvidence(
 }
 
 type ReadScope = Pick<EvidenceScope, "worktree" | "maxChars"> & {
-  /** The approved evidence root. */
   rootDirectory: string;
 };
 

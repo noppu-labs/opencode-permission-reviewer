@@ -6,7 +6,7 @@ import { lstat, realpath } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { includeEvidenceFile } from "../files/evidence-file-reader.ts";
 import { isWithinRoot } from "../files/evidence-path-policy.ts";
-import { nearestFolder } from "../files/evidence-source-path.ts";
+import { nearestFolder, pathsAreText } from "../files/evidence-source-path.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
 
@@ -76,15 +76,16 @@ async function manifestEvidence(
 }
 
 /**
- * Where the search climbs from. A package manager climbs from its real directory, so a `cwd` below
- * a link is followed; one without a link keeps its path. Folders that do not exist yet keep their
- * names below the nearest one that does. The session directory and the ones above it are taken as
- * given. Undefined when a lookup fails, as for a link that leads nowhere.
+ * A package manager climbs from its real directory, so a `cwd` at or below a link is followed; one
+ * without a link keeps its path. Folders that do not exist yet keep their names. The session
+ * directory and the ones above it are taken as given. Undefined when a lookup fails, as for a link
+ * that leads nowhere.
  */
 async function climbStart(
   cwd: string,
   session: string,
 ): Promise<string | undefined> {
+  if (pathsAreText()) return cwd;
   try {
     const folder = await nearestFolder(cwd);
     let cursor = folder;

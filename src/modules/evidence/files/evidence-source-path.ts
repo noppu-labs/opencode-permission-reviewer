@@ -14,8 +14,8 @@ const TOO_LONG = "ENAMETOOLONG: name too long";
 
 interface SourceName {
   /** The path resolved as text when every `..` leads where the text says. Otherwise the path as
-   *  given, without its `.` and empty steps and any `..` taken off a folder that does not exist
-   *  yet. */
+   *  given, without the `.` and empty steps before its end and any `..` taken off a folder that
+   *  does not exist yet. */
   name: string;
 }
 
@@ -23,8 +23,14 @@ interface SourceName {
 export type EvidenceSourcePath = SourceName &
   ({ opened: string; problem?: never } | { opened?: never; problem: string });
 
-/** What a `..` after a missing name or a file does: it fails, or it drops the name as text does. */
+/** What a `..` after a name that leads to no folder does: it fails, or it drops the name as text
+ *  does. */
 export type NoFolder = "fails" | "dropped";
+
+/** Windows takes a `..` off a path as text, before it follows a link. */
+export function pathsAreText(): boolean {
+  return process.platform === "win32";
+}
 
 /**
  * `workingSource` is opened from `workingDirectory`, whose names below its nearest existing folder
@@ -36,6 +42,10 @@ export async function evidenceSourcePath(
   workingSource: string,
   noFolder: NoFolder = "fails",
 ): Promise<EvidenceSourcePath> {
+  if (pathsAreText()) {
+    const opened = resolve(workingDirectory, workingSource);
+    return { opened, name: opened };
+  }
   const { directory, source } = await fromExisting(
     workingDirectory,
     workingSource,
@@ -47,11 +57,11 @@ export async function evidenceSourcePath(
     const { opened, asText } = await followed(path, noFolder);
     const folder = asksForFolder(path);
     if (asText) {
-      name = opened;
       shown = folder ? `${opened}/` : opened;
+      name = shown;
     }
     if (folder) await requireFolder(opened);
-    return { opened, name };
+    return { opened, name: asText ? opened : name };
   } catch (error) {
     return { name, problem: problemAt(shown, error) };
   }
@@ -59,7 +69,7 @@ export async function evidenceSourcePath(
 
 /** Whether `path` ends in `/` or `/.`, so that the system opens it only when it is a folder. */
 export function asksForFolder(path: string): boolean {
-  return /\/\.?$/.test(path);
+  return !pathsAreText() && /\/\.?$/.test(path);
 }
 
 /** The nearest folder at or above `directory` that exists. A link counts, wherever it leads. A
@@ -81,6 +91,16 @@ async function isFolderOrLink(path: string): Promise<boolean> {
     // Anything else that cannot be looked up counts as a folder, so the caller's own lookup of it
     // fails.
     return !(hasErrorCode(error, "ENOENT") || hasErrorCode(error, "ENOTDIR"));
+  }
+}
+
+async function leadsToFolder(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch (error) {
+    return !["ENOENT", "ENOTDIR", "ELOOP"].some((code) =>
+      hasErrorCode(error, code),
+    );
   }
 }
 
@@ -111,8 +131,8 @@ interface Reached {
   asText: boolean;
 }
 
-/** Follows `path` step by step. Never hand a `..` to the file system: some runtimes remove it as
- *  text, with the link before it, inside `realpath`. */
+/** Never hand a `..` to the file system: some runtimes remove it as text, with the link before it,
+ *  inside `realpath`. */
 async function followed(path: string, noFolder: NoFolder): Promise<Reached> {
   const steps = path.split("/");
   if (!steps.includes("..")) return { opened: resolve(path), asText: true };
@@ -139,7 +159,7 @@ async function followed(path: string, noFolder: NoFolder): Promise<Reached> {
 /** The folder above the one `folder` is or links to, under its path as text when that is the same. */
 async function parentOf(folder: string, noFolder: NoFolder): Promise<string> {
   const asText = dirname(folder);
-  if (noFolder === "dropped" && !(await isFolderOrLink(folder))) return asText;
+  if (noFolder === "dropped" && !(await leadsToFolder(folder))) return asText;
   if ((await lstat(folder)).isDirectory()) return asText;
   const real = await realpath(folder);
   await requireFolder(real);
@@ -152,8 +172,8 @@ async function requireFolder(path: string): Promise<void> {
     throw new Error("ENOTDIR: not a directory");
 }
 
-/** Why `path` cannot be opened. The error names the step that failed, which can show where a link
- *  leads, so only its cause is kept. */
+/** The error names the step that failed, which can show where a link leads, so only its cause is
+ *  kept. */
 function problemAt(path: string, error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const cause = /^E[A-Z0-9]+: [^,']+/.exec(message)?.[0];

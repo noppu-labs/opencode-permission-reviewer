@@ -341,16 +341,19 @@ How a `..` in a path is read:
 - `node` resolves the path as text from its real working directory, so neither rule applies to its
   scripts. The same holds for a path that ends in `/` or `/.` and is run by `bun`.
 - `bun`, `deno` and `tsx` may do either with other paths. When the two readings lead to different
-  files, neither is shown. A missing folder, or a file used as one, is dropped as in text, so
+  files, neither is shown. A name that leads to no folder is dropped as in text, so
   `bun missing/../p.js` shows `p.js`.
+- On Windows every path is resolved as text before a link is followed, and the search for
+  `package.json` goes up the path as given.
 
 Links and folders are read as they are on disk at review time. When the command itself replaces or
 creates a link first, as in `ln -s deep/er new && cd new && bash ../p.sh`, the evidence can show
 another file than the one that runs.
 
-The search for the nearest `package.json` goes up from the real directory, at most 8 levels. Behind a
-link to a deeper folder it can end before npm's search does, and then reports that no manifest was
-found. The session directory and the ones above it are taken as given, also when one is a link.
+The search for the nearest `package.json` looks in at most 8 directories: the real directory and the
+ones above it. Behind a link to a deeper folder it can end before npm's search does, and then reports
+that no manifest was found. The session directory and the ones above it are taken as given, also when
+one is a link.
 
 When the shell request states a `workdir`, that directory (followed to its real path) is where the
 command starts, and relative paths in script, ssh, package-script and Git evidence resolve from it.

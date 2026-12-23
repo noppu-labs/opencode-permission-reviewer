@@ -71,6 +71,7 @@ async function includeFileOnce(
       "outside approved enrichment roots",
     );
     if (actualBlock !== undefined) return blocked(name, actualBlock);
+    if (SENSITIVE_PATH.test(opened)) return blocked(name, "sensitive path");
 
     // Open first, then verify through the open descriptor (fstat): the checks
     // above judged a path, and the descriptor is the only thing guaranteed to
@@ -90,7 +91,8 @@ async function includeFileOnce(
     }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    // The error names `opened`, which can show where a link leads, so `name` takes its place.
+    // An error from `realpath` names `opened`, which can show where a link leads, so `name` takes
+    // its place. An error from `open` names `actual`, which has passed the root checks.
     return unavailable(reason.replace(opened, () => name));
   }
 }

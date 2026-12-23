@@ -35,10 +35,10 @@ export function useLinkedTree(): LinkedTree {
     );
     await Promise.all([
       ...Object.entries(FOLDERS).map(([mark, folder]) =>
-        scripts(join(root, folder), mark),
+        writeScripts(join(root, folder), mark),
       ),
-      scripts(join(root, ".ssh"), "PRIVATE"),
-      scripts(outside, "OUTSIDE"),
+      writeScripts(join(root, ".ssh"), "PRIVATE"),
+      writeScripts(outside, "OUTSIDE"),
       symlink("deep/er", join(root, "link")),
       symlink("link", join(root, "chain")),
       symlink("plain", join(root, "sibling")),
@@ -57,7 +57,7 @@ async function temporary(prefix: string): Promise<string> {
   return realpath(await mkdtemp(join(tmpdir(), prefix)));
 }
 
-async function scripts(folder: string, mark: string): Promise<void> {
+async function writeScripts(folder: string, mark: string): Promise<void> {
   await Promise.all([
     Bun.write(join(folder, "p.sh"), `echo ${mark}\n`),
     Bun.write(join(folder, "p.py"), `print("${mark}")\n`),
