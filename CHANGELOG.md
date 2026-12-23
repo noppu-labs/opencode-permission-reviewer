@@ -126,6 +126,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     an edit that V2 states with a relative path;
   - `webfetch` and `websearch`, and the `external_directory` request of a `read`, `glob`, `grep` or `list`
     call or of a command that only reads.
+- A `/` inside `$(...)` or backticks no longer counts as part of a config path, so commands such as
+  `kill $(cat tmp/server.pid)` and `V=$(node -p "require('./package.json').version")` go to the reviewer
+  instead of to you. A config path written out inside the substitution still goes to you. A path that
+  only the substitution yields (`echo x > $(cat a/p)`) is not recognized and goes to the reviewer. A
+  command inside a substitution is judged like the same command outside it, so one that names only a
+  parent folder of the config goes to the reviewer in both places.
 - The question for a request that could change the global config says what matched, for example
   `It names ".config/opencode".`, and no longer mentions the emergency brake.
 - `git restore`, `git checkout`, `git rm`, `git mv` and `patch` commands that reach a protected config

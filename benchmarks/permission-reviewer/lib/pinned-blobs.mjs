@@ -89,13 +89,13 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config.ts":
     "8666422deaa796dce95670f99e799e01dacf1214",
   "src/modules/review/services/protected-config-reach.ts":
-    "4b33b3393b7624a9a3a6caa584a128dfc478958d",
+    "e4df3cbc19adc0434b9e551e065ebc04e22bf0f4",
   "src/modules/review/services/protected-config-text.ts":
     "5a372356a7cecc8bc68b483f02eff5b81d5969c6",
   "src/modules/review/services/shell-path-words.ts":
     "f55100bc4274bc4e70fec8b29770ea12f05ce716",
   "src/modules/review/services/shell-pattern-segments.ts":
-    "a6e6013ebfc25993f6810164ca4148ea01f57b50",
+    "e22d5b275f9201260134bd1a131361ebd44d8fcb",
   "src/modules/review/services/shell-quoted-words.ts":
     "17fb5849ff89331c6d1c14b13bb95435d1d0022f",
   "src/modules/review/services/reviewer-location-targets.ts":
@@ -142,6 +142,8 @@ export const PINNED_BLOBS = {
     "96e14fb9fbbbcabad215f49240ad24279d544003",
   "src/modules/review/services/protected-config-listed.ts":
     "6d4c720ee5cc4a84b94b87c6822de733bf092216",
+  "src/modules/review/services/shell-lead-reach.ts":
+    "48b09c843c5c58c317ab2bfca037f7dc25ce46c3",
   "src/modules/review/services/protected-config-plain-reach.ts":
     "fb226447fadcb2f2319df15eb7267f2628108d7a",
   "src/modules/analysis/brake/emergency-brake.ts":

@@ -3,11 +3,8 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withoutTrailingSlashes } from "../../../utils/trailing-slashes.ts";
-import {
-  leadReaches,
-  segmentsReach,
-  within,
-} from "./shell-pattern-segments.ts";
+import { leadReaches } from "./shell-lead-reach.ts";
+import { segmentsReach, within } from "./shell-pattern-segments.ts";
 
 const PARENT_STEP = /\/\.\.(?=\/|$)/;
 const PARENT_STEPS = /\/\.\.(?=\/|$)/g;

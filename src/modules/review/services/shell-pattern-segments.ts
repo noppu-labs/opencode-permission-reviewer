@@ -19,7 +19,7 @@ const PREFIX_ONLY = new Set(["{", "}", "$", "`", "(", ")", "|"]);
 // Extglob operators that open a group with the `(` after them.
 const EXTGLOB_OPERATORS = new Set(["+", "@", "!"]);
 
-const fold = (value: string): string => value.toLowerCase();
+export const fold = (value: string): string => value.toLowerCase();
 
 interface PathApi {
   relative(from: string, to: string): string;
@@ -56,7 +56,7 @@ function isOpen(state: GroupState): boolean {
 }
 
 /** The state after reading `segment`, given the state before it. */
-function advance(state: GroupState, segment: string): GroupState {
+export function advance(state: GroupState, segment: string): GroupState {
   let { braces, parens, tick } = state;
   for (let i = 0; i < segment.length; i++) {
     const char = segment[i];
@@ -91,9 +91,9 @@ function segmentReaches(segment: string, target: string): boolean {
   return wildcardMatches(segment, target);
 }
 
-const CLOSED: GroupState = { braces: 0, parens: 0, tick: false };
+export const CLOSED: GroupState = { braces: 0, parens: 0, tick: false };
 
-function matchesFrom(
+export function matchesFrom(
   have: readonly string[],
   want: readonly string[],
   start: GroupState,
@@ -113,34 +113,4 @@ function matchesFrom(
 /** See `patternReaches`. */
 export function segmentsReach(path: string, directory: string): boolean {
   return matchesFrom(fold(path).split("/"), fold(directory).split("/"), CLOSED);
-}
-
-function tailReaches(
-  rest: readonly string[],
-  want: readonly string[],
-  state: GroupState,
-): boolean {
-  for (let k = 1; k < want.length; k++) {
-    if (matchesFrom(rest, want.slice(k), state)) return true;
-  }
-  return false;
-}
-
-/** Whether a relative word whose first segment is a variable, substitution,
- *  brace group or `~name` can name `directory` or something below it, the
- *  first segment standing for any leading part of `directory` short of the
- *  whole of it. After a `..` step the lead can stand anywhere, so the part
- *  after the last `..` is tried the same way. */
-export function leadReaches(word: string, directory: string): boolean {
-  const [first = "", ...rest] = fold(word).split("/");
-  if (rest.length === 0 || !/^[$`{~]/.test(first)) return false;
-  const want = fold(directory).split("/");
-  if (tailReaches(rest, want, advance(CLOSED, first))) return true;
-  const up = rest.lastIndexOf("..");
-  if (up === -1) return false;
-  const state = [first, ...rest.slice(0, up + 1)].reduce(
-    (current, segment) => advance(current, segment),
-    CLOSED,
-  );
-  return tailReaches(rest.slice(up + 1), want, state);
 }

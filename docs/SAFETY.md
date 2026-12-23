@@ -379,7 +379,9 @@ and `~/.local/share/opencode/permission-reviewer-isolated-v2`, and `AGENTS.md`, 
 - it is relative and its first segment is a variable, a substitution, a brace group or `~name`,
   and the rest can expand, as above, to what is left of the target once that first segment stands
   for one or more of its leading directories. After a `..` step the first segment can stand
-  anywhere, so the part after the last `..` is matched the same way;
+  anywhere, so the part after the last `..` is matched the same way. A substitution at the start
+  counts as one such segment, whatever `/` is inside it (see
+  [Substitutions](#substitutions-in-a-command));
 - it resolves on disk to the target or something in it. Each symlink is followed, including one
   before a `..` step, so the step goes up from the link's target. A dangling link is followed to
   where a write through it would land, and a `..` step in a link's own target is resolved the same
@@ -470,10 +472,10 @@ about 750 files or more can reach that limit.
 The rule errs toward asking, so it has false positives. When the text does not show that a command
 only reads, `webpack.config`, `src/reviewer.js` and a bare `~/.config` in it all match, and so does a
 word that starts with a variable or a substitution when the rest of it looks like the end of the
-config path. A `/` inside a substitution counts too, so `V=$(node -p "require('./package.json').version")`
-matches. A pattern or variable directly under your home directory, such as `echo x > ~/$x/y`,
+config path. A pattern or variable directly under your home directory, such as `echo x > ~/$x/y`,
 matches as well, because it can name a file the reviewer session loads. A write named after an
-untracked directory also matches, including one on a remote host. Some forms are not recognized: a new file name in the global config directory after a
+untracked directory also matches, including one on a remote host. Some forms are not recognized: a
+path that only a substitution yields, a new file name in the global config directory after a
 directory that cannot be tracked (including `config.json`, `tui.json`, `plugin` and `plugins`
 there), a target named by a variable, a name written by `eval`, a pipe into a shell, `find -exec` or
 the `{}` of `xargs -I{}`, a download saved under a name from the response (`curl -J` is matched only
@@ -491,6 +493,21 @@ the whole config directory, followed by a name in it, a pattern that names a dir
 config directory, a pattern over the name of a symlink, glob forms that need a shell option other
 than `extglob`, and anything else the rule cannot see in the request. Those are left to the reviewer
 model, which reviews the request like any other.
+
+#### Substitutions in a command
+
+The text of a `$(...)` or backtick substitution is checked for config paths like the rest of the
+command, in every spelling described above, and so is a relative path in it that ends like a config
+path (`$(cd ~; echo .c?nfig/opencode/x)`). A `/` inside it is not taken as part of the path around it,
+so `kill $(cat tmp/server.pid)` and `V=$(node -p "require('./package.json').version")` do not go to
+you.
+
+- A path that only a substitution yields is not recognized. The text of `echo x > $(cat a/p)` does not
+  show which file is written, so the reviewer model decides.
+- A command inside a substitution is judged like the same command outside it. One that names only a
+  parent folder of the config goes to the reviewer model in both places.
+- A substitution with `$((` in it keeps the stricter reading, in which any `/` in it can match, because
+  a shell may run it as a command.
 
 #### Requests that only read
 
