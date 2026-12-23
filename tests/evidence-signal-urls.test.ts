@@ -136,6 +136,13 @@ describe("the URLs in the signals of a script", () => {
     expect(outboundUrls.join()).not.toContain(KEYS[0] ?? "");
   });
 
+  test("a host with a tab after it is not certain", () => {
+    const { outboundUrls } = analyzeScriptContent(
+      "curl https://ci.Part1\tPart2@h.test/x\n",
+    );
+    expect(outboundUrls.join(" ")).not.toContain("Part1");
+  });
+
   test("the first eight URLs all keep their host", () => {
     const hosts = Array.from({ length: 10 }, (_, at) => `https://u${at}.test`);
     const content = hosts.map((url) => `API_TOKEN=${url}/x`).join("\n");

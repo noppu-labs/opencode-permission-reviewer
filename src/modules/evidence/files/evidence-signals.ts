@@ -73,14 +73,15 @@ export function analyzeScriptContent(
 
 const MAX_URLS = 8;
 const URL = /https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/g;
-/** The scheme and host of a text that is one whole URL, up to the next space. */
+/** The scheme and host of a text that is one whole URL, up to a space or a line
+ *  break. A tab leaves the host open: the redaction reads on after it. */
 const CERTAIN_ORIGIN =
-  /^(https?:\/\/[\w-]+(?:\.[\w-]+)+(?::\d+)?)(?:[/?#][\w.~:/?#[\]!$&(*+,;=%-]*)?(?:["'<>)][^\s@]*)?(?!\S)/;
+  /^(https?:\/\/[\w-]+(?:\.[\w-]+)+(?::\d+)?)(?:[/?#][\w.~:/?#[\]!$&(*+,;=%-]*)?(?:["'<>)][^\s@]*)?(?![^ \r\n])/;
 
 /** The first URLs of `content` as the evidence shows it: a URL that is taken
  *  out before the redaction may lose what the redaction knows a value by. One
- *  that is redacted in full gives its scheme and host, where those are certain, also when
- *  the list is full. */
+ *  that is redacted in full gives its scheme and host, where those are certain,
+ *  also when the list is full. */
 export function outboundUrls(content: string): string[] {
   const written = [...content.matchAll(URL)];
   const first = written.slice(0, MAX_URLS);
