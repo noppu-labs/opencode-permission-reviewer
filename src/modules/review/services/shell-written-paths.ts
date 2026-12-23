@@ -79,7 +79,8 @@ function readings(path: string, kept: number): readonly Path[] {
  *  substitution in it. */
 function wordsOf(text: string): { plain: Set<string>; glued: Set<string> } {
   const plain = new Set(text.split(SPLIT));
-  const glued = new Set(text.replace(/\s*[)`]/g, "").split(SPLIT));
+  const pieces = text.split(/[)`]/).map((piece) => piece.trimEnd());
+  const glued = new Set(pieces.join("").split(SPLIT));
   plain.delete("");
   glued.delete("");
   return { plain, glued };

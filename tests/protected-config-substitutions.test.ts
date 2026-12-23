@@ -189,3 +189,10 @@ describe("a config path written out in a substitution goes to the user", () => {
     "cd a && x=$(mytool src/opencode/b)",
   ])("%s does not", (command) => expect(asks(command)).toBe(false));
 });
+
+test("a long run of blanks takes linear time", () => {
+  const command = `cd a; mytool ')' $(mytool b/c); mytool d${" ".repeat(60_000)}e`;
+  const started = performance.now();
+  expect(asks(command)).toBe(false);
+  expect(performance.now() - started).toBeLessThan(1000);
+});
