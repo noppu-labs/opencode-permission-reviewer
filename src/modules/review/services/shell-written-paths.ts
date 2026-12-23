@@ -11,6 +11,9 @@ type Path = readonly string[];
 
 const LEADING_STEPS = /^(?:\.\.?\/+)+/;
 const SPLIT = /[\s;|&<>=()`]+/;
+/** Text right before a substitution. Of backticks, only where one opens a
+ *  group that holds a `$(`. */
+const GLUED_START = /[\w.?*\]](?:\$\(|`[^`]*\$\()/;
 const MOVE = /(?:^|[\s;|&({`])(?:cd|chdir|pushd)(?![^\s;|&)`])/;
 
 function tailReaches(
@@ -43,11 +46,14 @@ export function restReaches([first = "", ...rest]: Path, want: Path): boolean {
 
 /** Whether `path` is the end of `want` when its first part is only the end of a
  *  name. The rest of the name may stand before the substitution, as in
- *  `.c$(echo $(echo ?nfig/opencode/x))`. The next part has to fit too: one
- *  short name alone fits too much. */
-function cutStartReaches([first = "", ...rest]: Path, want: Path): boolean {
+ *  `.c$(echo $(echo ?nfig/opencode/x))`. The first `least` parts have to fit. */
+function cutStartReaches(
+  [first = "", ...rest]: Path,
+  want: Path,
+  least: number,
+): boolean {
   if (rest.length === 0 || /[{}$`()|]/.test(first)) return false;
-  return tailReaches([`*${first}`, ...rest], want, CLOSED, 2);
+  return tailReaches([`*${first}`, ...rest], want, CLOSED, least);
 }
 
 const isNamed = (part: string): boolean => part !== "" && part !== ".";
@@ -108,10 +114,18 @@ export class WrittenPaths {
   /** Paths whose first part stands for anything. */
   readonly #leading: readonly Path[];
   readonly #moves: boolean;
+  /** Parts that a path with a cut start needs. One short name fits too much,
+   *  so it counts only when the command has text before a substitution. */
+  readonly #least: number;
 
   /** `after` is what follows the end of the substitution that holds `text`, as
    *  in `$(echo ~/)AGENTS.md`. */
-  constructor(text: string, after: string, moves: boolean) {
+  constructor(
+    text: string,
+    after: string,
+    { moves, gluesStart }: { moves: boolean; gluesStart: boolean },
+  ) {
+    this.#least = gluesStart ? 1 : 2;
     const { plain, glued } = wordsOf(text);
     const words = [...new Set([...plain, ...glued])];
     const joined = after === "" ? [] : words.map((word) => `${word}${after}`);
@@ -126,7 +140,7 @@ export class WrittenPaths {
       this.#relative.some(
         (path) =>
           tailReaches(path, want, CLOSED) ||
-          (this.#moves && cutStartReaches(path, want)),
+          (this.#moves && cutStartReaches(path, want, this.#least)),
       ) || this.#leading.some((path) => restReaches(path, want))
     );
   }
@@ -139,6 +153,8 @@ export const afterReaches = (after: string, want: Path): boolean =>
 /** What a word's command shows besides the word, worked out when needed. */
 export class CommandText {
   readonly moves: boolean;
+  /** A substitution goes on a word that starts before it. */
+  readonly gluesStart: boolean;
   /** Its parentheses do not pair up, as with one in quotes or in a `case`. */
   readonly isUneven: boolean;
   readonly #text: string;
@@ -148,6 +164,7 @@ export class CommandText {
   constructor(text: string) {
     this.#text = fold(text.replace(/['"\\]/g, ""));
     this.moves = MOVE.test(this.#text);
+    this.gluesStart = GLUED_START.test(this.#text);
     this.isUneven =
       this.#text.split("(").length !== this.#text.split(")").length;
   }
@@ -157,7 +174,7 @@ export class CommandText {
     const key = want.join("/");
     const known = this.#answers.get(key);
     if (known !== undefined) return known;
-    this.#paths ??= new WrittenPaths(this.#text, "", this.moves);
+    this.#paths ??= new WrittenPaths(this.#text, "", this);
     const answer = this.#paths.reach(want);
     this.#answers.set(key, answer);
     return answer;

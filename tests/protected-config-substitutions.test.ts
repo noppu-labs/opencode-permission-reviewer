@@ -166,6 +166,8 @@ describe("a config path written out in a substitution goes to the user", () => {
     // The start of the name is before the outer one.
     "cd ~ && touch .c$(echo $(echo ?nfig/opencode/x))",
     "cd ~ && touch .$(echo $(echo config/opencode/x))",
+    "cd ~/.c?nfig && touch open$(echo $(echo code/x))",
+    "cd ~/.c?nfig && touch open`echo $(echo code/x)`",
   ])("%s", (command) => expect(asks(command)).toBe(true));
 
   // A `)` before the end of the substitution makes its end unclear.
@@ -187,6 +189,8 @@ describe("a config path written out in a substitution goes to the user", () => {
     "cd a && x=$(mytool ./b.md)",
     "cd a && x=$(basename a/b.md .md)",
     "cd a && x=$(mytool src/opencode/b)",
+    "cd a && x=$(mytool code/b)",
+    'cd a && mytool "v$(mytool code/b)"',
   ])("%s does not", (command) => expect(asks(command)).toBe(false));
 });
 

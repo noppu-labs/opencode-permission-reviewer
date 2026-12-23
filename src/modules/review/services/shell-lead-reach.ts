@@ -53,7 +53,10 @@ export function leadReaches(
   const after = folded.slice(group);
   if (body.length * after.length > MAX_JOINED) return true;
   const moves = command.moves || new CommandText(body).moves;
-  const written = new WrittenPaths(body, after, moves);
+  const written = new WrittenPaths(body, after, {
+    moves,
+    gluesStart: command.gluesStart,
+  });
   const isUnclear = command.isUneven || OTHER_GROUP.test(body);
   return wants.some(
     (want) =>
