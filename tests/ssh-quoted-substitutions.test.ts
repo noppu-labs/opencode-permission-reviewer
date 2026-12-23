@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { quoteSubstitutions } from "../src/modules/analysis/ssh/quoted-substitutions.ts";
 
 describe("quoteSubstitutions", () => {
@@ -21,8 +21,23 @@ describe("quoteSubstitutions", () => {
     "echo \\$(date)",
     "echo `a $(b)`",
     "echo $(date",
+    "echo `a $(b) c",
+    'echo "`a" $(b)',
+    "echo `a\\` $(b)\\",
     "echo $a (b)",
   ])("%p stays as it is", (command) => {
     expect(quoteSubstitutions(command)).toBe(command);
+  });
+
+  // Each table is one `fill`, and takes time in proportion to the whole text.
+  test("the pairs of a command are worked out once", () => {
+    const tables = (count: number): number => {
+      const fill = spyOn(Int32Array.prototype, "fill");
+      quoteSubstitutions("$( ((1)) ) ".repeat(count));
+      const { length } = fill.mock.calls;
+      fill.mockRestore();
+      return length;
+    };
+    expect([tables(1), tables(50)]).toEqual([1, 1]);
   });
 });

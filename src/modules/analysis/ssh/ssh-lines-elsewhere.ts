@@ -1,7 +1,7 @@
 // Whether some line of a command may run on another machine, in a container or not at all, although the lexer reads it as a command of this shell.
 
-import { substitutionBodyEnd } from "../shell/shell-substitution-end.ts";
-import { literalAt } from "./quoted-substitutions.ts";
+import type { ProbeCache } from "../shell/shell-lex-state.ts";
+import { literalAt, substitutionEnd } from "./quoted-substitutions.ts";
 
 /** A heredoc, or the mark that the analysis leaves in place of one. */
 const HEREDOC = /(?<!<)<<(?!<)|<HEREDOC:/;
@@ -13,7 +13,8 @@ const EXPANSION = /\$\[|\$\{[^}]*(?:[;&|<>()\n"'`{\\]|\s#)/;
 const SUBSTITUTION = /^(?:\$\(|`)/;
 /** One that the lexer reads as the shell does: it has no double quote, or
  *  nothing beside them that could end a word early. */
-const PLAIN_SUBSTITUTION = /^(?:\$\(|`)(?:[^"#]*|[\w ./:=+%@,~*?${}"-]*)[)`]$/;
+const PLAIN_SUBSTITUTION =
+  /^(?:\$\((?:[^"#]*|[\w ./:=+%@,~*?${}"-]*)\)|`(?:(?:\\[^"#]|[^"#`\\])*|[\w ./:=+%@,~*?${}"-]*)`)$/;
 
 /** One answer for the whole command. It is wide on purpose: a command that is
  *  `true` here without need only has its redirected files listed by name. */
@@ -33,13 +34,11 @@ export function mayRunElsewhere(command: string): boolean {
 function splitsSubstitution(command: string): boolean {
   let inDouble = false;
   let index = 0;
+  const probes: ProbeCache = {};
   while (index < command.length) {
     const text =
       inDouble && command.startsWith("$(", index)
-        ? command.slice(
-            index,
-            substitutionBodyEnd(command, index + 2, "command") + 1,
-          )
+        ? command.slice(index, substitutionEnd(command, index, probes))
         : literalAt(command, index, inDouble);
     if (SUBSTITUTION.test(text) && !PLAIN_SUBSTITUTION.test(text)) return true;
     if (text === '"') inDouble = !inDouble;
