@@ -14,7 +14,9 @@ import {
 import type { EvidenceScope } from "../providers/provider.ts";
 
 /** Paths looked up for one request. */
-const MAX_FILES = 64;
+const MAX_FILES = 32;
+/** The other evidence of a request shares the total limit. */
+const MAX_SECTION_CHARS = 4_000;
 /** The redaction of a private key runs over several strings, so with a marker
  *  in the command no path is listed. */
 const KEY_MARKER = /-----(?:BEGIN|END) [A-Z ]*PRIVATE KEY/;
@@ -47,8 +49,8 @@ interface ListedFile {
   file: RedirectedFile;
 }
 
-/** The section, with the files that fit in `room` characters. A last line with
- *  the number of the others may come on top of that. */
+/** The section, with the files that fit in `room` characters and its own limit.
+ *  A last line with the number of the others may come on top of that. */
 export async function redirectedSection(
   paths: readonly RedirectedPath[],
   command: string,
@@ -56,13 +58,14 @@ export async function redirectedSection(
   room: number,
 ): Promise<RedirectedSection> {
   const heading = `\nSSH_REDIRECTED_FILES\n${NOTE}`;
-  const canList = room > heading.length && !KEY_MARKER.test(command);
+  const limit = Math.min(room, MAX_SECTION_CHARS);
+  const canList = limit > heading.length && !KEY_MARKER.test(command);
   const found = canList ? await lookUpAll(paths, scope) : [];
   let text = heading;
   let shown = 0;
   for (const { call, file } of found) {
     const entry = `\n${evidenceJson({ call, ...file })}`;
-    if (text.length + entry.length > room) break;
+    if (text.length + entry.length > limit) break;
     text += entry;
     shown += 1;
   }

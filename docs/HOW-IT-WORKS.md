@@ -216,8 +216,8 @@ roots), `unavailable` (not a regular file, or the lookup failed) or `unresolved`
 directory is not known). No file is opened. The reviewer cannot tell which of several files ssh gets, or
 whether this ssh runs on another machine (as in a heredoc for a remote shell), and the evidence says so.
 A redirection is also listed where ssh may be an operand (`grep ssh hosts < hosts`), but not when ssh does
-not use its stdin (`-n`). The list only gets the space that the records leave, for at most 64 files, and
-the number of the others is given at the end. With a private key marker in the command they are only
+not use its stdin (`-n`). The list gets the space that the records leave, up to 4,000 characters and 32 files,
+and the number of the others is given at the end. With a private key marker in the command they are only
 counted. The audit keeps the listed files, with credentials in the paths redacted.
 
 The `executesStdin` signal says that the remote side runs what may arrive on ssh's stdin. It needs

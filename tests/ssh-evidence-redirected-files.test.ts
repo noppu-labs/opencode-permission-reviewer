@@ -218,11 +218,18 @@ test("no file is opened, and the paths looked up are limited", async () => {
   const open = spyOn(fsPromises, "open");
   const lookup = spyOn(fsPromises, "realpath");
   try {
-    const paths = Array.from({ length: 3000 }, (_, at) => ` <a${at}`).join("");
+    const paths = Array.from({ length: 3000 }, (_, at) => ` </a${at}`).join("");
     const { audit, text } = await enrich(`ssh h bash${paths}`, 1_000_000);
-    expect(audit[0]?.redirectedFiles).toHaveLength(64);
-    expect(text).toEndWith('_not_listed count="2936" />');
-    expect(lookup.mock.calls.length).toBeLessThan(80);
+    expect(audit[0]?.redirectedFiles).toHaveLength(32);
+    expect(text).toEndWith('_not_listed count="2968" />');
+    expect(lookup.mock.calls.length).toBeLessThan(40);
+    const long = ` < ${"d/".repeat(500)}`;
+    const many = [1, 2, 3, 4, 5].map((at) => `${long}${at}`).join("");
+    const wide = await enrich(`ssh h bash${many}`, 1_000_000);
+    expect(wide.audit[0]?.redirectedFiles).toHaveLength(3);
+    expect(wide.text.split("\nSSH_REDIRECTED_FILES")[1]?.length).toBeLessThan(
+      4_100,
+    );
     await enrich("ssh h bash < p.sh");
     expect(open).not.toHaveBeenCalled();
   } finally {
