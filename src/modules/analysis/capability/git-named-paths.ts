@@ -8,7 +8,12 @@ import {
   pathspecPath,
   pathspecWord,
 } from "./git-pathspec.ts";
-import { literalWord, type OptionSpec, scanOptions } from "./option-scan.ts";
+import {
+  literalWord,
+  type OptionSpec,
+  type ScannedOptions,
+  scanOptions,
+} from "./option-scan.ts";
 
 const RESTORE_AND_CHECKOUT_VALUES: OptionSpec["long"] = {
   conflict: [5, "value", "conflict"],
@@ -53,7 +58,7 @@ const PATHSPEC_TARGETS: ReadonlyMap<
   ["rm", removeTargets],
 ]);
 
-/** The paths `cmd` names, whose subcommand `sub` sits at `index`. */
+/** `index` is where the subcommand `sub` sits in `cmd`. */
 export function gitNamedPaths(
   sub: string,
   cmd: readonly ShellToken[],
@@ -82,7 +87,7 @@ function literalPathspecs(before: readonly ShellToken[]): boolean {
 function scanGitOptions(
   words: readonly string[],
   spec: OptionSpec,
-): { operands: string[]; seen: ReadonlySet<string> } {
+): Pick<ScannedOptions, "operands" | "seen"> {
   const end = words.findIndex(
     (word) => word === "--" || word === "--end-of-options",
   );
@@ -96,8 +101,8 @@ function restoreTargets(words: readonly string[]): readonly string[] {
   return seen.has("S") && !seen.has("W") ? [] : operands;
 }
 
-/** Without `--` the first operand may be a branch or a path, and is read as
- *  both. Git takes no path with an option that makes or detaches a branch. */
+/** Without `--` the first operand may be a branch or a path, so it is kept as a
+ *  path. Git takes no path with an option that makes or detaches a branch. */
 function checkoutTargets(words: readonly string[]): readonly string[] {
   const end = words.indexOf("--");
   const before = end === -1 ? words : words.slice(0, end);
@@ -134,13 +139,16 @@ function isDryRun(seen: ReadonlySet<string>): boolean {
   return seen.has("n") && !seen.has("no-n");
 }
 
-/** git mv reads its operands as plain names: no pathspec magic and no glob. */
+/** git mv reads its operands as plain names: no pathspec magic and no glob.
+ *  An empty destination is the current directory. */
 function moveTargets(args: readonly ShellToken[]): readonly string[] {
   const { operands, seen } = scanGitOptions(
     args.map(literalWord),
     REMOVE_AND_MOVE,
   );
   if (isDryRun(seen)) return [];
-  const move = ["mv", "--", ...operands].map((value) => ({ value }));
+  const move = ["mv", "--", ...operands].map((value) => ({
+    value: value === "" ? "." : value,
+  }));
   return [...operands, ...directoryDestinationWrites("mv", move)];
 }

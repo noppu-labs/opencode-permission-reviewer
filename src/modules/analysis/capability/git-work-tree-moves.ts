@@ -40,10 +40,10 @@ function mentions({ value }: ShellToken): boolean {
   return VARIABLE.test(value) || SETTING.test(value);
 }
 
-/** Whether a segment sets the variable for its own commands, for the whole
- *  line, or not at all. Only a plain `git` command is known to set nothing
- *  through its arguments, and nothing for others through an assignment before
- *  it. Any other mention may be a use, so it counts for the whole line. */
+/** Where a mention of a variable or the setting applies. An assignment before a
+ *  plain `git` command is for that command, and a mention in its arguments sets
+ *  nothing (`maySave` covers the subcommands that do). Any other mention may
+ *  set it, so it counts for the whole line. */
 function reachOfMention(
   tokens: readonly ShellToken[],
 ): "none" | "segment" | "line" {

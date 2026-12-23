@@ -405,24 +405,42 @@ request's `workdir` is tried as well as the session directory, so a session at a
 `workdir` below it can be routed more often than needed.
 
 Files named by `git restore`, `git checkout`, `git rm`, `git mv` and `patch` (its original file,
-`-o` and `-r`) are checked the same way, after `git -C` and `patch -d` are applied. This check adds
-nothing to the action class. A form that leaves the file alone is not a write: `git restore --staged`
-without `--worktree`, `git rm --cached`, a dry run, or `git checkout -b`. A path from the top of the
-work tree (`:/AGENTS.md`, `:(top)AGENTS.md`) is checked as if the directory were unknown, because the
-command does not say where the top is. So `git restore :/AGENTS.md` goes to you inside a project too.
-The same holds when something may move the work tree: `--git-dir`, `--work-tree`, a `core.worktree`
-setting, or `GIT_DIR` or `GIT_WORK_TREE` set for the command. Where the text cannot show that a
-variable or the setting is only mentioned, it counts as set for every command in the line. That
-includes a longer name that ends in one of the two (`MY_GIT_DIR`), but not one that goes on after it
-(`GIT_DIRTY`). Only a plain `git` command is read more closely: a variable set before it is for that
-command, and a mention in its arguments is ignored. So `echo $GIT_DIR; git restore AGENTS.md` goes
-to you and `git commit -m 'explain GIT_DIR' && git restore AGENTS.md` does not. `git config`,
-`git init` and `git clone` can save the work tree, and `git rebase`, `git bisect`, `git submodule` and
-`git filter-branch` can run commands that do. A variable, option or setting in one of those counts
-for every command in the line, even if it only reads (`git config --get core.worktree`). A work tree
-that the same command writes straight into `.git/config` or another configuration file, and a Git
-alias given with `-c alias.x=...`, are not seen. Nor is any other command handed to Git through an
-option or a `-c` setting, such as `git difftool -x`, `git grep -O` or `-c diff.external=...`.
+`-o` and `-r`) are checked the same way, after `git -C` and `patch -d` are applied, but only from the
+directory the command starts in: the request's `workdir`, or the session directory when it has none.
+So `cd .. && git restore AGENTS.md` in a subdirectory of a repository is left to the reviewer model.
+This check adds nothing to the action class. A form that leaves the file alone is not a write:
+`git restore --staged` without `--worktree`, `git rm --cached`, a dry run, or `git checkout -b`.
+
+The directory also counts as unknown, so a protected name goes to you inside a project too, when:
+
+- the path starts at the top of the work tree (`:/AGENTS.md`, `:(top)AGENTS.md`), because the command
+  does not say where the top is;
+- `git -C` or `patch -d` names a directory the text does not show (`git -C "$X"`);
+- the command has `--git-dir`, `--work-tree` or a `core.worktree` setting, or `GIT_DIR` or
+  `GIT_WORK_TREE` is set for it.
+
+Where the text cannot show that a variable or the setting is only mentioned, it counts for every
+command in the line:
+
+- A variable set before a plain `git` command is for that command, and a mention in its arguments is
+  ignored. So `echo $GIT_DIR; git restore AGENTS.md` goes to you and
+  `git commit -m 'explain GIT_DIR' && git restore AGENTS.md` does not.
+- A longer name that ends in one of the two counts (`MY_GIT_DIR`). One that goes on after it does not
+  (`GIT_DIRTY`).
+- `git config`, `git init` and `git clone` can save the work tree, and `git rebase`, `git bisect`,
+  `git submodule` and `git filter-branch` can run commands that do. A variable, option or setting in
+  one of those counts for every command in the line, even if it only reads
+  (`git config --get core.worktree`).
+
+Not recognized in these commands:
+
+- a work tree that the same command writes straight into `.git/config` or another configuration file,
+  a Git alias given with `-c alias.x=...`, and any other command handed to Git through an option or a
+  `-c` setting, such as `git difftool -x`, `git grep -O` or `-c diff.external=...`;
+- a work tree variable set by `${GIT_WORK_TREE:=...}` in the arguments of a plain `git` command, read
+  from a file that a here-document wrote, or named with braces (`export GIT_{DIR,WORK_TREE}=x`), a
+  quoted pattern with an unpaired brace (`'[A{]GENTS.md'`), and a subcommand after a variable
+  (`git $OPTS restore AGENTS.md`).
 
 A pathspec is read as Git reads it: `'AGENTS\.md'` names `AGENTS.md`, unless `:(literal)` or
 `--literal-pathspecs` is used (the variable `GIT_LITERAL_PATHSPECS` is not taken into account). With
@@ -452,17 +470,19 @@ directory that cannot be tracked (including `config.json`, `tui.json`, `plugin` 
 there), a target named by a variable, a name written by `eval`, a pipe into a shell, `find -exec` or
 the `{}` of `xargs -I{}`, a download saved under a name from the response (`curl -J` is matched only
 by a glob from an ancestor), whole-directory writes such as `tar -x`, `unzip`, `rsync -a src/ ./`
-and `git checkout .`, a Git pathspec that only excludes (`:!x`) or that is a glob from the top of
-the work tree (`:/*.md`), Git paths read from a file (`--pathspec-from-file`), other git commands
-that write files (`git apply`, `git clean`, `git stash`, `git reset --hard`, `git checkout BRANCH`),
-a `patch` that takes the file name from the diff (`patch -p1 < p.diff`) and the backups `patch`
-makes, a link made and followed in the same command, other file options of curl and wget not named
-above, a variable or substitution in the middle of a path that stands for several directory levels
-(it is matched as one level, by its position), a leading variable set outside the command that
-stands for the whole config directory, followed by a name in it, a pattern that names a directory
-above the config directory, a pattern over the name of a symlink, glob forms that need a shell
-option other than `extglob`, and anything else the rule cannot see in the request. Those are left to
-the reviewer model, which reviews the request like any other.
+and `git checkout .`, a file named after an unquoted `$(...)` in the same command (`git checkout
+$(git merge-base main HEAD) -- FILE`), a Git pathspec that only excludes (`:!x`) or that is a glob
+from the top of the work tree (`:/*.md`), Git paths read from a file (`--pathspec-from-file`), other
+git commands that write files (such as `git apply`, `git clean`, `git stash`, `git reset --hard`,
+`git checkout BRANCH`, `git checkout-index` and the `--output` of `git diff` or `git archive`), a
+`patch` that takes the file name from the diff (`patch -p1 < p.diff`) and the backups `patch` makes,
+a link made and followed in the same command, other file options of curl and wget not named above, a
+variable or substitution in the middle of a path that stands for several directory levels (it is
+matched as one level, by its position), a leading variable set outside the command that stands for
+the whole config directory, followed by a name in it, a pattern that names a directory above the
+config directory, a pattern over the name of a symlink, glob forms that need a shell option other
+than `extglob`, and anything else the rule cannot see in the request. Those are left to the reviewer
+model, which reviews the request like any other.
 
 ### Reviewer isolation
 

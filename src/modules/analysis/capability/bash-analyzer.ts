@@ -52,6 +52,11 @@ import { classifyTruncatedSegmentHeads } from "./truncated-segment-heads.ts";
 
 const HEREDOC = /^\d*<<-?$/;
 
+interface CollectOptions {
+  start?: StartDirectory;
+  namedPaths?: boolean;
+}
+
 /** Analyze a parsed bash command and produce capability facts.
  *  `directory` and `worktree` are the workspace. The first command runs in
  *  `options.start`, `directory` when it is omitted; a start whose
@@ -68,12 +73,13 @@ export function analyzeCapability(
 }
 
 /** Every write target of a parsed command with the directory it is named
- *  from. The list is partial when `overflow` is set. */
+ *  from. `namedPaths: false` leaves out the files that git and patch commands
+ *  name. The list is partial when `overflow` is set. */
 export function collectWrites(
   parsed: ParsedCommand,
   directory: string,
   worktree: string,
-  options: { start?: StartDirectory } = {},
+  options: CollectOptions = {},
 ): { writes: readonly RecordedWrite[]; overflow: boolean } {
   const facts = runPasses(parsed, directory, worktree, options);
   return { writes: [...facts.writes.values()], overflow: facts.writesOverflow };
@@ -83,7 +89,7 @@ function runPasses(
   parsed: ParsedCommand,
   directory: string,
   worktree: string,
-  options: { start?: StartDirectory },
+  options: CollectOptions,
 ): CapabilityFacts {
   const facts = newCapabilityFacts();
   const context: CommandContext = {
@@ -93,6 +99,7 @@ function runPasses(
       parsed.heredocs.map((h) => h.outputTarget).filter(Boolean) as string[],
     ),
     gitLocationVariable: namesGitLocation(parsed.segments),
+    namedPaths: options.namedPaths ?? true,
   };
   const where = runDirectories(parsed, options.start ?? { directory });
   classifySegmentHeads(parsed.heads, facts);

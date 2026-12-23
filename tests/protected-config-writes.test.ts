@@ -5,6 +5,7 @@ import {
   collectWrites,
 } from "../src/modules/analysis/capability/bash-analyzer.ts";
 import { parseCommand } from "../src/modules/analysis/capability/command-parser.ts";
+import type { CapabilityAssessment } from "../src/modules/analysis/capability/models/capability-types.ts";
 import { SESSION_LOADED_ENTRIES } from "../src/modules/review/services/protected-config-entries.ts";
 import {
   relativeWritesReach,
@@ -250,6 +251,11 @@ describe("git and patch commands that name the file they write", () => {
     `patch -d "$DIR" AGENTS.md p.diff`,
     `cd "$DIR" && patch -d ../a -d .. AGENTS.md p.diff`,
     "patch ../../AGENTS.md p.diff",
+    `${UP}patch -b.orig AGENTS.md p.diff`,
+    `${UP}patch -b.old AGENTS.md p.diff`,
+    `${UP}patch -bC AGENTS.md p.diff`,
+    `${UP}patch -bo AGENTS.md p.diff`,
+    `${UP}patch -b AGENTS.md p.diff`,
     "patch -d /tmp /h/u/AGENTS.md p.diff",
     `${UP}sudo patch AGENTS.md p.diff`,
     `${UP}env A=b patch AGENTS.md p.diff`,
@@ -259,7 +265,7 @@ describe("git and patch commands that name the file they write", () => {
     expect(reaches(command)).toBe(true);
   });
 
-  // Each has a routed form above or here that differs only in what keeps it unrouted.
+  // The second command of each pair differs only in what keeps the first unrouted.
   test.each([
     [`${UP}git restore --staged AGENTS.md`, `${UP}git restore AGENTS.md`],
     [`${UP}git restore AGENTS.md -S`, `${UP}git restore AGENTS.md -W`],
@@ -303,7 +309,9 @@ describe("git and patch commands that name the file they write", () => {
     ["cd .. && git rm opencode.json", `${UP}git rm opencode.json`],
     [`${UP}patch --dry-run AGENTS.md p`, `${UP}patch --force AGENTS.md p`],
     [`${UP}patch AGENTS.md p --dry-run`, `${UP}patch AGENTS.md p --silent`],
-    [`${UP}patch -sC AGENTS.md p`, `${UP}patch -sN AGENTS.md p`],
+    [`${UP}patch -sC AGENTS.md p`, `${UP}patch -sbC AGENTS.md p`],
+    [`${UP}patch -bo out AGENTS.md p`, `${UP}patch -bo AGENTS.md x p`],
+    [`${UP}patch -b.o out AGENTS.md`, `${UP}patch -b.o AGENTS.md p`],
     [`${UP}patch --check AGENTS.md p`, `${UP}patch --context AGENTS.md p`],
     [`${UP}patch -o out AGENTS.md p`, `${UP}patch -i p AGENTS.md`],
     [`${UP}patch notes.md AGENTS.md`, `${UP}patch AGENTS.md notes.md`],
@@ -336,14 +344,8 @@ describe("git and patch commands that name the file they write", () => {
     `${UP}patch AGENTS.md p.diff`,
     "patch -o /etc/x a p.diff",
   ])("the capability facts do not depend on the named file: %s", (command) => {
-    const facts = (text: string): unknown => {
-      const { parseCoverage: _, ...rest } = analyzeCapability(
-        parseCommand(text),
-        START,
-        START,
-      ) as unknown as Record<string, unknown>;
-      return rest;
-    };
+    const facts = (text: string): CapabilityAssessment =>
+      analyzeCapability(parseCommand(text), START, START);
     expect(facts(command)).toEqual(
       facts(command.replaceAll(/\S*AGENTS\.md|\/etc\/x/g, "notes")),
     );
@@ -358,6 +360,11 @@ describe("pathspec escapes, negated options and what moves the work tree", () =>
     `${UP}git rm -rqf '\\AGENTS.md'`,
     `${UP}git restore '\\A*.md'`,
     `${UP}git restore ':(glob)AGENTS\\.md'`,
+    `${UP}git restore ':(attr:literal)AGENTS*.md'`,
+    `${UP}git restore ':(attr:a=x\\,literal)AGENTS*.md'`,
+    `${UP}git mv -f a/AGENTS.md ''`,
+    "git -C ../.. mv -f a/AGENTS.md ''",
+    "git -C -x/.. -C ../.. restore AGENTS.md",
     "git restore ':/AGENTS\\.md'",
     `${UP}git --literal-pathspecs --no-literal-pathspecs restore 'AGENTS\\.md'`,
     `${UP}git --literal-pathspecs restore AGENTS.md`,
@@ -448,10 +455,10 @@ describe("pathspec escapes, negated options and what moves the work tree", () =>
       "git -c remote.x.url=y checkout AGENTS.md",
       "git --config-env=http.extraHeader=H checkout AGENTS.md",
       "git -c color.ui=[x] restore AGENTS.md",
-    ].map((command) => [command, `${UP}${command}`]),
+    ].map((command): [string, string] => [command, `${UP}${command}`]),
   ])("not routed: %s", (command, routed) => {
-    expect(reaches(command as string)).toBe(false);
-    expect(reaches(routed as string)).toBe(true);
+    expect(reaches(command)).toBe(false);
+    expect(reaches(routed)).toBe(true);
   });
 });
 
@@ -513,10 +520,13 @@ describe("saved work trees, shell globs and variable names", () => {
       "pytest tests/test_git_dir.py; git restore CLAUDE.md",
       "rm src/git_directory.py && git checkout HEAD -- AGENTS.md",
       "export GIT_DIRTY=1; git checkout AGENTS.md",
-    ].map((command) => [command, `export GIT_WORK_TREE=/h/u; ${command}`]),
+    ].map((command): [string, string] => [
+      command,
+      `export GIT_WORK_TREE=/h/u; ${command}`,
+    ]),
   ])("not routed: %s", (command, routed) => {
-    expect(reaches(command as string)).toBe(false);
-    expect(reaches(routed as string)).toBe(true);
+    expect(reaches(command)).toBe(false);
+    expect(reaches(routed)).toBe(true);
   });
 });
 
@@ -541,6 +551,27 @@ describe("relativeWritesReach", () => {
       relativeWritesReach(request(c), TARGETS, []);
     expect(names("echo x > opencode.json")).toBe(true);
     expect(names("echo x > notes.md")).toBe(false);
+  });
+
+  test("git and patch names are tried only from where the command starts", () => {
+    const from = (
+      command: string,
+      directories: string[],
+      workdir?: string,
+    ): boolean => {
+      const asked = request(command);
+      const metadata = { ...asked.metadata, workdir };
+      return relativeWritesReach({ ...asked, metadata }, TARGETS, directories);
+    };
+    const both = ["/h/u/a/b/c", "/h/u/a"];
+    expect(from("git -C .. restore AGENTS.md", both)).toBe(false);
+    expect(from("rm ../AGENTS.md", both)).toBe(true);
+    expect(from("git -C ../../.. restore AGENTS.md", both)).toBe(true);
+    expect(from("git restore AGENTS.md", both, "/h/u")).toBe(true);
+    expect(from("git restore AGENTS.md", ["/h/u"], "/h/u/a")).toBe(false);
+    // Where the command starts is not known, so every directory counts.
+    expect(from("git restore AGENTS.md", ["a", "/h/u"])).toBe(true);
+    expect(from("git restore AGENTS.md", [], "/h/u")).toBe(true);
   });
 
   test("a request that is not bash is left alone", () => {

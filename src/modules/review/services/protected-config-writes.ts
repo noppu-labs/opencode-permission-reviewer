@@ -1,6 +1,6 @@
 // The write targets of a bash command, named relative to the directory the command runs in, checked against the protected config.
 
-import { posix } from "node:path";
+import { isAbsolute, posix } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { collectWrites } from "../../analysis/capability/bash-analyzer.ts";
 import type { RecordedWrite } from "../../analysis/capability/capability-facts.ts";
@@ -8,6 +8,7 @@ import { parseCommand } from "../../analysis/capability/command-parser.ts";
 import type { ParsedCommand } from "../../analysis/capability/models/capability-types.ts";
 import { reviewedCommand } from "../../analysis/reviewed-command.ts";
 import { directoryCandidates } from "../../analysis/walk/command-directories.ts";
+import { statedShellWorkdir } from "../../evidence/files/shell-workdir.ts";
 import { baseDirectories } from "./protected-config-bases.ts";
 import { SESSION_LOADED_ENTRIES } from "./protected-config-entries.ts";
 import {
@@ -68,8 +69,22 @@ function starts(bases: readonly string[], work: Work): (string | undefined)[] {
   return [...new Set(bases.flatMap((base) => [base, realOf(base, work)]))];
 }
 
+/** The directory the command starts in: the stated `workdir`, else the session directory, which is
+ *  the first of `directories`. Every base when that is not known. */
+function runBases(
+  request: PermissionRequest,
+  bases: readonly string[],
+  [session]: readonly string[],
+): readonly string[] {
+  if (session === undefined || !isAbsolute(session)) return bases;
+  const run = statedShellWorkdir(request, session);
+  return run === undefined ? bases : [run];
+}
+
 /** Whether a write of a `bash` request reaches `targets`, named from the session directory or one
- *  a `cd`, `pushd` or subshell set. An error, or more work than the budget, counts as reaching, so
+ *  a `cd`, `pushd` or subshell set. The files that git and patch commands name are tried only from
+ *  where the command starts: a repository's own files are often named from its subdirectories, and
+ *  the same `..` steps from the worktree root would leave the repository. An error, or more work than the budget, counts as reaching, so
  *  the request goes to the user. A truncated analysis is not routed here: `beforeReview` escalates it
  *  at its next gate. */
 export function relativeWritesReach(
@@ -83,10 +98,13 @@ export function relativeWritesReach(
   try {
     const tree = parsed ?? parseCommand(reviewedCommand(request));
     const work: Work = newWork();
-    return starts(baseDirectories(request, directories), work).some((start) => {
+    const bases = baseDirectories(request, directories);
+    const runs = new Set(starts(runBases(request, bases, directories), work));
+    return [...new Set([...runs, ...starts(bases, work)])].some((start) => {
       const where = start ?? "/";
       const { writes, overflow } = collect(tree, where, where, {
         start: { directory: start },
+        namedPaths: runs.has(start),
       });
       return writesReach(
         writes,

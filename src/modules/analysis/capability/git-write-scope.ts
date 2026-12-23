@@ -81,7 +81,7 @@ export function recordGitWrites(
 /** The command's directory with git's global options applied to each
  *  candidate; unknown when an option or a variable moves the repository,
  *  or a `-C` path cannot be resolved. */
-export function gitDirectory(
+function gitDirectory(
   cmd: readonly ShellToken[],
   index: number,
   context: CommandContext,

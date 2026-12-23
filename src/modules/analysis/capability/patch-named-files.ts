@@ -2,6 +2,7 @@
 
 import { UNRESOLVED_EXPANSION } from "../git/git-execution-directory.ts";
 import type { ShellToken } from "../shell/shell-token.ts";
+import { joinDirectories } from "./named-directory.ts";
 import {
   literalWord,
   type OptionSpec,
@@ -36,22 +37,29 @@ const PATCH: OptionSpec = {
   },
 };
 
-/** The files, joined to the -d directories. Where the shell expands one of
- *  those, `expanded` is set and the files stand as named from it. */
-export function patchNamedFiles(args: readonly ShellToken[]): {
+/** With BSD patch the rest of a word after `-b` is a suffix; with GNU patch it
+ *  is more options. */
+const READINGS: readonly OptionSpec[] = [PATCH, { ...PATCH, optional: "b" }];
+
+interface PatchFiles {
   files: string[];
+  /** The `-d` directories joined; the files are named from it. */
+  directory: string;
+  /** An expansion such as `$X`, `*` or `~user` hides one of them. */
   expanded: boolean;
-} {
-  const scanned = scanOptions(args.map(literalWord), PATCH);
-  if (scanned.seen.has("C")) return { files: [], expanded: false };
-  const files = patchedFiles(scanned);
-  const directory = valuesFor(scanned, "d").reduce(under, "");
-  if (UNRESOLVED_EXPANSION.test(directory) || /^~[^/]/.test(directory))
-    return { files, expanded: true };
-  return {
-    files: files.map((file) => under(directory, file)),
-    expanded: false,
-  };
+}
+
+/** The files in each reading of the options. */
+export function patchNamedFiles(args: readonly ShellToken[]): PatchFiles[] {
+  const words = args.map(literalWord);
+  return READINGS.map((spec) => scanOptions(words, spec))
+    .filter(({ seen }) => !seen.has("C"))
+    .map((scanned) => {
+      const directory = joinDirectories(valuesFor(scanned, "d"));
+      const expanded =
+        UNRESOLVED_EXPANSION.test(directory) || /^~[^/]/.test(directory);
+      return { files: patchedFiles(scanned), directory, expanded };
+    });
 }
 
 function valuesFor({ values }: ScannedOptions, key: string): string[] {
@@ -65,9 +73,4 @@ function patchedFiles(scanned: ScannedOptions): string[] {
     ...(outputs.length > 0 ? outputs : scanned.operands.slice(0, 1)),
     ...valuesFor(scanned, "r"),
   ];
-}
-
-/** `path` as named from `directory`; patch applies each -d from the one before. */
-function under(directory: string, path: string): string {
-  return directory === "" || /^[/~]/.test(path) ? path : `${directory}/${path}`;
 }
