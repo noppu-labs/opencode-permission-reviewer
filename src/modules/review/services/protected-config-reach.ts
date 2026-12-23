@@ -170,11 +170,13 @@ function linkedForms(path: string): string[] | undefined {
 /** Whether a command word could reach any of `targets` by name, pattern,
  *  link or `..` step. Relative words are tried against each base. A path
  *  longer than `MAX_PHYSICAL_LENGTH`, with more than `MAX_PARENT_STEPS` `..`
- *  steps, or needing more than `MAX_LINKS` links counts as reaching. */
+ *  steps, or needing more than `MAX_LINKS` links counts as reaching. `moves` is
+ *  set for a word of a command that changes directory. */
 export function reachesTarget(
   word: string,
   bases: readonly string[],
   targets: readonly string[],
+  moves = false,
 ): boolean {
   const expanded = expandStart(word);
   for (const path of statedPaths(word, bases)) {
@@ -190,5 +192,5 @@ export function reachesTarget(
     );
     if (hit) return true;
   }
-  return !isAbsolute(expanded) && leadReaches(expanded, targets);
+  return !isAbsolute(expanded) && leadReaches(expanded, targets, moves);
 }

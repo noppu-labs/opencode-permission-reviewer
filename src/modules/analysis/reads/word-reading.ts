@@ -13,8 +13,10 @@ export interface ReadWord {
   many: boolean;
   /** The first character the command gets, when the text shows it. */
   lead?: string;
-  /** The variable the word starts with (`"$f"`, `"$f/x"`). */
-  variable?: string;
+  /** The variable the word starts with (`"$f"`, `"$f/x"`). Left out when what
+   *  follows it could be an option by itself, as in `"$f-o"` and `"$f$g"`: the
+   *  variable may be empty. */
+  variable?: string | undefined;
 }
 
 /** `${name}` with an optional default, prefix, suffix or replacement form
@@ -31,15 +33,27 @@ interface Scan {
   index: number;
   word: ReadWord;
   started: boolean;
+  /** The text read so far is only a variable. */
+  afterVariable: boolean;
+}
+
+/** Notes that the word goes on. `char` is what comes next, or undefined when
+ *  the text does not show it. */
+function goOn(scan: Scan, char?: string): void {
+  if (scan.afterVariable && (char === undefined || char === "-"))
+    scan.word.variable = undefined;
+  scan.afterVariable = false;
 }
 
 function put(scan: Scan, char: string): void {
   if (!scan.started) scan.word.lead = char;
+  goOn(scan, char);
   scan.started = true;
   scan.index += 1;
 }
 
 function expand(scan: Scan, length: number, quoted: boolean): void {
+  goOn(scan);
   scan.started = true;
   scan.word.literal = false;
   if (!quoted) scan.word.splits = true;
@@ -77,11 +91,13 @@ function substitution(scan: Scan): boolean {
 /** Notes the variable of `$name` or `${name}` at the start of a word. */
 function noteVariable(scan: Scan, rest: string): void {
   const found = WHOLE_VARIABLE.exec(rest);
-  if (found === null || scan.started) return;
+  if (found === null) return;
   const [text, bare, braced] = found;
   // In zsh `$name:t` is the last part of the value.
   const modified = bare !== undefined && rest[text.length] === ":";
-  if (!modified) scan.word.variable = bare ?? braced ?? "";
+  if (modified) return;
+  scan.word.variable = bare ?? braced ?? "";
+  scan.afterVariable = true;
 }
 
 function dollar(scan: Scan, quoted: boolean): boolean {
@@ -91,8 +107,9 @@ function dollar(scan: Scan, quoted: boolean): boolean {
     return substitution(scan);
   const length = parameterLength(rest);
   if (length > 0) {
-    noteVariable(scan, rest);
+    const isFirst = !scan.started;
     expand(scan, length, quoted);
+    if (isFirst) noteVariable(scan, rest);
     return true;
   }
   if (!PLAIN_DOLLAR.test(rest) || (!quoted && rest.startsWith('$"')))
@@ -140,6 +157,7 @@ function escaped(scan: Scan): void {
 
 /** A glob or brace group: the words it gives start with the text before it. */
 function pattern(scan: Scan): void {
+  goOn(scan);
   scan.word.literal = false;
   scan.word.many = true;
   scan.started = true;
@@ -174,6 +192,7 @@ export function readWord(token: ShellToken): ReadWord | undefined {
     raw: token.raw,
     index: 0,
     started: false,
+    afterVariable: false,
     word: { text: token.value, literal: true, splits: false, many: false },
   };
   if (TEST_COMMAND.test(token.raw)) return { ...scan.word, lead: "[" };

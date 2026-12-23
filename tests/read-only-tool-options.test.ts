@@ -85,6 +85,16 @@ describe("a git option that is not in the list gives no answer", () => {
     git log -p --ext-diff
     git log --ext
     git log --show-signature
+    git log -1 --format=%G?
+    git log --pretty='%h %GS'
+    git show --format=%+G?
+    git rev-list --format='% GK' HEAD
+    git shortlog --group=format:%GS
+    git for-each-ref --format='%(signature)'
+    git for-each-ref --format '%(*signature:grade)'
+    git for-each-ref --sort=-signature
+    f='%(signature)'; git for-each-ref --format "$f"
+    git branch --format='%(signature:key)'
     git log --nosuch
     git log --sta
     git log -Oa

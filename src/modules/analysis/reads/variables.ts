@@ -36,7 +36,7 @@ export class Variables {
   }
 
   /** Whether the command gets `word` as one word, or as several words, that
-   *  cannot start with `-`. */
+   *  cannot start with `-`, also when a variable at its start is empty. */
   isOperand(word: ReadWord): boolean {
     return this.#stepsOf(word) <= MAX_STEPS;
   }

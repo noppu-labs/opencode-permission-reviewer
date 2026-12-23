@@ -5,6 +5,7 @@ import {
   statedPaths,
   tooLong,
 } from "./protected-config-reach.ts";
+import { changesDirectory } from "./shell-lead-reach.ts";
 import { pathWords } from "./shell-path-words.ts";
 import { within } from "./shell-pattern-segments.ts";
 
@@ -50,10 +51,11 @@ export function textReaches(
 ): boolean {
   if (text.length > MAX_TEXT_LENGTH) return true;
   const words = pathWords(text);
+  const moves = changesDirectory(text.replace(/['"\\]/g, ""));
   return (
     words === undefined ||
     words.length > MAX_PATH_WORDS ||
     wholeReaches(text, bases, targets, command) ||
-    words.some((word) => reachesTarget(word, bases, targets))
+    words.some((word) => reachesTarget(word, bases, targets, moves))
   );
 }

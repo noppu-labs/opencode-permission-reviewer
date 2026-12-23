@@ -125,4 +125,57 @@ describe("a config path written out in a substitution goes to the user", () => {
     "echo x > $(echo ~/)$(echo AGENTS.md)",
     "echo x > ~/$(echo .config/open)code/a",
   ])("%s", (command) => expect(asks(command)).toBe(true));
+
+  // A `..` step takes back the name before it. The part before a pair, the part
+  // after it and the path without it can each be the one that leads there.
+  test.each([
+    "cd ~ && echo x > $(echo .c?nfig/opencode/plugins/../tui.json)",
+    "echo $(cd ~; mytool .c?nfig/opencode/plugins/../tui.json)",
+    "echo $(cd ~ && node gen.js .c?nfig/opencode/plugins/../tui.json)",
+    "x=$(cd ~/.c?nfig; mytool opencode/plugins/../tui.json)",
+    "x=$(cd ~/; mytool docs/../AGENTS.md)",
+    "x=$(cd ~/; mytool a/b/../../AGENTS.md)",
+    "x=$(cd ~/; mytool a/../.c?nfig/opencode/plugins/../tui.json)",
+    "x=$(cd ~/; mytool .c?nfig/a/../opencode/b/.././/c/../tui.json)",
+    "x=$(cd ~/; mytool .c?nfig/a/b/../../opencode/tui.json)",
+    "x=$(cd ~/a; mytool .././../me/.c?nfig/x/../opencode/tui.json)",
+    "echo x > $(cat a/b)/y/../.c?nfig/opencode/plugins/../tui.json",
+    "echo x > $(dirname ~/x)/.c?nfig/a/../opencode//./b/../tui.json",
+    "echo x > $(echo ~/y/../.c?nfig/open)code/plugins/../tui.json",
+  ])("%s", (command) => expect(asks(command)).toBe(true));
+
+  // The name is cut, and the text before it changes directory.
+  test.each([
+    "cd ~ && echo x > $(cd ~/; echo AGENTS).md",
+    "echo x > $(cd ~/; echo AG)ENTS.md",
+    'echo x > "$(cd ~/; echo AG)ENTS.md"',
+    "echo x > `cd ~/; echo AG`ENTS.md",
+    "echo x > $(pushd ~/; echo AG)ENTS.md",
+    "echo x > $(cd ~/.c?nfig/; echo openc)ode/tui.json",
+    "echo x > $(cd ~/; echo ./AG)ENTS.md",
+    "echo x > $(cd ~/; echo a/../AG)ENTS.md",
+    "echo x > $(cd ~/; echo AG)$(echo ENTS.md)",
+    "echo x > $(cd ~/; echo $(echo AG)ENTS).md",
+    "echo x > $(cd ~/; echo $(echo AG)ENTS.md)",
+    // The directory changes outside of the substitution.
+    "cd ~ && echo x > $(echo ./AGENTS.md)",
+    "cd ~ && touch `echo ./AGENTS.md`",
+    "cd ~; echo x > $(echo ./AG)ENTS.md",
+    '"cd" ~/ && echo x > $(ls -d ./AGENTS.m?)',
+    "(pushd ~; echo x > $(echo .//AGENTS.md))",
+    // The start of the name is before the outer one.
+    "cd ~ && touch .c$(echo $(echo ?nfig/opencode/x))",
+    "cd ~ && touch .$(echo $(echo config/opencode/x))",
+  ])("%s", (command) => expect(asks(command)).toBe(true));
+
+  test.each([
+    'x="$(cd a/b; echo v1).tgz"',
+    'cp a "$(cd "$(dirname "$0")/.." && pwd)/dist/x.js"',
+    "x=$(cd a/b/../c; mytool d/../e.ts)",
+    "x=$(mytool a/../b/c.md).bak",
+    "x=$(mytool ./AGENTS.md)",
+    "cd a && x=$(mytool ./b.md)",
+    "cd a && x=$(basename a/b.md .md)",
+    "cd a && x=$(mytool src/opencode/b)",
+  ])("%s does not", (command) => expect(asks(command)).toBe(false));
 });

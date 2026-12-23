@@ -24,6 +24,10 @@ export interface ProtectedPlaces {
   named: () => readonly string[] | undefined;
 }
 
+/** OpenCode takes a relative path in its variables from its own directory. */
+const statedPath = (value: string | undefined): string | undefined =>
+  value === undefined || value === "" ? undefined : resolve(value);
+
 /** The project's reviewer config, the places that OpenCode's variables name,
  *  and the files that the config files in all of these and in `targets` list.
  *  Undefined when a config file cannot be read. */
@@ -31,13 +35,16 @@ export function namedPlaces(
   directories: readonly string[],
   targets: readonly string[],
 ): readonly string[] | undefined {
-  const { OPENCODE_CONFIG, OPENCODE_CONFIG_DIR } = process.env;
-  const stated = [OPENCODE_CONFIG, OPENCODE_CONFIG_DIR].filter(
-    (path): path is string => path !== undefined && isAbsolute(path),
-  );
-  const listed = listedPlaces([...targets, ...stated], directories[0]);
-  if (listed === undefined) return undefined;
+  const config = statedPath(process.env.OPENCODE_CONFIG);
+  const folder = statedPath(process.env.OPENCODE_CONFIG_DIR);
+  const stated = [config, folder].filter((path) => path !== undefined);
   const projects = directories.filter((path) => isAbsolute(path));
+  const listed = listedPlaces({
+    places: folder === undefined ? targets : [...targets, folder],
+    stated: config,
+    sessions: [...new Set(projects)],
+  });
+  if (listed === undefined) return undefined;
   const places = [...projects.map(projectConfigPath), ...stated, ...listed];
   return [...new Set(places.flatMap((path) => [path, physicalPath(path)]))];
 }

@@ -7,13 +7,13 @@ import {
   namedPlaces,
   type ProtectedPlaces,
 } from "./protected-config-edits.ts";
+import { namedIn } from "./protected-config-names.ts";
 import {
   isReadingCommand,
   isReadingTool,
   type RequestContext,
 } from "./protected-config-reads.ts";
 import {
-  CONFIG_DIR_SUFFIX,
   expandHome,
   protectedDirectories,
   protectedPathForms,
@@ -26,13 +26,6 @@ import { joinContinuedLines } from "./shell-path-words.ts";
 export const PROTECTED_CONFIG_REASON =
   "This request may change the permission reviewer's global config or a file its reviewer sessions load, so only you can approve it.";
 
-/** Names that count wherever they are in a text. */
-const PROTECTED_NAMES: readonly string[] = [
-  "permission-reviewer.json",
-  "reviewer.js",
-  CONFIG_DIR_SUFFIX,
-  "XDG_CONFIG_HOME",
-];
 const PATH_KEYS = [
   "filepath",
   "filePath",
@@ -42,10 +35,6 @@ const PATH_KEYS = [
   "workdir",
 ];
 const FILE_PATH_KEYS = ["filePath", "file", "movePath", "path"];
-// `.config` alone, or followed by `/` and anything but a name: `.config/`,
-// `.config/*`, `.config/{a,b}`, `.config/$X`. `.config/git` and `.configure`
-// do not match.
-const BARE_CONFIG_DIR = /\.config(?![\w.-])(?!\/\w)/;
 /** Why a request goes to the user, as a sentence, or undefined when it does
  *  not. For a command shown to only read, the text match does not count; the
  *  check of its write targets still does. A file tool's request for a file
@@ -104,29 +93,13 @@ function textMatch(
   for (const text of texts) {
     const name = protectedPaths.has(expandHome(text))
       ? "the config file"
-      : namedIn(unquoted(text), protectedDirs);
+      : namedIn(text, protectedDirs);
     if (name !== undefined && !elsewhere(text)) return `It names ${name}.`;
   }
   const bases = baseDirectories(request, directories);
   const command = request.permission === "bash";
   return texts.some((text) => textReaches(text, bases, places.targets, command))
     ? "A path, pattern or variable in it could be one of those files."
-    : undefined;
-}
-
-function unquoted(text: string): string {
-  return text.replace(/['"\\]/g, "").toLowerCase();
-}
-
-/** What `text`, in lower case, names of the config. */
-function namedIn(text: string, directories: string[]): string | undefined {
-  const name = PROTECTED_NAMES.find((known) =>
-    text.includes(known.toLowerCase()),
-  );
-  if (name !== undefined) return `"${name}"`;
-  if (BARE_CONFIG_DIR.test(text)) return '".config"';
-  return directories.some((directory) => text.includes(directory))
-    ? "the config directory"
     : undefined;
 }
 

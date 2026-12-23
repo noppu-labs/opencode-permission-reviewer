@@ -20,8 +20,23 @@ const LISTINGS: ReadonlyMap<string, RegExp> = new Map([
  *  stashes, `git worktree` fails. */
 const NEEDS_WORD = new Set(["stash", "worktree"]);
 
+/** A format or sort key for which git verifies a signature. It starts the
+ *  program that its settings name for that. */
+const VERIFIES = /%[-+ ]?G|%\(\*?signature|^--sort=-?\*?signature/;
+const TAKES_FORMAT = /^--(?:format|sort)$/;
+
 const areAll = (words: readonly ReadWord[], allowed: RegExp): boolean =>
   words.every(({ literal, text }) => literal && allowed.test(text));
+
+/** Whether a word is such a format or sort key, or may be one that the text
+ *  does not show. */
+const mayVerify = (words: readonly ReadWord[]): boolean =>
+  words.some(
+    ({ literal, text }, index) =>
+      VERIFIES.test(text) ||
+      (TAKES_FORMAT.test(words[index - 1]?.text ?? "") &&
+        (!literal || text.includes("signature"))),
+  );
 
 function lists(
   command: string,
@@ -41,6 +56,7 @@ export function gitReads(moved: boolean): ReadsOnly {
     const [first, ...words] = quiet ? args.slice(1) : args;
     if (first?.literal !== true) return false;
     const command = first.text;
+    if (mayVerify(words)) return false;
     if (moved) return command === "rev-parse" && areAll(words, WHERE);
     const listing = LISTINGS.get(command);
     if (listing !== undefined) return lists(command, listing, words);

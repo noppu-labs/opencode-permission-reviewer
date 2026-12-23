@@ -2,16 +2,18 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { basename, dirname, join, relative } from "node:path";
 import { hasErrorCode } from "../../../utils/errno.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
 import { parseJsoncStrict } from "../../config/services/jsonc.ts";
-import { expandHome } from "./protected-config-targets.ts";
+import {
+  FULL_PATH,
+  mentionedFiles,
+  pathOf,
+} from "./protected-config-mentions.ts";
 
 const CONFIG_FILE = /^(?:opencode\.jsonc?|config\.json)$/;
 const CONFIG_NAMES = ["opencode.json", "opencode.jsonc", "config.json"];
-const FULL_PATH = /^(?:\/|~\/|file:\/\/)/;
 const WRITTEN_PATH = /^(?:\.{0,2}\/|~\/|file:\/\/)/;
 /** OpenCode puts another text in place of these when it reads the config. */
 const FROM_VARIABLE = "{env:";
@@ -19,7 +21,6 @@ const FROM_FILE = "{file:";
 /** A package that npm takes from a path: `a@file:…`, `file:…`, `a@../b`. */
 const LOCAL_PACKAGE =
   /(?:^|@)(?:git\+)?(?:file|link|portal|workspace):|@[~.]{0,2}\//;
-const PATTERN_SEGMENT = /[*?[{]/;
 
 /** Every text in `value`, at any depth. */
 function textsIn(value: unknown): string[] {
@@ -28,23 +29,14 @@ function textsIn(value: unknown): string[] {
   return Object.values(asObjectLike(value) ?? {}).flatMap(textsIn);
 }
 
-/** The full path an entry names. A package name gives a path in the config
- *  directory, which is protected anyway. Of a pattern, the directory before
- *  its first wildcard. */
-function pathOf(entry: string, directory: string): string {
-  const path = entry.startsWith("file://") ? fileURLToPath(entry) : entry;
-  const isFull = isAbsolute(path) || path.startsWith("~/");
-  const segments = expandHome(isFull ? path : join(directory, path)).split("/");
-  const wild = segments.findIndex((part) => PATTERN_SEGMENT.test(part));
-  return (wild === -1 ? segments : segments.slice(0, wild)).join("/") || "/";
-}
+const isDirectory = (path: string): boolean =>
+  statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 
 /** The directory of the package a plugin's path is in, as a plugin loads its
  *  other files too. A package file in the home directory or above it does not
  *  count. */
 function packageOf(path: string): string {
-  const isDirectory = statSync(path, { throwIfNoEntry: false })?.isDirectory();
-  const start = isDirectory === true ? path : dirname(path);
+  const start = isDirectory(path) ? path : dirname(path);
   const isAboveHome = (directory: string): boolean =>
     !relative(directory, homedir()).startsWith("..");
   for (let at = start; !isAboveHome(at); at = dirname(at))
@@ -63,8 +55,13 @@ const isUnclearInstruction = (entry: string): boolean =>
   entry.includes(FROM_VARIABLE) || !FULL_PATH.test(entry);
 
 /** The places that the config `text`, a file in `directory`, names. Throws
- *  when they cannot be told. */
-function placesIn(text: string, directory: string): string[] {
+ *  when they cannot be told. A program that it starts finds a relative path
+ *  from the folder of a session. */
+function placesIn(
+  text: string,
+  directory: string,
+  sessions: readonly string[],
+): string[] {
   const { plugin, plugins, instructions, ...others } = parseJsoncStrict(text);
   const packages = textsIn([plugin, plugins]);
   const rules = textsIn(instructions).filter(
@@ -85,6 +82,7 @@ function placesIn(text: string, directory: string): string[] {
     ...[...rules, ...rest.filter((entry) => WRITTEN_PATH.test(entry))].map(
       (entry) => pathOf(entry, directory),
     ),
+    ...mentionedFiles(rest, [directory, ...sessions]),
   ];
 }
 
@@ -98,25 +96,43 @@ function readIfPresent(path: string): string | undefined {
   }
 }
 
-/** What the config files among `places`, or in a directory among them, name,
- *  and what the config that a variable holds names, as if it were a file in
- *  `session`. Undefined when one of them cannot be read or does not show it. */
-export function listedPlaces(
-  places: readonly string[],
-  session = "/",
-): string[] | undefined {
-  const files = places.flatMap((path) =>
-    CONFIG_FILE.test(basename(path))
-      ? [path]
-      : CONFIG_NAMES.map((name) => join(path, name)),
-  );
+/** The config files that `place` stands for: itself when it is one, else those
+ *  OpenCode looks for in it. */
+const configsAt = (place: string): string[] =>
+  CONFIG_FILE.test(basename(place))
+    ? [place]
+    : CONFIG_NAMES.map((name) => join(place, name));
+
+export interface ConfigSources {
+  /** Config files, and directories that may hold one. */
+  places: readonly string[];
+  /** What `OPENCODE_CONFIG` names, whatever it is called. */
+  stated?: string | undefined;
+  /** The folders of the session. */
+  sessions: readonly string[];
+}
+
+/** What these config files name, and what the config that a variable holds
+ *  names, as if it were a file in the session's folder. Undefined when one of
+ *  them cannot be read or does not show it. */
+export function listedPlaces({
+  places,
+  stated,
+  sessions,
+}: ConfigSources): string[] | undefined {
+  const files = new Set(places.flatMap(configsAt));
   const held = process.env.OPENCODE_CONFIG_CONTENT ?? "";
   try {
-    const listed = [...new Set(files)].flatMap((file) => {
+    if (stated !== undefined)
+      for (const file of isDirectory(stated) ? configsAt(stated) : [stated])
+        files.add(file);
+    const listed = [...files].flatMap((file) => {
       const text = readIfPresent(file);
-      return text === undefined ? [] : placesIn(text, dirname(file));
+      if (text === undefined) return [];
+      return placesIn(text, dirname(file), sessions);
     });
-    return held === "" ? listed : [...listed, ...placesIn(held, session)];
+    if (held === "") return listed;
+    return [...listed, ...placesIn(held, sessions[0] ?? "/", sessions)];
   } catch {
     return undefined;
   }
