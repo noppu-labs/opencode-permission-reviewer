@@ -1,4 +1,5 @@
-const MAX_NAME_CHARS = 40;
+/** A longer name is never compared. */
+export const MAX_NAME_CHARS = 50;
 
 type Row = readonly number[];
 

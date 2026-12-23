@@ -1,4 +1,4 @@
-import { closestName } from "../../../utils/closest-name.ts";
+import { closestName, MAX_NAME_CHARS } from "../../../utils/closest-name.ts";
 import { redactSecrets } from "../../../utils/redact.ts";
 import { SETTING_NAMES } from "../models/config-schema.ts";
 import type { SettingsLayer } from "./loader.ts";
@@ -18,9 +18,13 @@ const MAX_LINES: Readonly<Record<SettingsLayer, number>> = {
   "project config": 3,
 };
 
-/** No setting has a digit and nearly every key does, so a key pasted as a name
- *  is not shown. */
-const SHOWN_NAME = /^[A-Za-z_$-]{1,40}$/;
+/** No setting name has a digit and nearly every API key does, so an API key
+ *  pasted as a name is not shown. */
+const SHOWN_NAME = /^[A-Za-z_$-]+$/;
+
+/** For a layer that others may write: "-" or "_" could join words into a
+ *  sentence. */
+const SHOWN_UNTRUSTED_NAME = /^[A-Za-z]+$/;
 
 /** Honored in a file but not documented, so neither offered nor unknown. */
 const INTERNAL_KEY = "configDegraded";
@@ -35,18 +39,30 @@ const EXPECTED_TYPES: Readonly<Record<string, string>> = {
   record: "an object",
 };
 
+/** The one value of these settings that an untrusted layer can set. */
+const UNTRUSTED_VALUES: ReadonlyMap<unknown, string> = new Map([
+  ["repositoryTrust", '"untrusted"'],
+  ["systemOneEscalation", '"standard"'],
+  ["systemOneDenialReview", "false"],
+]);
+
 type Path = readonly PropertyKey[];
 
-function canShow(name: string): boolean {
-  return SHOWN_NAME.test(name) && redactSecrets(name) === name;
+function canShow(name: string, trusted: boolean): boolean {
+  const shown = trusted ? SHOWN_NAME : SHOWN_UNTRUSTED_NAME;
+  return (
+    name.length <= MAX_NAME_CHARS &&
+    shown.test(name) &&
+    redactSecrets(name) === name
+  );
 }
 
-function settingLabel(path: Path): string {
+function settingLabel(path: Path, trusted: boolean): string {
   return path
     .map((step) =>
       typeof step === "number"
         ? `[${step}]`
-        : `.${canShow(String(step)) ? String(step) : "(name not shown)"}`,
+        : `.${canShow(String(step), trusted) ? String(step) : "(name not shown)"}`,
     )
     .join("")
     .slice(1);
@@ -54,20 +70,25 @@ function settingLabel(path: Path): string {
 
 function unknownText(parent: Path, name: string, trusted: boolean): string {
   const objectPath = parent.filter((step) => typeof step === "string");
-  const near = canShow(name)
+  const near = canShow(name, trusted)
     ? closestName(name, SETTING_NAMES.get(objectPath.join(".")) ?? [])
     : undefined;
   const isUseful =
     near !== undefined && (trusted || !NOT_SETTABLE_UNTRUSTED.has(near));
   const hint = isUseful ? `; did you mean ${near}?` : "";
-  return `unknown setting ${settingLabel([...parent, name])} has no effect${hint}`;
+  return `unknown setting ${settingLabel([...parent, name], trusted)} has no effect${hint}`;
 }
 
-/** What the setting should hold. Undefined for a number out of bounds and a
- *  blank text, which the resolver handles as documented. */
-function expectedValue(issue: SettingIssue): string | undefined {
+/** What the layer can set. Undefined for a number out of bounds, which the
+ *  resolver clamps, and an empty text, which it takes as absent. */
+function expectedValue(
+  issue: SettingIssue,
+  trusted: boolean,
+): string | undefined {
+  if (issue.code !== "invalid_type" && issue.code !== "invalid_value") return;
+  const only = trusted ? undefined : UNTRUSTED_VALUES.get(issue.path[0]);
+  if (only !== undefined) return only;
   if (issue.code === "invalid_type") return EXPECTED_TYPES[issue.expected];
-  if (issue.code !== "invalid_value") return;
   const options = issue.values.map((value) => `"${String(value)}"`);
   return [options.slice(0, -1).join(", "), options.at(-1)]
     .filter(Boolean)
@@ -108,12 +129,12 @@ export function settingWarnings(
       : [],
   );
   const mistyped = issues.flatMap((issue) => {
-    const expected = expectedValue(issue);
+    const expected = expectedValue(issue, trusted);
     return expected === undefined
       ? []
       : [
           (): string =>
-            `${settingLabel(issue.path)} is not valid; expected ${expected}`,
+            `${settingLabel(issue.path, trusted)} is not valid; expected ${expected}`,
         ];
   });
   const problems = [

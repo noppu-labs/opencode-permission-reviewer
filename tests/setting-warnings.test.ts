@@ -2,7 +2,10 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { reviewConfigHash } from "../src/adapters/opencode/v2/review-config.ts";
-import { CONFIG_SCHEMA } from "../src/modules/config/models/config-schema.ts";
+import {
+  CONFIG_SCHEMA,
+  SETTING_NAMES,
+} from "../src/modules/config/models/config-schema.ts";
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import { parseJsoncStrict } from "../src/modules/config/services/jsonc.ts";
 import { settingWarnings } from "../src/modules/config/services/setting-warnings.ts";
@@ -287,6 +290,46 @@ describe("what a warning may show", () => {
     expect(warnings).toHaveLength(2);
   });
 
+  test("shows every known name, in every layer", () => {
+    const inRiskPolicy = SETTING_NAMES.get("riskPolicy") ?? [];
+    for (const name of new Set([...SETTING_NAMES.values()].flat())) {
+      // Known, but not at this place.
+      const [path, layer] = inRiskPolicy.includes(name)
+        ? [name, { [name]: 1 }]
+        : [`riskPolicy.${name}`, { riskPolicy: { [name]: 1 } }];
+      for (const trusted of [true, false])
+        expect(
+          settingWarnings("project config", layer, trusted)[0],
+        ).toStartWith(`project config: unknown setting ${path} has no effect`);
+    }
+  });
+
+  test.each([
+    "systemOneIncompleteEvidenceConfidenceTreshold",
+    "systemOneIncompleteEvidenceConfidenceThresholdss",
+  ])("%s gets the longest name as a suggestion", (name) => {
+    const known = "systemOneIncompleteEvidenceConfidenceThreshold";
+    for (const layer of ["global", "project"])
+      expect(warningsOf({ [layer]: { [name]: 1, [known]: "0.9" } })).toEqual([
+        `${layer} config: unknown setting ${name} has no effect; did you mean ${known}?`,
+        `${layer} config: ${known} is not valid; expected a number`,
+      ]);
+  });
+
+  test.each([["Reviewer-is-off"], ["foo_bar"], ["$foo"]])(
+    "a project file or inline options show %s only when it is all letters",
+    (name) => {
+      const layer = { [name]: 1 };
+      expect(warningsOf({ project: layer, inline: layer })).toEqual([
+        `inline options: ${HIDDEN}`,
+        `project config: ${HIDDEN}`,
+      ]);
+      expect(inGlobal(layer)[0]).toStartWith(
+        `global config: unknown setting ${name} has no effect`,
+      );
+    },
+  );
+
   test("a __proto__ key does not throw and changes nothing", () => {
     const text =
       '{ "__proto__": { "model": "a/b" }, "actorProfiles": { "__proto__": "operator" } }';
@@ -435,6 +478,18 @@ describe("a name a project file or inline options cannot set", () => {
       expect(inGlobal(layer)[0]).toStartWith(`global config: ${text}; did you`);
     },
   );
+
+  test.each([
+    [{ repositoryTrust: "yes" }, '"untrusted"'],
+    [{ systemOneEscalation: "x" }, '"standard"'],
+    [{ systemOneDenialReview: "x" }, "false"],
+  ])("%j is not told a value they cannot set", (layer, value) => {
+    const text = `${Object.keys(layer)[0]} is not valid; expected ${value}`;
+    expect(warningsOf({ inline: layer, project: layer })).toEqual([
+      `inline options: ${text}`,
+      `project config: ${text}`,
+    ]);
+  });
 
   test("one they can set is still suggested", () => {
     expect(warningsOf({ project: { escalationMod: "deny" } })).toEqual([

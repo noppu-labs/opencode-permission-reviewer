@@ -37,8 +37,8 @@ describe("closestName", () => {
     expect(closestName("lax", ["max", "tax"])).toBeUndefined();
   });
 
-  test("ignores a name over 40 characters", () => {
-    const name = "a".repeat(41);
+  test("ignores a name over 50 characters", () => {
+    const name = "a".repeat(51);
     expect(closestName(name, [name])).toBeUndefined();
     expect(closestName(name.slice(1), [name])).toBe(name);
   });
