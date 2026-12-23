@@ -346,9 +346,9 @@ How a `..` in a path is read:
 - On Windows every path is resolved as text before a link is followed, and the search for
   `package.json` goes up the path as given.
 
-Links and folders are read as they are on disk at review time. When the command itself replaces or
-creates a link first, as in `ln -s deep/er new && cd new && bash ../p.sh`, the evidence can show
-another file than the one that runs.
+Links and folders are read as they are on disk at review time. When the command itself first replaces
+or creates a link, as in `ln -s deep/er new && cd new && bash ../p.sh`, or creates the folder that a
+link leads to, the evidence can show another file than the one that runs.
 
 The search for the nearest `package.json` looks in at most 8 directories: the real directory and the
 ones above it. Behind a link to a deeper folder it can end before npm's search does, and then reports

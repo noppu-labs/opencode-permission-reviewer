@@ -13,9 +13,9 @@ const SYSTEM_PATH_LIMIT = process.platform === "darwin" ? 1024 : 4096;
 const TOO_LONG = "ENAMETOOLONG: name too long";
 
 interface SourceName {
-  /** The path resolved as text when every `..` leads where the text says. Otherwise the path as
-   *  given, without the `.` and empty steps before its end and any `..` taken off a folder that
-   *  does not exist yet. */
+  /** The path resolved as text when every `..` leads where the text says, with its end `/` when it
+   *  asks for a folder and cannot be opened. Otherwise the path as given, without the `.` and empty
+   *  steps before its end and any `..` taken off a folder that does not exist yet. */
   name: string;
 }
 
