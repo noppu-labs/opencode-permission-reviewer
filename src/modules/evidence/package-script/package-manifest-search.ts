@@ -2,12 +2,11 @@
 // evidence file reader and memoised per request, and the scripts table it
 // defines.
 
-import type { Stats } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
-import { hasErrorCode } from "../../../utils/errno.ts";
 import { includeEvidenceFile } from "../files/evidence-file-reader.ts";
 import { isWithinRoot } from "../files/evidence-path-policy.ts";
+import { nearestFolder } from "../files/evidence-source-path.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
 
@@ -76,36 +75,23 @@ async function manifestEvidence(
   return parsedManifest(path, file.content);
 }
 
-/** Undefined when nothing is at `path`, which an earlier part of the command may still create. */
-async function entryAt(path: string): Promise<Stats | undefined> {
-  try {
-    return await lstat(path);
-  } catch (error) {
-    if (hasErrorCode(error, "ENOENT") || hasErrorCode(error, "ENOTDIR"))
-      return undefined;
-    throw error;
-  }
-}
-
 /**
  * Where the search climbs from. A package manager climbs from its real directory, so a `cwd` below
- * a link is followed; one without a link keeps its path. Folders at the end of `cwd` that do not
- * exist yet keep their names below the real path of the nearest one that does. The session
- * directory and the ones above it are taken as given. Undefined when a link leads nowhere.
+ * a link is followed; one without a link keeps its path. Folders that do not exist yet keep their
+ * names below the nearest one that does. The session directory and the ones above it are taken as
+ * given. Undefined when a link leads nowhere.
  */
 async function climbStart(
   cwd: string,
   session: string,
 ): Promise<string | undefined> {
-  let existing = cwd;
-  let cursor = cwd;
   try {
+    const folder = await nearestFolder(cwd);
+    let cursor = folder;
     while (cursor !== dirname(cursor) && !isWithinRoot(session, cursor)) {
       // biome-ignore lint/performance/noAwaitInLoops: one lookup per path component, and the first link ends the walk
-      const entry = await entryAt(cursor);
-      if (entry === undefined) existing = dirname(cursor);
-      else if (entry.isSymbolicLink())
-        return join(await realpath(existing), relative(existing, cwd));
+      if ((await lstat(cursor)).isSymbolicLink())
+        return join(await realpath(folder), relative(folder, cwd));
       cursor = dirname(cursor);
     }
     return cwd;

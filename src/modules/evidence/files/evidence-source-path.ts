@@ -3,6 +3,7 @@
 
 import { lstat, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
+import { hasErrorCode } from "../../../utils/errno.ts";
 
 /** Longer paths are refused by the system, so their steps are not looked up. */
 const MAX_PATH_LENGTH = 4096;
@@ -15,16 +16,64 @@ export interface EvidenceSourcePath {
   name: string;
 }
 
+/**
+ * `source` is opened from `directory`, whose names below its nearest existing folder count as
+ * ordinary folders: an earlier part of the command may create them. A missing folder inside
+ * `source` does not.
+ */
 export async function evidenceSourcePath(
-  directory: string,
-  source: string,
+  workingDirectory: string,
+  workingSource: string,
 ): Promise<EvidenceSourcePath> {
+  const { directory, source } = await fromExisting(
+    workingDirectory,
+    workingSource,
+  );
   const opened = isAbsolute(source) ? source : `${directory}/${source}`;
   if (!(await climbsAsText(opened)))
     return { opened, name: opened.replaceAll(/\/(?:\.?\/)+/g, "/") };
   const name = resolve(directory, source);
   // A trailing slash asks for a folder, and `resolve` drops it.
   return { opened: /[^/]\/\.?$/.test(opened) ? `${name}/` : name, name };
+}
+
+/** The nearest folder at or above `directory` that exists. A link counts, wherever it leads. */
+export async function nearestFolder(directory: string): Promise<string> {
+  let folder = directory;
+  // biome-ignore lint/performance/noAwaitInLoops: one parent per step, and the first folder found ends the walk
+  while (folder !== dirname(folder) && !(await isFolderOrLink(folder)))
+    folder = dirname(folder);
+  return folder;
+}
+
+async function isFolderOrLink(path: string): Promise<boolean> {
+  try {
+    const info = await lstat(path);
+    return info.isDirectory() || info.isSymbolicLink();
+  } catch (error) {
+    // What cannot be looked up is left to the read, which reports why.
+    return !(hasErrorCode(error, "ENOENT") || hasErrorCode(error, "ENOTDIR"));
+  }
+}
+
+/** The same path with each leading `..` of `source` taken off a folder of `directory` that does not
+ *  exist yet. */
+async function fromExisting(
+  directory: string,
+  source: string,
+): Promise<{ directory: string; source: string }> {
+  if (isAbsolute(source) || !/^(?:\.?\/)*\.\.(?:\/|$)/.test(source))
+    return { directory, source };
+  const folder = await nearestFolder(directory);
+  const steps = source.split("/");
+  let base = directory;
+  let taken = 0;
+  while (base !== folder && ["", ".", ".."].includes(steps[taken] ?? "end")) {
+    if (steps[taken] === "..") base = dirname(base);
+    taken += 1;
+  }
+  // `./` keeps what follows a doubled slash relative.
+  return { directory: base, source: `./${steps.slice(taken).join("/")}` };
 }
 
 /** Whether every `..` in `path` leads where removing the name before it does. */

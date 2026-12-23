@@ -162,6 +162,62 @@ describe("local script evidence through links", () => {
     expect(record?.content).toContain(mark);
   });
 
+  test.each([
+    ["mkdir -p new && cd new && bash ../p.sh", "p.sh", "TOP"],
+    [
+      "mkdir -p new/er && cd new/er && bash ./.././../deep/p.sh",
+      "deep/p.sh",
+      "DEEP",
+    ],
+    ["mkdir -p new && cd new && bash ..//p.sh", "p.sh", "TOP"],
+    ["mkdir -p new && cd new && node ../p.js", "p.js", "TOP"],
+    ["mkdir -p new && cd new && node ../link/../p.js", "p.js", "TOP"],
+    ["mkdir -p new && cd new && bun ../p.js", "p.js", "TOP"],
+    ["mkdir -p new && cd new && bash ../link/../p.sh", "deep/p.sh", "DEEP"],
+    [
+      "mkdir -p link/new && cd link/new && bash ../../p.sh",
+      "deep/p.sh",
+      "DEEP",
+    ],
+    ["mkdir -p link/new && cd link/new && bash ../p.sh", "link/p.sh", "INNER"],
+    [
+      "mkdir -p link/new && cd link/new && node ../../p.js",
+      "deep/p.js",
+      "DEEP",
+    ],
+    ["rm p.py && mkdir p.py && cd p.py && bash ../p.sh", "p.sh", "TOP"],
+  ])(
+    "%s takes the new folder as an ordinary one",
+    async (command, path, mark) => {
+      const [record] = await scriptRecords(command);
+      expect(record?.path).toBe(join(tree.root, path));
+      expect(record?.content).toContain(mark);
+    },
+  );
+
+  test("a new working directory does not cover a missing folder in the path", async () => {
+    for (const command of [
+      "cd new && bash missing/../../p.sh",
+      "cd new && bash ../missing/../p.sh",
+      "cd new && bash ../new/../p.sh",
+    ])
+      expect(await scriptRecords(command)).toMatchObject([
+        { status: "unavailable" },
+      ]);
+  });
+
+  test("a new folder below a link out of the roots is blocked", async () => {
+    expect(
+      await scriptRecords("mkdir out/new && cd out/new && bash ../../p.sh"),
+    ).toMatchObject([
+      {
+        path: `${tree.root}/out/../p.sh`,
+        status: "blocked",
+        reason: OUTSIDE_ROOTS,
+      },
+    ]);
+  });
+
   test("the two files behind one path text are two records", async () => {
     const records = await scriptRecords("bash p.sh && bash link/../p.sh");
     expect(records.map(({ path, content }) => [path, content])).toEqual([
@@ -189,8 +245,6 @@ describe("local script evidence through links", () => {
     });
     const [hidden] = await scriptRecords("node missing/../private/p.js");
     expect(hidden?.reason).toBe("sensitive resolved path");
-    const [left] = await scriptRecords("cd missing && node ../p.js");
-    expect(left?.status).toBe("unavailable");
   });
 
   test("one file named twice through ordinary folders is one record", async () => {
@@ -251,6 +305,29 @@ describe("piped ssh file evidence through links", () => {
   });
 });
 
+describe("a piped ssh file read from a new working directory", () => {
+  const send = "cat ../p.sh | ssh host.invalid 'bash -'";
+
+  test.each([`mkdir -p new && cd new && ${send}`, `cd new && ${send}`])(
+    "%s sends the file above the folder",
+    async (command) => {
+      const result = await piped(command);
+      expect(result.preflightDenial).toBeUndefined();
+      expect(result.audit).toMatchObject([
+        { stdinSource: join(tree.root, "p.sh"), stdinStatus: "included" },
+      ]);
+      expect(result.text).toContain("echo TOP");
+    },
+  );
+
+  test("a file missing above the folder is still denied", async () => {
+    const result = await piped(
+      "cd new && cat ../gone.sh | ssh host.invalid 'bash -'",
+    );
+    expect(result.preflightDenial).toContain(join(tree.root, "gone.sh"));
+  });
+});
+
 describe("a piped ssh file below a file", () => {
   const send = "cat p.sh/x.sh | ssh host.invalid 'bash -'";
 
@@ -278,6 +355,7 @@ describe("verified ssh scripts through links", () => {
   test("the file behind the link is the one checked against the hash", async () => {
     const collect = (
       path: string,
+      start = ".",
     ): ReturnType<typeof collectVerifiedSshScript> =>
       collectVerifiedSshScript(
         { path, destination: "host.invalid", sha256, shell: "bash" },
@@ -286,9 +364,13 @@ describe("verified ssh scripts through links", () => {
         "scope",
         "config",
         new ScriptAnalysisRegistry(),
+        { directory: join(tree.root, start) },
       );
     expect(await collect("link/../p.sh")).toMatchObject({ status: "full" });
     expect(await collect("p.sh")).toMatchObject({ status: "unavailable" });
+    expect(await collect("../deep/p.sh", "new")).toMatchObject({
+      status: "full",
+    });
     expect((await collect("out/../p.sh")).text).toContain("reason: blocked");
   });
 
