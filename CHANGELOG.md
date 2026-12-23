@@ -76,6 +76,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/` or `/.` is still shown for `node` and `bun`, which run the file before that end, and for `deno`
   and `tsx` when the two readings agree.
 - On Windows these paths are resolved as text, as before.
+- The emergency brake also reads a `#` right after a substitution (`$(…)`, `$((…))`, `<(…)` or `>(…)`)
+  as part of the word, as the shells do, and a `#` right after an array (`x=(…)`), as bash does. This
+  can only add a stop. The action class, the evidence and the TUI's list of commands are unchanged.
 
 ## [3.11.0] - 2026-12-22
 
