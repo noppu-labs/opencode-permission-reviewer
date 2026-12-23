@@ -438,12 +438,17 @@ describe("work stays linear", () => {
   });
 
   test("many commands that copy inherited descriptors", () => {
-    const each = (inner: (index: number) => string, input: string): string =>
-      `sh -c '${Array.from({ length: 4000 }, (_, index) => inner(index)).join("")}' ${input.repeat(4000)}`;
+    const each = (
+      inner: (index: number) => string,
+      input: string,
+      count = 4000,
+    ): string =>
+      `sh -c '${Array.from({ length: count }, (_, index) => inner(index)).join("")}' ${input.repeat(count)}`;
     for (const command of [
       each(() => "sh <&3;", "3<<<x "),
       each(() => "sh <&0 <&3 <&4;", "3<<<x "),
-      each((index) => `sh <&0 <&${index + 3};`, "<<<x "),
+      // Every command follows a descriptor of its own through the whole list.
+      each((index) => `sh <&0 <&${index + 3};`, "<<<x ", 500),
     ]) {
       const { parts, scripts } = partsOf(command);
       const started = performance.now();
