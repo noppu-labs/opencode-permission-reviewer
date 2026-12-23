@@ -1,17 +1,21 @@
-import { basename, normalize } from "node:path";
+import { basename } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import { interpreterFamily } from "../../analysis/walk/executable-family.ts";
 import { executedScripts } from "../../analysis/walk/interpreter-script-target.ts";
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import { includeEvidenceFile } from "../files/evidence-file-reader.ts";
-import { evidenceSourcePath } from "../files/evidence-source-path.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
 import { startDirectoryFor } from "../files/shell-workdir.ts";
 import { startSegments } from "../files/start-segments.ts";
 import { localExecutableCommand } from "../providers/local-command.ts";
 import { sourceCommand } from "../providers/source-command.ts";
 import { localScriptText, recordFor } from "./local-script-record.ts";
+import {
+  type InterpreterScript,
+  type ScriptSource,
+  scriptSource,
+} from "./local-script-source.ts";
 
 export interface LocalScriptEnrichmentResult {
   text: string;
@@ -33,16 +37,8 @@ const INTERPRETERS = new Set([
   "perl",
 ]);
 
-// Not every one of these opens the path it is given: node resolves it as text first, and bun does so
-// for some forms of the path and for a file that is missing. deno and tsx are treated the same way.
-const TEXT_PATH_INTERPRETERS = new Set(["node", "bun", "deno", "tsx"]);
 const AMBIGUOUS_PATH_REASON =
   "the path has .. after a symbolic link or a missing folder, so the file the interpreter runs is not known";
-
-interface InterpreterScript {
-  interpreter: string;
-  path: string;
-}
 
 function interpreterScripts(tokens: string[]): InterpreterScript[] {
   const command = localExecutableCommand(tokens)?.tokens;
@@ -64,18 +60,14 @@ function unlocated(
   return segment.directory === undefined && !path.startsWith("/");
 }
 
-async function scriptKey(
+async function locatedSource(
   script: InterpreterScript,
   segment: ShellCommandSegmentWithDirectory,
   directory: string,
-): Promise<string> {
-  if (unlocated(segment, script.path))
-    return `${script.interpreter}\0unresolved:${script.path}`;
-  const { name } = await evidenceSourcePath(
-    segment.directory ?? directory,
-    script.path,
-  );
-  return `${script.interpreter}\0${name}`;
+): Promise<ScriptSource | undefined> {
+  return unlocated(segment, script.path)
+    ? undefined
+    : scriptSource(script, directory);
 }
 
 function unlocatedEvidence(
@@ -91,43 +83,25 @@ function unlocatedEvidence(
 }
 
 interface EvidenceScope {
-  directory: string;
   rootDirectory: string;
   worktree: string;
   maxChars: number;
 }
 
-/** The path as given when the interpreter may run another file than the system opens for it. */
-async function ambiguousPath(
-  script: InterpreterScript,
-  directory: string,
-): Promise<string | undefined> {
-  if (!TEXT_PATH_INTERPRETERS.has(script.interpreter)) return undefined;
-  const [opened, asText] = await Promise.all([
-    evidenceSourcePath(directory, script.path),
-    evidenceSourcePath(directory, normalize(script.path)),
-  ]);
-  return opened.name === asText.name ? undefined : opened.name;
-}
-
 async function scriptEvidence(
-  script: InterpreterScript,
-  segment: ShellCommandSegmentWithDirectory,
+  source: ScriptSource,
+  directory: string,
   scope: EvidenceScope,
 ): Promise<FileEvidence> {
-  if (unlocated(segment, script.path))
-    return unlocatedEvidence(script.path, segment);
-  const directory = segment.directory ?? scope.directory;
-  const ambiguous = await ambiguousPath(script, directory);
-  if (ambiguous !== undefined)
+  if (source.ambiguous)
     return {
       source: "file",
-      path: ambiguous,
+      path: source.name,
       status: "unavailable",
       reason: AMBIGUOUS_PATH_REASON,
     };
   return includeEvidenceFile(
-    script.path,
+    source.path,
     directory,
     scope.rootDirectory,
     scope.worktree,
@@ -154,20 +128,25 @@ export async function enrichLocalScriptEvidence(
   const records: Array<Record<string, unknown>> = [];
   const seen = new Set<string>();
 
-  for (const segment of segments) {
-    for (const script of interpreterScripts(segment.tokens)) {
-      // biome-ignore lint/performance/noAwaitInLoops: kept sequential on the evidence trust path: the script count comes from the reviewed command, so one script evidence file is open at a time (includeEvidenceFile closes its handle and retries a missing file once after 100 ms); records are appended in command order
-      const key = await scriptKey(script, segment, directory);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const file = await scriptEvidence(script, segment, {
-        directory,
-        rootDirectory,
-        worktree,
-        maxChars,
-      });
-      records.push(recordFor(script.interpreter, file.path, file));
-    }
+  const scripts = segments.flatMap((segment) =>
+    interpreterScripts(segment.tokens).map((script) => ({ script, segment })),
+  );
+  for (const { script, segment } of scripts) {
+    const base = segment.directory ?? directory;
+    // biome-ignore lint/performance/noAwaitInLoops: kept sequential on the evidence trust path: the script count comes from the reviewed command, so one script evidence file is open at a time (includeEvidenceFile closes its handle and retries a missing file once after 100 ms); records are appended in command order
+    const source = await locatedSource(script, segment, base);
+    const key = `${script.interpreter}\0${source?.name ?? `unresolved:${script.path}`}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const file =
+      source === undefined
+        ? unlocatedEvidence(script.path, segment)
+        : await scriptEvidence(source, base, {
+            rootDirectory,
+            worktree,
+            maxChars,
+          });
+    records.push(recordFor(script.interpreter, file.path, file));
   }
 
   return { text: localScriptText(records, maxChars) };

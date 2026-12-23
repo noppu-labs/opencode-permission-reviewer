@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { includeEvidenceFile } from "../src/modules/evidence/files/evidence-file-reader.ts";
 import type { FileEvidence } from "../src/modules/evidence/files/file-evidence.ts";
 import { enrichLocalScriptEvidence } from "../src/modules/evidence/local-script/local-script-evidence.ts";
@@ -143,6 +143,16 @@ describe("local script evidence through links", () => {
     ["cd link/.. && bash p.sh", "p.sh", "TOP"],
     ["cd link && cd .. && bash p.sh", "p.sh", "TOP"],
     ["cd link && node .././p.js", "deep/p.js", "DEEP"],
+    ["cd link && node ./../p.js", "deep/p.js", "DEEP"],
+    ["cd link && node ../../link/../p.js", "p.js", "TOP"],
+    ["node link/../p.js", "p.js", "TOP"],
+    ["node22 ./link/../p.js", "p.js", "TOP"],
+    ["node missing/../p.js", "p.js", "TOP"],
+    ["node p.js/../deep/p.js", "deep/p.js", "DEEP"],
+    ["node p.js/", "p.js", "TOP"],
+    ["node --require ./link/../p.js -e 0", "p.js", "TOP"],
+    ["node --import=./link/../p.js -e 0", "p.js", "TOP"],
+    ["node --test link/../p.js", "p.js", "TOP"],
     ["node plain/../p.js", "p.js", "TOP"],
     ["node sibling/../p.js", "p.js", "TOP"],
   ])("%s shows %s", async (command, path, mark) => {
@@ -160,6 +170,29 @@ describe("local script evidence through links", () => {
     ]);
   });
 
+  test("node's text reading of a path is one record with the plain path", async () => {
+    const records = await scriptRecords("node p.js && node link/../p.js");
+    expect(records.map(({ path }) => path)).toEqual([join(tree.root, "p.js")]);
+  });
+
+  test("node's text reading takes the checks of any file", async () => {
+    const outside = `../${basename(tree.outside)}/p.js`;
+    const [climbed] = await scriptRecords(`node link/../${outside}`);
+    expect(climbed).toMatchObject({ status: "blocked", reason: OUTSIDE_ROOTS });
+    await Bun.write(join(tree.root, "out/p.js"), "OUTSIDE\n");
+    await Bun.write(join(tree.root, "private/p.js"), "PRIVATE\n");
+    const [followed] = await scriptRecords("node missing/../out/p.js");
+    expect(followed).toMatchObject({
+      path: join(tree.root, "out/p.js"),
+      status: "blocked",
+      reason: OUTSIDE_ROOTS,
+    });
+    const [hidden] = await scriptRecords("node missing/../private/p.js");
+    expect(hidden?.reason).toBe("sensitive resolved path");
+    const [left] = await scriptRecords("cd missing && node ../p.js");
+    expect(left?.status).toBe("unavailable");
+  });
+
   test("one file named twice through ordinary folders is one record", async () => {
     expect(
       await scriptRecords("bash p.sh; bash ./p.sh; bash plain/../p.sh"),
@@ -167,9 +200,7 @@ describe("local script evidence through links", () => {
   });
 
   test.each([
-    "node link/../p.js",
-    "node missing/../p.js",
-    "node --require ./link/../p.js -e 0",
+    "bun missing/../p.js",
     "bun link/../p.js",
     "bun run link/../p.js",
     "deno run link/../p.js",
@@ -217,6 +248,27 @@ describe("piped ssh file evidence through links", () => {
     expect(created.preflightDenial).toBeUndefined();
     expect(created.audit).toMatchObject([{ stdinStatus: "unavailable" }]);
     expect(created.text).not.toContain("echo TOP");
+  });
+});
+
+describe("a piped ssh file below a file", () => {
+  const send = "cat p.sh/x.sh | ssh host.invalid 'bash -'";
+
+  test.each([send, "cat p.sh/../gone.sh | ssh host.invalid 'bash -'"])(
+    "%s is denied as missing",
+    async (command) => {
+      const result = await piped(command);
+      expect(result.preflightDenial).toContain("does not exist");
+      expect(result.audit).toMatchObject([{ stdinStatus: "unavailable" }]);
+    },
+  );
+
+  test("an earlier command that may create the folder prevents the denial", async () => {
+    const result = await piped(
+      `rm p.sh && mkdir p.sh && cp a.sh p.sh/x.sh && ${send}`,
+    );
+    expect(result.preflightDenial).toBeUndefined();
+    expect(result.audit).toMatchObject([{ stdinStatus: "unavailable" }]);
   });
 });
 

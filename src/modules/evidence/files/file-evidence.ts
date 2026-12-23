@@ -18,9 +18,12 @@ export function sha256(value: string | Uint8Array): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
+/** No file at the path: an entry on the way is missing, or is a file and not a folder. */
 export function isMissingFile(result: FileEvidence): boolean {
   return (
     result.status === "unavailable" &&
-    /\bENOENT\b|no such file or directory/i.test(result.reason ?? "")
+    /\bENOENT\b|\bENOTDIR\b|no such file or directory/i.test(
+      result.reason ?? "",
+    )
   );
 }

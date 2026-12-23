@@ -70,11 +70,36 @@ describe("package manifests through links", () => {
     expect(JSON.stringify(found)).not.toMatch(/OUTSIDE_COMMAND|echo TOP/);
   });
 
-  test("a missing directory has no manifest", async () => {
+  test.each(["mkdir -p new && cd new", "cd new/er", "cd p.sh/new"])(
+    "%s climbs from the nearest existing folder under its own path",
+    async (enter) => {
+      await manifest(tree.root, "bash p.sh");
+      const found = await record(`${enter} && npm run run`);
+      expect(found).toMatchObject({
+        directory: tree.root,
+        manifest: join(tree.root, "package.json"),
+        status: "included",
+      });
+      expect(found?.referencedCode).toContain("echo TOP");
+    },
+  );
+
+  test("a missing directory below a link climbs from the real folder", async () => {
     await manifest(tree.root, "bash p.sh");
-    const found = await record("cd missing && npm run run");
+    await manifest(join(tree.root, "deep"), "bash p.sh");
+    const found = await record(
+      "mkdir -p link/new && cd link/new && npm run run",
+    );
+    expect(found?.manifest).toBe(join(tree.root, "deep/package.json"));
+    expect(found?.referencedCode).toContain("echo DEEP");
+  });
+
+  test("a link to nothing has no known real path", async () => {
+    await manifest(tree.root, "bash p.sh");
+    await symlink("nowhere", join(tree.root, "dangling"));
+    const found = await record("cd dangling && npm run run");
     expect(found).toMatchObject({
-      manifest: join(tree.root, "missing/package.json"),
+      manifest: join(tree.root, "dangling/package.json"),
       status: "unavailable",
       reason: "the real path of the working directory is not known",
     });
