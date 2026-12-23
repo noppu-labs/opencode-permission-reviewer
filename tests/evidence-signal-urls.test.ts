@@ -108,6 +108,14 @@ describe("the URLs in the signals of a script", () => {
     ]);
   });
 
+  test("a URL that is left out makes no room for a later one", () => {
+    const urls = Array.from({ length: 10 }, (_, at) => `https://u${at}.test/`);
+    const content = `API_TOKEN=https://h.test/x\ncurl ${urls.join(" ")}\n`;
+    expect(analyzeScriptContent(content).outboundUrls).toEqual(
+      urls.slice(0, 7),
+    );
+  });
+
   test("other URLs stay as they are written", () => {
     const urls = [
       "https://a.test",

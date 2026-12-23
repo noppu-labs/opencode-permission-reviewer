@@ -576,6 +576,12 @@ describe("where the stdin of ssh comes from", () => {
     ["ssh h uptime < p.sh > $(a)/x-$(b).log", false],
     [`ssh h uptime < p.sh ${"> $(a).log ".repeat(40)}`, true],
     ["ssh h bash $(x) run.sh < p.sh", false],
+    // The target of a redirection before ssh, and before its options.
+    ["2> $(a).log ssh h bash < p.sh", true],
+    ["> $(a)x ssh h bash < p.sh", true],
+    ["2> $(a).log ssh h uptime < p.sh", false],
+    ["2> $(a).log ssh -n h bash < p.sh", false],
+    ["2> $(a).log grep ssh h < p.sh", false],
     ["ssh -n h bash < p.sh > out-$(date +%F).log", false],
     // A variable that may hold the host or options before it.
     ["ssh $OPTS h bash < p.sh", true],

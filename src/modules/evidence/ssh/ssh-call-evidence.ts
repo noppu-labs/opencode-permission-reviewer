@@ -58,15 +58,17 @@ export function callEvidence(
 }
 
 function stdinUse(call: SshCall | undefined): SshStdinUse {
-  const [use, ...others] = (call?.readings ?? []).map((words) =>
+  const uses = (call?.readings ?? []).map((words) =>
     sshStdinUse(words, findSshIndex(words)),
   );
-  if (use === undefined) return { reaches: undefined, runs: undefined };
-  if (use.reaches !== true) return use;
-  const many = others.length >= MANY_READINGS;
-  return many || others.some(({ runs }) => runs)
-    ? { reaches: true, runs: true }
-    : use;
+  const reaching = uses.filter(({ reaches }) => reaches);
+  if (reaching.length > 0 && uses.length > MANY_READINGS)
+    return { reaches: true, runs: true };
+  return (
+    reaching.find(({ runs }) => runs) ??
+    reaching[0] ??
+    uses[0] ?? { reaches: undefined, runs: undefined }
+  );
 }
 
 export function recordOf({

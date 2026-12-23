@@ -70,16 +70,22 @@ export function analyzeScriptContent(
   return { ...scriptHints(content), outboundUrls: outboundUrls(content) };
 }
 
+const MAX_URLS = 8;
+
 /** The first URLs of `content` as the evidence shows it: a URL that is taken
- *  out before the redaction may lose what the redaction knows a value by. */
+ *  out before the redaction may lose what the redaction knows a value by. One
+ *  that is redacted in full leaves its place empty. */
 export function outboundUrls(content: string): string[] {
-  return [
-    ...evidenceJson(content).matchAll(
-      /https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/g,
-    ),
-  ]
-    .map((match) => match[0])
-    .slice(0, 8);
+  const written = urlsIn(content);
+  const first = new Set(written.slice(0, MAX_URLS));
+  const later = new Set(written.filter((url) => !first.has(url)));
+  return urlsIn(evidenceJson(content))
+    .filter((url) => !later.has(url))
+    .slice(0, MAX_URLS);
+}
+
+function urlsIn(text: string): string[] {
+  return text.match(/https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/g) ?? [];
 }
 
 export function stdinSignals(
