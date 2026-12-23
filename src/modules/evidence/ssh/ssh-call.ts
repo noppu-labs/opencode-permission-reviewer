@@ -2,7 +2,6 @@
 
 import { COMPOUND_STARTS } from "../../analysis/shell/command-header.ts";
 import { SHELL_KEYWORDS } from "../../analysis/shell/shell-lexer-tables.ts";
-import type { CommandLine } from "../../analysis/ssh/ssh-heredoc-lines.ts";
 import type { LocatedFields } from "../../analysis/walk/working-directory-segments.ts";
 import { findSshIndex } from "./ssh-command-segments.ts";
 
@@ -13,7 +12,6 @@ export interface SshCall {
    *  such word and one without, until there are more than `MANY_READINGS`. */
   readings: readonly (readonly string[])[];
   stdinFrom: NonNullable<LocatedFields["stdinFrom"]>;
-  line: () => CommandLine;
 }
 
 export const MANY_READINGS = 8;
@@ -30,17 +28,12 @@ export function sshCalls(
       (at) => findSshIndex(segments[at]?.tokens ?? []) >= 0,
     );
     if (owner === undefined) continue;
-    const [first] = parts;
-    const end = (parts.at(-1) ?? first) + 1;
-    calls.set(owner, {
-      ...joinedCall(parts.flatMap((at) => segments[at] ?? [])),
-      line: () => segments.slice(first, end),
-    });
+    calls.set(owner, joinedCall(parts.flatMap((at) => segments[at] ?? [])));
   }
   return calls;
 }
 
-function joinedCall(parts: readonly LocatedFields[]): Omit<SshCall, "line"> {
+function joinedCall(parts: readonly LocatedFields[]): SshCall {
   const readings: string[][] = [[]];
   let inTarget = false;
   for (const { tokens, words = tokens } of parts) {
@@ -71,15 +64,13 @@ function appendWords(before: string[], words: readonly string[]): void {
 
 /** The indexes of the segments of each command, in order. A substitution in a
  *  command is a command of its own. */
-function commandParts(
-  segments: readonly LocatedFields[],
-): [number, ...number[]][] {
+function commandParts(segments: readonly LocatedFields[]): number[][] {
   const next = continuations(segments);
   const continued = new Set(next.values());
-  const commands: [number, ...number[]][] = [];
+  const commands: number[][] = [];
   for (const start of segments.keys()) {
     if (continued.has(start)) continue;
-    const parts: [number, ...number[]] = [start];
+    const parts = [start];
     for (let at = next.get(start); at !== undefined; at = next.get(at))
       parts.push(at);
     commands.push(parts);

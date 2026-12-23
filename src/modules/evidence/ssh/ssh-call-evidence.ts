@@ -20,7 +20,6 @@ export interface SshCallEvidence {
   stdin: SshStdin;
   /** The redirections that may supply its stdin, still to be read. */
   stdinFrom: SshCall["stdinFrom"];
-  line: SshCall["line"];
   /** ssh is known to be the command and to get its stdin. Otherwise the
    *  redirections are not read. */
   isCommand: boolean;
@@ -31,7 +30,6 @@ export interface SshCallEvidence {
   notShown?: number;
 }
 
-/** The evidence of the ssh in `segment`, before its redirections are read. */
 export function callEvidence(
   number: number,
   segment: ShellCommandSegmentWithDirectory,
@@ -51,7 +49,6 @@ export function callEvidence(
       runs,
     },
     stdinFrom,
-    line: call?.line ?? (() => [segment]),
     isCommand: reaches === true,
     redirected: [],
   };

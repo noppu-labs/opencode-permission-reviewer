@@ -1,4 +1,4 @@
-// Rewrites the `$(…)` of a command so that the lexer reads the text around them as the shell does: an unquoted one gets quotes, to stay in its word, and a quoted one can be emptied.
+// Puts double quotes around the unquoted `$(…)` of a command, so that the lexer keeps each in its word instead of ending the command there.
 
 import { substitutionBodyEnd } from "../shell/shell-substitution-end.ts";
 
@@ -12,23 +12,6 @@ const QUOTED_LITERAL = /\\[\s\S]|`(?:\\[\s\S]|[^`\\])*`/y;
 
 /** Nothing changes from a substitution that is not closed. */
 export function quoteSubstitutions(command: string): string {
-  const { text, rest } = rewritten(command, (body, inDouble) =>
-    inDouble ? body : `"${body}"`,
-  );
-  return text + rest;
-}
-
-/** `command` with each `$(…)` in double quotes emptied. The lexer ends the
- *  outer quotes at a quote inside one, and then takes its text for commands. */
-export function emptyQuotedSubstitutions(command: string): string {
-  return rewritten(command, (body, inDouble) => (inDouble ? "$()" : body)).text;
-}
-
-/** `rest` starts at a substitution that is not closed. */
-function rewritten(
-  command: string,
-  rewrite: (body: string, inDouble: boolean) => string,
-): { text: string; rest: string } {
   let text = "";
   let inDouble = false;
   let index = 0;
@@ -36,7 +19,8 @@ function rewritten(
     if (command.startsWith("$(", index)) {
       const end = substitutionBodyEnd(command, index + 2, "command") + 1;
       if (end > command.length) break;
-      text += rewrite(command.slice(index, end), inDouble);
+      const body = command.slice(index, end);
+      text += inDouble ? body : `"${body}"`;
       index = end;
       continue;
     }
@@ -45,10 +29,14 @@ function rewritten(
     text += copied;
     index += copied.length;
   }
-  return { text, rest: command.slice(index) };
+  return text + command.slice(index);
 }
 
-function literalAt(command: string, index: number, inDouble: boolean): string {
+export function literalAt(
+  command: string,
+  index: number,
+  inDouble: boolean,
+): string {
   const literal = inDouble ? QUOTED_LITERAL : LITERAL;
   literal.lastIndex = index;
   return literal.exec(command)?.[0] ?? command.charAt(index);

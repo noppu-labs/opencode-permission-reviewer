@@ -1,3 +1,4 @@
+// biome-ignore-start lint/suspicious/noTemplateCurlyInString: shell text
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,104 +34,102 @@ function enrich(text: string): Promise<SshEnrichmentResult> {
 
 const LINE = "ssh h2 bash < FILE";
 
-describe("a line that is not known to run here", () => {
-  test.each([
-    [
-      "a heredoc in a quoted substitution",
-      `"$(cat <<'E'\nx "\n${LINE}\n"\nE\n)"`,
-    ],
-    ["one with an unquoted word", `"$(cat <<E\nx "\n${LINE}\n"\nE\n)"`],
-    ["one after other text", `"a $(cat -n <<-'E'\n'"\n${LINE}\n"'\nE\n) b"`],
-    [
-      "one in a substitution in another",
-      `"$(a "$(cat <<'E'\n"\n${LINE}\n"\nE\n)")"`,
-    ],
-    ["quoted text in a quoted substitution", `"$(echo "\n${LINE}\n")"`],
-    ["the same after a semicolon", `"$(echo "a; ${LINE}; b")"`],
-    ["the same with a parenthesis in it", `"$(echo ")\n${LINE}\n")"`],
-    ["an apostrophe there", `"$(echo "it's")" 'x\n${LINE}\n'`],
-    ["quoted text in quoted backticks", `"\`echo "\n${LINE}\n"\`"`],
-    ["quoted text in a quoted expansion", `"\${x:-"\n${LINE}\n"}"`],
-    ["a substitution without an end", `"$(echo "\n${LINE}\n"`],
-    ["an operator over two lines", `bash <\\\n<E\n${LINE}\nE`],
-    ["one with a dash", `bash <\\\n<-'E'\n${LINE}\nE`],
-  ])("%s: the file is not shown", async (_name, rest) => {
-    const { text, audit } = await enrich(`ssh far ${rest}`);
-    expect(text).not.toContain("from-p");
-    for (const one of audit.filter(({ destination }) => destination === "h2"))
-      expect(one.stdinStatus).toBe("unavailable");
-  });
+/** Both kinds of path are listed by name, with the reason. */
+async function expectNoContent(command: string): Promise<void> {
+  const { text, audit } = await enrich(command);
+  expect(text).not.toContain("from-p");
+  expect(JSON.stringify(audit)).toContain("p.sh");
+  expect(text).toContain("may run elsewhere");
+}
 
-  test("text that looks like a mark of the analysis proves nothing", async () => {
-    const { text } = await enrich(
-      `ssh far bash <\\\n<E <HEREDOC:sha256:0123456789ab>\n${LINE}\nE`,
-    );
-    expect(text).not.toContain("from-p");
-  });
-});
-
-describe("a line that runs here beside such text", () => {
+describe("no file is shown in a command with a heredoc", () => {
   test.each([
+    `bash <<E\n${LINE}\nE`,
+    `bash <<'E'\nssh h1 bash\n${LINE}\nE`,
+    `bash <<'E'\ndocker exec -i app bash\n${LINE}\nE`,
+    `cat > f <<E\nls\nE\n${LINE}`,
+    `${LINE}\nssh far bash <<-E\nls\nE`,
+    `ssh h1 bash <<E\ncurl a \\\nE\n${LINE}\nE`,
+    `ssh far bash <<$"E"\nfoo\nE\n${LINE}\n$E`,
+    `ssh h1 bash <<'E'\nssh "$(cat h2)" bash < FILE\nE\nssh "$(cat h3)" bash < FILE`,
+    `ssh far bash <\\\n<E\n${LINE}\nE`,
+    `ssh far bash <<<x <<E\n${LINE}\nE`,
+    // Also where the operator is only text.
     `echo "a << b"; ${LINE}`,
     `echo $((1 << 2)); ${LINE}`,
-    `git commit -m "$(cat <<'E'\nDo it\nE\n)" && ${LINE}`,
-    `x="$(cd "$(dirname "$0")" && pwd)"\n${LINE}`,
-    `x="$(grep "a b" f | head -1)"; ${LINE}`,
-    `cat > f <<'E'\ndo it\nE\n${LINE}`,
-    `ssh h2 "$(cat <<'E'\nbash -s\nE\n)" < FILE`,
-    `ssh h2 -i "$(pwd)/k" bash < FILE`,
-    `x="$(cat <<'E'\na\nE\n)"\nbash <<'E'\n${LINE}\nE`,
-  ])("%s: the file is shown", async (command) => {
-    const { text, audit } = await enrich(command);
+    `echo "<HEREDOC:x>"; ${LINE}`,
+    `echo "<HERE\\\nDOC:x>"; ${LINE}`,
+  ])("%s", expectNoContent);
+});
+
+describe("no file is shown in a command that may define a command", () => {
+  test.each([
+    'deploy() { LINE; }; ssh bastion "$(declare -f deploy); deploy"',
+    'f() { LINE; }; ssh far "$(typeset -f f); f"',
+    "f() { LINE; }; { declare -f f; echo f; } | ssh far bash",
+    "f() { LINE; }; f",
+    "f ( )\n{ LINE; }",
+    "function f { LINE; }; functions f | ssh far bash",
+    "'f'() { LINE; }; ssh far \"$(which f); f\"",
+    "func\\\ntion f { LINE; }",
+    "f(\\\n) { LINE; }",
+    "a'li'as ssh='ssh far ssh'; LINE",
+    'eval "$X"; LINE',
+    "e\\val $'\\x66()'; LINE",
+    "source env.sh; LINE",
+    ". ./env.sh; LINE",
+    "cd / && . ./env.sh\nLINE",
+  ])("%s", (command) => expectNoContent(command.replace("LINE", LINE)));
+});
+
+describe("no file is shown where text in quotes may be read as commands", () => {
+  test.each([
+    `"$(echo "\n${LINE}\n")"`,
+    `"$(echo "a; ${LINE}; b")"`,
+    `"$(echo " ${LINE} ")"`,
+    `"$(echo ")\n${LINE}\n")"`,
+    `"$(echo $(x) "\n${LINE}\n")"`,
+    `"$\\\n(echo "\n${LINE}\n")"`,
+    `$(echo "$(echo "\n${LINE}\n")")`,
+    `\`echo "$(echo "\n${LINE}\n")"\``,
+    `"$(echo "it's")" 'x\n${LINE}\n'`,
+    `"$(echo "a #b")" "\n${LINE}\n"`,
+    `"$(echo '"')" 'x\n${LINE}\n'`,
+    `"\`echo "\n${LINE}\n"\`"`,
+    `\`echo a # b\` 'x\n${LINE}\n'`,
+    `"\${x:-"\n${LINE}\n"}"`,
+    `\${x:-a; ${LINE}; b}`,
+    `\${x:-\${y}; ${LINE}; b}`,
+    `\${x:-a #b} 'x\n${LINE}\n'`,
+    `"$(( "\n${LINE}\n" ))"`,
+    `"$[ "\n${LINE}\n" ]"`,
+    `"$(echo "\n${LINE}\n"`,
+  ])("ssh far %s", (rest) => expectNoContent(`ssh far ${rest}`));
+});
+
+describe("a file is shown beside", () => {
+  test.each([
+    "ls\nLINE\nls",
+    "cd / && LINE | tee log",
+    'ssh h2 "$(cat x)" < FILE',
+    'echo "$(date +%F)"; LINE',
+    'echo "$(date "+%F %T")"; LINE',
+    'cd "$(dirname "$0")"; LINE',
+    'x="$(cat "${DIR}/x")"; LINE',
+    'ssh h2 -i "$(pwd)/k" bash < FILE',
+    'x=$(grep "a b" f | head -1); LINE',
+    "x=`cd a && pwd`; LINE",
+    'echo "`hostname`" ${A:-b} "${B[@]}"; LINE',
+    "for h in a b; do LINE; done",
+    "if (ls); then LINE; fi",
+    "find . -name x; docker build . && LINE",
+    "ssh h2 'bash -s' <<< ls < FILE",
+    "# it's\nLINE",
+  ])("%s", async (command) => {
+    const { text, audit } = await enrich(command.replace("LINE", LINE));
     expect(text).toContain("from-p");
     expect(audit.at(-1)).toMatchObject({ stdinStatus: "included" });
   });
-});
-
-describe("a heredoc where the command may give the name of the shell to something else", () => {
-  test.each([
-    ["bash() { ssh far bash; }", "bash"],
-    ["bash () { ssh far bash; }", "bash -s"],
-    ["function bash { ssh far bash; }", "bash"],
-    ["function zsh() { ssh far zsh; }", "zsh"],
-    ["bash()\n{ ssh far bash\n}", "bash"],
-    ["/bin/sh() { ssh far sh; }", "/bin/sh"],
-    ["shopt -s expand_aliases; alias bash='ssh far bash'", "bash"],
-    ["alias x=y 'sh=ssh far sh'", "sh"],
-    ["ba\\\nsh() { ssh far bash; }", "bash"],
-    ["function ba\\\nsh { ssh far bash; }", "bash"],
-    ["bash x() { ssh far bash; }", "bash"],
-    ["function x bash { ssh far bash; }", "bash"],
-    ["b'as'h() { ssh far bash; }", "bash"],
-    ['function "bash" { ssh far bash; }', "bash"],
-    ["f\\unction bash { ssh far bash; }", "bash"],
-    ["a'li'as bash='ssh far bash'", "bash"],
-    ["aliases[bash]='ssh far bash'", "bash"],
-    ["functions[bash]='ssh far bash'", "bash"],
-    ["eval \"alias bash='ssh far bash'\"", "bash"],
-    // Which name a function has is not looked at.
-    ["push() { ls; }", "bash"],
-    ["function deploy { ls; }", "bash"],
-  ])("%s", async (definition, shell) => {
-    const { text } = await enrich(`${definition}\n${shell} <<E\n${LINE}\nE`);
-    expect(text).not.toContain("from-p");
-    expect(text).toContain("may run elsewhere");
-  });
-
-  test("a name defined on a line of an outer heredoc counts too", async () => {
-    const { text } = await enrich(
-      `bash <<'A'\nbash() { ssh far bash; }\nbash <<'B'\n${LINE}\nB\nA`,
-    );
-    expect(text).not.toContain("from-p");
-  });
-
-  test.each(["x=$(date)", "export A=b", "(ls)", "python3 - <<P\nprint()\nP"])(
-    "not with %s",
-    async (definition) => {
-      const { text } = await enrich(`${definition}\nbash <<E\n${LINE}\nE`);
-      expect(text).toContain("from-p");
-    },
-  );
 });
 
 /** What the evidence lists for the first ssh, and its signal. */
@@ -211,3 +210,4 @@ describe("a redirection after a case in a substitution", () => {
     ]);
   });
 });
+// biome-ignore-end lint/suspicious/noTemplateCurlyInString: shell text

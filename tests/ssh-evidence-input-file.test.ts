@@ -45,17 +45,14 @@ describe("a file redirected into ssh", () => {
     ["ssh h bash < p.sh <<< ls", "p.sh", "echo from-p"],
     ["ssh h bash < p.sh < /dev/null", "p.sh", "echo from-p"],
     ["ssh h bash < p.sh < /dev/stdin", "p.sh", "echo from-p"],
-    ["ssh h bash <<E < p.sh\nls\nE", "p.sh", "echo from-p"],
     ["ssh $(cat host) bash < p.sh", "p.sh", "echo from-p"],
     ["ssh `cat host` bash < p.sh", "p.sh", "echo from-p"],
     ['ssh "$(cat host)" bash < p.sh', "p.sh", "echo from-p"],
     ["ssh `echo \\`hostname -f\\`` bash < p.sh", "p.sh", "echo from-p"],
     ["ssh -W db:22 h < p.sh", "p.sh", "echo from-p"],
     ["sshpass -p x ssh h bash < p.sh", "p.sh", "echo from-p"],
-    ["bash <<E\nssh h bash < p.sh\nE", "p.sh", "echo from-p"],
     ["timeout $(t) ssh h bash < p.sh", "p.sh", "echo from-p"],
     ["X=$(a) ssh h bash < p.sh", "p.sh", "echo from-p"],
-    ["f() { ssh h bash < p.sh; }", "p.sh", "echo from-p"],
     ["case x in (a) ssh h bash < p.sh;; esac", "p.sh", "echo from-p"],
   ])("%s is included", async (command, path, content) => {
     const result = await enrich(command);
@@ -263,88 +260,33 @@ describe("input redirected where ssh is not known to be the command", () => {
 
 const ELSEWHERE = "the line with this redirection may run elsewhere";
 
-/** The audit entry of the ssh to h2 on a line of the heredoc of `reader`. */
-async function onLineOf(reader: string, end = ""): Promise<unknown> {
-  const line = `ssh h2 bash < ${join(directory, "p.sh")}`;
-  const { text, audit } = await enrich(`${reader}\n${line}\nE${end}`);
-  const one = audit.find(({ destination }) => destination === "h2");
-  expect(text.includes("from-p")).toBe(one?.stdinStatus === "included");
-  return one;
-}
-
-describe("a line of a heredoc that a plain local shell reads", () => {
+describe("a line of a heredoc", () => {
   test.each([
     "bash <<E",
-    "/bin/bash <<'E'",
-    "sh -s <<E",
-    "zsh -eu --login <<E",
-    "ls; dash -x <<E",
-    "gen | ksh 0<<E",
-    "bash <<E | ssh h1 cat",
-    "bash <<E 2>&1 | ssh h1 cat",
-    "(bash <<E) | ssh h1 cat",
-    "bash <<E > log",
-  ])("%s: the file is shown", async (reader) => {
-    expect(await onLineOf(reader)).toMatchObject({ stdinStatus: "included" });
-  });
-
-  test.each([
-    ["bash <<A\nsh <<E", "\nA", "included"],
-    ["bash <<A\nssh h1 bash <<E", "\nA", "unavailable"],
-    ["ssh h1 bash <<A\nbash <<E", "\nA", "unavailable"],
-  ])("%s: the outer heredoc decides first", async (reader, end, status) => {
-    expect(await onLineOf(reader, end)).toMatchObject({ stdinStatus: status });
-  });
-
-  test("so is a substitution that the local shell expands", async () => {
-    const line = `$(ssh h2 bash < ${join(directory, "p.sh")})`;
-    const { audit } = await enrich(`ssh h1 bash <<E\n${line}\nE`);
-    expect(audit[1]).toMatchObject({ stdinStatus: "included" });
-    const quoted = await enrich(`ssh h1 bash <<'E'\n${line}\nE`);
-    expect(quoted.audit[1]).toMatchObject({ stdinReason: ELSEWHERE });
-  });
-});
-
-describe("a line of any other heredoc", () => {
-  test.each([
     "ssh h bash <<E",
-    "ssh $(cat hosts) bash <<E",
-    "env X=$(y) ssh h bash <<E",
-    "autossh h bash <<E",
     "sudo bash <<E",
-    "env -C sub bash <<E",
-    "X=1 bash <<E",
-    "bash -c 'ssh h bash' <<E",
-    "bash -ec 'ssh h bash' <<E",
-    "bash -o pipefail <<E",
-    "bash deploy.sh <<E",
-    "bash -s arg <<E",
-    "bash $(x) <<E",
-    "bash <<E <(x)",
-    "bash <<E $(x)",
-    "bash 3<<E",
     "chroot /mnt bash <<E",
     "docker exec -i app bash <<E",
     "docker compose exec -T app sh <<E",
     "kubectl exec -i pod -- bash <<E",
-    "python3 - <<E",
-    "mysql db <<E",
     "cat > f <<E",
-    "cat <<E | bash",
     "cat <<E | docker exec -i app bash",
     "cat <<E | tee >(ssh h bash) >/dev/null",
     "cat <<E > >(ssh h bash) 2>&1",
     "{ cat <<E; } > >(ssh h bash)",
     "(cat <<E; ls) 2>&1 | ssh h bash",
     "(cat <<E) 2>/dev/null | ssh h bash",
-    "{ bash; } <<E",
-    "while read l; do ssh h $l; done <<E",
   ])("%s: the file is not shown", async (reader) => {
-    expect(await onLineOf(reader)).toMatchObject({
-      stdinSource: join(directory, "p.sh"),
-      stdinStatus: "unavailable",
-      stdinReason: ELSEWHERE,
-    });
+    const path = join(directory, "p.sh");
+    const { text, audit } = await enrich(`${reader}\nssh h2 bash < ${path}\nE`);
+    expect(text).not.toContain("from-p");
+    expect(audit.find(({ destination }) => destination === "h2")).toMatchObject(
+      {
+        stdinSource: path,
+        stdinStatus: "unavailable",
+        stdinReason: ELSEWHERE,
+      },
+    );
   });
 
   test("nor is it in a function that is piped into ssh", async () => {
@@ -356,45 +298,10 @@ describe("a line of any other heredoc", () => {
   });
 });
 
-test("a relative path in a substitution of a heredoc is not looked up", async () => {
-  const { audit } = await enrich("ssh h1 bash <<E\n$(ssh h2 bash < p.sh)\nE");
-  expect(audit[1]).toMatchObject({
-    destination: "h2",
-    stdinSource: "p.sh",
-    stdinStatus: "unavailable",
-    stdinReason: "a here-document may hide the working directory",
-  });
-});
-
-test("a line of a heredoc is told from one with another substitution", async () => {
-  const command =
-    "ssh h bash <<'E'\nssh $(cat h2) bash < p.sh\nE\nssh $(cat h3)";
-  const far = await enrich(`${command} uptime`);
-  expect(far.audit[1]).toMatchObject({ stdinStatus: "unavailable" });
-  expect(far.text).not.toContain("from-p");
-  const here = await enrich(`${command} bash < ${join(directory, "p.sh")}`);
-  expect(here.audit.map(({ stdinStatus }) => stdinStatus)).toEqual([
-    undefined,
-    "unavailable",
-    "included",
-  ]);
-});
-
-test("a line that stands in a heredoc and outside it is read", async () => {
-  const line = `ssh $(cat h2) bash < ${join(directory, "p.sh")}`;
-  const { audit } = await enrich(`ssh h bash <<'E'\n${line}\nE\n${line}`);
-  expect(audit[2]).toMatchObject({ stdinStatus: "included" });
-});
-
 test("a redirection after many substitutions is read", async () => {
   expect(await recordOf(`ssh h ${"$(a) ".repeat(500)}< p.sh`)).toMatchObject({
     stdin: P,
   });
-});
-
-test("a redirection after a heredoc body is read", async () => {
-  const { audit } = await enrich("ssh h <<E\nls\nE\nssh h bash < p.sh");
-  expect(audit[1]).toMatchObject({ stdinStatus: "included" });
 });
 
 describe("the size budget the sources share", () => {
