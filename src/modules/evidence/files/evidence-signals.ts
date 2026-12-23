@@ -1,6 +1,7 @@
 // Heuristic hint flags for evidence: a remote ssh command, and script content sent to an interpreter.
 
 import { evidenceJson } from "../../../utils/evidence-json.ts";
+import { redactSecrets } from "../../../utils/redact.ts";
 import type { FileEvidence } from "./file-evidence.ts";
 
 const INTERPRETER_WITH_DASH =
@@ -71,21 +72,30 @@ export function analyzeScriptContent(
 }
 
 const MAX_URLS = 8;
+const URL = /https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/g;
+/** The scheme and host of a text that is one whole URL, up to the next space. */
+const CERTAIN_ORIGIN =
+  /^(https?:\/\/[\w-]+(?:\.[\w-]+)+(?::\d+)?)(?:[/?#][\w.~:/?#[\]!$&'()*+,;=%-]*)?(?:["'<>)][^\s@]*)?(?!\S)/;
 
 /** The first URLs of `content` as the evidence shows it: a URL that is taken
  *  out before the redaction may lose what the redaction knows a value by. One
- *  that is redacted in full leaves its place empty. */
+ *  that is redacted in full gives its scheme and host, where those are certain, also when
+ *  the list is full. */
 export function outboundUrls(content: string): string[] {
-  const written = urlsIn(content);
-  const first = new Set(written.slice(0, MAX_URLS));
-  const later = new Set(written.filter((url) => !first.has(url)));
-  return urlsIn(evidenceJson(content))
+  const written = [...content.matchAll(URL)];
+  const first = written.slice(0, MAX_URLS);
+  const later = new Set(written.slice(MAX_URLS).map(([url]) => url));
+  for (const [url] of first) later.delete(url);
+  const urls = (evidenceJson(content).match(URL) ?? [])
     .filter((url) => !later.has(url))
     .slice(0, MAX_URLS);
-}
-
-function urlsIn(text: string): string[] {
-  return text.match(/https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/g) ?? [];
+  for (const [at, { index }] of first.entries()) {
+    const origin = CERTAIN_ORIGIN.exec(content.slice(index))?.[1];
+    if (origin === undefined || redactSecrets(origin) !== origin) continue;
+    if (!urls.some((url) => /^https?:\/\/[\w.:-]+/.exec(url)?.[0] === origin))
+      urls.splice(at, 0, origin);
+  }
+  return urls;
 }
 
 export function stdinSignals(
