@@ -90,6 +90,24 @@ describe("the URLs in the signals of a script", () => {
     },
   );
 
+  test("nor with any character at any place in a value", () => {
+    const base = joined("Zq8Wv3Kx7Jp2", "Lm9Rt5Yb1Nc4");
+    const marks = Array.from({ length: 95 }, (_, at) =>
+      String.fromCharCode(32 + at),
+    ).concat("\t", "\n", "\r\n");
+    const found: string[] = [];
+    for (const [name, form] of FORMS)
+      for (const mark of marks)
+        for (let at = 0; at <= base.length; at += 1) {
+          const value = `${base.slice(0, at)}${mark}${base.slice(at)}`;
+          const content = `${form.replace("VALUE", () => value)}\nls\n`;
+          const urls = analyzeScriptContent(content).outboundUrls.join(" ");
+          if (runsShown(value, content, urls).length > 0)
+            found.push(`${name} ${JSON.stringify(mark)} ${at}`);
+        }
+    expect(found).toEqual([]);
+  });
+
   test("nor does one with a key in it", async () => {
     for (const key of KEYS) {
       const content = `curl https://h.test/${key}/x\n`;
@@ -114,6 +132,11 @@ describe("the URLs in the signals of a script", () => {
     ["password: 'http://10.0.0.1/x'", "http://10.0.0.1"],
     ["API_TOKEN=https://h.test", "https://h.test"],
     ["(API_TOKEN=https://h.test/x)", "https://h.test"],
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
+    ['API_TOKEN_URL="https://h.test/realms/${REALM}/token"', "https://h.test"],
+    ["TOKEN_URL=https://h.test/x;y|z^\\{`\t\"'", "https://h.test"],
+    ["TOKEN_URL=https://h.test#a\tb", "https://h.test"],
+    ["TOKEN_URL=http://localhost:9000/x", "http://localhost:9000"],
   ])("%s keeps its scheme and host", (line, origin) => {
     const content = `curl https://a.test/1\n${line}\ncurl https://b.test/2\n`;
     expect(analyzeScriptContent(content).outboundUrls).toEqual([
@@ -126,8 +149,10 @@ describe("the URLs in the signals of a script", () => {
   test.each([
     ["a user", `API_TOKEN=https://${LETTERS}@h.test/x`],
     ["a password with a quote", `API_TOKEN=https://ci.${LETTERS}"x@h.test/x`],
-    ["a character that no URL has", `API_TOKEN=https://h.test/${LETTERS}^x`],
     ["a host with one label", `API_TOKEN=https://${LETTERS}/x`],
+    ["an @ after its path", `API_TOKEN=https://ci.${LETTERS}:443/x|y@h.test/x`],
+    ["another character after it", `API_TOKEN=https://ci.${LETTERS}^x`],
+    ["an expansion after it", `API_TOKEN=https://ci.${LETTERS}$H/x`],
     ["an expansion in the host", `API_TOKEN=https://$H.${LETTERS}.test/x`],
     ["a key in the host", `API_TOKEN=https://${KEYS[0]}.h.test/x`],
   ])("a URL with %s has no certain host", (_name, line) => {

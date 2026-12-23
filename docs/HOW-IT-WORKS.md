@@ -215,14 +215,16 @@ record of an ssh holds what the pipe gives it, and the redirected files follow a
 a short note, each in an entry with its own signals. They cover all the text that was read, except that
 the list of URLs, and then the other signals, are left out when space is short. A URL in the signals is
 as redacted as in the content, but one that is redacted in full leaves its scheme and host there, when it
-is certain where the host starts and ends. The `call` of an entry is the `call` in the record of its ssh,
-which also gives the number of its `redirections`, not counting heredocs and here-strings. A source with
-no file to read (`< <(cmd)`, another producer than one `cat`) is listed as unresolved. `< /dev/null` and
-`<&-` add nothing and remove nothing. A source that several redirections of one ssh write in the same way
-is listed once, at the last place, with their number in `times`. When text (a heredoc or here-string) is
-the last redirection of an ssh, the note says so. The audit keeps the files of a call together: the first
-in the entry of the call, the rest in `otherStdin`. The content shown is what is on disk at review time,
-and a part of the command that runs before ssh may change it.
+is certain where the host ends: a path or the end of the word follows it, and no `@` comes before the
+next space or line break. A name without a dot, other than `localhost`, is not certain. The `call` of an
+entry is the `call` in the record of its ssh, which also gives the number of its `redirections`, not
+counting heredocs and here-strings. A source with no file to read (`< <(cmd)`, another producer than one
+`cat`) is listed as unresolved. `< /dev/null` and `<&-` add nothing and remove nothing. A source that
+several redirections of one ssh write in the same way is listed once, at the last place, with their
+number in `times`. When text (a heredoc or here-string) is the last redirection of an ssh, the note says
+so. The audit keeps the files of a call together: the first in the entry of the call, the rest in
+`otherStdin`. The content shown is what is on disk at review time, and a part of the command that runs
+before ssh may change it.
 
 The note, the entries and the two fields in the records get only the space that the records leave without
 them, so they never displace or shorten a piped file or a record. At most 64 redirected sources are shown
