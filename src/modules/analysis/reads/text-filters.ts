@@ -76,8 +76,12 @@ export function sedReads(
   );
 }
 
-/** awk writes with `>`, `|` and `system`, and gawk loads code with `@`. */
-const AWK_OUTPUT = /[>|@]|\\\r?\n|\bsystem\b|\bgetline\b/;
+/** awk writes with `>` and `|` and runs text with `system`. gawk loads and
+ *  calls code with `@` and `extension`, and its tables name functions and
+ *  variables by text. Names have no boundary before them: `1system(…)` is the
+ *  number 1 and a call. */
+const AWK_OUTPUT =
+  /[>|@]|\\\r?\n|system|getline|extension|SYMTAB|FUNCTAB|PROCINFO/;
 
 /** The index of awk's program after its `-F` and `-v` options. */
 function awkProgram(args: readonly ReadWord[]): number {
@@ -89,14 +93,22 @@ function awkProgram(args: readonly ReadWord[]): number {
   }
 }
 
-export function awkReads(args: readonly ReadWord[]): boolean {
+/** Some versions take an option after the program too, so no later word may
+ *  be one. */
+export function awkReads(
+  args: readonly ReadWord[],
+  variables: Variables,
+): boolean {
   const at = awkProgram(args);
   const program = args[at];
   return (
     args.slice(0, at + 1).every(({ literal }) => literal) &&
     program !== undefined &&
     !program.text.startsWith("-") &&
-    !AWK_OUTPUT.test(program.text.replaceAll("||", " "))
+    !AWK_OUTPUT.test(program.text.replaceAll("||", " ")) &&
+    args
+      .slice(at + 1)
+      .every((word) => word.text === "-" || variables.isOperand(word))
   );
 }
 

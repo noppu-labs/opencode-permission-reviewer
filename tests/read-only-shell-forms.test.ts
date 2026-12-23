@@ -75,6 +75,47 @@ describe("a form that shells or tools read differently gives no answer", () => {
     "cat a > /tmp/../etc/y",
     "cat a > /tmp/r/.git/config",
     "cat a > /tmp//y",
+    // bash closes the input and runs the text right after the `-`.
+    "<&-touch cat a",
+    "0<&-touch cat a",
+    "ls;<&-touch cat a",
+    "3<&-touch cat a",
+    "<&-$(echo touch) cat a",
+    '<&-"" cat a',
+    '<&"-" cat a',
+    "<&1- cat a",
+    "<&0touch cat a",
+    "<&p cat a",
+    "<&$x cat a",
+    ">&-touch cat a",
+    ">&1- cat a",
+    "2>&1touch cat a",
+    ">&p cat a",
+    "&>-touch cat a",
+    "cat a &>- b",
+    "<>a cat",
+    "<>&- cat a",
+    // zsh takes a number of two digits for the command.
+    "12<a cat b",
+    "12<&0 cat b",
+    "12>&1 cat b",
+    "12>/dev/null cat b",
+    // zsh takes these for a pattern, and runs the file that fits it.
+    "<1-9>/tmp/run cat a",
+    "<->/tmp/run cat a",
+    "<5->/tmp/run cat a",
+    "cat<->/tmp/run a",
+    // Names that zsh or a module of it uses itself.
+    "histchars='!^%'\necho $(echo a #; cp a b\n)",
+    "histchars='!^%'\necho \"$(echo a #; cp a b\n)\"",
+    "for histchars in '!^%'; do ls; done",
+    "echo x | read histchars; ls",
+    // Names and values that change how a shell or program reads text.
+    "LC_ALL=ja_JP.SJIS; ls",
+    "LC_CTYPE=zh_CN.GBK ls",
+    "LANG=$x ls",
+    'LC_ALL="$(cat a)" ls',
+    "npm_config_logs_dir=a npm -v",
   ])("%j", (command) => expect(reads(command)).toBe(false));
 });
 
@@ -90,6 +131,14 @@ describe("the usual forms next to them still count as reading", () => {
     "wait",
     "cat a > /private/tmp/r/y.txt",
     'x=$(ls); y=$(pwd)\necho "$x$y"',
+    "cat < a",
+    "cat <a 2>&1",
+    "cat a 2>&- <&-",
+    "<&- cat a",
+    "cat 0<a 3<&0",
+    "cat a &>/dev/null; cat b >|/tmp/x; cat c >>/tmp/x; cat d >& /tmp/x",
+    "LC_ALL=C sort a; LANG=en_US.UTF-8 ls; LC_ALL= ls",
+    "TZ=UTC date; NO_COLOR=1 ls",
   ])("%j", (command) => expect(reads(command)).toBe(true));
 });
 

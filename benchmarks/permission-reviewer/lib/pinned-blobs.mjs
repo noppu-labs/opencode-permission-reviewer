@@ -121,25 +121,33 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/reads/find-reads.ts":
     "19e86832612cf51165405e0b2585269387e1251c",
   "src/modules/analysis/reads/git-reads.ts":
-    "e6d52854e66f28a5592f757190db4e7ceebc3313",
+    "8bb61f7e69fb7f2c4cf31fc63c2a954a6bd7c1cd",
   "src/modules/analysis/reads/outputs.ts":
-    "719691612d70ddbb60ed4f738e5be0cd41c3c893",
+    "cbe1a3e4c06d9799cfb56956e868f2dd7773ca1e",
   "src/modules/analysis/reads/read-only-command.ts":
-    "b5bdfad64101a95f41742c14ffeed4e19db7fe85",
+    "6ff429dba9c2d60d0372f70e86fbe7a1465a8e4f",
   "src/modules/analysis/reads/text-filters.ts":
-    "0acf70959493a96d7760a58fe40a77324bf7619d",
+    "8b653242e31cea31b993c0b81a5ea2cd55d7a95f",
   "src/modules/analysis/reads/tool-rules.ts":
     "abbe03088ab5076cce7a88db2d40069f374389b0",
   "src/modules/analysis/reads/tools.ts":
     "e67e52b954153691186184c40f1aecb755409a87",
   "src/modules/analysis/reads/variables.ts":
-    "94afc36ea05e00506d295b5d602c736d2f6fb452",
+    "02fb76af54a2b3a1b26e97ad15618e2c4709d137",
   "src/modules/analysis/reads/word-reading.ts":
     "5790c2a06218fc1296bb09e4195eefaf7af04ac1",
   "src/modules/review/services/protected-config-reads.ts":
     "2daa81620bb607d394bb9cfe230c07037432f69c",
   "src/modules/analysis/reads/text-forms.ts":
-    "96e14fb9fbbbcabad215f49240ad24279d544003",
+    "09df5d30f41bda4776b9fbf21f1387f1a7a94fec",
+  "src/modules/analysis/reads/git-option-rules.ts":
+    "b8ede70cc293f719e4f313f642ef7aea111e9bf5",
+  "src/modules/analysis/reads/git-history.ts":
+    "9a6f6cc5ee8e8d5058ffac5bad997df21006b42c",
+  "src/modules/analysis/reads/git-options.ts":
+    "05b294c7732ffc0bf33e7061014337465871646d",
+  "src/modules/analysis/reads/shell-names.ts":
+    "8eb1686bbcc8773f44fdef13860bc1fe5608f1e2",
   "src/modules/review/services/protected-config-listed.ts":
     "6d4c720ee5cc4a84b94b87c6822de733bf092216",
   "src/modules/review/services/shell-lead-reach.ts":

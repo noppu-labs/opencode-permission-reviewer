@@ -10,14 +10,10 @@ import { normalizeShellRedirections } from "../shell/shell-redirections.ts";
 import type { ShellToken } from "../shell/shell-token.ts";
 import { commandLines, LEADING_WORD } from "./command-lines.ts";
 import { outputsOf } from "./outputs.ts";
+import { isOutputSetting, isPlainName } from "./shell-names.ts";
 import { hasPlainForms } from "./text-forms.ts";
 import { MOVES, toolReads } from "./tools.ts";
-import {
-  assignmentIn,
-  isOutputSetting,
-  isPlainName,
-  Variables,
-} from "./variables.ts";
+import { assignmentIn, Variables } from "./variables.ts";
 import { type ReadWord, readWord } from "./word-reading.ts";
 
 /*
@@ -35,7 +31,6 @@ export interface ReadOnlyCommand {
 }
 
 const MAX_WORDS = 2000;
-/** Words that end a group. */
 const CLOSING_WORD = new Set(["done", "fi", "}"]);
 interface Line {
   words: readonly ReadWord[];
@@ -93,7 +88,7 @@ function noteVariables(line: Line, variables: Variables): boolean {
     const assignment = assignmentIn(raw);
     if (assignment === undefined) return true;
     const { name, value } = assignment;
-    if (!isPlainName(name) && !isOutputSetting(name)) return false;
+    if (!isPlainName(name) && !isOutputSetting(name, value)) return false;
     variables.add(name, value);
   }
   return true;

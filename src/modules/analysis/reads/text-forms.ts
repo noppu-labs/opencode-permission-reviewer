@@ -12,13 +12,18 @@ const UNCLEAR_COMMENT = /[)`}(&|<>;\\]#/;
 const COMMENT_WITH_QUOTE = /(?:^|\s)#[^\n]*['"`()\\]/;
 /** `{name}>` puts the number of a new descriptor in a variable. */
 const DESCRIPTOR_VARIABLE = /\{[^\s{}]*\}[<>]/;
+/** `<1-9>` and `<->`: a number pattern in zsh, two redirections in bash. */
+const NUMBER_PATTERN = /<\d*-\d*>/;
+/** Text glued to `<&-` or `>&-`. bash takes it for the next word. */
+const GLUED_TO_CLOSE = /[<>]&-(?![\s;|&<>)]|$)/;
 
 /** Whether `text` has none of the forms above. Quotes are not looked at, so
  *  such a form inside quotes counts as well. */
 export function hasPlainForms(text: string): boolean {
   if (HERE_TEXT.test(text) || ODD_BLANK.test(text)) return false;
   if (JOIN_IN_WORD.test(text) || UNCLEAR_COMMENT.test(text)) return false;
-  if (DESCRIPTOR_VARIABLE.test(text)) return false;
+  if (DESCRIPTOR_VARIABLE.test(text) || NUMBER_PATTERN.test(text)) return false;
+  if (GLUED_TO_CLOSE.test(text)) return false;
   // A backslash between backticks is read twice.
   if (text.includes("`") && text.includes("\\")) return false;
   return !(text.includes("(") && COMMENT_WITH_QUOTE.test(text));
