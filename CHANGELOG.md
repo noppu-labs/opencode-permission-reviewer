@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `reason` or a comment.
 - A project rule with an unrecognised key is handled as before. A warning on stderr now says how many
   `deny`, `manual` and `review` rules in the project config have one. Rules in the plugin options in
-  `opencode.json` are also handled as before, without the warning.
+  `opencode.json` are also handled as before. For both, a config warning names the key.
 - Messages about an invalid setting name the setting and no longer print its value:
   `emergencyBrake.trustedHosts` entries (now given by position), `enforcementMode`, `escalationMode`,
   `systemOneEscalation`, `systemOneDenialReview` and `auditPath`. A message about a malformed config

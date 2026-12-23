@@ -390,6 +390,19 @@ describe("invalid policy rules in inline options", () => {
     expect(config.configWarnings).toBeUndefined();
   });
 
+  test.each(["review", "manual", "deny", "allow"])(
+    "a %s rule with an unknown key is kept, and the key is named",
+    (effect) => {
+      const policyRules = [{ ...UNTAGGED, effect, whn: { deletion: true } }];
+      const { config } = start({ inline: { policyRules } });
+      expect(config.policyRules).toHaveLength(1);
+      expect(config.configWarnings).toEqual([
+        "inline options: unknown setting policyRules[0].whn has no effect; did you mean when?",
+      ]);
+      expect(config.configDegraded).toBeUndefined();
+    },
+  );
+
   test("are named before the other problems, so the limit cannot hide them", () => {
     const inline = { policyRules: [3], foo: 1, bar: 1, baz: 1 };
     const warnings = warningsOf({ inline });
