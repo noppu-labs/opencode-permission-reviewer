@@ -439,12 +439,13 @@ A config warning reports a setting that cannot do what it says. Warnings never c
 and never degrade the run. The plugin writes each one to stderr when it loads the config, `doctor`
 lists them under `warning:`, and `config print-effective` shows them as `configWarnings`. A message
 about an invalid value names the setting and leaves the value out, because audit records copy these
-messages. `emergencyBrake.trustedHosts[0]` is the first entry of the list.
+messages.
 
 You get a warning when:
 
 - An `emergencyBrake.trustedHosts` entry in the global config is not a valid
   [host pattern](#trusted-hosts). The entry is ignored.
+  The warning gives its position: `emergencyBrake.trustedHosts[0]` is the first entry.
 - `systemOneProvider` has no `modelIDs` (every model on the provider is then a System One model),
   its `apiKeyEnv` names the key variable of a built-in provider, or `model` is not a System One
   model on the provider (another provider, a model `modelIDs` leaves out, or one a built-in provider
