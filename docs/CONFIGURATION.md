@@ -388,9 +388,10 @@ own timeout. V1 loads everything at startup.
   OpenCode loaded. In a session that started with an invalid `model`, no model reviews either if the
   global config file is later broken or deleted, until it is readable again.
 - `policyRules`, `escalationReviewer` and `systemOneProvider` are read at startup too. If one was
-  invalid when OpenCode started, automatic approval stays off until you correct it and restart
-  OpenCode. Reviews go on. No restart is needed if the file now gives the value OpenCode is running
-  with, for example after you remove the invalid setting or only the invalid rule.
+  invalid when OpenCode started, or a rule had an unrecognised key, automatic approval stays off until
+  you correct it and restart OpenCode. Reviews go on. No restart is needed if the file now gives the
+  value OpenCode is running with, for example after you remove the invalid setting or only the invalid
+  rule.
 - While the global config file is malformed or unreadable, no model reviews. If it was fine when
   OpenCode started, reviews resume at the next request after you fix it. If it was already broken at
   startup, OpenCode runs on defaults: after you fix or delete it, no model reviews until you restart
@@ -496,7 +497,9 @@ Any other key, `description` and `enabled` included, is not recognised:
 
 - In the global config or trusted inline options, an `allow` rule with such a key is dropped. A `deny`,
   `manual` or `review` rule still applies, as if the key were not there. Either way the run is
-  [degraded](#degraded-config), so automatic approval stays off until the key is fixed or removed.
+  [degraded](#degraded-config), so automatic approval stays off until the key is fixed or removed and,
+  if OpenCode started with it, OpenCode is restarted. On V2 no restart is needed when the corrected
+  rules are the ones already loaded, for example after you remove `description` from a `deny` rule.
   The message is the same for every effect: `1 policy rule(s) in the global config have a key other than
   id, source, when, effect and reason`.
 - In the project config, a `deny`, `manual` or `review` rule also applies as if the key were not

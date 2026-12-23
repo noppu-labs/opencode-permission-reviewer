@@ -268,6 +268,11 @@ const unreadable = (): void => {
 const STARTUP_ONLY: [name: string, bad: object, good: object][] = [
   ["policyRules", { policyRules: [{ id: "" }] }, { policyRules: [RULE] }],
   [
+    "policyRules",
+    { policyRules: [{ ...RULE, effect: "allow", description: "text" }] },
+    { policyRules: [{ ...RULE, effect: "allow" }] },
+  ],
+  [
     "escalationReviewer",
     { escalationReviewer: { model: "a/" } },
     { escalationReviewer: { model: "a/b" } },
@@ -373,6 +378,38 @@ test.each([
   expect(live.current().configDegraded).toEqual(expected);
 });
 
+const CATCH_ALL: object = { ...RULE, when: undefined };
+
+test.each([
+  [
+    "a misspelled when, corrected, waits",
+    { ...CATCH_ALL, wen: { deletion: true } },
+    { ...CATCH_ALL, when: { deletion: true } },
+    [restartFor("policyRules")],
+  ],
+  [
+    "a misspelled when, removed with its rule, waits",
+    { ...CATCH_ALL, wen: { deletion: true } },
+    undefined,
+    [restartFor("policyRules")],
+  ],
+  [
+    "a description, removed, leaves the rule that is loaded",
+    { ...RULE, description: "text" },
+    RULE,
+    undefined,
+  ],
+])(
+  "a deny rule that started with an unrecognised key: %s",
+  (_name, bad, fixed, expected) => {
+    write(globalPath, JSON.stringify({ policyRules: [bad] }));
+    const live = source();
+    expect(live.current().configDegraded).toHaveLength(1);
+    write(globalPath, JSON.stringify({ policyRules: fixed && [fixed] }));
+    expect(live.current().configDegraded).toEqual(expected);
+  },
+);
+
 test("a removed value waits when it cannot be compared", () => {
   write(globalPath, '{ "systemOneProvider": null }');
   const { live, failing } = failingSource();
@@ -457,6 +494,7 @@ describe.each([
     { escalationReviewer: { model: "a/b" } },
     { variant: "high" },
     { riskPolicy: { onReviewerFailure: "deny" } },
+    { protectedConfigEscalation: false },
   ])("asks for a restart once the file gives %j", (raw) => {
     breakFile();
     const live = source();

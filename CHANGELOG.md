@@ -21,8 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [TUI guide](docs/TUI.md#progress-strip-v2).
 - A policy rule in the global config or trusted inline options may have only the keys `id`, `source`,
   `when`, `effect` and `reason`. With any other key, `description` included, automatic approval now
-  stays off until the rule is fixed. An `allow` rule with such a key is also rejected; a `deny`,
-  `manual` or `review` rule still applies, as if the key were not there. Before, the key was ignored.
+  stays off until the rule is fixed; if OpenCode started with it, a restart can be needed as well. An
+  `allow` rule with such a key is also rejected; a `deny`, `manual` or `review` rule still applies, as
+  if the key were not there. Before, the key was ignored.
   The message on stderr and in `doctor` lists the allowed keys. If you keep notes in a rule, move them to
   `reason` or a comment.
 - A project rule with an unrecognised key is handled as before. A warning on stderr now says how many

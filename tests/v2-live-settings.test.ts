@@ -331,6 +331,26 @@ test("a deny rule that was invalid at startup keeps approval off after it is fix
   );
 });
 
+test("an allow rule that had an unrecognised key at startup keeps approval off after it is fixed", async () => {
+  const rule = { ...DENY_RULE.policyRules?.[0], effect: "allow" };
+  const seen = await seenPerStep([
+    {
+      enforcementMode: "enforce",
+      policyRules: [{ ...rule, description: "text" }],
+    },
+    { enforcementMode: "enforce", policyRules: [rule] },
+    { enforcementMode: "enforce" },
+  ]);
+  expect(effects(seen)).toEqual([
+    ["ask", 1],
+    ["ask", 2],
+    ["allow", 3],
+  ]);
+  expect(seen[1]?.record?.reason).toContain(
+    "policyRules was invalid when OpenCode started; restart OpenCode",
+  );
+});
+
 for (const broken of ["malformed", "unreadable"] as const) {
   test(`a global file ${broken} at startup keeps the reviewer off until its values are the loaded ones`, async () => {
     const seen = await seenPerStep([

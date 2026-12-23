@@ -35,7 +35,8 @@ function projectUnknownKey(count: number): string {
   return `permission-reviewer: ${count} policy rule(s) in the project config have ${OTHER_KEY}`;
 }
 
-/** The route for a request that deletes nothing. */
+/** The route for a request whose deletion fact is unknown, so a `deletion`
+ *  condition does not match it. */
 function route({ config }: Loaded): string {
   return evaluatePolicy(capability(), someone, config, config.policyRules)
     .finalRoute;
