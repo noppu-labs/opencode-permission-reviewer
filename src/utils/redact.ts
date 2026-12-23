@@ -32,6 +32,9 @@ export const PEM_BLOCK: RegExp =
   /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----([\s\S]{0,8192}?)-----END (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/g;
 export const PEM_HEADER: RegExp =
   /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/;
+// A BEGIN or END marker. The capture group makes `split` keep it.
+export const PEM_MARKER: RegExp =
+  /(-----(?:BEGIN|END) (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----)/;
 // What a key looks like within 256 characters of its header: a run of 24 or
 // more base64 characters that holds a digit and a capital letter in its first
 // 64 characters, wherever it sits on its line (after a line number, a `# `, a quote or an escaped `\n`),
