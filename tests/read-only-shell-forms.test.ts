@@ -92,3 +92,33 @@ describe("the usual forms next to them still count as reading", () => {
     'x=$(ls); y=$(pwd)\necho "$x$y"',
   ])("%j", (command) => expect(reads(command)).toBe(true));
 });
+
+/** Four words, each with a form that must not be tried in many ways. */
+const fourTimes = (word: string): string => `${word} ${word} ${word} ${word}`;
+
+test.each([
+  `cat ${fourTimes(`"\${x-${"$ab".repeat(4000)}@}"`)}`,
+  `cat ${fourTimes(`"\${x-${"$abcdefgh".repeat(12)}'}"`)}`,
+  `sed ${fourTimes(`-e 's/${"[^]]".repeat(500)}'`)}`,
+  `sed ${fourTimes(`-e '/${"[^]]".repeat(500)}'`)}`,
+])(
+  "repeated forms are read in linear time",
+  (command) => {
+    const started = performance.now();
+    expect(readOnlyCommand(command)).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(250);
+  },
+  30_000,
+);
+
+test.each([
+  ["sed -n '/[]a]/p' f", true],
+  ["sed -n '/[^]a]/p' f", true],
+  ["sed -n '/[^a]/p' f", true],
+  ["sed 's/[[:space:]]*$//' f", true],
+  // The `]` belongs to the bracket expression, so it does not end here.
+  ["sed -n '/[]/p' f", false],
+  ["sed -n '/[^]/p' f", false],
+])("a bracket expression in sed: %s", (command, expected) =>
+  expect(reads(command)).toBe(expected),
+);

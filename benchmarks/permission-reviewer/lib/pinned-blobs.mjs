@@ -127,15 +127,15 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/reads/read-only-command.ts":
     "b5bdfad64101a95f41742c14ffeed4e19db7fe85",
   "src/modules/analysis/reads/text-filters.ts":
-    "1e5b1e22f9aaa7355918bc12bfe5529cb304ae53",
+    "0acf70959493a96d7760a58fe40a77324bf7619d",
   "src/modules/analysis/reads/tool-rules.ts":
     "abbe03088ab5076cce7a88db2d40069f374389b0",
   "src/modules/analysis/reads/tools.ts":
     "e67e52b954153691186184c40f1aecb755409a87",
   "src/modules/analysis/reads/variables.ts":
-    "33c364d99628ccff7623f74d048aea0f9e337299",
+    "94afc36ea05e00506d295b5d602c736d2f6fb452",
   "src/modules/analysis/reads/word-reading.ts":
-    "51c3b3ac2d42636cf6167aae44b6f1f388e64924",
+    "5790c2a06218fc1296bb09e4195eefaf7af04ac1",
   "src/modules/review/services/protected-config-reads.ts":
     "2daa81620bb607d394bb9cfe230c07037432f69c",
   "src/modules/analysis/reads/text-forms.ts":

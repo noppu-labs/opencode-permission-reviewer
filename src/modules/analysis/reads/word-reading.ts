@@ -20,7 +20,7 @@ export interface ReadWord {
 /** `${name}` with an optional default, prefix, suffix or replacement form
  *  whose text holds no quote, bracket or substitution. */
 const PARAMETER =
-  /^\$\{#?[A-Za-z_]\w*(?:(?::?[-+]|%%?|\/\/?|##?)(?:[^$`{}'"\\()[\]@]|\$[A-Za-z_]\w*)*)?\}/;
+  /^\$\{#?[A-Za-z_]\w*(?:(?::?[-+]|%%?|\/\/?|##?)(?:[^$`{}'"\\()[\]@]|\$[A-Za-z_])*)?\}/;
 const WHOLE_VARIABLE = /^\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})/;
 const SPECIAL = /^\$[?#0-9@*!$-]/;
 /** A `$` that stands for itself. */

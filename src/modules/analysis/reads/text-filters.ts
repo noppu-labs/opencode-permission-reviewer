@@ -5,11 +5,14 @@ import type { ReadWord } from "./word-reading.ts";
 
 const SED_FLAG = /^(?:-[nErsuz]+|--(?:quiet|silent|regexp-extended|separate))$/;
 const SED_SCRIPT = /^(?:-[nErsuz]*e|--expression)$/;
+/** The start of a bracket expression. A `]` right after it is a character of
+ *  it. Each text fits one alternative only, so nothing is tried twice. */
+const BRACKET: string = String.raw`\[(?:\^?\]|\^(?!\])|(?![\]^]))`;
 /** Text up to a delimiter. A bracket expression that holds the delimiter, a
  *  backslash or a loose `[` is left out, because GNU and BSD sed end it in
  *  other places. */
 const upTo = (mark: string): string =>
-  String.raw`(?:[^${mark}\\\n[]|\\[^\n]|\[\^?\]?(?:\[:[a-z]+:\]|[^\][${mark}\\\n])*\])*${mark}`;
+  String.raw`(?:[^${mark}\\\n[]|\\[^\n]|${BRACKET}(?:\[:[a-z]+:\]|[^\][${mark}\\\n])*\])*${mark}`;
 const replacementUpTo = (mark: string): string =>
   String.raw`(?:[^${mark}\\\n]|\\[^\n])*${mark}`;
 /** A line number, `$` or `/pattern/`. */

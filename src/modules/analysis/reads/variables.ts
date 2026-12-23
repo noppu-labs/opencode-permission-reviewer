@@ -32,7 +32,11 @@ const MAX_DEPTH = 5;
 /** Whether setting `name` leaves what the shell and its programs do as it is. */
 export function isPlainName(name: string): boolean {
   if (/^[a-z][a-z0-9_]*$/.test(name))
-    return !ZSH_NAMES.has(name) && !/^dis_|_functions$/.test(name);
+    return (
+      !ZSH_NAMES.has(name) &&
+      !name.startsWith("dis_") &&
+      !name.endsWith("_functions")
+    );
   return PLAIN_UPPER.test(name);
 }
 
