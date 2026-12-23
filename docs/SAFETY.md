@@ -408,7 +408,8 @@ Files named by `git restore`, `git checkout`, `git rm`, `git mv` and `patch` (it
 `-o` and `-r`) are checked the same way, after `git -C` and `patch -d` are applied, but only from the
 directory the command starts in: the request's `workdir`, or the session directory when it has none.
 So `cd .. && git restore AGENTS.md` is left to the reviewer model when it leads from a subdirectory to
-the repository's own file, and goes to you when it leads to `~/AGENTS.md`.
+the repository's own file, and goes to you when it leads to `~/AGENTS.md`. A path that has the `..`
+itself (`git restore ../../AGENTS.md`) is checked from the worktree root as well.
 This check adds nothing to the action class. A form that leaves the file alone is not a write:
 `git restore --staged` without `--worktree`, `git rm --cached`, a dry run, or `git checkout -b`.
 
@@ -458,7 +459,8 @@ in any directory above. A glob such as `*` or `*.md` named from an ancestor of t
 location is routed too, whether or not a file matches. A word of only brackets, or with an unpaired
 brace or bracket, is not read as a pattern. This check does not route reads. More than 2000
 distinct write targets (counted per target and directory) in one command, or more work than the
-check allows for one request, is routed without being checked in full.
+check allows for one request, is routed without being checked in full. A git command that names
+about 750 files or more can reach that limit.
 
 The rule errs toward asking, so it has false positives. `webpack.config`, `src/reviewer.js` and a
 bare `~/.config` all match, and so does a word that starts with a variable when the rest of it looks

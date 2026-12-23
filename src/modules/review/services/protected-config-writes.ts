@@ -70,7 +70,8 @@ function starts(bases: readonly string[], work: Work): (string | undefined)[] {
 }
 
 /** The directory the command starts in: the stated `workdir`, else the session directory, which is
- *  the first of `directories`. Every base when that is not known. */
+ *  the first of `directories`. Every base when neither is a usable path. A V1 `workdir` that could
+ *  not be read counts as none stated. */
 function runBases(
   request: PermissionRequest,
   bases: readonly string[],
@@ -84,9 +85,9 @@ function runBases(
 /** Whether a write of a `bash` request reaches `targets`, named from the session directory or one
  *  a `cd`, `pushd` or subshell set. The files that git and patch commands name are tried only from
  *  where the command starts: a repository's own files are often named from its subdirectories, and
- *  the same `..` steps from the worktree root would leave the repository. An error, or more work than the budget, counts as reaching, so
- *  the request goes to the user. A truncated analysis is not routed here: `beforeReview` escalates it
- *  at its next gate. */
+ *  the same `..` steps from the worktree root would leave the repository. An error, or more work than
+ *  the budget, counts as reaching, so the request goes to the user. A truncated analysis is not
+ *  routed here: `beforeReview` escalates it at its next gate. */
 export function relativeWritesReach(
   request: PermissionRequest,
   targets: readonly string[],

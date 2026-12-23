@@ -68,7 +68,7 @@ function globalOptions(words: readonly ShellToken[]): {
 }
 
 function expands(directory: string): boolean {
-  return /^~|\[/.test(directory) || UNRESOLVED_EXPANSION.test(directory);
+  return /^~|[[\]]/.test(directory) || UNRESOLVED_EXPANSION.test(directory);
 }
 
 function fromHome(token: ShellToken | undefined): string {

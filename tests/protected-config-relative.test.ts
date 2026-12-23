@@ -52,6 +52,12 @@ const ROWS: Row[] = [
   routed(`${UP}cat > AGENTS.md <<EOF\nx\nEOF`),
   routed(`${UP}echo x > OpenCode.JSON`),
   routed(`${UP}echo x > {AGENTS,CLAUDE}.md`),
+  // A directory name that would not pass for a path on its own.
+  routed("git -C '&x' -C ../../.. restore AGENTS.md"),
+  routed(`${UP}git -C 'c:/..' restore AGENTS.md`),
+  routed("git -C 'a]b' -C ../../.. restore AGENTS.md"),
+  routed(`${UP}git -C 'a]b/..' restore AGENTS.md`),
+  routed(`${UP}patch -d '&x/..' AGENTS.md p.diff`),
   routed("cd ~ && echo x > opencode.json"),
   routed("cd ~/ && printf y > AGENTS.md"),
   routed("cd ~/.local/share/opencode && tee .opencode/x"),
