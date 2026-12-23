@@ -108,9 +108,56 @@ describe("the URLs in the signals of a script", () => {
     ]);
   });
 
-  test("a URL that is left out makes no room for a later one", () => {
+  test.each([
+    ["TOKEN_URL=https://h.test/x", "https://h.test"],
+    ['API_TOKEN="https://a.h.test:8443/x?y=1#z"', "https://a.h.test:8443"],
+    ["password: 'http://10.0.0.1/x'", "http://10.0.0.1"],
+    ["API_TOKEN=https://h.test", "https://h.test"],
+    ["(API_TOKEN=https://h.test/x)", "https://h.test"],
+  ])("%s keeps its scheme and host", (line, origin) => {
+    const content = `curl https://a.test/1\n${line}\ncurl https://b.test/2\n`;
+    expect(analyzeScriptContent(content).outboundUrls).toEqual([
+      "https://a.test/1",
+      origin,
+      "https://b.test/2",
+    ]);
+  });
+
+  test.each([
+    ["a user", `API_TOKEN=https://${LETTERS}@h.test/x`],
+    ["a password with a quote", `API_TOKEN=https://ci.${LETTERS}"x@h.test/x`],
+    ["a character that no URL has", `API_TOKEN=https://h.test/${LETTERS}^x`],
+    ["a host with one label", `API_TOKEN=https://${LETTERS}/x`],
+    ["an expansion in the host", `API_TOKEN=https://$H.${LETTERS}.test/x`],
+    ["a key in the host", `API_TOKEN=https://${KEYS[0]}.h.test/x`],
+  ])("a URL with %s has no certain host", (_name, line) => {
+    const { outboundUrls } = analyzeScriptContent(`${line}\n`);
+    expect(outboundUrls.join()).not.toContain(LETTERS);
+    expect(outboundUrls.join()).not.toContain(KEYS[0] ?? "");
+  });
+
+  test("the first eight URLs all keep their host", () => {
+    const hosts = Array.from({ length: 10 }, (_, at) => `https://u${at}.test`);
+    const content = hosts.map((url) => `API_TOKEN=${url}/x`).join("\n");
+    expect(analyzeScriptContent(content).outboundUrls).toEqual(
+      hosts.slice(0, 8),
+    );
+  });
+
+  test("a host is not cut off by later URLs that are redacted in part", () => {
+    const lines = Array.from({ length: 16 }, (_, at) =>
+      at < 8
+        ? `API_TOKEN=https://u${at}.test/x`
+        : `curl https://u:p@v${at}.test`,
+    );
+    const { outboundUrls } = analyzeScriptContent(lines.join("\n"));
+    for (let at = 0; at < 8; at += 1)
+      expect(outboundUrls).toContain(`https://u${at}.test`);
+  });
+
+  test("a later URL takes no place of an earlier one", () => {
     const urls = Array.from({ length: 10 }, (_, at) => `https://u${at}.test/`);
-    const content = `API_TOKEN=https://h.test/x\ncurl ${urls.join(" ")}\n`;
+    const content = `API_TOKEN=https://u:p@h.test/x\ncurl ${urls.join(" ")}\n`;
     expect(analyzeScriptContent(content).outboundUrls).toEqual(
       urls.slice(0, 7),
     );
