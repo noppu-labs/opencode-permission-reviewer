@@ -147,7 +147,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/reads/git-options.ts":
     "497479aa48d9cdae52e342a9a110868b7aab1291",
   "src/modules/analysis/reads/shell-names.ts":
-    "8eb1686bbcc8773f44fdef13860bc1fe5608f1e2",
+    "406ac0288441ede803750cd2b815057a3fa98318",
   "src/modules/review/services/protected-config-listed.ts":
     "2ec79ede89bfc25b244e79f7c19471c682030d0b",
   "src/modules/review/services/shell-lead-reach.ts":
