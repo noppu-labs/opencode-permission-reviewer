@@ -51,17 +51,14 @@ function hasOtherNames(path: string): boolean {
   }
 }
 
-/** Tells for a text of an `edit` request whether it names only files outside
- *  the protected places. A full path is looked up on disk. A relative one, which the
- *  hosts name from the worktree or from a directory the request does not
- *  state, counts only when it is the end of a full path in the request. */
-export function editsElsewhere(
-  request: PermissionRequest,
-  { targets, directories }: ProtectedPlaces,
-): (text: string) => boolean {
-  if (request.permission !== "edit") return () => false;
+/** Tells whether a full path is outside the protected places, looked up on
+ *  disk. The links of the config directories are read once, when first needed. */
+export function outsideOf({
+  targets,
+  directories,
+}: ProtectedPlaces): (path: string) => boolean {
   let places: readonly string[] | undefined | null = null;
-  const outside = (path: string): boolean => {
+  return (path: string): boolean => {
     if (places === null) places = linkTargetsIn(directories);
     return (
       places !== undefined &&
@@ -71,6 +68,18 @@ export function editsElsewhere(
       !PROJECT_CONFIG.test(physicalPath(path))
     );
   };
+}
+
+/** Tells for a text of an `edit` request whether it names only files outside
+ *  the protected places. A relative name, which the hosts give from the
+ *  worktree or from a directory the request does not state, counts only when
+ *  it is the end of a full path in the request. */
+export function editsElsewhere(
+  request: PermissionRequest,
+  places: ProtectedPlaces,
+): (text: string) => boolean {
+  if (request.permission !== "edit") return () => false;
+  const outside = outsideOf(places);
   const stated = statedPaths(request);
   const covered = (name: string): boolean => {
     const end = `/${name.replace(LEADING_STEPS, "")}`;

@@ -51,6 +51,8 @@ export interface ReviewEnvelope {
    *  coordinator must not auto-approve an action the reviewer could not see
    *  in full, whatever confidence the model reports. */
   actionEvidenceComplete?: boolean;
+  /** The tool whose call raised the request, when the transcript shows it. */
+  requestingTool?: string;
   /** The parsed command reused across evidence providers. */
   parsedCommand?: ParsedCommand;
   /** Operational purpose of the pending action (evidence, never authorization). */

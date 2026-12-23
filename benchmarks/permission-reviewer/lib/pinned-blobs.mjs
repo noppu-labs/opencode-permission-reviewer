@@ -83,11 +83,11 @@ export const PINNED_BLOBS = {
   "src/modules/decision/escalation.ts":
     "e9a41ff84b4127a30e08d4582a57a4b2531c4dcd",
   "src/modules/review/services/review-engine.ts":
-    "a4c0cfef4dcf387b93e819759e855660bfe441e3",
+    "d985b035bbb304bd7349b438f6c5f30c5ecaf97c",
   "src/modules/review/services/review-result-gates.ts":
     "5684d5a04c7107ddf9f943689647a7c89712cf12",
   "src/modules/review/services/protected-config.ts":
-    "73bb941b3978c001313c9e5371c620b74f4ab2b7",
+    "17b0d53a24e0959001b65dc6e5aec384a64f2f66",
   "src/modules/review/services/protected-config-reach.ts":
     "4b33b3393b7624a9a3a6caa584a128dfc478958d",
   "src/modules/review/services/protected-config-text.ts":
@@ -111,11 +111,33 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-writes.ts":
     "93dcdaa5dd06302d8d6ed617943ff04a4f1bfea1",
   "src/modules/review/services/protected-config-edits.ts":
-    "d2111802f9d1f60d9faf9c6c5fe74c7b9ccefdf1",
+    "78935a9e2c81691926c9dcde57f3841d3701dd03",
   "src/modules/review/services/protected-config-links.ts":
-    "797d47e07f755f0928f2ae41d7ef74e7a506a8cc",
+    "dffa62681530ba02d6b1cb3631a8ecd334922fe8",
   "src/modules/review/services/protected-config-targets.ts":
     "a583fda098f8fb17a471a6b5be690235a1953e2d",
+  "src/modules/analysis/reads/command-lines.ts":
+    "10026768f9e2e481d65720a00adba53197bbd366",
+  "src/modules/analysis/reads/find-reads.ts":
+    "fe5ce22a355269c2b4438a833bc5eb06c3277cf7",
+  "src/modules/analysis/reads/git-reads.ts":
+    "623046b8292328be0804763d2442906d4243f5e5",
+  "src/modules/analysis/reads/outputs.ts":
+    "a84b341fd6a81bbd785e5d7b1f6692810834f4d5",
+  "src/modules/analysis/reads/read-only-command.ts":
+    "94687f4d681d0a24948abf3e844dff5657cac8a0",
+  "src/modules/analysis/reads/text-filters.ts":
+    "68c61b57721487c13de397d92d30176d2d2607b5",
+  "src/modules/analysis/reads/tool-rules.ts":
+    "48ff81ab114617f846cb8964470c8a85054e634b",
+  "src/modules/analysis/reads/tools.ts":
+    "275fe2adea880d74fd1cf9a5a2de696f7ef2d6f8",
+  "src/modules/analysis/reads/variables.ts":
+    "570b7bde4bc96b958a542fe42a4130eb90b156fe",
+  "src/modules/analysis/reads/word-reading.ts":
+    "4034a5c5c564f1724e652840f979b5480008897b",
+  "src/modules/review/services/protected-config-reads.ts":
+    "a3aacb3f634e495ef3169e79e3b7fa26850c1b9f",
   "src/modules/review/services/protected-config-plain-reach.ts":
     "fb226447fadcb2f2319df15eb7267f2628108d7a",
   "src/modules/analysis/brake/emergency-brake.ts":

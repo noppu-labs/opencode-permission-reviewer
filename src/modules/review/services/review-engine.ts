@@ -12,7 +12,7 @@ import { applyEscalationDisposition } from "../../decision/escalation.ts";
 import { evaluatePolicy } from "../../policy/policy-engine.ts";
 import {
   PROTECTED_CONFIG_REASON,
-  touchesProtectedConfig,
+  protectedConfigMatch,
 } from "./protected-config.ts";
 import { gateReviewedResult } from "./review-result-gates.ts";
 
@@ -124,17 +124,15 @@ function beforeReview(
   const routed = enforcedRoute(trace, config);
   if (routed !== undefined) return routed;
   if (!ports.active()) return superseded();
-  if (
-    config.protectedConfigEscalation &&
-    touchesProtectedConfig(
-      envelope.request,
-      globalConfigPath(),
-      [envelope.directory, envelope.worktree],
-      envelope.parsedCommand,
-    )
-  ) {
-    return escalate(PROTECTED_CONFIG_REASON, config);
-  }
+  const match = config.protectedConfigEscalation
+    ? protectedConfigMatch(envelope.request, globalConfigPath(), {
+        directories: [envelope.directory, envelope.worktree],
+        parsed: envelope.parsedCommand,
+        tool: envelope.requestingTool,
+      })
+    : undefined;
+  if (match !== undefined)
+    return escalate(`${PROTECTED_CONFIG_REASON} ${match}`, config);
   // Static-analysis limits gate BEFORE the model runs: a command whose
   // structure could not be fully analyzed must not spend a review (and a
   // simulated model allow must not bypass the protection). The reviewer is

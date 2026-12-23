@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { touchesProtectedConfig } from "../src/modules/review/services/protected-config.ts";
+import { linkTargetsIn } from "../src/modules/review/services/protected-config-links.ts";
 import { request } from "./helpers.ts";
 
 type Pending = ReturnType<typeof request>;
@@ -177,11 +178,10 @@ describe("a file tool on a protected file", () => {
     expect(asks(v1Edit(join(other, "reviewer.js")))).toBe(false);
   });
 
-  test("a config directory too large to read keeps the question", () => {
-    const many = join(config, "many");
-    mkdirSync(many);
-    for (let i = 0; i < 20_001; i++) writeFileSync(join(many, `${i}`), "");
-    expect(asks(v1Edit(join(project, "src/reviewer.js")))).toBe(true);
+  test("the links of a directory with too many entries are not known", () => {
+    for (const name of ["a", "b", "c"]) writeFileSync(join(config, name), "");
+    expect(linkTargetsIn([config], 4)).toEqual([]);
+    expect(linkTargetsIn([config], 3)).toBeUndefined();
   });
 
   test("a second name of the config file is routed", () => {

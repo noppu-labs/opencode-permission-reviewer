@@ -57,8 +57,9 @@ function visit(directory: string, walk: Walk): boolean {
  *  linked directories. Undefined when one of them cannot be read in full. */
 export function linkTargetsIn(
   directories: readonly string[],
+  maxEntries = MAX_ENTRIES,
 ): readonly string[] | undefined {
-  const walk: Walk = { left: MAX_ENTRIES, seen: new Set(), found: new Set() };
+  const walk: Walk = { left: maxEntries, seen: new Set(), found: new Set() };
   return directories.every((directory) => visit(directory, walk))
     ? [...walk.found]
     : undefined;
