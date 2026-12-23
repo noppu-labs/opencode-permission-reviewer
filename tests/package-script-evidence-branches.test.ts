@@ -44,7 +44,7 @@ test.each([
   "npm run",
   "npm exec check",
   "npm run check.ts",
-  // Only npm reads `--prefi`, so here `app` is not taken as its value.
+  // These forms are read for npm only, so here `app` is not taken as a value.
   "pnpm --prefi app run check",
   "pnpm -prefix app run check",
   "pnpm -sC app run check",
@@ -181,7 +181,6 @@ describe("workspace selection", () => {
     "npm ---prefix=app run t",
     "npm -workspace app run t",
     "npm run t -workspaces",
-    "npm -include-workspace-root run t",
     "npm -C app run t",
     "npm --C app run t",
     "npm --w app run t",
@@ -194,6 +193,9 @@ describe("workspace selection", () => {
     "npm -Cg run t",
     "npm run t -Cg",
     "npm -wa run t",
+    "npm -wC run t",
+    // The second `L` is the value of the first.
+    "npm -LLC=app run t",
   ])("%s is not resolved to the root manifest", async (command) => {
     const text = await packageEvidence(await rootManifest(), command);
     expect(text).not.toContain("echo ROOT");
@@ -212,6 +214,20 @@ describe("workspace selection", () => {
     "npm -s run t",
     "npm run t -s",
     "npm -iwr run t",
+    "npm -include-workspace-root run t",
+    // One-dash names that npm does not have.
+    "npm -filter run t",
+    "npm run t -filter=foo",
+    "npm run t -dir x",
+    "npm run -recursive t",
+    // `-L` takes the letter after it as its value.
+    "npm -Lw run t",
+    "npm -LC run t",
+    "npm run t -Lw",
+    // After `--` every word belongs to the script.
+    "npm run -- t -prefix app",
+    "npm run -- t -sC app",
+    "npm run -- t --prefix app",
     "pnpm -prefix=app run t",
     "yarn -prefix=app run t",
     "yarn run t -prefix=app",
@@ -220,5 +236,13 @@ describe("workspace selection", () => {
     const text = await packageEvidence(await rootManifest(), command);
     expect(text).toContain("echo ROOT");
     expect(text).not.toContain("workspace selection is not resolved");
+  });
+
+  test("reads a long run of flags in linear time", async () => {
+    const root = await rootManifest();
+    const start = performance.now();
+    for (const flag of ["w", "C", "s"])
+      await packageEvidence(root, `npm run t -${flag.repeat(120_000)}!`);
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 });
