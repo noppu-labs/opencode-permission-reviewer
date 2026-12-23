@@ -65,7 +65,6 @@ const KUBECTL_VALUED = `--as --as-group --as-uid --as-user-extra --cache-dir
 const KUBECTL_FLAGS = `--disable-compression --insecure-skip-tls-verify
   --match-server-version --warnings-as-errors`;
 
-/** By program. */
 export const EXEC_TOOLS: ReadonlyMap<string, ExecTool> = new Map<
   string,
   ExecTool

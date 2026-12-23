@@ -3,6 +3,10 @@
 
 export type EvidenceRecord = Record<string, unknown>;
 export type Serialize = (value: unknown) => string;
+type Shortened<T> = Omit<
+  T,
+  "status" | "reason" | "includedBytes" | "includedSha256"
+> & { status: "truncated"; reason: string };
 
 const SHORTENED_REASON = "shortened to fit the evidence limit";
 const MINIMUM_HEAD = 200;
@@ -18,7 +22,7 @@ export function quotedLength(text: string, serialize: Serialize): number {
 
 /** The record's fields with status `truncated` and the shortened reason, and
  *  without the byte count and digest, which describe the bytes read. */
-export function shortenedMetadata(original: EvidenceRecord): EvidenceRecord {
+export function shortenedMetadata<T extends object>(original: T): Shortened<T> {
   const record: EvidenceRecord = {};
   for (const [key, value] of Object.entries(original)) {
     if (DROPPED_WHEN_SHORTENED.has(key)) continue;
@@ -28,7 +32,7 @@ export function shortenedMetadata(original: EvidenceRecord): EvidenceRecord {
   }
   record.status = "truncated";
   record.reason = SHORTENED_REASON;
-  return record;
+  return record as Shortened<T>;
 }
 
 export function omittedOnly(text: string): string {

@@ -6,11 +6,8 @@ import { type FileEvidence, sha256 } from "../files/file-evidence.ts";
 import type { SshCall } from "./ssh-call.ts";
 import type { SshInvocation } from "./ssh-command-segments.ts";
 import { type SshStdin, sshRecord } from "./ssh-record.ts";
-import {
-  isPiped,
-  pipeEvidence,
-  type StdinEvidence,
-} from "./ssh-stdin-source.ts";
+import type { RedirectedEntry } from "./ssh-redirected-entries.ts";
+import { isPiped, pipeEvidence } from "./ssh-stdin-source.ts";
 
 export interface SshCallEvidence {
   /** The place of its record in the evidence, from 1. */
@@ -20,10 +17,11 @@ export interface SshCallEvidence {
   stdin: SshStdin;
   /** The redirections that may supply its stdin, still to be read. */
   stdinFrom: SshCall["stdinFrom"];
+  line: SshCall["line"];
   /** `false` when ssh is not known to be the command they belong to. */
   isCommand: boolean;
   /** What the evidence shows of them. */
-  redirected: StdinEvidence[];
+  redirected: RedirectedEntry[];
   /** On the first call that has redirections the evidence leaves out: how
    *  many it leaves out of this call and the ones after it. */
   notShown?: number;
@@ -51,6 +49,7 @@ export function callEvidence(
       runs,
     },
     stdinFrom,
+    line: call?.line ?? (() => [segment]),
     isCommand: reaches === true,
     redirected: [],
   };

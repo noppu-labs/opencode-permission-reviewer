@@ -10,17 +10,17 @@ import {
   directorySegments,
 } from "./command-segments.ts";
 
-type LocatedFields = Pick<
+export type LocatedFields = Pick<
   DirectorySegment,
   "tokens" | "preceding" | "endedBy" | "stdinFrom"
 >;
 
-export interface ShellCommandSegmentWithDirectory extends LocatedFields {
-  directory?: string;
-  directoryReason?: string;
-}
+type SegmentDirectory =
+  | { directory: string; directoryReason?: never }
+  | { directory?: never; directoryReason: string };
 
-/** What an evidence segment keeps of a directory segment. */
+export type ShellCommandSegmentWithDirectory = LocatedFields & SegmentDirectory;
+
 export function locatedFields({
   tokens,
   preceding,
@@ -51,7 +51,7 @@ export function shellCommandSegmentsWithDirectory(
 
 function directoryFields(
   where: CommandDirectory | undefined,
-): { directory: string } | { directoryReason: string } {
+): SegmentDirectory {
   if (where === undefined)
     return { directoryReason: "working directory is unresolved" };
   return where.kind === "certain"

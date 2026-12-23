@@ -64,6 +64,7 @@ export interface UnresolvedStdin {
   status: "unresolved";
   reason: string;
   path?: never;
+  content?: never;
 }
 
 /** Something that may supply ssh's stdin and is not text in the command.

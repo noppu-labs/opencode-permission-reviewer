@@ -213,6 +213,24 @@ describe("several sources that may reach ssh's stdin", () => {
     expect(text).toContain('"https://q.test"');
   });
 
+  test("the audit holds the path of a file without a credential in it", async () => {
+    const value = ["abcdef", "1234567890", "XYZ"].join("");
+    const target = `$(curl -H 'Authorization: Bearer ${value}' u)`;
+    const { text, audit } = await enrich(
+      `cat 'token=${value}' | ssh h bash < "${target}" < 'token=${value}/x' < p.sh`,
+    );
+    expect(JSON.stringify([text, audit])).not.toContain(value);
+    expect(audit[0]).toMatchObject({
+      stdinSource: `${directory}/token=[REDACTED:credential]`,
+      stdinReason: expect.stringMatching(/ENOENT|no such file/i),
+      otherStdin: [
+        { stdinSource: target.replace(value, "[REDACTED:bearer]") },
+        { stdinSource: `${directory}/token=[REDACTED:credential]` },
+        { stdinSource: join(directory, "p.sh"), stdinStatus: "included" },
+      ],
+    });
+  });
+
   test.each(["", "< p.sh", "< $X", "< <(gen)", "<<< ls", "< /dev/null"])(
     "a missing piped file is denied as before with %p",
     async (redirection) => {
@@ -295,6 +313,25 @@ describe("a heredoc for a command that only has a word named ssh", () => {
     });
   });
 
+  test.each([
+    "cat > f <<E",
+    "sudo tee f <<E",
+    "for x in a; do cat <<E; done",
+    "if grep -q ssh <<E; then ls; fi",
+    "bash $(x) <<E",
+    "(bash <<E) | ssh h bash",
+    "ls | ssh h bash; cat > f <<E",
+    "cat $(x) <<E | wc -l",
+  ])("%s keeps its body here", async (reader) => {
+    const { audit } = await enrich(
+      `${reader}\nssh h2 bash < ${join(directory, "p.sh")}\nE`,
+    );
+    expect(audit.at(-1)).toMatchObject({
+      destination: "h2",
+      stdinStatus: "included",
+    });
+  });
+
   test("so does one that a pipeline without ssh reads", async () => {
     const { audit } = await enrich(
       "cat <<E | grep ssh | wc -l\nssh h2 bash < p.sh\nE",
@@ -332,6 +369,34 @@ describe("a redirection in a heredoc body sent to the far side", () => {
     // A wrapper that is not known.
     "flock lock ssh h bash <<E\nssh h2 bash < p.sh\nE",
     "cat <<E | grep ssh | ssh h bash\nssh h2 bash < p.sh\nE",
+    // A substitution before the heredoc.
+    "ssh $(cat hosts) bash <<'E'\nssh h2 bash < p.sh\nE",
+    "ssh -i $(pwd)/key h bash <<E\nssh h2 bash < p.sh\nE",
+    "ssh $(a $(b) c) bash <<E\nssh h2 bash < p.sh\nE",
+    "env X=$(y) ssh h bash <<E\nssh h2 bash < p.sh\nE",
+    "docker exec $(id) ssh h bash <<E\nssh h2 bash < p.sh\nE",
+    "$(which ssh) h bash <<E\nssh h2 bash < p.sh\nE",
+    "cat <<E $(x) | ssh h bash\nssh h2 bash < p.sh\nE",
+    "cat <<E | tr $(x) y | ssh h bash\nssh h2 bash < p.sh\nE",
+    "cat <<E | env X=$(y) ssh h bash\nssh h2 bash < p.sh\nE",
+    // A group or loop with the ssh or the heredoc in it.
+    "{ ssh h bash; } <<E\nssh h2 bash < p.sh\nE",
+    "(ssh h bash) <<E\nssh h2 bash < p.sh\nE",
+    "while read l; do ssh h $l; done <<E\nssh h2 bash < p.sh\nE",
+    "{ cat <<E; } | ssh h bash\nssh h2 bash < p.sh\nE",
+    "(cat <<E; ls) | ssh h bash\nssh h2 bash < p.sh\nE",
+    "for x in a; do cat <<E; done | ssh h bash\nssh h2 bash < p.sh\nE",
+    "cat <<E | (cat) | ssh h bash\nssh h2 bash < p.sh\nE",
+    "cat <<E | { cd x; ssh h bash; }\nssh h2 bash < p.sh\nE",
+    "ssh h bash < <(cat <<E\nssh h2 bash < p.sh\nE\n)",
+    "cat <<E > >(ssh h bash)\nssh h2 bash < p.sh\nE",
+    // Programs that may start ssh or pass the text on to one.
+    "autossh h bash <<E\nssh h2 bash < p.sh\nE",
+    "$SSH h bash <<E\nssh h2 bash < p.sh\nE",
+    "cat <<E | grep bash | ssh h bash\nssh h2 bash < p.sh\nE",
+    "cat <<E | bash filter.sh | ssh h bash\nssh h2 bash < p.sh\nE",
+    // A heredoc for ssh in one that a local shell runs.
+    "bash <<A\nssh h bash <<B\nssh h2 bash < p.sh\nB\nA",
   ])("%p does not read the local file", expectNotRead);
 
   // Programs that may start the ssh among their arguments.
@@ -364,6 +429,26 @@ describe("a redirection in a heredoc body sent to the far side", () => {
       stdinReason: "the redirected file is on the far side of another ssh",
     });
   }
+});
+
+test("a line of a heredoc is told from one with another substitution", async () => {
+  const command =
+    "ssh h bash <<'E'\nssh $(cat h2) bash < p.sh\nE\nssh $(cat h3)";
+  const far = await enrich(`${command} uptime`);
+  expect(far.audit[1]).toMatchObject({ stdinStatus: "unavailable" });
+  expect(far.text).not.toContain("from-p");
+  const here = await enrich(`${command} bash < ${join(directory, "p.sh")}`);
+  expect(here.audit.map(({ stdinStatus }) => stdinStatus)).toEqual([
+    undefined,
+    "unavailable",
+    "included",
+  ]);
+});
+
+test("a line that stands in a heredoc and outside it is read", async () => {
+  const line = `ssh $(cat h2) bash < ${join(directory, "p.sh")}`;
+  const { audit } = await enrich(`ssh h bash <<'E'\n${line}\nE\n${line}`);
+  expect(audit[2]).toMatchObject({ stdinStatus: "included" });
 });
 
 test("a redirection after many substitutions is read", async () => {
@@ -424,7 +509,7 @@ describe("the size budget the sources share", () => {
     });
   });
 
-  test("only the piped files that develop would show take the room", async () => {
+  test("a redirection that does not fit leaves the text of the piped files unchanged", async () => {
     const piped = "cat p.sh | ssh h bash -; cat big.sh | ssh h2 bash -";
     const plain = await run(piped);
     const redirected = await run(piped.replace("h bash -", "h bash - < x"));
@@ -485,7 +570,6 @@ describe("the size budget the sources share", () => {
 });
 
 describe("the work for a long command", () => {
-  /** What `command` opens and lists. */
   async function workFor(
     command: string,
   ): Promise<{ opened: number; listed: number; auditChars: number }> {

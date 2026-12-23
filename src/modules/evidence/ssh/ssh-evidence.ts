@@ -1,4 +1,5 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
+import { redactSecrets } from "../../../utils/redact.ts";
 import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
 import { startDirectoryFor } from "../files/shell-workdir.ts";
@@ -26,16 +27,21 @@ import {
 
 /** One file that may reach ssh's stdin or, without a source, the number of
  *  redirections that the evidence does not show. */
-interface SshStdinAudit {
-  stdinSource?: string;
-  stdinStatus?: string;
-  stdinReason?: string;
-}
+type SshStdinAudit =
+  | {
+      stdinSource: string;
+      stdinStatus: FileEvidence["status"];
+      stdinReason?: string;
+    }
+  | { stdinSource?: never; stdinStatus: "truncated"; stdinReason: string };
 
-export interface SshAuditSummary extends SshStdinAudit {
+export interface SshAuditSummary {
   destination: string;
   port?: string;
   remoteCommandSha256?: string;
+  stdinSource?: string;
+  stdinStatus?: string;
+  stdinReason?: string;
   /** The files after the first, then the number of those not shown, if any. */
   otherStdin?: SshStdinAudit[];
 }
@@ -120,8 +126,8 @@ function auditEntry({
   notShown,
 }: SshCallEvidence): SshAuditSummary {
   const remoteCommandSha256 = remoteCommandDigest(parsed);
-  const files = [stdin.piped, ...redirected].flatMap((source) =>
-    source?.path === undefined ? [] : [stdinAudit(source)],
+  const files: SshStdinAudit[] = [stdin.piped, ...redirected].flatMap(
+    (source) => (source?.path === undefined ? [] : [stdinAudit(source)]),
   );
   if (notShown !== undefined)
     files.push({
@@ -138,10 +144,11 @@ function auditEntry({
   };
 }
 
+/** The path is as the command writes it, and a system error repeats it. */
 function stdinAudit({ path, status, reason }: FileEvidence): SshStdinAudit {
   return {
-    stdinSource: path,
+    stdinSource: redactSecrets(path),
     stdinStatus: status,
-    ...(reason === undefined ? {} : { stdinReason: reason }),
+    ...(reason === undefined ? {} : { stdinReason: redactSecrets(reason) }),
   };
 }

@@ -7,12 +7,26 @@ import { type FileEvidence, sha256 } from "./file-evidence.ts";
 const SENSITIVE_CONTENT =
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\b(?:sk|nvapi)-[A-Za-z0-9_-]{16,}|\b(?:ghp|gho|ghs|ghr|ghu)_[A-Za-z0-9_-]{16,}|\bgithub_pat_[A-Za-z0-9_-]{16,}|\b(?:api[_-]?key|access[_-]?token|password)\s*[:=]\s*["'][^"'\n]{8,}["']/i;
 
+/** A quoted value of `SENSITIVE_CONTENT` that is not closed. */
+const OPEN_QUOTED_VALUE =
+  /\b(?:api[_-]?key|access[_-]?token|password)\s*[:=]\s*["'][^"'\n]*$/i;
+
 const SENSITIVE_REASON = "possible literal credential or private key";
 
 /** Whether the file was blocked because its content may hold a credential or a
  *  private key. */
 export function isSensitiveContent({ status, reason }: FileEvidence): boolean {
   return status === "blocked" && reason === SENSITIVE_REASON;
+}
+
+/** `text`, which was cut at its end, without what may be the start of a
+ *  credential there: its last word, since no value that is redacted holds a
+ *  space, and a quoted value that is still open. */
+export function withoutOpenEnd(text: string): string {
+  let end = text.length;
+  while (end > 0 && !/\s/.test(text.charAt(end - 1))) end -= 1;
+  const words = text.slice(0, end);
+  return words.slice(0, OPEN_QUOTED_VALUE.exec(words)?.index);
 }
 
 // A single read is not guaranteed to fill the buffer, so loop until

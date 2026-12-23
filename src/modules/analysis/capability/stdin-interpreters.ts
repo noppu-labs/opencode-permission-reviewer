@@ -1,4 +1,4 @@
-// Whether a command runs the code on its stdin: an interpreter without a script of its own, or the shell `su` starts.
+// Whether a command runs the code on its stdin: an interpreter without a script of its own, a `source` of it, or the shell `su` starts.
 
 import { isStdinPath } from "../shell/shell-input-redirection.ts";
 import { shellBasename } from "../shell/shell-lexer.ts";
@@ -26,6 +26,11 @@ const PYTHON_FLAGS = /^-[bBdEiIOPqsSuvx]+$/;
 export function runsStdinAsCode(words: readonly ShellToken[]): boolean {
   const [first, ...args] = words;
   if (first === undefined) return false;
+  if (first.value === "source" || first.value === ".") {
+    const [path, next] = args;
+    const file = path?.value === "--" ? next : path;
+    return file !== undefined && isStdinPath(file.value);
+  }
   const family = interpreterFamily(shellBasename(first.value));
   if (family === "su" || family === "runuser") return suReadsStdin(args);
   const operands = beforeStdinPath(args);

@@ -2,7 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sshStdinUse } from "../src/modules/analysis/ssh/ssh-remote-stdin.ts";
+import {
+  type SshStdinUse,
+  sshStdinUse,
+} from "../src/modules/analysis/ssh/ssh-remote-stdin.ts";
 import { commandSignals } from "../src/modules/evidence/files/evidence-signals.ts";
 import { enrichSshEvidence } from "../src/modules/evidence/ssh/ssh-evidence.ts";
 import { request } from "./helpers.ts";
@@ -108,6 +111,22 @@ describe("remote commands that run the script on stdin", () => {
     "bash -x -- /dev/fd/0",
     "python3 -u /proc/self/fd/0 a",
     "cat /dev/stdin | bash",
+    "source /dev/stdin",
+    ". /dev/stdin",
+    ". /proc/self/fd/0 a",
+    "source -- /dev/fd/0",
+    "cd /srv && . /dev/stdin",
+    'sudo bash -c ". /dev/stdin"',
+    'docker exec -i app sh -c ". /dev/stdin"',
+    "ssh h2 source /dev/stdin",
+    "cat | . /dev/stdin",
+    // Some shells read stdin after the command string.
+    "sh -sc ls",
+    "sh -s -c ls",
+    'bash -c -s "cat; ls" a',
+    "sudo sh -sc ls",
+    "docker exec -i app sh -sc ls",
+    "ssh h2 sh -sc ls",
     // Login shells.
     "sudo -i",
     "sudo -s",
@@ -209,7 +228,7 @@ describe("remote commands that run the script on stdin", () => {
     "podman -r --url exec exec -i app bash",
     "podman --log-level=debug container exec -i app bash",
     "kubectl -n exec --as exec exec -i p -- bash",
-    // The last value of a flag counts.
+    // `--detach` and `-i=false` are read as flags and do not change the result.
     "docker exec -d --detach=false -i app python -",
     "docker exec -d --detach=false -i app bash",
     "docker exec -i=false -i app bash",
@@ -362,6 +381,14 @@ describe("remote commands that do not run the script on stdin", () => {
     "su app --session-command ls",
     'su --session-command "bash a.sh"',
     "su app -- --session-command bash",
+    "source a.sh",
+    ". a.sh /dev/stdin",
+    "source",
+    ". /dev/stdin < /srv/x",
+    "cat x | . /dev/stdin",
+    "sh -sc ls < /srv/x",
+    "cat x | sh -sc ls",
+    "sh -c ls -s",
     // The variable is read as the name of the container.
     "docker exec $OPTS app bash",
   ])("%s", async (remote) => {
@@ -412,9 +439,7 @@ describe("options of ssh and the words before it", () => {
   });
 });
 
-// What an expansion holds is not known, so only the letters before it are
-// options. Where it may be split into several words, none of the options is
-// known, and only an interpreter with a `-` counts, whatever ssh's options are.
+// See docs/HOW-IT-WORKS.md, "SSH commands".
 describe("options of ssh that hold an expansion", () => {
   test.each([
     ["-v$VERBOSE", true],
@@ -511,6 +536,8 @@ describe("options of ssh that hold an expansion", () => {
 });
 
 describe("where the stdin of ssh comes from", () => {
+  const UNKNOWN = { reaches: undefined, runs: undefined };
+
   test.each([
     ["gen | ssh h bash", true],
     ["gen |& ssh h python -", true],
@@ -543,18 +570,21 @@ describe("where the stdin of ssh comes from", () => {
   });
 
   test.each([
-    ["ssh h bash", true, true],
-    ["ssh h 'docker exec app bash'", true, true],
-    ["ssh h 'docker exec app bash; ls'", true, true],
-    ["ssh h cat", true, undefined],
-    ["ssh -n h bash", false, false],
-    ["grep ssh h", undefined, undefined],
-    ["sshpass -p x sshpass -p x ssh h bash", undefined, undefined],
-  ])("what is known of the stdin of %s", (command, reaches, runs) => {
-    const words = command.split(/ (?=(?:[^']*'[^']*')*[^']*$)/);
-    const plain = words.map((word) => word.replaceAll("'", ""));
-    expect(sshStdinUse(plain, plain.indexOf("ssh"))).toEqual({ reaches, runs });
-  });
+    ["ssh h bash", { reaches: true, runs: true }],
+    ["ssh h 'docker exec app bash'", { reaches: true, runs: true }],
+    ["ssh h 'docker exec app bash; ls'", { reaches: true, runs: true }],
+    ["ssh h cat", { reaches: true, runs: undefined }],
+    ["ssh -n h bash", { reaches: false, runs: false }],
+    ["grep ssh h", UNKNOWN],
+    ["sshpass -p x sshpass -p x ssh h bash", UNKNOWN],
+  ] satisfies [string, SshStdinUse][])(
+    "what is known of the stdin of %s",
+    (command, use) => {
+      const words = command.split(/ (?=(?:[^']*'[^']*')*[^']*$)/);
+      const plain = words.map((word) => word.replaceAll("'", ""));
+      expect(sshStdinUse(plain, plain.indexOf("ssh"))).toEqual(use);
+    },
+  );
 
   test("a remote command past the analysis limits keeps the pattern alone", () => {
     const long = "true; ".repeat(30_000);
