@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Invalid `policyRules` in inline options, which were dropped without a word, are counted too. A file
   with more than 65,536 characters of JSON is not checked, and a warning says so. `doctor` and
   `config print-effective` show these warnings for the two files. They do not read the plugin options,
-  which `doctor` now says; warnings about those are on stderr when OpenCode starts.
+  which `doctor` now says; [Configuration](docs/CONFIGURATION.md#config-warnings) says where to see
+  warnings about those.
 - The package ships a JSON Schema for the config file, `dist/config.schema.json`. Point `$schema` at it
   and your editor can complete and check the settings; see
   [Configuration](docs/CONFIGURATION.md#shared-reviewer-settings).

@@ -57,8 +57,8 @@ Reviewer config that cannot take effect, such as `systemOneEscalation: "reasonin
 example `⚠ reviewer: reasoning-first inactive (no escalationReviewer)`. A degraded config raises an
 error toast and an `✕` line, since automatic approval stays off until it is fixed and, for some
 problems from startup, OpenCode is restarted. With several warnings the line shows the count and the
-first. `doctor` lists those of the global and the project file, and the ones about inline plugin
-options are on stderr from when OpenCode started. A healthy config shows no line. V2 reads these lists
+first. `doctor` lists those of the global and the project file. For inline plugin options, see
+[Config warnings](CONFIGURATION.md#config-warnings). A healthy config shows no line. V2 reads these lists
 from the reviewer's `status` RPC each time the TUI connects or the directory changes, so they appear
 before the first review. V1 reads them from each review status, so they first appear when a review starts.
 

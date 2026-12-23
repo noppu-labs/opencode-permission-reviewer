@@ -99,7 +99,7 @@ export function printDoctorHuman(report: DoctorReport): void {
   console.error(`  project:    ${fmtSource(config.project)}`);
   // Always printed: doctor cannot tell whether OpenCode passes the plugin any.
   console.error(
-    "  options:    inline plugin options are not read here; OpenCode prints warnings about them on stderr at startup",
+    "  options:    inline plugin options are not read here; warnings about them are on OpenCode's stderr, and on V2 in doctor --endpoint <url> --json",
   );
   console.error(`  model:      ${config.model}`);
   // The mode gates declarative rules only; the reviewer still auto-allows or denies.

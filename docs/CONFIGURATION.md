@@ -497,10 +497,10 @@ can only add restrictions, so losing it never loosens the trusted config.
 A config warning reports a setting that cannot do what it says. Warnings never change a decision
 and never degrade the run. The plugin writes each one to stderr when it loads the config. `doctor`
 lists those of the global and the project file under `warning:`, and `config print-effective` shows
-them as `configWarnings`. Neither command reads the inline options that OpenCode passes to the plugin,
-so for warnings about those, look at stderr from when OpenCode started. On V2,
-`doctor --endpoint <url> --json` also gives the running server's list, inline options included, under
-`host.runtime`. A message about an invalid value names the setting and leaves the value out, because
+them as `configWarnings`. Neither command reads the inline options that OpenCode passes to the plugin.
+Warnings about those are on the stderr of the process that runs the plugin. The V2 background service
+does not show its stderr, so there use `doctor --endpoint <url> --json` with `OPENCODE_PASSWORD` set:
+`host.runtime.configWarnings` is the running server's list, inline options included. A message about an invalid value names the setting and leaves the value out, because
 audit records copy these messages.
 
 You get a warning when:
