@@ -50,6 +50,7 @@ describe("resolveConfig structured fields", () => {
       "debug",
       "enforcementMode",
       "escalationMode",
+      "protectedConfigEscalation",
       "maxSessionDepth",
       "maxParentSessions",
       "actorProfiles",

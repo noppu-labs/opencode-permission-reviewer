@@ -59,6 +59,7 @@ export const DEFAULT_CONFIG: ReviewerConfig = {
   debug: false,
   enforcementMode: "observe",
   escalationMode: "manual",
+  protectedConfigEscalation: true,
   maxSessionDepth: 8,
   maxParentSessions: 8,
   actorProfiles: {},
@@ -78,7 +79,12 @@ export function reviewBudgetMs(config: ReviewerConfig): number {
   );
 }
 
-type FlagKey = "retainReviewSessions" | "audit" | "debug" | "askDecisions";
+type FlagKey =
+  | "retainReviewSessions"
+  | "audit"
+  | "debug"
+  | "askDecisions"
+  | "protectedConfigEscalation";
 
 function flag(source: Record<string, unknown>, key: FlagKey): boolean {
   const value = source[key];
@@ -134,6 +140,7 @@ export function resolveConfig(
         ? "enforce"
         : DEFAULT_CONFIG.enforcementMode,
     escalationMode: resolveEscalationMode(source.escalationMode),
+    protectedConfigEscalation: flag(source, "protectedConfigEscalation"),
     ...integerKnobs(source, LINEAGE_LIMITS, DEFAULT_CONFIG),
     actorProfiles: resolveActorProfiles(source.actorProfiles),
     riskPolicy: resolveRiskPolicy(source.riskPolicy),

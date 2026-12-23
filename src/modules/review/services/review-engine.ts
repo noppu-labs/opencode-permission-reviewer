@@ -124,6 +124,7 @@ function beforeReview(
   if (routed !== undefined) return routed;
   if (!ports.active()) return superseded();
   if (
+    config.protectedConfigEscalation &&
     touchesProtectedConfig(
       envelope.request,
       globalConfigPath(),

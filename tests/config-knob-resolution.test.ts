@@ -119,6 +119,7 @@ describe("resolveConfig flags, modes and text fields", () => {
     "audit",
     "debug",
     "askDecisions",
+    "protectedConfigEscalation",
   ] as const)("boolean %s keeps a boolean and ignores anything else", (key) => {
     expect(resolved(key, true)).toBe(true);
     expect(resolved(key, false)).toBe(false);

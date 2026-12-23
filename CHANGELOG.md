@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `protectedConfigEscalation` (default `true`) controls the deterministic human escalation for
+  requests touching the reviewer's global config or `~/.config/opencode`. Set it to `false` in
+  trusted global config to send those requests through the normal reviewer. Project config and
+  untrusted inline options cannot disable it.
+
 ### Changed
 
 - The README opens with a link to a [demo video](https://youtu.be/LaF6-S0e88c), and "How it works" shows
