@@ -158,7 +158,7 @@ export const PINNED_BLOBS = {
     "30c8898cdc53a467422f0e0341a466ffff6246a5",
   "src/modules/analysis/walk/gnu-long-option-tables.ts":
     "1f476b7a4e329b0096eaaf07ee6079ea4be280ec",
-  "src/utils/redact.ts": "fc20badaacf5ef5b1251e3b6d97f1d0172fa1e29",
+  "src/utils/redact.ts": "3cb213eaf1cbd9527f90533dd6007175aa5edf9c",
   "src/utils/evidence-json.ts": "d733534bc3f9560a6a860162a7a191fbea03823f",
   "src/utils/redaction-hides-part.ts":
     "ee653691bf05635a2fd56a4c08c3348719e13d0d",
