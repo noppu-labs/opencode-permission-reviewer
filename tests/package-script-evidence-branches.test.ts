@@ -196,6 +196,10 @@ describe("workspace selection", () => {
     "npm -wC run t",
     // The second `L` is the value of the first.
     "npm -LLC=app run t",
+    // npm can take the `--` as the value of the option before it.
+    "npm run --no-browser -- t --prefix app",
+    "npm --no-otp -- run t -w app",
+    "npm run -no-browser -- t -prefix app",
   ])("%s is not resolved to the root manifest", async (command) => {
     const text = await packageEvidence(await rootManifest(), command);
     expect(text).not.toContain("echo ROOT");

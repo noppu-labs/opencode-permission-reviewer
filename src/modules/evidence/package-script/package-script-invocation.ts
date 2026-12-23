@@ -67,7 +67,8 @@ function takesValue(manager: string, option: string): boolean {
 interface OptionScan {
   cursor: number;
   ambiguous: boolean;
-  /** A `--` came before the script name. */
+  /** A `--` came before the script name, with no option right before it that
+   *  could take it as its value. */
   ended: boolean;
 }
 
@@ -78,9 +79,10 @@ function skipManagerOptions(
 ): void {
   while (tokens[scan.cursor]?.startsWith("-")) {
     const written = elementAt(tokens, scan.cursor, "tokens");
+    const previous = tokens[scan.cursor - 1];
     const option = manager === "npm" ? npmOption(written) : written;
     scan.cursor += 1;
-    if (option === "--") scan.ended = true;
+    if (option === "--" && !previous?.startsWith("-")) scan.ended = true;
     if (DIRECTORY_SELECTION.test(option)) scan.ambiguous = true;
     if (takesValue(manager, option)) scan.cursor += 1;
   }
