@@ -1,25 +1,33 @@
-import { realpathSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
 import type { ParsedCommand } from "../../analysis/capability/models/capability-types.ts";
 import { baseDirectories } from "./protected-config-bases.ts";
-import { LINKED_ENTRIES } from "./protected-config-entries.ts";
-import { physicalPath } from "./protected-config-reach.ts";
+import { editsElsewhere } from "./protected-config-edits.ts";
+import {
+  CONFIG_DIR_SUFFIX,
+  configDirectories,
+  expandHome,
+  protectedDirectories,
+  protectedPathForms,
+  reachTargets,
+} from "./protected-config-targets.ts";
 import { textReaches } from "./protected-config-text.ts";
 import { relativeWritesReach } from "./protected-config-writes.ts";
-import { reviewerLocationTargets } from "./reviewer-location-targets.ts";
 import { joinContinuedLines } from "./shell-path-words.ts";
-import { within } from "./shell-pattern-segments.ts";
 
 export const PROTECTED_CONFIG_REASON =
   "This request touches the permission reviewer's global config, which controls the emergency brake. Only you can approve it.";
 
-const READ_ONLY_PERMISSIONS = new Set(["read", "glob", "grep", "list"]);
+const READ_ONLY_PERMISSIONS = new Set([
+  "read",
+  "glob",
+  "grep",
+  "list",
+  "websearch",
+]);
+const WEB_ADDRESS = /^https?:\/\//i;
 const CONFIG_FILE_NAME = "permission-reviewer.json";
 const CONFIG_FILE_STEM = "reviewer.js";
-const CONFIG_DIR_SUFFIX = ".config/opencode";
 const XDG_CONFIG_HOME = "xdg_config_home";
 const PATH_KEYS = [
   "filepath",
@@ -46,7 +54,7 @@ export function touchesProtectedConfig(
   directories: readonly string[] = [],
   parsed?: ParsedCommand,
 ): boolean {
-  if (READ_ONLY_PERMISSIONS.has(request.permission)) return false;
+  if (changesNoFile(request)) return false;
   const protectedPaths = protectedPathForms(protectedPath);
   const protectedDirs = protectedDirectories(protectedPaths);
   const texts = [
@@ -57,16 +65,21 @@ export function touchesProtectedConfig(
       ]),
     ),
   ];
+  const targets = reachTargets(protectedPaths);
+  const elsewhere = editsElsewhere(request, {
+    targets,
+    directories: configDirectories(protectedPaths),
+  });
   if (
     texts.some(
       (text) =>
-        namesProtectedConfig(unquoted(text), protectedDirs) ||
-        protectedPaths.has(expandHome(text)),
+        (namesProtectedConfig(unquoted(text), protectedDirs) ||
+          protectedPaths.has(expandHome(text))) &&
+        !elsewhere(text),
     )
   ) {
     return true;
   }
-  const targets = reachTargets(protectedPaths);
   const bases = baseDirectories(request, directories);
   const command = request.permission === "bash";
   return (
@@ -75,26 +88,14 @@ export function touchesProtectedConfig(
   );
 }
 
-/** The protected directory in its stated and physical forms, OpenCode's own
- *  config directory, the real location of each linked entry that lives
- *  outside it, and what a reviewer session loads from its location. */
-function reachTargets(protectedPaths: Set<string>): string[] {
-  const targets = new Set<string>();
-  for (const path of protectedPaths) targets.add(dirname(path));
-  targets.add(join(homedir(), CONFIG_DIR_SUFFIX));
-  const xdg = process.env.XDG_CONFIG_HOME;
-  if (xdg && isAbsolute(xdg)) targets.add(join(xdg, "opencode"));
-  for (const directory of [...targets]) targets.add(physicalPath(directory));
-  const directories = [...targets];
-  for (const directory of directories) {
-    for (const name of LINKED_ENTRIES) {
-      const real = physicalPath(join(directory, name));
-      if (!directories.some((known) => within(real, known))) targets.add(real);
-    }
-  }
-  for (const path of reviewerLocationTargets()) targets.add(path);
-  for (const path of protectedPaths) targets.add(path);
-  return [...targets];
+/** A tool that only reads, or that only reads from the web. */
+function changesNoFile({ permission, patterns }: PermissionRequest): boolean {
+  return (
+    READ_ONLY_PERMISSIONS.has(permission) ||
+    (permission === "webfetch" &&
+      patterns.length > 0 &&
+      patterns.every((pattern) => WEB_ADDRESS.test(pattern)))
+  );
 }
 
 function unquoted(text: string): string {
@@ -110,31 +111,6 @@ function namesProtectedConfig(text: string, directories: string[]): boolean {
     BARE_CONFIG_DIR.test(text) ||
     directories.some((directory) => text.includes(directory))
   );
-}
-
-function protectedPathForms(protectedPath: string): Set<string> {
-  const forms = new Set([expandHome(protectedPath)]);
-  try {
-    forms.add(realpathSync(protectedPath));
-  } catch {
-    // A file that does not exist yet has no real path; the resolved form stands.
-  }
-  return forms;
-}
-
-function protectedDirectories(protectedPaths: Set<string>): string[] {
-  const directories = new Set<string>();
-  for (const path of protectedPaths) {
-    const directory = dirname(path).toLowerCase();
-    if (directory.length > 1) directories.add(directory);
-  }
-  return [...directories];
-}
-
-function expandHome(text: string): string {
-  if (text === "~") return homedir();
-  if (text.startsWith("~/")) return resolve(homedir(), text.slice(2));
-  return resolve(text);
 }
 
 /** The request's patterns, the command and the path fields of its metadata:
