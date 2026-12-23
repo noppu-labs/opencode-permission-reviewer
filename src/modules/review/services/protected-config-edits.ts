@@ -1,34 +1,53 @@
 // Whether a file tool's request, whose paths are plain file names, writes outside the protected config.
 
 import { statSync } from "node:fs";
-import { isAbsolute } from "node:path";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
+import { projectConfigPath } from "../../config/services/loader.ts";
 import { linkTargetsIn } from "./protected-config-links.ts";
-import {
-  expandStart,
-  physicalPath,
-  reachesTarget,
-} from "./protected-config-reach.ts";
+import { physicalPath, reachesTarget } from "./protected-config-reach.ts";
 
 /** The reviewer's config of a project. */
 const PROJECT_CONFIG = /\/\.opencode\/permission-reviewer\.json[^/]*$/i;
 const LEADING_STEPS = /^(?:\.\.?\/)+/;
+/** Different paths one request may have looked up. */
+const MAX_LOOKUPS = 100;
 
+/** Files and directories that must not change. */
 export interface ProtectedPlaces {
-  /** Files and directories that must not change. */
   targets: readonly string[];
-  /** The config directories, whose links are followed. */
-  directories: readonly string[];
+  /** Those that count only when a name in the request matched: the project's
+   *  reviewer config and the places that OpenCode's variables name. */
+  named: readonly string[];
+}
+
+/** The `named` places of a session in `directories`. */
+export function namedPlaces(directories: readonly string[]): string[] {
+  const { OPENCODE_CONFIG, OPENCODE_CONFIG_DIR } = process.env;
+  const places = [
+    ...directories.filter((path) => isAbsolute(path)).map(projectConfigPath),
+    ...[OPENCODE_CONFIG, OPENCODE_CONFIG_DIR].filter(
+      (path) => path !== undefined && isAbsolute(path),
+    ),
+  ] as string[];
+  return [...new Set(places.flatMap((path) => [path, physicalPath(path)]))];
+}
+
+/** The hosts expand a leading `~` in a path and nothing else. */
+function hostPath(path: string): string {
+  return /^~(?:\/|$)/.test(path) ? join(homedir(), path.slice(1)) : path;
 }
 
 /** The full paths a file tool's request states: V1's `filepath` and `files`
- *  entries, and the path in V2's tool input. */
+ *  entries, and the path in V2's tool input. A patch joins the names of its
+ *  files in `filepath`, so that is a path only without `files`. */
 function statedPaths({ metadata }: PermissionRequest): string[] {
   const input = asObjectLike(metadata.toolInput);
   const files = Array.isArray(metadata.files) ? metadata.files : [];
   const values = [
-    metadata.filepath,
+    files.length === 0 ? metadata.filepath : undefined,
     input?.path,
     input?.filePath,
     ...files.flatMap((entry) => {
@@ -38,7 +57,7 @@ function statedPaths({ metadata }: PermissionRequest): string[] {
   ];
   return values
     .filter((value): value is string => typeof value === "string")
-    .map(expandStart)
+    .map(hostPath)
     .filter((path) => isAbsolute(path));
 }
 
@@ -52,21 +71,32 @@ function hasOtherNames(path: string): boolean {
 }
 
 /** Tells whether a full path is outside the protected places, looked up on
- *  disk. The links of the config directories are read once, when first needed. */
+ *  disk. The links in those places are read once, when first needed. False
+ *  when they cannot be read in full, or after too many different paths. */
 export function outsideOf({
   targets,
-  directories,
+  named,
 }: ProtectedPlaces): (path: string) => boolean {
-  let places: readonly string[] | undefined | null = null;
-  return (path: string): boolean => {
-    if (places === null) places = linkTargetsIn(directories);
+  const answers = new Map<string, boolean>();
+  const all = [...targets, ...named];
+  let links: readonly string[] | undefined | null = null;
+  const look = (path: string): boolean => {
+    if (answers.size >= MAX_LOOKUPS) return false;
+    if (links === null) links = linkTargetsIn(all);
     return (
-      places !== undefined &&
-      !reachesTarget(path, [], [...targets, ...places]) &&
+      links !== undefined &&
+      !reachesTarget(path, [], [...all, ...links]) &&
       !hasOtherNames(path) &&
       !PROJECT_CONFIG.test(path) &&
       !PROJECT_CONFIG.test(physicalPath(path))
     );
+  };
+  return (path: string): boolean => {
+    const known = answers.get(path);
+    if (known !== undefined) return known;
+    const answer = look(path);
+    answers.set(path, answer);
+    return answer;
   };
 }
 
@@ -82,13 +112,12 @@ export function editsElsewhere(
   const outside = outsideOf(places);
   const stated = statedPaths(request);
   const covered = (name: string): boolean => {
+    const path = hostPath(name);
+    if (isAbsolute(path)) return outside(path);
     const end = `/${name.replace(LEADING_STEPS, "")}`;
-    const paths = stated.filter((path) => path.endsWith(end));
+    const paths = stated.filter((full) => full.endsWith(end));
     return paths.length > 0 && paths.every(outside);
   };
-  return (text: string): boolean => {
-    const path = expandStart(text);
-    // V1's patch tool joins its relative names with a comma.
-    return isAbsolute(path) ? outside(path) : text.split(", ").every(covered);
-  };
+  // A patch joins its names with a comma, so each part must be elsewhere.
+  return (text: string): boolean => text.split(", ").every(covered);
 }

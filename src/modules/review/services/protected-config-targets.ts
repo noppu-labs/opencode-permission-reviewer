@@ -13,9 +13,7 @@ export const CONFIG_DIR_SUFFIX = ".config/opencode";
 
 /** The protected directory in its stated and physical forms, and OpenCode's
  *  own config directory. */
-export function configDirectories(
-  protectedPaths: ReadonlySet<string>,
-): string[] {
+function configDirectories(protectedPaths: ReadonlySet<string>): string[] {
   const directories = new Set<string>();
   for (const path of protectedPaths) directories.add(dirname(path));
   directories.add(join(homedir(), CONFIG_DIR_SUFFIX));

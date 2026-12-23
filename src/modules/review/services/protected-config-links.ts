@@ -1,7 +1,7 @@
-// Where the links inside a protected directory lead, so that a file outside it that is really one of its files is recognised.
+// Where the links inside protected directories lead, so that a file outside it that is really one of its files is recognised.
 
 import { readdirSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { physicalPath } from "./protected-config-reach.ts";
 
 /** Entries one look at the protected directories may read. */
@@ -21,12 +21,14 @@ function isDirectory(path: string): boolean {
   }
 }
 
-/** Whether to look inside `name`, a directory in `parent`. An installed
- *  package is not read: package managers put links to other places beside
- *  the packages, not in them. */
-function isWalked(parent: string, name: string): boolean {
-  const scope = /^@/.test(basename(parent)) ? join(parent, "..") : parent;
-  return basename(scope) !== "node_modules" || /^@/.test(name);
+/** The directory to look into for `name`, a directory in `parent`. Of an
+ *  installed package that is only its own `node_modules`: package managers put
+ *  links to other places beside packages, not in them. */
+function walkedPart(parent: string, name: string): string {
+  const scope = basename(parent).startsWith("@") ? dirname(parent) : parent;
+  const isPackage = basename(scope) === "node_modules" && !/^[@.]/.test(name);
+  const path = join(parent, name);
+  return isPackage ? join(path, "node_modules") : path;
 }
 
 /** Adds the links below `directory`; false when it could not be read in full. */
@@ -43,18 +45,18 @@ function visit(directory: string, walk: Walk): boolean {
   walk.left -= entries.length;
   if (walk.left < 0) return false;
   return entries.every((entry) => {
-    const path = join(directory, entry.name);
     if (entry.isDirectory())
-      return !isWalked(directory, entry.name) || visit(path, walk);
+      return visit(walkedPart(directory, entry.name), walk);
     if (!entry.isSymbolicLink()) return true;
-    const real = physicalPath(path);
+    const real = physicalPath(join(directory, entry.name));
     walk.found.add(real);
     return !isDirectory(real) || visit(real, walk);
   });
 }
 
 /** The real path of every link in `directories`, at any depth and through
- *  linked directories. Undefined when one of them cannot be read in full. */
+ *  linked directories. A file among them has none. Undefined when one of them
+ *  cannot be read in full. */
 export function linkTargetsIn(
   directories: readonly string[],
   maxEntries = MAX_ENTRIES,

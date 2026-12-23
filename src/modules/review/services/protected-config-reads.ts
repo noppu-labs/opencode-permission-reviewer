@@ -46,28 +46,29 @@ function commandOf(
   { permission, metadata }: PermissionRequest,
   tool: string | undefined,
 ): string | undefined {
-  const isShell =
-    permission === "bash" ||
-    (permission === "external_directory" && SHELL_TOOLS.has(tool ?? ""));
-  if (!isShell) return undefined;
-  const command = metadata.command ?? asObjectLike(metadata.toolInput)?.command;
+  let command: unknown;
+  if (permission === "bash") command = metadata.command;
+  else if (permission === "external_directory" && SHELL_TOOLS.has(tool ?? ""))
+    command = metadata.command ?? asObjectLike(metadata.toolInput)?.command;
   return typeof command === "string" ? command : undefined;
 }
 
 /** A git command runs in the session's own repository, not in a stated
- *  directory or in the config directory, where it would write its index. */
+ *  directory or in the config directory, where it would write its index. An
+ *  `external_directory` request does not say where its command runs. */
 function readsOwnRepository(
-  { metadata }: PermissionRequest,
+  { permission, metadata }: PermissionRequest,
   directories: readonly string[],
   places: ProtectedPlaces,
 ): boolean {
   const workdir =
     metadata.workdir ?? asObjectLike(metadata.toolInput)?.workdir ?? "";
   return (
+    permission === "bash" &&
     workdir === "" &&
     directories.length > 0 &&
     directories.every(
-      (directory) => !reachesTarget(directory, [], places.directories),
+      (directory) => !reachesTarget(directory, [], places.targets),
     )
   );
 }

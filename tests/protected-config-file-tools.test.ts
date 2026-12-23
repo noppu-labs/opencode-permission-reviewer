@@ -6,6 +6,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -189,6 +190,94 @@ describe("a file tool on a protected file", () => {
     writeFileSync(protectedFile, "{}");
     linkSync(protectedFile, other);
     expect(asks(v1Edit(other))).toBe(true);
+  });
+});
+
+describe("a file tool's request that hides where a file is", () => {
+  const real = (): string => join(project, "stow/.config/opencode/agents/x.md");
+  const linkEntry = (): void => {
+    writeFileSync(real(), "");
+    symlinkSync(real(), join(config, "agents", "x.md"));
+  };
+  /** The request V2's `patch` tool sends: only names, joined in `filepath`. */
+  const v2Patch = (...names: string[]): Pending =>
+    request({
+      permission: "edit",
+      patterns: names,
+      metadata: {
+        filepath: names.join(", "),
+        files: names.map((file) => ({ file })),
+        toolInput: { patchText: "" },
+      },
+      always: [],
+    });
+
+  test("the joined names of a V2 patch state no full path", () => {
+    linkEntry();
+    const name = "stow/.config/opencode/agents/x.md";
+    expect(asks(v2Patch("/tmp/x/a", `../${name}`))).toBe(true);
+    expect(asks(v2Patch("/tmp/x/a", name, `/tmp/x/${name}`))).toBe(true);
+    expect(
+      asks(v2Patch("/tmp/x/a", "permission-reviewer.jsonc", "/tmp/b/c")),
+    ).toBe(true);
+  });
+
+  test("V2 takes `$HOME` and `file:` in a path as plain names", () => {
+    symlinkSync(config, join(project, "$HOME"));
+    mkdirSync(join(project, "file:"));
+    symlinkSync(config, join(project, "file:", "conf"));
+    for (const start of ["$HOME", "$XDG_CONFIG_HOME", "file:/conf"]) {
+      const path = `${start}/permission-reviewer.jsonc`;
+      expect(asks(v2Edit(path, path))).toBe(true);
+    }
+  });
+
+  test("a link through the project's config directory is followed", () => {
+    mkdirSync(join(project, "oc"));
+    symlinkSync(join(project, "oc"), join(project, ".opencode"));
+    const path = join(project, "oc", "permission-reviewer.jsonc");
+    expect(asks(v1Edit(path))).toBe(true);
+  });
+
+  test("a directory that OPENCODE_CONFIG_DIR names keeps the question", () => {
+    const saved = process.env.OPENCODE_CONFIG_DIR;
+    process.env.OPENCODE_CONFIG_DIR = join(project, "stow/.config/opencode");
+    try {
+      const path = join(project, "stow/.config/opencode/opencode.json");
+      expect(asks(v1Edit(path))).toBe(true);
+    } finally {
+      if (saved === undefined) delete process.env.OPENCODE_CONFIG_DIR;
+      else process.env.OPENCODE_CONFIG_DIR = saved;
+    }
+  });
+
+  test("a linked dependency of an installed package is followed", () => {
+    const linked = join(project, "dep");
+    mkdirSync(linked);
+    for (const inner of ["node_modules/a", "node_modules/.pnpm/a@1"]) {
+      const packages = join(config, inner, "node_modules");
+      mkdirSync(packages, { recursive: true });
+      const link = join(packages, "dep");
+      symlinkSync(linked, link);
+      expect(asks(v1Edit(join(linked, "reviewer.js")))).toBe(true);
+      unlinkSync(link);
+    }
+    expect(asks(v1Edit(join(linked, "reviewer.js")))).toBe(false);
+  });
+
+  test("a patch of many files keeps the question and is read quickly", () => {
+    const paths = Array.from({ length: 240 }, (_, i) =>
+      join(project, "a/".repeat(i), "reviewer.js"),
+    );
+    const pending = request({
+      permission: "edit",
+      patterns: paths.map((path) => relative(project, path)),
+      metadata: { files: paths.map((filePath) => ({ filePath })) },
+      always: [],
+    });
+    const started = performance.now();
+    expect(asks(pending)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(5000);
   });
 });
 

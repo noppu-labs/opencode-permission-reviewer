@@ -472,8 +472,8 @@ only reads, `webpack.config`, `src/reviewer.js` and a bare `~/.config` in it all
 word that starts with a variable or a substitution when the rest of it looks like the end of the
 config path. A `/` inside a substitution counts too, so `V=$(node -p "require('./package.json').version")`
 matches. A pattern or variable directly under your home directory, such as `echo x > ~/$x/y`,
-matches as well, because it can name a file the reviewer session loads. A write named after an untracked directory also matches, including one on a
-remote host. Some forms are not recognized: a new file name in the global config directory after a
+matches as well, because it can name a file the reviewer session loads. A write named after an
+untracked directory also matches, including one on a remote host. Some forms are not recognized: a new file name in the global config directory after a
 directory that cannot be tracked (including `config.json`, `tui.json`, `plugin` and `plugins`
 there), a target named by a variable, a name written by `eval`, a pipe into a shell, `find -exec` or
 the `{}` of `xargs -I{}`, a download saved under a name from the response (`curl -J` is matched only
@@ -511,17 +511,22 @@ For a command, anything the check does not know keeps the question: another prog
 assignment to a name such as `PATH`, or a variable that could hold an option. `sed -n 1p "$f"` counts
 as a read only when the command shows every value of `f` and none starts with `-`. Output may go to
 `/dev/null` or to a file written as a full path, which is looked up on disk as below. A `git` command
-counts only in the session's own repository, without `cd`, `git -C` or a stated `workdir`. The tools
+counts only in the session's own repository, without `cd`, `git -C` or a stated `workdir`, and not
+for `external_directory`. The tools
 are taken to be the system's own, and your shell, git and tool settings are trusted. This does not
 apply on Windows.
 
 A file tool (`edit`) names plain files, so its request is judged by where the file is and not by its
-name. An edit of `modules/opencode/permission-reviewer.jsonc` in a repository does not go to you,
-unless a link in the config directory leads to it, it has a second name (a hard link), or it is a
-project's `.opencode/permission-reviewer.jsonc`. The links in the config directory are followed at any
-depth, but not inside installed packages; with more than 20,000 entries the name decides again. The
-file must be stated with its full path. On V2 a relative path starts at the session's working
-directory, which the request does not state, so there the name decides as well.
+name. An edit of `modules/opencode/permission-reviewer.jsonc` in a repository does not go to you, unless:
+
+- a link in a protected directory leads to it. Links are followed at any depth, but inside an
+  installed package only in its own `node_modules`; with more than 20,000 entries the name decides;
+- it has a second name (a hard link);
+- it is a project's `.opencode/permission-reviewer.jsonc`, or in a place that `OPENCODE_CONFIG` or
+  `OPENCODE_CONFIG_DIR` names;
+- the request does not state its full path. On V2 a relative path starts at the session's working
+  directory, which the request does not state, and a patch states only such names;
+- the request has more than 100 files to look up.
 
 ### Reviewer isolation
 

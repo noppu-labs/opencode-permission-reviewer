@@ -4,6 +4,7 @@ import type { ParsedCommand } from "../../analysis/capability/models/capability-
 import { baseDirectories } from "./protected-config-bases.ts";
 import {
   editsElsewhere,
+  namedPlaces,
   type ProtectedPlaces,
 } from "./protected-config-edits.ts";
 import {
@@ -13,7 +14,6 @@ import {
 } from "./protected-config-reads.ts";
 import {
   CONFIG_DIR_SUFFIX,
-  configDirectories,
   expandHome,
   protectedDirectories,
   protectedPathForms,
@@ -62,7 +62,7 @@ export function protectedConfigMatch(
   if (isReadingTool(request, context.tool)) return undefined;
   const protectedPaths = protectedPathForms(protectedPath);
   const targets = reachTargets(protectedPaths);
-  const places = { targets, directories: configDirectories(protectedPaths) };
+  const places = { targets, named: namedPlaces(context.directories) };
   if (!isReadingCommand(request, context, places)) {
     const match = textMatch(request, protectedPaths, context, places);
     if (match !== undefined) return match;

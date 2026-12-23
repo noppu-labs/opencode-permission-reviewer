@@ -77,6 +77,13 @@ describe("a command that may write is routed", () => {
     expect(asks(pending)).toBe(true);
   });
 
+  test("a command that only the tool input states", () => {
+    const command = "cat ~/.config/opencode/a";
+    const pending = bash(command);
+    pending.metadata = { toolInput: { command, code: "x" } };
+    expect(asks(pending)).toBe(true);
+  });
+
   test("a git command in a stated directory", () => {
     const command = "git log -- permission-reviewer.jsonc";
     expect(asks(bash(command))).toBe(false);
@@ -139,6 +146,10 @@ describe("a request to leave the project", () => {
     "of %s is routed",
     (tool) => expect(asks(external({ filepath: GLOBAL }), tool)).toBe(true),
   );
+
+  test("of a shell for a git command is routed, as its directory is not stated", () => {
+    expect(asks(external({ command: "git status" }), "bash")).toBe(true);
+  });
 
   test("of a shell is judged by its command", () => {
     const command = "cat ~/.config/opencode/opencode.json";
