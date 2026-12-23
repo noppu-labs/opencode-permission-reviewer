@@ -230,7 +230,7 @@ describe("the API key variable", () => {
   test("the key-shape question says where the name is shown", async () => {
     await writeProvider(path, ADD);
     const [ask] = await asks(set("apiKeyEnv", "NOUNDERSCORE"));
-    expect(ask).toContain("`doctor` output");
+    expect(ask).toContain("`config print-effective` output");
     expect(ask).not.toContain("status");
   });
 });

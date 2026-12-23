@@ -2,6 +2,7 @@
 import { BRAKE_RULES } from "../../kernel/emergency-brake-settings.ts";
 import type { ReviewerConfig } from "../../kernel/reviewer-config.ts";
 import type { SourceInfo } from "../../modules/config/controllers/config-sources.ts";
+import { shownKeyVariable } from "../../modules/config/services/provider-loosening.ts";
 
 /** The base URL's origin only, never its path; never a key. */
 export interface DoctorSystemOneProvider {
@@ -11,6 +12,7 @@ export interface DoctorSystemOneProvider {
   baseURLSource:
     | "systemOneProvider.baseURL"
     | "host provider config (read at review time)";
+  /** Masked unless it is plainly a name: people paste this report into issues. */
   apiKeyEnv: string | null;
   /** Where the key comes from, as a fixed phrase; neither the key nor the
    *  variable's name is part of it. */
@@ -29,7 +31,7 @@ export function doctorSystemOneProvider(
     baseURLSource: provider.baseURL
       ? "systemOneProvider.baseURL"
       : "host provider config (read at review time)",
-    apiKeyEnv: provider.apiKeyEnv ?? null,
+    apiKeyEnv: provider.apiKeyEnv ? shownKeyVariable(provider.apiKeyEnv) : null,
     keySource: provider.apiKeyEnv
       ? "apiKeyEnv"
       : "host provider settings (read at review time)",

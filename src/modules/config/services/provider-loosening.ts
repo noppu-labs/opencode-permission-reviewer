@@ -41,7 +41,7 @@ const COPY = {
   allModels:
     "Every model on this provider will be treated as a System One model.",
   keyShaped:
-    "This looks like a key, not a variable name. The panel stores the name of an environment variable, never the key. The name will be shown in the menu and in `doctor` output.",
+    "This looks like a key, not a variable name. The panel stores the name of an environment variable, never the key. The name will be shown in the menu and in `config print-effective` output.",
   shadows:
     "This is a built-in System One provider ID. Setting it here changes how that provider's models are routed.",
   activates:
