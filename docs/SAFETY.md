@@ -529,7 +529,7 @@ Substitutions and parentheses can make a command misread. These are examples, no
 - A path that is only data can count in the same way after a `(`, a `|` or a `)`: in an array
   (`files=(src/a.ts src/b.ts)`), a `case` pattern, `[[ ]]`, an extended glob or unquoted arithmetic,
   or as the rest of an argument whose substitution holds a `case`. So can a line of a heredoc body in
-  a command string that has no substitution before it.
+  a command string that has no substitution before it, or in a group that starts with `((`.
 
 A policy rule that must cover such workspace writes should therefore use the `writesWorkspace`
 condition, which matches them in either class, and not the action class `workspace-write`.

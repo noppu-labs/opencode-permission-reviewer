@@ -512,6 +512,8 @@ describe("a heredoc in a command string that has a substitution", () => {
   test.each([
     "echo `cat <<EOF\n/usr/share/foo\nEOF\n`",
     "echo $(cat <<EOF\n/usr/share/foo\nEOF\n)",
+    'cat <<"EOF"\n"$(ls; /usr/share/foo)"\nEOF',
+    "cat <<END `cat <<EOF\n/usr/share/foo\nEOF\n`\ntext\nEND",
   ])("the lines in the substitution of %s run no program", (line) => {
     expectNoProgram(`sh -c 'echo $(date); ${line}'`, "unknown");
   });
@@ -529,6 +531,13 @@ describe("a heredoc in a command string that has a substitution", () => {
     // Before a heredoc in the string, or with one of its own.
     "sh -c 'echo $(date); ./x.sh; cat <<EOF\n/usr/share/foo\nEOF'",
     "sh -c 'echo $(date); ./x.sh <<EOF\ntext\nEOF'",
+    // In a substitution of the command that has the heredoc.
+    "sh -c 'echo $(date); cat > \"$(./name.sh)\" <<EOF\ntext\nEOF'",
+    "sh -c 'echo $(date); grep \"$(./gen.sh)\" <<EOF\ntext\nEOF'",
+    "sh -c 'echo $(date); X=\"$(./gen.sh)\" cat <<EOF\ntext\nEOF'",
+    "sh -c 'cd $(git rev-parse --show-toplevel) && cat > \"$(./name.sh)\" <<EOF\ntext\nEOF'",
+    "sh -c 'echo $(date); cat <<EOF \"$(./y.sh)\"\ntext\nEOF'",
+    "sh -c 'echo $(date); cat <<EOF `./y.sh`\ntext\nEOF'",
     // After a heredoc that is not one of the string's own lines.
     "sh -c 'echo $(date); sh -c \"cat <<EOF\n/usr/share/foo\nEOF\"; ./x.sh'",
     "sh -c 'echo $(date); echo \"$(cat <<EOF\n/usr/share/foo\nEOF\n)\"; ./x.sh'",

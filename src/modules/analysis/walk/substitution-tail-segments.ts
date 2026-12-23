@@ -90,12 +90,22 @@ function tailsAmong(segments: readonly ShellSegment[]): ShellSegment[] {
 }
 
 /** The segments of a command string that come after the first one with a
- *  heredoc whose body lines are among them. */
+ *  heredoc whose body lines are among them. The substitutions in that
+ *  segment's own words follow it directly and are not after the heredoc,
+ *  up to one that has a heredoc of its own. */
 export function segmentsAfterHeredoc(
   segments: readonly ShellSegment[],
 ): readonly ShellSegment[] {
   const first = segments.findIndex(hasInlineHeredoc);
-  return first < 0 ? [] : segments.slice(first + 1);
+  const heredoc = segments[first];
+  if (heredoc === undefined) return [];
+  const own = substitutionBodyOf(heredoc);
+  const after = segments.slice(first + 1);
+  const start = after.findIndex((segment) => {
+    const body = substitutionBodyOf(segment);
+    return body === undefined || body === own || hasInlineHeredoc(segment);
+  });
+  return start < 0 ? [] : after.slice(start);
 }
 
 /** Whether `segment` has a heredoc with no placeholder. One in a

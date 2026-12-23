@@ -84,11 +84,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   does outside one. An argument such as the one in `sh -c 'cat $(dirname $0)/x.txt'` still does not,
   and a program after a heredoc in a command string is still missed. Some paths that are only data now
   count there too, as they already do outside a string: in an array (`files=(src/a.ts src/b.ts)`), a
-  `case` pattern, `[[ ]]` or unquoted arithmetic, and in a later command that starts with a redirection
-  to a path that begins with a substitution (`sh -c 'echo $(date); > $(pwd)/x.log'`). Commands that now
-  count and were classed as package management, a workspace or temporary write, or unknown are now
-  classed as code execution, so in `enforce` mode a policy rule on their former class no longer matches
-  them.
+  `case` pattern, `[[ ]]` or unquoted arithmetic, in the lines of a heredoc in a group that starts with
+  `((`, and in a later command that starts with a redirection to a path that begins with a substitution
+  (`sh -c 'echo $(date); > $(pwd)/x.log'`). Commands that now count and were classed as package
+  management, a workspace or temporary write, or unknown are now classed as code execution, so in
+  `enforce` mode a policy rule on their former class no longer matches them.
 
 ## [3.11.0] - 2026-12-22
 
