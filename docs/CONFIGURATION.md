@@ -397,8 +397,8 @@ own timeout. V1 loads everything at startup.
   threshold or set `timeoutMs` or `reviewBudgetMs`. Deleting the project file keeps the values it
   raised until a readable file returns.
 - A reload prints the loader's warnings about an unusable file, an invalid model or escalation
-  reviewer, or dropped policy rules, on each edit of either file. The per-value warnings are not
-  printed again.
+  reviewer, or policy rules that were dropped or have an unrecognised key, on each edit of either
+  file. The per-value warnings are not printed again.
 
 ## Degraded config
 
@@ -408,7 +408,8 @@ marks the run as degraded:
 - A malformed or unreadable global config. A running V2 session that meets this after an edit keeps
   its last good live settings (see [Live reload](#live-reload-v2)) and stays degraded until the file
   is fixed.
-- Trusted `policyRules` dropped by validation.
+- Trusted `policyRules` dropped by validation, or with an
+  [unrecognised key](#declarative-policy-rules).
 - An invalid `model` in the global config or trusted inline options: a value that is not text in
   `provider/model` form, with text on both sides of the first slash, no spaces around either part and
   no second slash right after the first. No model reviews a request then, and nothing is sent to the
@@ -463,9 +464,31 @@ You get a warning when:
 
 ## Declarative policy rules
 
-In `policyRules`, a `when` condition drops the whole rule if it has an unknown key (a typo), a
-`false` flag, or is an empty object. This keeps a mistyped rule from turning into a universal
-match.
+A rule in `policyRules` has the keys `id`, `source`, `effect` and `reason`, and optionally `when`.
+Any other key, `description` and `enabled` included, is not recognised:
+
+- In the global config or trusted inline options, an `allow` rule with such a key is dropped. A `deny`,
+  `manual` or `review` rule still applies, as if the key were not there. Either way the run is
+  [degraded](#degraded-config), so automatic approval stays off until the key is fixed or removed.
+  The message is the same for every effect: `1 policy rule(s) in the global config have a key other than
+  id, source, when, effect and reason`.
+- In the project config, a `deny`, `manual` or `review` rule also applies as if the key were not
+  there. A warning on stderr says how many such rules there are, and the run is not degraded. Plugin
+  options in `opencode.json` are treated the same way, without the warning.
+
+Rules load at startup. On V2, an edit to a rule is checked and reported at the next review or status
+read, but the rules in force stay those of startup until you restart OpenCode; see
+[Live reload](#live-reload-v2).
+
+`source` is `"global"` in the global config and `"inline"` in trusted inline options, and a rule
+without it is dropped there. In the project config you can leave it out: it is always set to
+`"project"`. A global `allow` rule that sets `source: "project"` never applies.
+
+A `when` condition drops the whole rule if it has an unknown key (a typo), a
+`false` flag, or is an empty object. This keeps a typo inside `when` from turning the rule into a
+universal match. It does not cover the name `when` itself: if that is misspelled, a `deny`, `manual` or
+`review` rule matches every request, as before. In the global config or trusted inline options,
+automatic approval is off until it is fixed.
 
 To write a catch-all rule, spell it explicitly: omit `when` entirely, or use
 `"when": { "always": true }`, which is valid only on its own. A catch-all from the trusted global

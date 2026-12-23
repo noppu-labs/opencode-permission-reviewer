@@ -182,8 +182,9 @@ export interface ReviewerConfig {
   emergencyBrake: EmergencyBrakeSettings;
   /** Non-empty when a TRUSTED config source (global file, inline options)
    *  existed but could not be fully honored (malformed file, unreadable file,
-   *  or rules dropped by validation). Degraded configs block automatic
-   *  approval: restrictions may have been lost, so requests escalate instead. */
+   *  rules dropped by validation, or rules with an unrecognised key). Degraded
+   *  configs block automatic approval: restrictions may have been lost, so
+   *  requests escalate instead. */
   configDegraded?: string[];
   /** Non-empty when a setting was invalid and fell back to its default, or is
    *  on but inert. Informational only: never affects a decision. */

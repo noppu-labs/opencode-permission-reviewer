@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { countInvalidPolicyRules } from "../src/modules/config/models/config-policy-rules.ts";
+import { countRuleIssues } from "../src/modules/config/models/config-policy-rules.ts";
 import { resolveConfig } from "../src/modules/config/services/config.ts";
 
 const RULE = { id: "r1", source: "global", effect: "deny", reason: "why" };
@@ -13,7 +13,10 @@ describe("policy rule parsing", () => {
     const when = { actorProfile: ["operator"], deletion: true };
     expect(rules([{ ...RULE, when }])).toEqual([{ ...RULE, when }]);
     expect(rules([RULE])).toEqual([RULE]);
-    expect(countInvalidPolicyRules([RULE, { ...RULE, when }])).toBe(0);
+    expect(countRuleIssues([RULE, { ...RULE, when }])).toEqual({
+      invalid: 0,
+      unknownKey: 0,
+    });
   });
 
   test.each([
@@ -28,13 +31,61 @@ describe("policy rule parsing", () => {
     ["string when", { ...RULE, when: "always" }],
   ])("%s drops the rule", (_label, rule) => {
     expect(rules([rule, RULE])).toEqual([RULE]);
-    expect(countInvalidPolicyRules([rule, RULE])).toBe(1);
+    expect(countRuleIssues([rule, RULE])).toEqual({
+      invalid: 1,
+      unknownKey: 0,
+    });
+  });
+
+  test.each<[string, Record<string, unknown>]>([
+    ["a misspelled when", { wen: { deletion: true } }],
+    [
+      "a misspelled when beside a valid one",
+      { when: { deletion: true }, If: 1 },
+    ],
+    ["a description", { description: "text" }],
+    ["enabled: false", { enabled: false }],
+    ["a null value", { note: null }],
+    ["__proto__", JSON.parse('{"__proto__": {"deletion": true}}')],
+  ])(
+    "a key outside the rule's five drops only an allow rule: %s",
+    (_label, extra) => {
+      // Spread keeps `__proto__` as an own key.
+      const rule = { ...RULE, ...extra };
+      const plain = {
+        ...RULE,
+        ...("when" in extra ? { when: extra.when } : {}),
+      };
+      for (const source of ["global", "inline", "builtin", "project"]) {
+        expect(rules([{ ...rule, source, effect: "allow" }, RULE])).toEqual([
+          RULE,
+        ]);
+        for (const effect of ["review", "manual", "deny"]) {
+          expect(rules([{ ...rule, source, effect }])).toEqual([
+            { ...plain, source, effect },
+          ]);
+        }
+      }
+      expect(
+        countRuleIssues([rule, { ...rule, effect: "allow" }, RULE]),
+      ).toEqual({
+        invalid: 0,
+        unknownKey: 2,
+      });
+    },
+  );
+
+  test("an undefined value or an inherited key does not drop the rule", () => {
+    const inherited = Object.assign(Object.create({ wen: {} }), RULE);
+    const list = [{ ...RULE, wen: undefined }, inherited];
+    expect(rules(list)).toEqual([RULE, RULE]);
+    expect(countRuleIssues(list)).toEqual({ invalid: 0, unknownKey: 0 });
   });
 
   test("a non-array rule list resolves to no rules and counts as one invalid entry", () => {
     expect(rules({ 0: RULE })).toEqual([]);
-    expect(countInvalidPolicyRules({ 0: RULE })).toBe(1);
-    expect(countInvalidPolicyRules(undefined)).toBe(0);
+    expect(countRuleIssues({ 0: RULE })).toEqual({ invalid: 1, unknownKey: 0 });
+    expect(countRuleIssues(undefined)).toEqual({ invalid: 0, unknownKey: 0 });
   });
 });
 

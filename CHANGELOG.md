@@ -19,6 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README opens with a link to a [demo video](https://youtu.be/LaF6-S0e88c), and "How it works" shows
   screenshots of real sessions. The hand-off progress image is now only in the
   [TUI guide](docs/TUI.md#progress-strip-v2).
+- A policy rule in the global config or trusted inline options may have only the keys `id`, `source`,
+  `when`, `effect` and `reason`. With any other key, `description` included, automatic approval now
+  stays off until the rule is fixed. An `allow` rule with such a key is also rejected; a `deny`,
+  `manual` or `review` rule still applies, as if the key were not there. Before, the key was ignored.
+  The message on stderr and in `doctor` lists the allowed keys. If you keep notes in a rule, move them to
+  `reason` or a comment.
+- A project rule with an unrecognised key is handled as before. A warning on stderr now says how many
+  `deny`, `manual` and `review` rules in the project config have one. Rules in the plugin options in
+  `opencode.json` are also handled as before, without the warning.
 
 ### Fixed
 
@@ -26,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "The operation timed out". If `OPENCODE_CONFIG_PROJECT_DISABLE` or its older name
   `OPENCODE_DISABLE_PROJECT_CONFIG` is on, the error names it as the cause. Reviews by OpenCode models
   cannot run with that switch on, and the docs now say so.
+- A project policy rule without a `source`, or with an unknown one, is no longer reported as dropped.
+  It was never dropped: project rules get `source: "project"` when the config is loaded. An `allow` rule
+  from a project still has no effect.
 
 ## [3.11.0] - 2026-12-22
 
