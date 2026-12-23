@@ -28,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A project rule with an unrecognised key is handled as before. A warning on stderr now says how many
   `deny`, `manual` and `review` rules in the project config have one. Rules in the plugin options in
   `opencode.json` are also handled as before, without the warning.
+- Messages about an invalid setting name the setting and no longer print its value:
+  `emergencyBrake.trustedHosts` entries (now given by position), `enforcementMode`, `escalationMode`,
+  `systemOneEscalation`, `systemOneDenialReview` and `auditPath`. A message about a malformed config
+  file no longer repeats the text that the parser quotes from it.
+- The "Missing credentials" message and `doctor` show the variable in `systemOneProvider.apiKeyEnv`
+  whole only when it is plainly a name, such as `OPENAI_API_KEY`. Otherwise they show the first four
+  characters, or none of a short value. The host settings in `doctor --endpoint --json` follow the
+  same rule and give the base URL's origin only.
 
 ### Fixed
 
@@ -38,13 +46,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A project policy rule without a `source`, or with an unknown one, is no longer reported as dropped.
   It was never dropped: project rules get `source: "project"` when the config is loaded. An `allow` rule
   from a project still has no effect.
-
-### Changed
-
-- Messages about an invalid setting name the setting and no longer print its value:
-  `emergencyBrake.trustedHosts` entries (now given by position), `enforcementMode`, `escalationMode`,
-  `systemOneEscalation`, `systemOneDenialReview` and `auditPath`. A message about a malformed config
-  file no longer repeats the text that the parser quotes from it.
 
 ## [3.11.0] - 2026-12-22
 
