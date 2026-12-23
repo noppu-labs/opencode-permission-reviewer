@@ -34,7 +34,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/capability-section.ts":
     "c8e4bee049460fa0130424e76ff1cf8653824bf0",
   "src/modules/context/services/evidence-layout.ts":
-    "81d44aeb010f81c98c9817444996483d92d6b82d",
+    "7c94ca006f29cd84a8e9ba925f0442fb9950fd30",
   "src/modules/context/services/intent-history.ts":
     "38cdd5e0c4a9c59e17f492731fba53161604f012",
   "src/modules/context/services/message-summary.ts":

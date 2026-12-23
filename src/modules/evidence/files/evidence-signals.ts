@@ -75,7 +75,7 @@ const MAX_URLS = 8;
 const URL = /https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/g;
 /** The scheme and host of a text that is one whole URL, up to the next space. */
 const CERTAIN_ORIGIN =
-  /^(https?:\/\/[\w-]+(?:\.[\w-]+)+(?::\d+)?)(?:[/?#][\w.~:/?#[\]!$&'()*+,;=%-]*)?(?:["'<>)][^\s@]*)?(?!\S)/;
+  /^(https?:\/\/[\w-]+(?:\.[\w-]+)+(?::\d+)?)(?:[/?#][\w.~:/?#[\]!$&(*+,;=%-]*)?(?:["'<>)][^\s@]*)?(?!\S)/;
 
 /** The first URLs of `content` as the evidence shows it: a URL that is taken
  *  out before the redaction may lose what the redaction knows a value by. One
