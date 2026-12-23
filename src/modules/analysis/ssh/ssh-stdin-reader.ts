@@ -18,13 +18,13 @@ import type { PeeledHead } from "../walk/walk-sink.ts";
 import { headsPassStdin, stdinRoute } from "./ssh-stdin-options.ts";
 
 /** What reads the stdin a segment was given: the words of one command, or a
- *  login shell. */
-export type StdinReader = readonly ShellToken[] | "login-shell";
+ *  shell without a script of its own: a login shell, or one with `-c` and `-s`,
+ *  where `sh` may read stdin after its command string. */
+export type StdinReader = readonly ShellToken[] | "shell";
 
-type CommandParts = Omit<SegmentFeedParts, "segment" | "stdinShells">;
+type CommandParts = Omit<SegmentFeedParts, "segment">;
 
-/** Commands started inside one another by `docker exec` and the like that are
- *  followed. */
+/** How many levels of `docker exec`, `su` and the like are followed. */
 export const MAX_INSIDE = 8;
 
 /** The command that `command` starts in a container or as another user. */
@@ -53,9 +53,10 @@ function stdinReader(
   depth: number,
 ): StdinReader | undefined {
   if (!headsPassStdin(heads) || !heads.every(nestedSshPassesStdin)) return;
+  if (part.stdinShells.some(keepsStdin)) return "shell";
   const [command, ...others] = part.effective;
   if (command === undefined)
-    return startsLoginShell(part, heads) ? "login-shell" : undefined;
+    return startsLoginShell(part, heads) ? "shell" : undefined;
   if (others.length > 0 || !keepsStdin(part.redirections[0] ?? [])) return;
   const inside = commandInside(command);
   if (inside === undefined) return command;
@@ -98,7 +99,7 @@ function keepsStdin(redirections: readonly ShellRedirection[]): boolean {
 
 export function runsStdin(reader: StdinReader | undefined): boolean {
   if (reader === undefined) return false;
-  return reader === "login-shell" || runsStdinAsCode(reader);
+  return reader === "shell" || runsStdinAsCode(reader);
 }
 
 /** Whether the reader is a plain `cat`, of `/dev/stdin` too. */

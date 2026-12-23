@@ -1,12 +1,10 @@
 // The evidence for what redirections give the ssh calls of a command (`ssh h bash < p.sh`): entries after the records, within the room those leave.
 
 import { isAbsolute } from "node:path";
-import { evidenceJson } from "../../../utils/evidence-json.ts";
 import { UNRESOLVED_EXPANSION } from "../../analysis/git/git-execution-directory.ts";
 import type { StdinRedirection } from "../../analysis/shell/shell-input-redirection.ts";
 import { sentLines } from "../../analysis/ssh/ssh-heredoc-lines.ts";
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
-import { contentEvidence } from "../files/evidence-content.ts";
 import type { SshCallEvidence } from "./ssh-call-evidence.ts";
 import {
   mayHoldPrivateKey,
@@ -14,6 +12,7 @@ import {
   withoutKeyMarkers,
 } from "./ssh-private-key.ts";
 import { entryOf } from "./ssh-redirected-entries.ts";
+import { fittedEntry } from "./ssh-redirected-fit.ts";
 import type { StdinFileReader } from "./ssh-stdin-files.ts";
 import type { StdinEvidence, UnresolvedStdin } from "./ssh-stdin-source.ts";
 
@@ -21,8 +20,6 @@ import type { StdinEvidence, UnresolvedStdin } from "./ssh-stdin-source.ts";
 const MAX_SOURCES = 64;
 /** Less than any source takes: with no more room than this, none is read. */
 const MIN_SOURCE_CHARS = 100;
-/** Attempts to cut a file to the room left. */
-const MAX_CUTS = 8;
 const UNNAMED: UnresolvedStdin = {
   status: "unresolved",
   reason: "the redirection into ssh does not name a file",
@@ -49,28 +46,32 @@ export async function addRedirected(
   let held = holdBack;
   let notShown = 0;
   for (const [shown, one] of pending.entries()) {
-    const { call } = one;
+    const { call, times } = one;
     const found =
       shown < MAX_SOURCES && left > MIN_SOURCE_CHARS
         ? // biome-ignore lint/performance/noAwaitInLoops: a file is opened only when the ones before it left room
-          await sourceEvidence(one.source, call.segment, readFile, isSent)
+          await sourceEvidence(one.source, call, readFile, isSent)
         : undefined;
     held ||= mayHoldPrivateKey(found);
-    const evidence =
-      found && fitted(held ? withoutContent(found) : found, one, left);
-    if (evidence === undefined) {
+    const fitted =
+      found &&
+      fittedEntry(
+        call.number,
+        {
+          ...(held ? withoutContent(found) : found),
+          ...(times === 1 ? {} : { times }),
+        },
+        left,
+      );
+    if (fitted === undefined) {
       notShown = pending
         .slice(shown)
-        .reduce((sum, { times }) => sum + times, 0);
+        .reduce((sum, next) => sum + next.times, 0);
       call.notShown = notShown;
       break;
     }
-    // A file is cut only to fill the room.
-    left =
-      evidence.status === "truncated"
-        ? 0
-        : left - sizeOf(call.number, evidence);
-    call.redirected.push(evidence);
+    left = fitted.left;
+    call.redirected.push(fitted.entry);
   }
   if (held) holdBackShown(pending);
   return notShown;
@@ -80,7 +81,9 @@ export async function addRedirected(
  *  The room this frees is not used. */
 function holdBackShown(pending: readonly CallSource[]): void {
   for (const { call } of pending.slice(0, MAX_SOURCES))
-    call.redirected = call.redirected.map(withoutContent);
+    call.redirected = call.redirected.map((entry) =>
+      entryOf(call.number, withoutContent(entry)),
+    );
 }
 
 /** One source of a call, with the number of redirections that name it. */
@@ -108,14 +111,14 @@ export function distinctSources(call: SshCallEvidence): CallSource[] {
 
 async function sourceEvidence(
   source: Source,
-  segment: ShellCommandSegmentWithDirectory,
+  { segment, line }: SshCallEvidence,
   readFile: StdinFileReader,
   isSent: ReturnType<typeof sentLines>,
 ): Promise<StdinEvidence> {
   if (source === "not-the-command") return NOT_THE_COMMAND;
   if (source.kind === "unnamed") return UNNAMED;
   const { path } = source;
-  const reason = isSent(segment)
+  const reason = isSent(line())
     ? "the redirected file is on the far side of another ssh"
     : unreadable(path, segment);
   return withoutKeyMarkers(
@@ -133,45 +136,6 @@ function unreadable(
   if (UNRESOLVED_EXPANSION.test(path) || path.startsWith("~"))
     return "the redirected file is not one literal path";
   return directory === undefined && !isAbsolute(path)
-    ? (directoryReason ?? "working directory of ssh is unresolved")
+    ? directoryReason
     : undefined;
-}
-
-/** The most characters the entry of `evidence` takes in the list. */
-function sizeOf(call: number, evidence: StdinEvidence): number {
-  return evidenceJson([entryOf(call, evidence)]).length;
-}
-
-/** The evidence, with its content cut where it takes more than `room`
- *  characters. `undefined` when it does not fit. */
-function fitted(
-  source: StdinEvidence,
-  { call: { number: call }, times }: CallSource,
-  room: number,
-): StdinEvidence | undefined {
-  const counted = times === 1 ? {} : { times };
-  let evidence: StdinEvidence = { ...source, ...counted };
-  if (source.path === undefined || source.content === undefined)
-    return sizeOf(call, evidence) <= room ? evidence : undefined;
-  const bytes = Buffer.from(source.content);
-  let limit = bytes.length;
-  for (let cuts = 0; cuts <= MAX_CUTS; cuts += 1) {
-    const size = sizeOf(call, evidence);
-    if (size <= room) return evidence;
-    // JSON escapes make the evidence longer than the text.
-    limit = Math.floor(Math.min(limit - (size - room), (limit * room) / size));
-    if (limit < 1) return;
-    const total = Math.max(source.size ?? 0, bytes.length);
-    evidence = {
-      ...contentEvidence(
-        source.path,
-        bytes.subarray(0, limit),
-        limit,
-        total,
-        limit,
-      ),
-      ...counted,
-    };
-  }
-  return;
 }

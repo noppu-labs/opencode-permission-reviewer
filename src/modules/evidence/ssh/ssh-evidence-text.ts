@@ -3,18 +3,14 @@
 import { evidenceJson } from "../../../utils/evidence-json.ts";
 import { recordOf, type SshCallEvidence } from "./ssh-call-evidence.ts";
 import { involvesPrivateKey, mayHoldPrivateKey } from "./ssh-private-key.ts";
-import {
-  markedRecordOf,
-  REDIRECTED_NOTE,
-  redirectedEntries,
-} from "./ssh-redirected-entries.ts";
+import { markedRecordOf, REDIRECTED_NOTE } from "./ssh-redirected-entries.ts";
 import { addRedirected, distinctSources } from "./ssh-redirected-stdin.ts";
 import type { StdinFileReader } from "./ssh-stdin-files.ts";
 
 /** Reads the redirected files into `calls` and gives the text of all: the
  *  records, a note and the redirected sources, and after them the number
- *  of redirections left out. The records stay whole: the rest gets only the
- *  room that they leave. */
+ *  of redirections left out. Those get only the room that the records leave,
+ *  so they never shorten a record. */
 export async function readRedirectedAndRender(
   calls: SshCallEvidence[],
   command: string,
@@ -38,7 +34,7 @@ export async function readRedirectedAndRender(
       (involvesPrivateKey(command, records) ||
         calls.some(({ stdin }) => mayHoldPrivateKey(stdin.piped))),
   });
-  const entries = calls.flatMap(redirectedEntries);
+  const entries = calls.flatMap(({ redirected }) => redirected);
   const text = bounded(
     entries.length === 0 ? base : evidenceJson([...marked, ...entries]),
     maxChars,

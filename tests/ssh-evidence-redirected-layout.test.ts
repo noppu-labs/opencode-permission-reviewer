@@ -191,8 +191,6 @@ describe("where the redirected files are listed", () => {
   );
 });
 
-// PEM_TRUNCATED redacts from a header to the end of the text when a
-// key-shaped run or an armor field starts within 256 characters of it.
 describe("the note between the records and the redirected files", () => {
   const isRedacted = (text: string): boolean =>
     new RegExp(PEM_TRUNCATED.source).test(text);

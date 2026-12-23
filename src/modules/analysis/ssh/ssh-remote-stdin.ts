@@ -17,14 +17,14 @@ import { isSshCommand, stdinRoute } from "./ssh-stdin-options.ts";
 import { passesStdin, runsStdin, segmentReader } from "./ssh-stdin-reader.ts";
 import { LITERAL_SSH_READING, readSshArguments } from "./ssh-value-options.ts";
 
-export interface SshStdinUse {
-  /** ssh sends its stdin to the far side. `undefined` when it is not known
-   *  to be the command: an operand, or behind a wrapper that is not known. */
-  reaches: boolean | undefined;
-  /** The far side runs it as code. `false` only where ssh is known to drop
-   *  it, `undefined` when the reading does not tell. */
-  runs: boolean | undefined;
-}
+/** `reaches`: ssh sends its stdin to the far side. `undefined` when it is not
+ *  known to be the command: an operand, or behind a wrapper that is not known.
+ *  `runs`: the far side runs it as code. `false` only where ssh is known to
+ *  drop it, `undefined` when the reading does not tell. */
+export type SshStdinUse =
+  | { reaches: true; runs: true | undefined }
+  | { reaches: false; runs: false }
+  | { reaches: undefined; runs: undefined };
 
 export function sshStdinUse(
   words: readonly string[],
@@ -58,7 +58,7 @@ function mayBeSplit(word: string): boolean {
 /** An empty command starts a login shell, which runs its stdin. A command
  *  string that holds more than one command (`sh -c 'a; b'`) is not looked
  *  into, and one too long to analyze in full gives `undefined`. */
-function remoteRunsStdin(remoteCommand: string): boolean | undefined {
+function remoteRunsStdin(remoteCommand: string): true | undefined {
   if (remoteCommand.trim() === "") return true;
   return withScanBudget(remoteCommand.length, () => {
     const { sanitizedCommand } = extractHeredocs(remoteCommand);
@@ -72,8 +72,9 @@ function remoteRunsStdin(remoteCommand: string): boolean | undefined {
   });
 }
 
-/** Whether each segment passes ssh's stdin on, for the main line and for the
- *  substitutions of its last command, which share that command's stdin. */
+/** The state after the last segment read: whether the main line passes ssh's
+ *  stdin on, whether its last command reads it, and whether the substitutions
+ *  of that command, which share its stdin, pass it on. */
 interface StdinFlow {
   passedOn: boolean;
   hostReads: boolean;
@@ -83,7 +84,7 @@ interface StdinFlow {
 function someCommandRunsStdin({
   parts,
   segmentHeads,
-}: Walked): boolean | undefined {
+}: Walked): true | undefined {
   const flow: StdinFlow = {
     passedOn: false,
     hostReads: false,

@@ -1,8 +1,15 @@
 // How the evidence lists what is redirected into the ssh calls: marks in the records, a note, and one entry for each source.
 
-import { stdinSignals } from "../files/evidence-signals.ts";
+import { analyzeScriptContent } from "../files/evidence-signals.ts";
 import { recordOf, type SshCallEvidence } from "./ssh-call-evidence.ts";
 import type { StdinEvidence } from "./ssh-stdin-source.ts";
+
+/** One redirected source as the evidence lists it. */
+export type RedirectedEntry = StdinEvidence & {
+  kind: "ssh-redirected-stdin";
+  call: number;
+  stdinSignals?: Record<string, unknown>;
+};
 
 /** Stands between the records and the redirected sources. The redaction of a
  *  private key looks for key text in the 256 characters after a header, and a
@@ -24,20 +31,13 @@ export function markedRecordOf(call: SshCallEvidence): Record<string, unknown> {
   };
 }
 
-/** The entries for what `addRedirected` gave a call. */
-export function redirectedEntries({
-  number,
-  redirected,
-}: SshCallEvidence): Record<string, unknown>[] {
-  return redirected.map((evidence) => entryOf(number, evidence));
-}
-
+/** The entry of `evidence`, with the signals of `text`. */
 export function entryOf(
   call: number,
   evidence: StdinEvidence,
-): Record<string, unknown> {
-  const signals =
-    evidence.path === undefined ? undefined : stdinSignals(evidence);
+  text: string = evidence.content ?? "",
+): RedirectedEntry {
+  const signals = text === "" ? undefined : analyzeScriptContent(text);
   return {
     kind: "ssh-redirected-stdin",
     call,
