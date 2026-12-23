@@ -6,7 +6,7 @@ import {
   enrichSshEvidence,
   type SshEnrichmentResult,
 } from "../src/modules/evidence/ssh/ssh-evidence.ts";
-import { request } from "./helpers.ts";
+import { request, type SshEvidenceEntry } from "./helpers.ts";
 
 const MAX = 4000;
 const joined = (...parts: string[]): string => parts.join("");
@@ -61,22 +61,11 @@ function enrich(command: string, max = MAX): Promise<SshEnrichmentResult> {
   );
 }
 
-interface Entry {
-  kind: string;
-  path?: string;
-  status?: string;
-  reason?: string;
-  size?: number;
-  content?: string;
-  [field: string]: unknown;
-}
-
-/** The redirected files that `text` lists. */
-function redirectedIn(text: string): Entry[] {
+function redirectedIn(text: string): SshEvidenceEntry[] {
   const json = text
     .slice("SSH_ANALYSIS\n".length)
     .replace(/\n<ssh_redirections_not_shown .*$/, "");
-  const entries: Entry[] = JSON.parse(json);
+  const entries: SshEvidenceEntry[] = JSON.parse(json);
   return entries.filter(({ kind }) => kind === "ssh-redirected-stdin");
 }
 

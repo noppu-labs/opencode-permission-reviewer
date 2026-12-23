@@ -84,8 +84,6 @@ function readStdinUse(
   const route = stdinRoute(words, start);
   if (route === "nowhere") return { reaches: false, runs: false };
   if (route === "address") return { reaches: true, runs: undefined };
-  if (EXPANSION.test(words[remoteCommand] ?? ""))
-    return { reaches: true, runs: true };
   const remote = words.slice(remoteCommand).join(" ");
   return { reaches: true, runs: remoteRunsStdin(remote, depth) };
 }

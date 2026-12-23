@@ -279,3 +279,18 @@ export function runtime(
     ctx: Object.assign(ctx, { auditRecords }),
   };
 }
+
+/** An entry of the ssh evidence, as the reviewer gets it. */
+export interface SshEvidenceEntry {
+  kind: string;
+  call?: number;
+  redirections?: number;
+  path?: string;
+  status?: string;
+  reason?: string;
+  size?: number;
+  content?: string;
+  stdin?: { content?: string };
+  stdinSignals?: unknown;
+  [field: string]: unknown;
+}
