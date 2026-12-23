@@ -1,5 +1,6 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { redactSecrets } from "../../../utils/redact.ts";
+import { newRemoteReads } from "../../analysis/ssh/ssh-remote-reads.ts";
 import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
 import { startDirectoryFor } from "../files/shell-workdir.ts";
@@ -74,6 +75,7 @@ export async function enrichSshEvidence(
   const scope: EvidenceScope = { directory, worktree, maxChars };
   const readFile = stdinFileReader(scope);
   const callAt = sshCalls(segments);
+  const reads = newRemoteReads();
   const calls: SshCallEvidence[] = [];
   const preflightDenials: string[] = [];
 
@@ -94,6 +96,7 @@ export async function enrichSshEvidence(
         parsed,
         piped,
         callAt.get(segmentIndex),
+        reads,
       ),
     );
   }

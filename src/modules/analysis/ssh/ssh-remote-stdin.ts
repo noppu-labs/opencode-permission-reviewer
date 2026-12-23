@@ -15,8 +15,13 @@ import { normalizeShellRedirections } from "../shell/shell-redirections.ts";
 import { isSubstitutionSegment } from "../shell/shell-substitution-lex.ts";
 import type { ShellSegment } from "../shell/shell-token.ts";
 import { quoteSubstitutions } from "./quoted-substitutions.ts";
-import { EXPANSION, endsExpansion, mayBeSplit } from "./ssh-expansions.ts";
-import { isSshCommand, stdinRoute } from "./ssh-stdin-options.ts";
+import { EXPANSION } from "./ssh-expansions.ts";
+import {
+  allowOneRead,
+  newRemoteReads,
+  type RemoteReads,
+} from "./ssh-remote-reads.ts";
+import { type SshStdinUse, stdinReach } from "./ssh-stdin-reach.ts";
 import {
   keepsStdin,
   passesStdin,
@@ -25,18 +30,7 @@ import {
 } from "./ssh-stdin-reader.ts";
 import { LITERAL_SSH_READING, readSshArguments } from "./ssh-value-options.ts";
 
-/** `reaches`: ssh sends its stdin to the far side. `undefined` when it is not
- *  known to get any: it may be an operand, or it follows a wrapper that is not
- *  known or that may keep stdin (`xargs`). `runs`: the far side runs it as code.
- *  `false` only where ssh is known to drop it, `undefined` when the reading does
- *  not tell. */
-export type SshStdinUse =
-  | { reaches: true; runs: true | undefined }
-  | { reaches: false; runs: false }
-  | { reaches: undefined; runs: undefined };
-
-/** How many ssh calls inside one another are read for expansions. Each level is
- *  lexed up to twice. */
+/** How many ssh calls inside one another are read for expansions. */
 const MAX_NESTED = 3;
 
 /** An expansion in the place of the destination may hold options, and then the
@@ -44,9 +38,10 @@ const MAX_NESTED = 3;
 export function sshStdinUse(
   words: readonly string[],
   sshIndex: number,
+  remotes: RemoteReads = allowOneRead(newRemoteReads(), words),
   depth = 0,
 ): SshStdinUse {
-  const use = readStdinUse(words, sshIndex, depth);
+  const use = readStdinUse(words, sshIndex, remotes, depth);
   if (use.reaches !== true || use.runs) return use;
   const { destination = words.length } = readSshArguments(
     words,
@@ -58,6 +53,7 @@ export function sshStdinUse(
   const other = readStdinUse(
     words.filter((_, at) => at !== destination),
     sshIndex,
+    remotes,
     depth,
   );
   return other.runs ? other : use;
@@ -66,26 +62,19 @@ export function sshStdinUse(
 function readStdinUse(
   words: readonly string[],
   sshIndex: number,
+  remotes: RemoteReads,
   depth: number,
 ): SshStdinUse {
-  if (!isSshCommand(words, sshIndex))
-    return { reaches: undefined, runs: undefined };
-  const start = sshIndex + 1;
-  const { remoteCommand = words.length } = readSshArguments(
-    words,
-    start,
-    LITERAL_SSH_READING,
-  );
-  if (
-    words.slice(start, remoteCommand).some(mayBeSplit) ||
-    words.slice(remoteCommand).some(endsExpansion)
-  )
-    return { reaches: true, runs: true };
-  const route = stdinRoute(words, start);
-  if (route === "nowhere") return { reaches: false, runs: false };
-  if (route === "address") return { reaches: true, runs: undefined };
-  const remote = words.slice(remoteCommand).join(" ");
-  return { reaches: true, runs: remoteRunsStdin(remote, depth) };
+  const { use, remote } = stdinReach(words, sshIndex);
+  if (remote === undefined) return use;
+  const key = `${depth} ${remote}`;
+  if (!remotes.known.has(key)) {
+    // It may run its stdin, like an expansion that is not known.
+    if (remote.length > remotes.left) return { reaches: true, runs: true };
+    remotes.left -= remote.length;
+    remotes.known.set(key, remoteRunsStdin(remote, remotes, depth));
+  }
+  return { reaches: true, runs: remotes.known.get(key) };
 }
 
 /** An empty command starts a login shell, which runs its stdin. A command
@@ -93,6 +82,7 @@ function readStdinUse(
  *  into, and one too long to analyze in full gives `undefined`. */
 function remoteRunsStdin(
   remoteCommand: string,
+  remotes: RemoteReads,
   depth: number,
 ): true | undefined {
   if (remoteCommand.trim() === "") return true;
@@ -104,7 +94,7 @@ function remoteRunsStdin(
     if (lex.truncated) return;
     const walked = newWalked();
     if (walkSegments(lex.segments, newAnalysisBudget(), walked)) return;
-    return someCommandRunsStdin(walked, depth);
+    return someCommandRunsStdin(walked, remotes, depth);
   });
 }
 
@@ -119,6 +109,7 @@ interface StdinFlow {
 
 function someCommandRunsStdin(
   { parts, segmentHeads }: Walked,
+  remotes: RemoteReads,
   depth: number,
 ): true | undefined {
   const flow: StdinFlow = {
@@ -133,7 +124,7 @@ function someCommandRunsStdin(
     // What a group reads is not followed: once another command feeds one,
     // nothing after it counts.
     if (!reads && isPiped(segment) && opensGroup(segment)) return;
-    if (reads && nestedSshRuns(segment, depth)) return true;
+    if (reads && nestedSshRuns(segment, remotes, depth)) return true;
     const reader = reads
       ? segmentReader(part, segmentHeads[index] ?? [])
       : undefined;
@@ -146,6 +137,7 @@ function someCommandRunsStdin(
 /** Whether `segment` is an ssh whose far side may run the stdin it is given. */
 function nestedSshRuns(
   { tokens, endedBy }: ShellSegment,
+  remotes: RemoteReads,
   depth: number,
 ): boolean {
   const { tokens: words, redirections } = normalizeShellRedirections(tokens);
@@ -154,7 +146,7 @@ function nestedSshRuns(
   if (sshIndex < 0 || endedBy === "&" || !keepsStdin(redirections))
     return false;
   return depth < MAX_NESTED
-    ? sshStdinUse(values, sshIndex, depth + 1).runs === true
+    ? sshStdinUse(values, sshIndex, remotes, depth + 1).runs === true
     : values.some((value) => /[$`]/.test(value));
 }
 
