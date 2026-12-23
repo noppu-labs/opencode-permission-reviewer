@@ -8,7 +8,7 @@ import {
   isSystemOneReviewerModel,
   isValidEscalationReviewer,
 } from "../src/modules/config/services/reviewer-model.ts";
-import { noModelReason } from "../src/modules/config/services/trusted-degradation.ts";
+import { noModelReason } from "../src/modules/config/services/startup-reasons.ts";
 
 describe("resolveConfig structured fields", () => {
   test("output keys keep their order, since the server hashes the serialized config", () => {

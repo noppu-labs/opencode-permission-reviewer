@@ -74,9 +74,12 @@ describe("config layer reads are bounded and fail visibly", () => {
     expect(config.configDegraded).toEqual([
       "global config file exists but could not be read",
     ]);
-    expect(warnings).toHaveLength(2);
+    expect(warnings).toHaveLength(3);
     expect(warnings[1]).toEndWith(
       "exists but could not be read (ENOTDIR); the layer was ignored",
+    );
+    expect(warnings[2]).toContain(
+      "global config file exists but could not be read; requests are not reviewed",
     );
   });
 

@@ -188,13 +188,20 @@ describe("trust hardening — universal rules and fail-closed trusted config", (
         defined(config.configDegraded, "configDegraded").join(" "),
       ).toContain("malformed");
 
-      // An LLM allow under a degraded config must not auto-approve.
+      // The model in force is not the file's, so no session opens for it.
       const client = new MockClient();
       const harness = runtime(client, config);
       const result = await harness.runtime.process(request());
       expect(result.kind).toBe("escalate");
-      expect(result.reason).toContain("degraded");
+      expect(result.reason).toContain("No model reviewed this request");
+      expect(result.reason).toContain("malformed");
+      expect(client.creates).toEqual([]);
+      expect(client.prompts).toEqual([]);
       expect(client.replies).toHaveLength(0);
+      expect(client.uiStatuses.at(-1)).toMatchObject({
+        model: "no model",
+        variant: "none",
+      });
     } finally {
       setGlobalConfigPathForTests(undefined);
       rmSync(dir, { recursive: true });
