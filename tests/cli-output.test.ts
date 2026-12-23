@@ -491,6 +491,61 @@ audit
       stderr: "Reviewer host connections outside loopback require HTTPS\n",
     });
   }, 30_000);
+
+  test("a connected run reports the host's provider without its key or URL path", async () => {
+    fresh();
+    const pasted = "PASTED_1f9c2b7d4ft8";
+    const provider = {
+      providerID: "omniroute",
+      baseURL: "https://gw.example.com/path-token/v1",
+      apiKeyEnv: pasted,
+    };
+    const replies: unknown[] = [
+      {
+        model: "omniroute/m",
+        settings: { variant: "high", systemOneProvider: provider },
+      },
+      { settings: { systemOneProvider: { ...provider, providerID: 5 } } },
+      { settings: { variant: "high" } },
+    ];
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => Response.json({ output: replies.shift() }),
+    });
+    const runtime = async (): Promise<unknown> => {
+      const { stdout } = await cli(
+        ["doctor", "--json", "--endpoint", `http://127.0.0.1:${server.port}`],
+        { env: { OPENCODE_PASSWORD: "synthetic" } },
+      );
+      expect(stdout).not.toContain(pasted);
+      expect(stdout).not.toContain("path-token");
+      return JSON.parse(stdout).host.runtime;
+    };
+    try {
+      expect(await runtime()).toEqual({
+        model: "omniroute/m",
+        settings: {
+          variant: "high",
+          systemOneProvider: {
+            providerID: "omniroute",
+            modelIDs: null,
+            baseURLOrigin: "https://gw.example.com",
+            baseURLSource: "systemOneProvider.baseURL",
+            apiKeyEnv: "PAST…",
+            keySource: "apiKeyEnv",
+            allowInsecureHTTP: false,
+          },
+        },
+      });
+      expect(await runtime()).toEqual({
+        settings: { systemOneProvider: "not shown: not a valid provider" },
+      });
+      expect(await runtime()).toEqual({ settings: { variant: "high" } });
+    } finally {
+      await server.stop(true);
+    }
+  }, 30_000);
 });
 
 describe("config print-effective output", () => {

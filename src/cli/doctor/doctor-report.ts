@@ -2,7 +2,9 @@
 import { BRAKE_RULES } from "../../kernel/emergency-brake-settings.ts";
 import type { ReviewerConfig } from "../../kernel/reviewer-config.ts";
 import type { SourceInfo } from "../../modules/config/controllers/config-sources.ts";
+import { resolveSystemOneProvider } from "../../modules/config/models/system-one-provider-config.ts";
 import { shownKeyVariable } from "../../modules/config/services/provider-loosening.ts";
+import { isRecord } from "../../utils/is-record.ts";
 
 /** The base URL's origin only, never its path; never a key. */
 export interface DoctorSystemOneProvider {
@@ -36,6 +38,23 @@ export function doctorSystemOneProvider(
       ? "apiKeyEnv"
       : "host provider settings (read at review time)",
     allowInsecureHTTP: provider.allowInsecureHTTP ?? false,
+  };
+}
+
+/** The status a running host reports, with its provider settings in the report's
+ *  own shape: the host sends the stored values. */
+export function doctorRuntime(status: unknown): unknown {
+  if (!isRecord(status) || !isRecord(status.settings)) return status ?? null;
+  const { systemOneProvider } = status.settings;
+  if (systemOneProvider === undefined) return status;
+  return {
+    ...status,
+    settings: {
+      ...status.settings,
+      systemOneProvider:
+        doctorSystemOneProvider(resolveSystemOneProvider(systemOneProvider)) ??
+        "not shown: not a valid provider",
+    },
   };
 }
 

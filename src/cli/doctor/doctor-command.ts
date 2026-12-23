@@ -13,6 +13,7 @@ import { probeOpencodeVersion } from "../init/init-host-version.ts";
 import { checkWritable, connectedStatus } from "./doctor-probes.ts";
 import {
   type DoctorReport,
+  doctorRuntime,
   doctorSystemOneProvider,
   printDoctorHuman,
 } from "./doctor-report.ts";
@@ -72,7 +73,7 @@ async function buildReport(
       binaryVersion: binary
         ? ((await probeOpencodeVersion(binary)) ?? null)
         : null,
-      runtime: connected ?? null,
+      runtime: doctorRuntime(connected),
     },
     version: {
       package: pkg.version,

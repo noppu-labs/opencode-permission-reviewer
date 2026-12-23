@@ -17,20 +17,30 @@ export function keyShapedName(name: string): boolean {
   );
 }
 
-const NAME_IN_CAPITALS = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
-/** Only short words and numbers may follow: anything else may be a key. */
-const KEY_WORD =
-  /_(?:API)?(?:KEY|TOKEN|SECRET|PAT)S?\d{0,2}(?:_(?:[A-Z]{1,10}\d{0,2}|\d{1,2}))*$/;
+const KEY_WORD = /^(?:API)?(?:KEY|TOKEN|SECRET|PAT)S?\d{0,2}$/;
+const WORD_BEFORE = /^(?:[A-Z]{1,14}\d{0,2}|[A-Z\d]{1,3})$/;
+const WORD_AFTER =
+  /^(?:[A-Z]{1,6}\d{0,2}|\d{1,4}|DEFAULT|DEVELOPMENT|PERSONAL|PRIMARY|PRODUCTION|SECONDARY|STAGING|TESTING)$/;
 
-/** `apiKeyEnv` may hold a pasted key, so a message shows it whole only when it
- *  is plainly a name. */
-export function shownKeyVariable(name: string): string {
-  if (
-    NAME_IN_CAPITALS.test(name) &&
-    KEY_WORD.test(name) &&
+/** Capitals with a word such as KEY or TOKEN: at most five words before it and
+ *  two after it. Longer or mixed parts may be a key. */
+function isPlainName(name: string): boolean {
+  const words = name.split("_");
+  const key = words.map((word) => KEY_WORD.test(word)).lastIndexOf(true);
+  return (
+    key > 0 &&
+    key <= 5 &&
+    words.length - key <= 3 &&
+    words.slice(0, key).every((word) => WORD_BEFORE.test(word)) &&
+    words.slice(key + 1).every((word) => WORD_AFTER.test(word)) &&
     !keyShapedName(name)
-  )
-    return name;
+  );
+}
+
+/** `apiKeyEnv` may hold a pasted key, so this returns it whole only when it is
+ *  plainly a name. */
+export function shownKeyVariable(name: string): string {
+  if (isPlainName(name)) return name;
   return name.length < 16 ? "name not shown" : `${name.slice(0, 4)}…`;
 }
 
