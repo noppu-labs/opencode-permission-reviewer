@@ -322,10 +322,64 @@ describe("files that the global config lists", () => {
     }
   });
 
-  test("a list that cannot be read keeps the question", () => {
-    for (const text of ['{ "plugin": [', '{ "plugin": ["{env:X}/a.js"] }']) {
-      listed(text);
+  // In each of these the name of the edited file decides.
+  test.each([
+    ["a list that cannot be read", '{ "plugin": ['],
+    ["an entry from a variable", '{ "plugin": ["{env:X}/a.js"] }'],
+    [
+      "a text taken from a file",
+      '{ "agent": { "build": { "prompt": "{file:~/dot/p.md}" } } }',
+    ],
+    [
+      "an escaped one",
+      '{ "agent": { "build": { "prompt": "\\u007bfile:~/dot/p.md}" } } }',
+    ],
+    // OpenCode looks for these from each session's directory upward.
+    [
+      "a relative instruction",
+      '{ "instructions": ["stow/.config/opencode/rules.md"] }',
+    ],
+    ["a relative pattern", '{ "instructions": ["**/rules.md"] }'],
+    // npm links the directory of such a package.
+    ["a package at a path", '{ "plugin": ["plug@file:/home/me/plug"] }'],
+    ["the same without a name", '{ "plugin": ["file:../plug"] }'],
+    ["the same without file:", '{ "plugin": ["@me/plug@../plug"] }'],
+    ["a linked package", '{ "plugin": [["plug@link:~/plug", {}]] }'],
+  ])("%s keeps the question", (_, text) => {
+    listed(text);
+    expect(asks(v1Edit(plugin()))).toBe(true);
+    expect(asks(v1Edit(rules()))).toBe(true);
+    expect(asks(v1Edit(join(project, "src/a.ts")))).toBe(false);
+  });
+
+  test.each([
+    '{ "plugin": ["@me/plug@^1.0.0", "github:me/plug"] }',
+    '{ "instructions": ["https://example.com/rules.md"] }',
+    '{ "provider": { "x": { "apiKey": "{env:KEY}" } } }',
+  ])("%s names no local file", (text) => {
+    listed(text);
+    expect(asks(v1Edit(plugin()))).toBe(false);
+    expect(asks(v1Edit(rules()))).toBe(false);
+  });
+
+  test("a path under any other key keeps the question", () => {
+    const command = ["node", plugin()];
+    listed(JSON.stringify({ mcp: { x: { type: "local", command } } }));
+    expect(asks(v1Edit(plugin()))).toBe(true);
+    expect(asks(v1Edit(rules()))).toBe(false);
+  });
+
+  test("the config that a variable holds is read too", () => {
+    const before = process.env.OPENCODE_CONFIG_CONTENT;
+    process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({
+      plugin: ["./plug"],
+    });
+    try {
       expect(asks(v1Edit(plugin()))).toBe(true);
+      expect(asks(v1Edit(rules()))).toBe(false);
+    } finally {
+      if (before === undefined) delete process.env.OPENCODE_CONFIG_CONTENT;
+      else process.env.OPENCODE_CONFIG_CONTENT = before;
     }
   });
 });

@@ -35,7 +35,7 @@ export function namedPlaces(
   const stated = [OPENCODE_CONFIG, OPENCODE_CONFIG_DIR].filter(
     (path): path is string => path !== undefined && isAbsolute(path),
   );
-  const listed = listedPlaces([...targets, ...stated]);
+  const listed = listedPlaces([...targets, ...stated], directories[0]);
   if (listed === undefined) return undefined;
   const projects = directories.filter((path) => isAbsolute(path));
   const places = [...projects.map(projectConfigPath), ...stated, ...listed];

@@ -1,18 +1,24 @@
-// The local files that OpenCode's global config lists as plugins or instructions, which a reviewer session loads too.
+// The local files that OpenCode's global config names, such as plugins and instructions, which a reviewer session loads too.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { hasErrorCode } from "../../../utils/errno.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
 import { parseJsoncStrict } from "../../config/services/jsonc.ts";
 import { expandHome } from "./protected-config-targets.ts";
 
 const CONFIG_FILE = /^(?:opencode\.jsonc?|config\.json)$/;
 const CONFIG_NAMES = ["opencode.json", "opencode.jsonc", "config.json"];
-const PLUGIN_KEYS = ["plugin", "plugins"];
+const FULL_PATH = /^(?:\/|~\/|file:\/\/)/;
+const WRITTEN_PATH = /^(?:\.{0,2}\/|~\/|file:\/\/)/;
 /** OpenCode puts another text in place of these when it reads the config. */
-const FILLED_IN = /\{(?:env|file):/;
+const FROM_VARIABLE = "{env:";
+const FROM_FILE = "{file:";
+/** A package that npm takes from a path: `a@file:…`, `file:…`, `a@../b`. */
+const LOCAL_PACKAGE =
+  /(?:^|@)(?:git\+)?(?:file|link|portal|workspace):|@[~.]{0,2}\//;
 const PATTERN_SEGMENT = /[*?[{]/;
 
 /** Every text in `value`, at any depth. */
@@ -46,15 +52,39 @@ function packageOf(path: string): string {
   return start;
 }
 
+/** Whether the text alone does not show which file a plugin entry names. */
+const isUnclearPlugin = (entry: string): boolean =>
+  entry.includes(FROM_VARIABLE) ||
+  (!WRITTEN_PATH.test(entry) && LOCAL_PACKAGE.test(entry));
+
+/** The same for an instruction. OpenCode looks for a relative one from the
+ *  directory of each session upward. */
+const isUnclearInstruction = (entry: string): boolean =>
+  entry.includes(FROM_VARIABLE) || !FULL_PATH.test(entry);
+
+/** The places that the config `text`, a file in `directory`, names. Throws
+ *  when they cannot be told. */
 function placesIn(text: string, directory: string): string[] {
-  const config = parseJsoncStrict(text);
-  const plugins = textsIn(PLUGIN_KEYS.map((key) => config[key]));
-  const instructions = textsIn(config.instructions);
-  if ([...plugins, ...instructions].some((entry) => FILLED_IN.test(entry)))
-    throw new Error("an entry is filled in when OpenCode reads it");
+  const { plugin, plugins, instructions, ...others } = parseJsoncStrict(text);
+  const packages = textsIn([plugin, plugins]);
+  const rules = textsIn(instructions).filter(
+    (entry) => !/^https?:/.test(entry),
+  );
+  const rest = textsIn(others);
+  const isFilledIn = [text, ...packages, ...rules, ...rest].some((entry) =>
+    entry.includes(FROM_FILE),
+  );
+  if (
+    isFilledIn ||
+    packages.some(isUnclearPlugin) ||
+    rules.some(isUnclearInstruction)
+  )
+    throw new Error("the config does not show which files it names");
   return [
-    ...plugins.map((entry) => packageOf(pathOf(entry, directory))),
-    ...instructions.map((entry) => pathOf(entry, directory)),
+    ...packages.map((entry) => packageOf(pathOf(entry, directory))),
+    ...[...rules, ...rest.filter((entry) => WRITTEN_PATH.test(entry))].map(
+      (entry) => pathOf(entry, directory),
+    ),
   ];
 }
 
@@ -62,25 +92,31 @@ function readIfPresent(path: string): string | undefined {
   try {
     return readFileSync(path, "utf8");
   } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
-    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+    if (hasErrorCode(error, "ENOENT") || hasErrorCode(error, "ENOTDIR"))
+      return undefined;
     throw error;
   }
 }
 
-/** What the config files among `places`, or in a directory among them, list.
- *  Undefined when one of them cannot be read. */
-export function listedPlaces(places: readonly string[]): string[] | undefined {
+/** What the config files among `places`, or in a directory among them, name,
+ *  and what the config that a variable holds names, as if it were a file in
+ *  `session`. Undefined when one of them cannot be read or does not show it. */
+export function listedPlaces(
+  places: readonly string[],
+  session = "/",
+): string[] | undefined {
   const files = places.flatMap((path) =>
     CONFIG_FILE.test(basename(path))
       ? [path]
       : CONFIG_NAMES.map((name) => join(path, name)),
   );
+  const held = process.env.OPENCODE_CONFIG_CONTENT ?? "";
   try {
-    return [...new Set(files)].flatMap((file) => {
+    const listed = [...new Set(files)].flatMap((file) => {
       const text = readIfPresent(file);
       return text === undefined ? [] : placesIn(text, dirname(file));
     });
+    return held === "" ? listed : [...listed, ...placesIn(held, session)];
   } catch {
     return undefined;
   }

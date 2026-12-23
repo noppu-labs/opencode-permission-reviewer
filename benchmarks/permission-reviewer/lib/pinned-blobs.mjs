@@ -111,7 +111,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-writes.ts":
     "93dcdaa5dd06302d8d6ed617943ff04a4f1bfea1",
   "src/modules/review/services/protected-config-edits.ts":
-    "0c9559e9aa9a50d6c31f4a0110f542643e301f9a",
+    "e070689d8201eb6cdee8c4d1bfc920472c1c0814",
   "src/modules/review/services/protected-config-links.ts":
     "35654f8afd37d127ac2971b779eea3ee3f314562",
   "src/modules/review/services/protected-config-targets.ts":
@@ -149,7 +149,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/reads/shell-names.ts":
     "8eb1686bbcc8773f44fdef13860bc1fe5608f1e2",
   "src/modules/review/services/protected-config-listed.ts":
-    "6d4c720ee5cc4a84b94b87c6822de733bf092216",
+    "2ec79ede89bfc25b244e79f7c19471c682030d0b",
   "src/modules/review/services/shell-lead-reach.ts":
     "750738f280fe37b7eb36527b661d9a1874b216d6",
   "src/modules/review/services/protected-config-plain-reach.ts":
