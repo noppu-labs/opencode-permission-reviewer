@@ -55,8 +55,8 @@ request instead. A broken TUI transport never changes the safety decision.
 Reviewer config that cannot take effect, such as `systemOneEscalation: "reasoning-first"` without an
 `escalationReviewer`, raises one toast per entry per TUI session and keeps a line in the sidebar,
 for example `⚠ reviewer: reasoning-first inactive (no escalationReviewer)`. A degraded config raises
-an error toast and an `✕` line, since automatic approval stays off until it is fixed. With several
-warnings the line shows the count and the first; `doctor` lists them all. A healthy config shows no
+an error toast and an `✕` line, since automatic approval stays off until it is fixed and, for some
+problems from startup, OpenCode is restarted. With several warnings the line shows the count and the first; `doctor` lists them all. A healthy config shows no
 line. V2 reads these lists from the reviewer's `status` RPC each time the TUI connects or the
 directory changes, so they appear before the first review. V1 reads them from each review status, so
 they first appear when a review starts.

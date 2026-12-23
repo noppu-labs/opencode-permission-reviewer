@@ -385,24 +385,28 @@ own timeout. V1 loads everything at startup.
   OpenCode: until then no model reviews, and requests go to you or are denied with
   `escalationMode: "deny"`. `doctor` loads the file afresh, so it does not list this reason. No
   restart is needed if you remove `model` or set it to the default, because the default is what
-  OpenCode loaded. In a session that started with an invalid `model`, no model reviews either if the
-  global config file is later broken or deleted, until it is readable again.
+  OpenCode loaded. If OpenCode started with an invalid `model`, deleting the global config file does
+  not count as removing the setting: no model reviews until a readable file asks for the loaded model,
+  or OpenCode restarts.
 - `policyRules`, `escalationReviewer` and `systemOneProvider` are read at startup too. If one was
-  invalid when OpenCode started, or a rule had an unrecognised key, automatic approval stays off until
-  you correct it and restart OpenCode. Reviews go on. No restart is needed if the file now gives the
-  value OpenCode is running with, for example after you remove the invalid setting or only the invalid
-  rule.
+  invalid in the global file when OpenCode started, or a rule there had an unrecognised key, automatic
+  approval stays off until you correct it and restart OpenCode. Reviews go on. No restart is needed if
+  the file now gives the value OpenCode is running with, for example after you remove an invalid
+  `escalationReviewer` or only the rules that were dropped. A `deny`, `manual` or `review` rule with an
+  unrecognised key was loaded, so removing it needs a restart.
 - While the global config file is malformed or unreadable, no model reviews. If it was fine when
   OpenCode started, reviews resume at the next request after you fix it. If it was already broken at
   startup, OpenCode runs on defaults: after you fix or delete it, no model reviews until you restart
   OpenCode. A readable file needs no restart while every startup value is the one OpenCode loaded.
-  Startup values in the project file count as well.
+  Startup values in the project file count as well. If the project file is then broken or deleted,
+  that alone does not bring the restart back: reviews go on, without automatic approval, for as long as
+  the global file holds the same.
 - After a startup with one of these problems, a later edit can bring the restart back: one that gives
   the setting a value that is not loaded, or, if the file was unusable, one that changes any startup
   value in the global or project file.
-- One degraded entry asks for the restart and names what was wrong at startup. A value that
-  becomes invalid while OpenCode runs, and is then corrected, needs no restart, because the startup
-  value stayed in use.
+- One degraded entry asks for the restart and names the startup problems that still wait for it. A
+  value that becomes invalid while OpenCode runs, and is then corrected, needs no restart, because the
+  startup value stayed in use.
 - Removing a key from a readable file returns it to the default.
 - On V2 the `status` RPC reports the live `configDegraded` and the live hash. `configWarnings`,
   `model` and `variant` are those of startup, except that while no model may review they are
@@ -428,7 +432,8 @@ A config file that exists but cannot be honored fails closed on the trusted side
 marks the run as degraded:
 
 - A malformed or unreadable global config. No model reviews a request then, as with an invalid
-  `model` below. A running V2 session that meets this after an edit keeps its last good live settings
+  `model` below. If the file was already broken at startup, an `escalationMode: "deny"` in it is not in
+  force, so requests go to you. A running V2 session that meets this after an edit keeps its last good live settings
   (see [Live reload](#live-reload-v2)) and stays degraded until the file is fixed. V1 reads the file
   at startup only, so a later edit has no effect until you restart OpenCode.
 - Trusted `policyRules` dropped by validation, or with an
@@ -446,10 +451,10 @@ marks the run as degraded:
   when the provider has no `modelIDs` or its `modelIDs` list that model.
 
 In a degraded run, reviews still run (except with an invalid `model` or an unusable global config
-file), but automatic approval stays off and everything escalates until the file is fixed. If OpenCode
-started with the file unusable, or with an invalid `model`, `policyRules`, `escalationReviewer` or
-`systemOneProvider`, restart it as well (see [Live reload](#live-reload-v2) for when V2 needs no
-restart; V1 always does). The plugin reports the degradation on stderr, and `doctor` lists each reason
+file), but automatic approval stays off and everything escalates until the file is fixed. On V1,
+restart OpenCode after every fix. On V2, restart it if it started with the file unusable, or with an
+invalid `model`, `policyRules`, `escalationReviewer` or `systemOneProvider`;
+[Live reload](#live-reload-v2) says when that is not needed. The plugin reports the degradation on stderr, and `doctor` lists each reason
 under `degraded:`. The restart reason is the exception: on V2 it appears in the `status` RPC and in
 the reason of each request that it keeps from being reviewed or approved.
 
@@ -518,7 +523,7 @@ A `when` condition drops the whole rule if it has an unknown key (a typo), a
 `false` flag, or is an empty object. This keeps a typo inside `when` from turning the rule into a
 universal match. It does not cover the name `when` itself: if that is misspelled, a `deny`, `manual` or
 `review` rule matches every request, as before. In the global config or trusted inline options,
-automatic approval is off until it is fixed.
+automatic approval is off until it is fixed and, if OpenCode started with it, OpenCode is restarted.
 
 To write a catch-all rule, spell it explicitly: omit `when` entirely, or use
 `"when": { "always": true }`, which is valid only on its own. A catch-all from the trusted global

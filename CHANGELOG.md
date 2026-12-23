@@ -50,8 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rejected. The list has at most 2,000 characters, and only with a redirected file the total evidence
   limit grows by as much.
 - While the global config file is malformed or unreadable, no model reviews: requests that the
-  emergency brake and policy rules do not decide go to you, or are denied with
-  `escalationMode: "deny"`. Before, the default model or the one loaded at startup still reviewed them.
+  emergency brake and policy rules do not decide go to you, or are denied if `escalationMode: "deny"`
+  is in force. A global file that is broken at startup cannot set it. Before, the default model or the
+  one loaded at startup still reviewed them.
   If the file breaks while OpenCode V2 runs, reviews resume once it is fixed. If it was broken at
   startup, restart OpenCode after you fix it, unless its startup settings are the ones already in use.
 
@@ -109,9 +110,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `systemOneProvider` was invalid at startup, or the global config file was unusable then. Before, it
   came back as soon as the file was fixed, although these settings are read only at startup. No
   restart is needed when the file asks for what OpenCode is already running with, for example after
-  you remove the invalid setting.
-- When a degraded config blocks an approval, the request reason now says when OpenCode has to be
-  restarted. The warning on stderr for an unusable global config file says that no model reviews.
+  you remove an invalid `escalationReviewer`.
+- When a degraded config blocks an approval, the request reason and the warning on stderr now say when
+  OpenCode has to be restarted. The warning for an unusable global config file says that no model
+  reviews.
 
 ## [3.11.0] - 2026-12-22
 
