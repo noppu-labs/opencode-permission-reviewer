@@ -100,8 +100,9 @@ export const withUserAgent =
 const REDIRECT_ERROR =
   "System One endpoint answered with a redirect; redirects are not followed";
 
-/** Sends with `redirect: "manual"` and fails on a redirect answer, so a
- *  `Location` is never requested. */
+/** Sends with `redirect: "manual"` and turns a redirect answer into a
+ *  non-retryable HTTP error, so a `Location` is never requested and the SDK
+ *  does not retry it as a connection failure. */
 export const withoutRedirects =
   (fetchImpl: Fetch | undefined): Fetch =>
   async (input: string, init?: RequestInit): Promise<Response> => {
@@ -114,7 +115,11 @@ export const withoutRedirects =
       (response.status >= 300 && response.status <= 399)
     ) {
       await response.body?.cancel().catch(() => {});
-      throw new Error(REDIRECT_ERROR);
+      const status =
+        response.status >= 300 && response.status <= 399
+          ? response.status
+          : 302;
+      return Response.json({ error: { message: REDIRECT_ERROR } }, { status });
     }
     return response;
   };

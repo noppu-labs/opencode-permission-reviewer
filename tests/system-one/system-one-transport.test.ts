@@ -171,13 +171,13 @@ describe("System One reviewer", () => {
         calls++;
         return Response.json(
           { error: { message: "Upstream temporarily unavailable" } },
-          { status: 503 },
+          { status: 503, headers: { "retry-after-ms": "0" } },
         );
       });
       const result = await reviewOnce(
         new SystemOneReviewerBackend(config, undefined, undefined, failed),
       );
-      expect(calls).toBe(3);
+      expect(calls).toBe(4);
       expect(result.kind).toBe("deny");
       expect(result.decisionSource).toBe("failure-safe");
 
@@ -199,6 +199,146 @@ describe("System One reviewer", () => {
         ),
       ).rejects.toMatchObject({ status: 401 });
       expect(calls).toBe(1);
+    });
+  }, 10_000);
+
+  test("retries transient HTTP failures and recovers", async () => {
+    await withSyntheticCommandCodeKey(async () => {
+      const config = resolveConfig({ model: "commandcode/typesafe/jev" });
+      const state = {
+        trustedPolicy: { reviewer: "policy", tenant: "tenant" },
+        untrustedEvidence: "synthetic evidence",
+      };
+      for (const status of [408, 429, 500, 502, 504]) {
+        let calls = 0;
+        const invoke = createSystemOneInvoker(config, async () => {
+          calls++;
+          return calls === 1
+            ? Response.json(
+                { error: { message: `Transient HTTP ${status}` } },
+                { status, headers: { "retry-after-ms": "0" } },
+              )
+            : Response.json({ ...response(), model: "typesafe/jev" });
+        });
+        const raw = await invoke(state, new AbortController().signal);
+        expect(calls).toBe(2);
+        expect(parseSystemOneReview(raw, config)?.decision.outcome).toBe(
+          "allow",
+        );
+      }
+    });
+  });
+
+  test("does not retry permanent HTTP failures", async () => {
+    await withSyntheticCommandCodeKey(async () => {
+      const config = resolveConfig({ model: "commandcode/typesafe/jev" });
+      const state = {
+        trustedPolicy: { reviewer: "policy", tenant: "tenant" },
+        untrustedEvidence: "synthetic evidence",
+      };
+      for (const status of [400, 401, 403, 404, 409, 422, 501]) {
+        let calls = 0;
+        const invoke = createSystemOneInvoker(config, async () => {
+          calls++;
+          return Response.json(
+            { error: { message: `Permanent HTTP ${status}` } },
+            { status },
+          );
+        });
+        await expect(
+          invoke(state, new AbortController().signal),
+        ).rejects.toMatchObject({ status });
+        expect(calls).toBe(1);
+      }
+    });
+  });
+
+  test("honors Retry-After on a rate limit before retrying", async () => {
+    await withSyntheticCommandCodeKey(async () => {
+      const config = resolveConfig({ model: "commandcode/typesafe/jev" });
+      let calls = 0;
+      const invoke = createSystemOneInvoker(config, async () => {
+        calls++;
+        return calls === 1
+          ? Response.json(
+              { error: { message: "Rate limit exceeded" } },
+              { status: 429, headers: { "Retry-After": "1" } },
+            )
+          : Response.json({ ...response(), model: "typesafe/jev" });
+      });
+      const started = performance.now();
+      const raw = await invoke(
+        {
+          trustedPolicy: { reviewer: "policy", tenant: "tenant" },
+          untrustedEvidence: "synthetic evidence",
+        },
+        new AbortController().signal,
+      );
+      expect(calls).toBe(2);
+      expect(performance.now() - started).toBeGreaterThanOrEqual(900);
+      expect(parseSystemOneReview(raw, config)?.decision.outcome).toBe("allow");
+    });
+  }, 10_000);
+
+  test("uses exponential backoff between retries", async () => {
+    await withSyntheticCommandCodeKey(async () => {
+      const config = resolveConfig({ model: "commandcode/typesafe/jev" });
+      const times: number[] = [];
+      const invoke = createSystemOneInvoker(config, async () => {
+        times.push(performance.now());
+        return times.length < 4
+          ? Response.json(
+              { error: { message: "Transient HTTP 503" } },
+              { status: 503 },
+            )
+          : Response.json({ ...response(), model: "typesafe/jev" });
+      });
+      const raw = await invoke(
+        {
+          trustedPolicy: { reviewer: "policy", tenant: "tenant" },
+          untrustedEvidence: "synthetic evidence",
+        },
+        new AbortController().signal,
+      );
+      const [first, second, third, fourth] = times;
+      if (
+        first === undefined ||
+        second === undefined ||
+        third === undefined ||
+        fourth === undefined
+      ) {
+        throw new Error("expected four attempts");
+      }
+      const firstGap = second - first;
+      const secondGap = third - second;
+      const thirdGap = fourth - third;
+      expect(firstGap).toBeGreaterThanOrEqual(350);
+      expect(secondGap).toBeGreaterThanOrEqual(700);
+      expect(thirdGap).toBeGreaterThanOrEqual(1400);
+      expect(secondGap).toBeGreaterThan(firstGap);
+      expect(thirdGap).toBeGreaterThan(secondGap);
+      expect(parseSystemOneReview(raw, config)?.decision.outcome).toBe("allow");
+    });
+  }, 10_000);
+
+  test("retries a connection failure and succeeds when the network recovers", async () => {
+    await withSyntheticCommandCodeKey(async () => {
+      const config = resolveConfig({ model: "commandcode/typesafe/jev" });
+      let calls = 0;
+      const invoke = createSystemOneInvoker(config, async () => {
+        calls++;
+        if (calls === 1) throw new TypeError("fetch failed");
+        return Response.json({ ...response(), model: "typesafe/jev" });
+      });
+      const raw = await invoke(
+        {
+          trustedPolicy: { reviewer: "policy", tenant: "tenant" },
+          untrustedEvidence: "synthetic evidence",
+        },
+        new AbortController().signal,
+      );
+      expect(calls).toBe(2);
+      expect(parseSystemOneReview(raw, config)?.decision.outcome).toBe("allow");
     });
   }, 10_000);
 
@@ -483,19 +623,31 @@ describe("generic System One provider transport", () => {
   });
 
   test("the key never appears in error text, for a body echo, a redirect Location and a thrown transport error", async () => {
-    const answers: Array<() => Response | Promise<Response>> = [
-      (): Response =>
-        Response.json({ error: `bad key ${KEY}` }, { status: 401 }),
-      (): Response =>
-        new Response(null, {
-          status: 307,
-          headers: { Location: `https://evil.example.com/steal?k=${KEY}` },
-        }),
-      (): Response => {
-        throw new Error(`socket closed while sending ${KEY}`);
+    const answers: Array<{
+      answer: () => Response | Promise<Response>;
+      calls: number;
+    }> = [
+      {
+        answer: (): Response =>
+          Response.json({ error: `bad key ${KEY}` }, { status: 401 }),
+        calls: 1,
+      },
+      {
+        answer: (): Response =>
+          new Response(null, {
+            status: 307,
+            headers: { Location: `https://evil.example.com/steal?k=${KEY}` },
+          }),
+        calls: 1,
+      },
+      {
+        answer: (): Response => {
+          throw new Error(`socket closed while sending ${KEY}`);
+        },
+        calls: 4,
       },
     ];
-    for (const answer of answers) {
+    for (const { answer, calls: expectedCalls } of answers) {
       const { calls, fetchImpl } = recorder(answer);
       const error = await failure(
         createSystemOneInvoker(gateway(), fetchImpl)(state, signal),
@@ -503,7 +655,7 @@ describe("generic System One provider transport", () => {
       const text = surfacedText(error);
       expect(text).not.toContain(KEY);
       expect(text).not.toContain("evil.example.com");
-      expect(calls).toHaveLength(1);
+      expect(calls).toHaveLength(expectedCalls);
     }
   });
 

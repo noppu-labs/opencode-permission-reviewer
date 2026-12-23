@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- System One requests retry transient failures with exponential backoff and jitter: connection
+  failures, timeouts, and HTTP 408, 429, 500, 502, 503 and 504. `Retry-After` is honored up to 60
+  seconds. Other HTTP errors, such as 400, 401, 403, 404, 409, 422 and 501, are not retried. The
+  reviewer timeout bounds the whole call, retries included.
 - The README opens with a link to a [demo video](https://youtu.be/LaF6-S0e88c), and "How it works" shows
   screenshots of real sessions. The hand-off progress image is now only in the
   [TUI guide](docs/TUI.md#progress-strip-v2).

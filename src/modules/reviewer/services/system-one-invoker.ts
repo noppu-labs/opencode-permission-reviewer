@@ -54,14 +54,18 @@ export function systemOneState(
   };
 }
 
+// Retry only failures that can recover: request timeouts, rate limits and
+// transient gateway or server errors, plus connection failures and timeouts.
+// The SDK applies exponential backoff with jitter and honors Retry-After.
 const SYSTEM_ONE_RETRY = {
-  maxRetries: 2,
-  backoffInitialMs: 400,
-  backoffMaxMs: 800,
-  httpStatuses: new Set([503]),
-  respectRetryAfter: false,
-  apiConnectionError: false,
-  apiTimeoutError: false,
+  maxRetries: 3,
+  backoffInitialMs: 500,
+  backoffMaxMs: 5000,
+  httpStatuses: new Set([408, 429, 500, 502, 503, 504]),
+  respectRetryAfter: true,
+  maxRetryAfterMs: 60000,
+  apiConnectionError: true,
+  apiTimeoutError: true,
 };
 
 function buildClient(
