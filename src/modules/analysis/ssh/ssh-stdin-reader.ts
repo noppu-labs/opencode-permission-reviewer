@@ -25,10 +25,10 @@ export type StdinReader = readonly ShellToken[] | "shell";
 type CommandParts = Omit<SegmentFeedParts, "segment">;
 
 /** How many levels of `docker exec`, `su` and the like are followed. */
-export const MAX_INSIDE = 8;
+const MAX_INSIDE = 8;
 
 /** The command that `command` starts in a container or as another user. */
-export function commandInside(
+function commandInside(
   command: readonly ShellToken[],
 ): readonly ShellToken[] | undefined {
   return containerCommand(command) ?? suCommand(command);

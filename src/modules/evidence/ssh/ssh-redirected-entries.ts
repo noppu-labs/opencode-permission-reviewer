@@ -1,10 +1,8 @@
 // How the evidence lists what is redirected into the ssh calls: marks in the records, a note, and one entry for each source.
 
-import { analyzeScriptContent } from "../files/evidence-signals.ts";
 import { recordOf, type SshCallEvidence } from "./ssh-call-evidence.ts";
 import type { StdinEvidence } from "./ssh-stdin-source.ts";
 
-/** One redirected source as the evidence lists it. */
 export type RedirectedEntry = StdinEvidence & {
   kind: "ssh-redirected-stdin";
   call: number;
@@ -19,6 +17,26 @@ export const REDIRECTED_NOTE = {
   text: "The entries below are the inputs that the command redirects into the ssh calls above. The number in call is the one in the record of that ssh, where stdin holds only what a pipe gives it. Which of them ssh gets depends on the shell: bash and sh use the last redirection, and zsh sends the pipe and then every redirection.",
 } as const;
 
+/** The note for `calls`. Text is not listed, so the note says where that is the
+ *  redirection that bash uses. */
+export function noteFor(calls: readonly SshCallEvidence[]): {
+  kind: "note";
+  text: string;
+} {
+  const endInText = calls.filter(
+    ({ isCommand, stdinFrom }) =>
+      isCommand &&
+      stdinFrom.at(-1)?.kind === "text" &&
+      stdinFrom.some(({ kind }) => kind !== "text"),
+  );
+  if (endInText.length === 0) return REDIRECTED_NOTE;
+  const numbers = endInText.map(({ number }) => number).join(", ");
+  return {
+    kind: "note",
+    text: `${REDIRECTED_NOTE.text} The last redirection of call ${numbers} is text in the command, which is not listed.`,
+  };
+}
+
 /** The record of a call, with its number and that of its redirections when it
  *  has any. */
 export function markedRecordOf(call: SshCallEvidence): Record<string, unknown> {
@@ -28,20 +46,5 @@ export function markedRecordOf(call: SshCallEvidence): Record<string, unknown> {
   return {
     ...recordOf(call),
     ...(redirections === 0 ? {} : { call: call.number, redirections }),
-  };
-}
-
-/** The entry of `evidence`, with the signals of `text`. */
-export function entryOf(
-  call: number,
-  evidence: StdinEvidence,
-  text: string = evidence.content ?? "",
-): RedirectedEntry {
-  const signals = text === "" ? undefined : analyzeScriptContent(text);
-  return {
-    kind: "ssh-redirected-stdin",
-    call,
-    ...(signals === undefined ? {} : { stdinSignals: signals }),
-    ...evidence,
   };
 }

@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   When ssh has both a pipe and a redirection, or several redirections, which one it gets depends on the
   shell, so the evidence shows them all. The redirected files are listed after the records of the ssh
   calls, in the space that those leave. A file that does not fit is cut after redaction, and the
-  number of redirections that are not listed is given at the end. The files are listed without their
+  number of redirections that are not listed is given at the end. A file on a line of a heredoc is
+  shown only when a plain local shell reads the heredoc (`bash <<E`). The files are listed without their
   content when a private key marker is in the command, a record or a file, or when a piped or
   redirected file was blocked as a possible credential.
 

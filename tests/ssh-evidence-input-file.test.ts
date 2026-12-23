@@ -158,11 +158,7 @@ describe("several sources that may reach ssh's stdin", () => {
     ["ssh h bash < p.sh < <(gen) < sub/q.sh", P, [UNNAMED, Q]],
     ["cat p.sh | ssh h bash < sub/q.sh < p.sh", P, [Q, P]],
     ["cat p.sh | ssh h bash <&3 <&4 < <(gen)", P, [{ ...UNNAMED, times: 3 }]],
-    [
-      "ssh h bash < p.sh < sub/q.sh < p.sh",
-      { ...P, times: 2 },
-      [{ ...Q, status: "included" }],
-    ],
+    ["ssh h bash < p.sh < sub/q.sh < p.sh", Q, [{ ...P, times: 2 }]],
   ])("%s: each is shown in order", async (command, stdin, otherStdin) => {
     const record = await recordOf(command);
     expect(record).toMatchObject({ stdin, otherStdin, executesStdin: true });
@@ -265,81 +261,99 @@ describe("input redirected where ssh is not known to be the command", () => {
   });
 });
 
-describe("a line of a heredoc body that runs here", () => {
+const ELSEWHERE =
+  "the redirected file is on a heredoc line that may run elsewhere";
+
+/** The audit entry of the ssh to h2 on a line of the heredoc of `reader`. */
+async function onLineOf(reader: string, end = ""): Promise<unknown> {
+  const line = `ssh h2 bash < ${join(directory, "p.sh")}`;
+  const { text, audit } = await enrich(`${reader}\n${line}\nE${end}`);
+  const one = audit.find(({ destination }) => destination === "h2");
+  expect(text.includes("from-p")).toBe(one?.stdinStatus === "included");
+  return one;
+}
+
+describe("a line of a heredoc that a plain local shell reads", () => {
   test.each([
-    "bash <<E | ssh h1 cat\nssh h2 bash < p.sh\nE",
-    "cat <<E | sudo bash | ssh h1 cat\nssh h2 bash < p.sh\nE",
-    "ssh h1 bash <<E\n$(ssh h2 bash < $PWD/p.sh)\nE",
-  ])("%p reads the local file", async (command) => {
-    const { audit } = await enrich(command.replace("$PWD", directory));
-    expect(audit[1]).toMatchObject({
-      destination: "h2",
-      stdinSource: join(directory, "p.sh"),
-      stdinStatus: "included",
-    });
+    "bash <<E",
+    "/bin/bash <<'E'",
+    "sh -s <<E",
+    "zsh -eu --login <<E",
+    "ls; dash -x <<E",
+    "gen | ksh 0<<E",
+    "bash <<E | ssh h1 cat",
+    "bash <<E 2>&1 | ssh h1 cat",
+    "(bash <<E) | ssh h1 cat",
+    "bash <<E > log",
+  ])("%s: the file is shown", async (reader) => {
+    expect(await onLineOf(reader)).toMatchObject({ stdinStatus: "included" });
+  });
+
+  test.each([
+    ["bash <<A\nsh <<E", "\nA", "included"],
+    ["bash <<A\nssh h1 bash <<E", "\nA", "unavailable"],
+    ["ssh h1 bash <<A\nbash <<E", "\nA", "unavailable"],
+  ])("%s: the outer heredoc decides first", async (reader, end, status) => {
+    expect(await onLineOf(reader, end)).toMatchObject({ stdinStatus: status });
+  });
+
+  test("so is a substitution that the local shell expands", async () => {
+    const line = `$(ssh h2 bash < ${join(directory, "p.sh")})`;
+    const { audit } = await enrich(`ssh h1 bash <<E\n${line}\nE`);
+    expect(audit[1]).toMatchObject({ stdinStatus: "included" });
+    const quoted = await enrich(`ssh h1 bash <<'E'\n${line}\nE`);
+    expect(quoted.audit[1]).toMatchObject({ stdinReason: ELSEWHERE });
   });
 });
 
-describe("a heredoc for a command that only has a word named ssh", () => {
+describe("a line of any other heredoc", () => {
   test.each([
-    "bash -s ssh",
-    "bash -s ssh h",
-    "python3 - ssh h",
-    "bash deploy.sh ssh",
-    "bash -c cat ssh",
-    "GIT_SSH=/usr/bin/ssh bash",
-    "sudo -u ssh bash",
-    "sudo -u ssh -i",
-    "su - ssh",
-    "runuser -u ssh -- bash",
-    "python3 run.py ssh",
-    "python3.12 run.py ssh",
-  ])("%s runs its body here", async (reader) => {
-    const { audit } = await enrich(`${reader} <<E\nssh h2 bash < p.sh\nE`);
-    expect(audit.at(-1)).toMatchObject({
-      destination: "h2",
-      stdinStatus: "included",
-    });
-  });
-
-  test.each([
-    "docker exec -i app bash",
-    "docker exec -i ssh bash",
-    "docker exec -i -- ssh bash",
-  ])("%s runs its body in the container", async (reader) => {
-    const { audit } = await enrich(`${reader} <<E\nssh h2 bash < p.sh\nE`);
-    expect(audit.at(-1)).toMatchObject({
-      stdinReason: "a here-document may hide the working directory",
-    });
-  });
-
-  test.each([
-    "cat > f <<E",
-    "sudo tee f <<E",
-    "for x in a; do cat <<E; done",
-    "if grep -q ssh <<E; then ls; fi",
+    "ssh h bash <<E",
+    "ssh $(cat hosts) bash <<E",
+    "env X=$(y) ssh h bash <<E",
+    "autossh h bash <<E",
+    "sudo bash <<E",
+    "env -C sub bash <<E",
+    "X=1 bash <<E",
+    "bash -c 'ssh h bash' <<E",
+    "bash -ec 'ssh h bash' <<E",
+    "bash -o pipefail <<E",
+    "bash deploy.sh <<E",
+    "bash -s arg <<E",
     "bash $(x) <<E",
-    "(bash <<E) | ssh h bash",
-    "ls | ssh h bash; cat > f <<E",
-    "cat $(x) <<E | wc -l",
-  ])("%s keeps its body here", async (reader) => {
-    const { audit } = await enrich(
-      `${reader}\nssh h2 bash < ${join(directory, "p.sh")}\nE`,
-    );
-    expect(audit.at(-1)).toMatchObject({
-      destination: "h2",
-      stdinStatus: "included",
+    "bash <<E <(x)",
+    "bash <<E $(x)",
+    "bash 3<<E",
+    "chroot /mnt bash <<E",
+    "docker exec -i app bash <<E",
+    "docker compose exec -T app sh <<E",
+    "kubectl exec -i pod -- bash <<E",
+    "python3 - <<E",
+    "mysql db <<E",
+    "cat > f <<E",
+    "cat <<E | bash",
+    "cat <<E | docker exec -i app bash",
+    "cat <<E | tee >(ssh h bash) >/dev/null",
+    "cat <<E > >(ssh h bash) 2>&1",
+    "{ cat <<E; } > >(ssh h bash)",
+    "(cat <<E; ls) 2>&1 | ssh h bash",
+    "(cat <<E) 2>/dev/null | ssh h bash",
+    "{ bash; } <<E",
+    "while read l; do ssh h $l; done <<E",
+  ])("%s: the file is not shown", async (reader) => {
+    expect(await onLineOf(reader)).toMatchObject({
+      stdinSource: join(directory, "p.sh"),
+      stdinStatus: "unavailable",
+      stdinReason: ELSEWHERE,
     });
   });
 
-  test("so does one that a pipeline without ssh reads", async () => {
-    const { audit } = await enrich(
-      "cat <<E | grep ssh | wc -l\nssh h2 bash < p.sh\nE",
+  test("nor is it in a function that is piped into ssh", async () => {
+    const { text } = await enrich(
+      "f() { cat <<E\nssh h2 bash < p.sh\nE\n}\nf | ssh h bash",
     );
-    expect(audit.at(-1)).toMatchObject({
-      destination: "h2",
-      stdinStatus: "included",
-    });
+    expect(text).toContain(ELSEWHERE);
+    expect(text).not.toContain("from-p");
   });
 });
 
@@ -351,84 +365,6 @@ test("a relative path in a substitution of a heredoc is not looked up", async ()
     stdinStatus: "unavailable",
     stdinReason: "a here-document may hide the working directory",
   });
-});
-
-describe("a redirection in a heredoc body sent to the far side", () => {
-  test.each([
-    "ssh h bash <<E\nssh h2 bash < p.sh\nE",
-    "ssh h bash <<'E'\nssh h2 bash < p.sh\nE\nls",
-    "cat <<E | ssh h bash\nssh h2 bash < p.sh\nE",
-    "(cat <<E) | ssh h bash\nssh h2 bash < p.sh\nE",
-    "ssh h bash <<E\nssh h2 bash < p.sh",
-    "ssh h bash <<'E'\n$(ssh h2 bash < p.sh)\nE",
-    "sudo -u app ssh h bash <<E\nssh h2 bash < p.sh\nE",
-    "sshpass -p x ssh h bash <<E\nssh h2 bash < p.sh\nE",
-    "GIT_SSH=/usr/bin/ssh ssh h bash <<E\nssh h2 bash < p.sh\nE",
-    "docker exec -i app ssh h bash <<E\nssh h2 bash < p.sh\nE",
-    "bash -c 'ssh h bash' ssh <<E\nssh h2 bash < p.sh\nE",
-    // A wrapper that is not known.
-    "flock lock ssh h bash <<E\nssh h2 bash < p.sh\nE",
-    "cat <<E | grep ssh | ssh h bash\nssh h2 bash < p.sh\nE",
-    // A substitution before the heredoc.
-    "ssh $(cat hosts) bash <<'E'\nssh h2 bash < p.sh\nE",
-    "ssh -i $(pwd)/key h bash <<E\nssh h2 bash < p.sh\nE",
-    "ssh $(a $(b) c) bash <<E\nssh h2 bash < p.sh\nE",
-    "env X=$(y) ssh h bash <<E\nssh h2 bash < p.sh\nE",
-    "docker exec $(id) ssh h bash <<E\nssh h2 bash < p.sh\nE",
-    "$(which ssh) h bash <<E\nssh h2 bash < p.sh\nE",
-    "cat <<E $(x) | ssh h bash\nssh h2 bash < p.sh\nE",
-    "cat <<E | tr $(x) y | ssh h bash\nssh h2 bash < p.sh\nE",
-    "cat <<E | env X=$(y) ssh h bash\nssh h2 bash < p.sh\nE",
-    // A group or loop with the ssh or the heredoc in it.
-    "{ ssh h bash; } <<E\nssh h2 bash < p.sh\nE",
-    "(ssh h bash) <<E\nssh h2 bash < p.sh\nE",
-    "while read l; do ssh h $l; done <<E\nssh h2 bash < p.sh\nE",
-    "{ cat <<E; } | ssh h bash\nssh h2 bash < p.sh\nE",
-    "(cat <<E; ls) | ssh h bash\nssh h2 bash < p.sh\nE",
-    "for x in a; do cat <<E; done | ssh h bash\nssh h2 bash < p.sh\nE",
-    "cat <<E | (cat) | ssh h bash\nssh h2 bash < p.sh\nE",
-    "cat <<E | { cd x; ssh h bash; }\nssh h2 bash < p.sh\nE",
-    "ssh h bash < <(cat <<E\nssh h2 bash < p.sh\nE\n)",
-    "cat <<E > >(ssh h bash)\nssh h2 bash < p.sh\nE",
-    // Programs that may start ssh or pass the text on to one.
-    "autossh h bash <<E\nssh h2 bash < p.sh\nE",
-    "$SSH h bash <<E\nssh h2 bash < p.sh\nE",
-    "cat <<E | grep bash | ssh h bash\nssh h2 bash < p.sh\nE",
-    "cat <<E | bash filter.sh | ssh h bash\nssh h2 bash < p.sh\nE",
-    // A heredoc for ssh in one that a local shell runs.
-    "bash <<A\nssh h bash <<B\nssh h2 bash < p.sh\nB\nA",
-  ])("%p does not read the local file", expectNotRead);
-
-  // Programs that may start the ssh among their arguments.
-  test.each([
-    "bash retry.sh ssh h bash",
-    "bash ./retry.sh 3 ssh -T h 'bash -s'",
-    "sudo bash retry.sh ssh h bash",
-    "sh wait-for-it.sh db:5432 -- ssh h bash",
-    "python3 retry.py ssh h bash",
-    "python3.12 retry.py ssh h bash",
-    "python3 -m retry ssh h bash",
-    "node run.js ssh h bash",
-    "perl -e 'alarm shift; exec @ARGV' 10 ssh h bash",
-    "bash -c '\"$@\"; cat' _ ssh h bash",
-    "docker exec -i app bash retry.sh ssh h bash",
-    "./retry.sh ssh h bash",
-    "find . -exec ssh h bash ';'",
-    "bash -c 'ssh h bash; cat' ssh",
-  ])("%s <<E does not read it either", (reader) =>
-    expectNotRead(`${reader} <<E\nssh h2 bash < p.sh\nE`),
-  );
-
-  async function expectNotRead(command: string): Promise<void> {
-    const { text, audit } = await enrich(command);
-    expect(text).not.toContain("from-p");
-    expect(audit.at(-1)).toMatchObject({
-      destination: "h2",
-      stdinSource: "p.sh",
-      stdinStatus: "unavailable",
-      stdinReason: "the redirected file is on the far side of another ssh",
-    });
-  }
 });
 
 test("a line of a heredoc is told from one with another substitution", async () => {
@@ -624,12 +560,12 @@ describe("the work for a long command", () => {
     expect((await workFor(long("cat p.sh | ssh h bash;"))).opened).toBe(1);
   });
 
-  test("no file is opened after one that takes the room", async () => {
+  test("files after one that takes the room are opened and counted", async () => {
     await writeFile(join(directory, "huge"), "echo huge\n".repeat(20_000));
     const { opened, listed } = await workFor(
       "ssh h <huge;ssh h <p.sh;ssh h <sub/q.sh",
     );
-    expect(opened).toBe(1);
+    expect(opened).toBe(3);
     expect(listed).toBe(2);
   });
 });

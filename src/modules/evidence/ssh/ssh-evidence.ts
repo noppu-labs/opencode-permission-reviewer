@@ -144,7 +144,8 @@ function auditEntry({
   };
 }
 
-/** The path is as the command writes it, and a system error repeats it. */
+/** The path comes from the command, so it may hold a credential, and a system
+ *  error repeats it. */
 function stdinAudit({ path, status, reason }: FileEvidence): SshStdinAudit {
   return {
     stdinSource: redactSecrets(path),

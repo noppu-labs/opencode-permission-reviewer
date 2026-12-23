@@ -26,12 +26,13 @@ export function involvesPrivateKey(
   );
 }
 
-/** The file, blocked when it holds a marker itself. */
+/** The file, blocked when its content or its path holds a marker. Such a path
+ *  may be the key itself (`<` written for `<<<`), so none of it is kept. */
 export function withoutKeyMarkers(file: FileEvidence): FileEvidence {
   if (JSON.stringify(file).search(KEY_MARKER) < 0) return file;
   return {
     source: "file",
-    path: file.path.replace(KEY_MARKER, REDACT("pem")),
+    path: file.path.search(KEY_MARKER) < 0 ? file.path : REDACT("pem"),
     status: "blocked",
     reason: MARKER_REASON,
   };

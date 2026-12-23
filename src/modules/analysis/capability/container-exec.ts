@@ -93,7 +93,6 @@ function readOption(
   return "whole";
 }
 
-/** The options of one word, and the value after its `=`. */
 function splitOption(word: string): {
   options: string[];
   value: string | undefined;

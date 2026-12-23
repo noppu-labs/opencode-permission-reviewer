@@ -29,11 +29,6 @@ export function commandSignals(
 }
 
 export function analyzeScriptContent(content: string): Record<string, unknown> {
-  const outboundUrls = [
-    ...content.matchAll(/https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/g),
-  ]
-    .map((match) => match[0])
-    .slice(0, 8);
   return {
     credentialPathReadHint:
       /(?:read_text|read_bytes|open)\s*\([^)]*(?:\.ssh\/id_|\.aws\/credentials|\.env\b|credential|private[_-]?key)/i.test(
@@ -62,8 +57,16 @@ export function analyzeScriptContent(content: string): Record<string, unknown> {
       /\b(?:alter|drop|truncate|delete\s+from|update|insert\s+into|create\s+(?:table|index)|grant|revoke)\b/i.test(
         content,
       ),
-    outboundUrls,
+    outboundUrls: outboundUrls(content),
   };
+}
+
+export function outboundUrls(content: string): string[] {
+  return [
+    ...content.matchAll(/https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/g),
+  ]
+    .map((match) => match[0])
+    .slice(0, 8);
 }
 
 export function stdinSignals(

@@ -39,8 +39,9 @@ const NO_STDIN_SETTINGS: ReadonlyMap<string, RegExp> = new Map([
   ["forkafterauthentication", /^(?:yes|true)$/i],
 ]);
 
-/** Whether the `ssh` at `sshIndex` of `words` is the command they run: after
- *  wrappers or one `sshpass`, and not an operand (`grep ssh file`). */
+/** Whether the `ssh` at `sshIndex` of `words` is the command they run and gets
+ *  their stdin: after wrappers that pass it on or one `sshpass`. Not when it is
+ *  an operand (`grep ssh file`) or follows `xargs` or `watch`. */
 export function isSshCommand(
   words: readonly string[],
   sshIndex: number,

@@ -10,8 +10,7 @@ const LITERAL =
  *  differ from plain text. */
 const QUOTED_LITERAL = /\\[\s\S]|`(?:\\[\s\S]|[^`\\])*`/y;
 
-/** `command` with each unquoted `$(…)` in double quotes. Nothing changes from
- *  a substitution that is not closed. */
+/** Nothing changes from a substitution that is not closed. */
 export function quoteSubstitutions(command: string): string {
   let text = "";
   let inDouble = false;

