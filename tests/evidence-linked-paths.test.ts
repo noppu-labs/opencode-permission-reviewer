@@ -235,7 +235,7 @@ describe("evidence file reads through links", () => {
         // Root can search every folder, so the file is found there and blocked.
         expect(result.status).not.toBe("included");
         expect(JSON.stringify(result)).not.toContain(tree.outside);
-        expect(result.reason).toMatch(/^E[A-Z]+: |outside approved/);
+        expect(result.reason).toMatch(/^(?:E[A-Z]+: |.*outside approved)/);
       }
     } finally {
       await chmod(join(tree.outside, "shut"), 0o700);
