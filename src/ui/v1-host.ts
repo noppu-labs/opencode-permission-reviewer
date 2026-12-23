@@ -46,12 +46,13 @@ export function createV1Host(
     apply(command: string): boolean {
       const status = decodeUiStatus(command);
       if (!status || !state.apply(status)) return false;
+      notices.update(status);
+      // Last, because V1 shows only the newest toast.
       if (status.phase === "manual")
         api.ui.toast({
           ...manualToast(status, MANUAL_FALLBACK, reasoningModel),
           duration: TOAST_MS,
         });
-      notices.update(status);
       return true;
     },
     sidebar: (): SidebarLine | undefined => notices.sidebar(),

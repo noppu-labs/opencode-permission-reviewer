@@ -1,4 +1,4 @@
-// Reads a JSON array of { command, start, workdir? } from stdin and prints, for each, whether the protected-config guard routes it.
+// Reads a JSON array of { command, start, root?, workdir? } from stdin and prints, for each, whether the protected-config guard routes it.
 // Spawned by tests/protected-config-relative.test.ts with HOME set at launch, since the guard expands `~` through os.homedir().
 
 import { homedir } from "node:os";
@@ -9,6 +9,8 @@ import { touchesProtectedConfig } from "../../src/modules/review/services/protec
 interface Row {
   command: string;
   start: string | null;
+  /** The worktree root, `start` when it is left out. */
+  root?: string;
   workdir?: string;
 }
 
@@ -29,7 +31,7 @@ const answers = rows.map((row) =>
   touchesProtectedConfig(
     requestFor(row),
     global,
-    row.start === null ? [] : [row.start, row.start],
+    row.start === null ? [] : [row.start, row.root ?? row.start],
   ),
 );
 console.log(JSON.stringify(answers));

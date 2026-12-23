@@ -7,12 +7,21 @@ import {
   type LiveSettings,
   liveSettingsOf,
 } from "../models/live-keys.ts";
+import { createSettledSubjects } from "./already-loaded.ts";
 import { fileKey } from "./brake-settings-source.ts";
 import { type ConfigLayer, readConfigLayer } from "./layer-read.ts";
 import {
-  isInvalidModelEntry,
-  MODEL_NEEDS_RESTART,
-} from "./trusted-degradation.ts";
+  lostFileEntry,
+  type StartupSubject,
+  startupValueEntries,
+  withRestartEntry,
+} from "./startup-reasons.ts";
+import {
+  type LayerRead,
+  readOf,
+  unusableGlobalFile,
+  type WatchedLayer,
+} from "./watched-layers.ts";
 
 export interface LiveSettingsSource {
   current(): LiveSettings;
@@ -20,30 +29,10 @@ export interface LiveSettingsSource {
   lastPublished?(): LiveSettings;
 }
 
-export interface WatchedLayer {
-  readonly label: "global" | "project";
-  readonly path: string;
-}
-
-interface LayerRead {
-  layer: WatchedLayer;
-  read: ConfigLayer;
-}
-
 const RELOAD_FAILED = "config could not be reloaded";
 const FILE_LIVE_KEYS: readonly FileLiveKey[] = LIVE_KEYS.filter(
   (key): key is FileLiveKey => key !== "configDegraded",
 );
-
-function lostEntry(layer: WatchedLayer): string {
-  return `${layer.label} config file is missing or unusable since it was last read; the last good live settings stay in force`;
-}
-
-function invalidModelEntries(
-  config: Pick<ReviewerConfig, "configDegraded">,
-): string[] {
-  return (config.configDegraded ?? []).filter(isInvalidModelEntry);
-}
 
 /** The live settings of the config `layers`, reloaded through `load` (the same
  *  loader call as at startup, so inline options, the project layer and the
@@ -55,10 +44,11 @@ function invalidModelEntries(
  *  layer that is malformed or unreadable, or that was readable before and is
  *  now missing, keeps the last good values and adds a degraded entry until a
  *  readable file returns; and a value of the global file that the loader would
- *  replace with a default keeps its last good value. An invalid model stays
- *  reported until a load that reads the global file gives a valid one. One that
- *  was invalid at startup keeps the settings degraded until OpenCode restarts,
- *  unless the file now asks for the default, which is the one loaded. */
+ *  replace with a default keeps its last good value. An invalid value that is
+ *  read at startup only stays reported until a load that reads the global file
+ *  gives a valid one. One that was invalid at startup, or a global file that was
+ *  unusable then, keeps the settings degraded until OpenCode restarts or a
+ *  readable file asks for what is loaded (`createSettledSubjects`). */
 export function createLiveSettingsSource(
   load: () => ReviewerConfig,
   layers: readonly WatchedLayer[],
@@ -77,12 +67,12 @@ export function createLiveSettingsSource(
     return lastGood;
   };
 
-  /** The invalid-model entries of the last load that saw the global file, which
+  /** The startup-only entries of the last load that saw the global file, which
    *  can be later than `lastGood` while the project file is lost. */
-  let modelEntries: readonly string[] | undefined;
-  const lastModelEntries = (): readonly string[] => {
-    modelEntries ??= invalidModelEntries(startup());
-    return modelEntries;
+  let startupEntries: readonly string[] | undefined;
+  const lastStartupEntries = (): readonly string[] => {
+    startupEntries ??= startupValueEntries(startup().configDegraded);
+    return startupEntries;
   };
 
   const lostLayers = (reads: readonly LayerRead[]): WatchedLayer[] =>
@@ -95,23 +85,13 @@ export function createLiveSettingsSource(
       )
       .map(({ layer }) => layer);
 
-  const keepsRunningModel = (
-    loaded: ReviewerConfig,
-    reads: readonly LayerRead[],
-  ): boolean =>
-    loaded.model === startup().model &&
-    reads.some(
-      ({ layer, read: found }) =>
-        layer.label === "global" && found.status === "ok",
-    );
-
   const accept = (
     reloaded: LiveSettings,
     reads: readonly LayerRead[],
   ): LiveSettings => {
     const last = good();
-    const global = reads.find(({ layer }) => layer.label === "global")?.read;
-    const project = reads.find(({ layer }) => layer.label === "project")?.read;
+    const global = readOf("global", reads);
+    const project = readOf("project", reads);
     const accepted: LiveSettings = { ...reloaded };
     const target: Record<string, unknown> = accepted;
     for (const name of FILE_LIVE_KEYS) {
@@ -122,12 +102,16 @@ export function createLiveSettingsSource(
     return accepted;
   };
 
-  const withRestartEntry = (settings: LiveSettings): LiveSettings => {
-    const now = settings.configDegraded ?? [];
-    return invalidModelEntries(startup()).length === 0 ||
-      now.some(isInvalidModelEntry)
-      ? settings
-      : { ...settings, configDegraded: [...now, MODEL_NEEDS_RESTART] };
+  const withRestart = (
+    settings: LiveSettings,
+    settled: readonly StartupSubject[],
+  ): LiveSettings => {
+    const configDegraded = withRestartEntry(
+      settings.configDegraded,
+      startup().configDegraded,
+      settled,
+    );
+    return { ...settings, configDegraded };
   };
 
   const keptWhileLost = (
@@ -136,8 +120,8 @@ export function createLiveSettingsSource(
   ): LiveSettings => {
     const entries = [
       ...(loaded.configDegraded ?? []),
-      ...lastModelEntries(),
-      ...lost.map(lostEntry),
+      ...lastStartupEntries(),
+      ...lost.map((layer) => lostFileEntry(layer.label)),
     ];
     return { ...good(), configDegraded: [...new Set(entries)] };
   };
@@ -150,25 +134,31 @@ export function createLiveSettingsSource(
     for (const { layer, read: found } of reads)
       if (found.status === "ok") readable.set(layer.path, true);
     if (!lost.some((layer) => layer.label === "global"))
-      modelEntries = invalidModelEntries(loaded);
+      startupEntries = startupValueEntries(loaded.configDegraded);
   };
 
+  const settledSubjects = createSettledSubjects(startup);
   const reload = (): LiveSettings => {
     const reads = layers.map((layer) => ({ layer, read: read(layer.path) }));
+    const lost = lostLayers(reads);
     let loaded: ReviewerConfig;
     try {
       loaded = load();
     } catch {
-      return withRestartEntry({
-        ...good(),
-        configDegraded: [RELOAD_FAILED, ...lastModelEntries()],
-      });
+      const configDegraded = [
+        RELOAD_FAILED,
+        ...unusableGlobalFile(reads),
+        ...lastStartupEntries(),
+      ];
+      return withRestart(
+        { ...good(), configDegraded },
+        settledSubjects(undefined, reads, lost),
+      );
     }
-    const lost = lostLayers(reads);
     noteReads(loaded, reads, lost);
     if (lost.length === 0) lastGood = accept(liveSettingsOf(loaded), reads);
     const next = lost.length === 0 ? good() : keptWhileLost(loaded, lost);
-    return keepsRunningModel(loaded, reads) ? next : withRestartEntry(next);
+    return withRestart(next, settledSubjects(loaded, reads, lost));
   };
 
   return {

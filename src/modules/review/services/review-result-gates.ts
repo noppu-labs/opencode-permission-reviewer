@@ -5,6 +5,10 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import {
+  isRestartEntry,
+  RESTART_IF_STILL_OFF,
+} from "../../config/services/startup-reasons.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
 import { applyEscalationDisposition } from "../../decision/escalation.ts";
 import { sourceCommand } from "../../evidence/providers/source-command.ts";
@@ -33,13 +37,19 @@ export function gateReviewedResult(
   };
 }
 
+function howToRestore(degraded: readonly string[]): string {
+  return degraded.every(isRestartEntry)
+    ? "Restart OpenCode to restore auto-approval."
+    : `Fix the trusted config to restore auto-approval; ${RESTART_IF_STILL_OFF}.`;
+}
+
 function allowBlockedReason(
   config: ReviewerConfig,
   envelope: ReviewEnvelope,
 ): string | undefined {
   const degraded = config.configDegraded;
   if (degraded !== undefined && degraded.length > 0)
-    return `Automatic approval is disabled: the reviewer configuration is degraded (${degraded.join("; ")}). Fix the trusted config to restore auto-approval.`;
+    return `Automatic approval is disabled: the reviewer configuration is degraded (${degraded.join("; ")}). ${howToRestore(degraded)}`;
   if (envelope.actionEvidenceComplete === false)
     return "Automatic approval is blocked: a material part of the pending action was elided, truncated or hidden by secret redaction in the reviewer evidence, so the model judged an incomplete view of the action.";
   return undefined;

@@ -8,7 +8,7 @@ import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
 import { reviewBudgetMs } from "../../config/services/config.ts";
 import { isSystemOneReviewerModel } from "../../config/services/reviewer-model.ts";
-import { noModelReason } from "../../config/services/trusted-degradation.ts";
+import { noModelReason } from "../../config/services/startup-reasons.ts";
 import {
   NO_REVIEWER,
   type ReviewUiStatus,

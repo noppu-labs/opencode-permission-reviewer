@@ -9,7 +9,7 @@ import type {
   ActorProfile,
   ReviewerConfig,
 } from "../../../kernel/reviewer-config.ts";
-import { noModelReason } from "../../config/services/trusted-degradation.ts";
+import { noModelReason } from "../../config/services/startup-reasons.ts";
 import {
   boundedText,
   fitStatus,
@@ -109,8 +109,8 @@ export const NO_REVIEWER: Pick<ReviewUiStatus, "model" | "variant"> = {
   variant: "none",
 };
 
-/** The reviewer to name for `config`: `config.model` is not it while an invalid
- *  `model` is unresolved. */
+/** The reviewer to name for `config`: `config.model` is not it while no model may
+ *  review (`noModelReason`). */
 export function namedReviewer(
   config: Pick<ReviewerConfig, "model" | "variant" | "configDegraded">,
 ): Pick<ReviewUiStatus, "model" | "variant"> {

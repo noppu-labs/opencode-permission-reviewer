@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type CliSession, cliSandbox, PKG } from "./cli-run.ts";
 import { toJsonl } from "./helpers.ts";
@@ -451,7 +451,7 @@ audit
     const human = await cli(["doctor"]);
     expect(human.code).toBe(0);
     expect(human.stderr).toStartWith(
-      `permission-reviewer: ${DEGRADED}; automatic approval stays disabled until it is fixed\npermission-reviewer: ${NOT_JEV}\nopencode-permission-reviewer doctor`,
+      `permission-reviewer: ${DEGRADED}; automatic approval stays disabled until it is fixed; restart OpenCode if approval stays off after the fix\npermission-reviewer: ${NOT_JEV}\nopencode-permission-reviewer doctor`,
     );
     expect(human.stderr).toContain(
       `  warning:    ${NOT_JEV}\n  degraded:   ${DEGRADED}\naudit\n`,
@@ -570,7 +570,7 @@ describe("config print-effective output", () => {
     expect(result.stderr).toContain(`permission-reviewer: ${NOT_JEV}\n`);
   }, 15_000);
 
-  test("with an invalid model, no command names the default one as the reviewer", async () => {
+  test("with an invalid model or an unusable global file, no command names the default one as the reviewer", async () => {
     fresh();
     const global = join(home, ".config", "opencode");
     mkdirSync(global, { recursive: true });
@@ -579,8 +579,10 @@ describe("config print-effective output", () => {
       permission: "bash",
       metadata: { command: "ls" },
     });
-    const seen = async (model: string): Promise<Record<string, unknown>> => {
-      writeFileSync(file, JSON.stringify({ model, variant: "high" }));
+    const seen = async (text: string): Promise<Record<string, unknown>> => {
+      rmSync(file, { recursive: true, force: true });
+      if (text === "directory") mkdirSync(file);
+      else writeFileSync(file, text);
       const [doctor, human, explain, effective] = await Promise.all([
         cli(["doctor", "--json"]),
         cli(["doctor"]),
@@ -595,19 +597,20 @@ describe("config print-effective output", () => {
         effective: [config.model, config.variant],
       };
     };
-    expect(await seen("a/b")).toEqual({
+    expect(await seen('{ "model": "a/b", "variant": "high" }')).toEqual({
       doctor: "a/b",
       human: "a/b",
       explain: "a/b",
       effective: ["a/b", "high"],
     });
-    expect(await seen("a/")).toEqual({
-      doctor: "no model",
-      human: "no model",
-      explain: "no model",
-      effective: ["no model", "none"],
-    });
-  }, 30_000);
+    for (const text of ['{ "model": "a/" }', "{ nope", "directory"])
+      expect(await seen(text)).toEqual({
+        doctor: "no model",
+        human: "no model",
+        explain: "no model",
+        effective: ["no model", "none"],
+      });
+  }, 60_000);
 
   test("a provider base URL prints as its origin only", async () => {
     fresh();

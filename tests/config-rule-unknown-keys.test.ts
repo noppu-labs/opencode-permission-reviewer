@@ -8,14 +8,15 @@ const EFFECTS = ["allow", "review", "manual", "deny"] as const;
 const MISSPELLED = { wen: { deletion: true } };
 const GLOBAL_ENTRY =
   "1 policy rule(s) from the global config were dropped by validation";
-const GLOBAL_WARNING =
-  "permission-reviewer: 1 policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed";
+const UNTIL_FIXED =
+  "automatic approval stays disabled until they are fixed; restart OpenCode if approval stays off after the fix";
+const GLOBAL_WARNING = `permission-reviewer: 1 policy rule(s) in the global config are invalid and were dropped; ${UNTIL_FIXED}`;
 const INLINE_ENTRY =
   "1 policy rule(s) from inline config were dropped by validation";
 
 const OTHER_KEY = "a key other than id, source, when, effect and reason";
 const GLOBAL_KEY_ENTRY = `1 policy rule(s) from the global config have ${OTHER_KEY}`;
-const GLOBAL_KEY_WARNING = `permission-reviewer: 1 policy rule(s) in the global config have ${OTHER_KEY}; automatic approval stays disabled until they are fixed`;
+const GLOBAL_KEY_WARNING = `permission-reviewer: 1 policy rule(s) in the global config have ${OTHER_KEY}; ${UNTIL_FIXED}`;
 const INLINE_KEY_ENTRY = `1 policy rule(s) from inline config have ${OTHER_KEY}`;
 
 function rule(
@@ -34,7 +35,8 @@ function projectUnknownKey(count: number): string {
   return `permission-reviewer: ${count} policy rule(s) in the project config have ${OTHER_KEY}`;
 }
 
-/** The route for a request that deletes nothing. */
+/** The route for a request whose deletion fact is unknown, so a `deletion`
+ *  condition does not match it. */
 function route({ config }: Loaded): string {
   return evaluatePolicy(capability(), someone, config, config.policyRules)
     .finalRoute;

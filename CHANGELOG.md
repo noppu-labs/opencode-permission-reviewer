@@ -13,6 +13,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   requests touching the reviewer's global config or `~/.config/opencode`. Set it to `false` in
   trusted global config to send those requests through the normal reviewer. Project config and
   untrusted inline options cannot disable it.
+- A config warning reports unknown settings, with a known name when one is close, and settings whose
+  value has the wrong type or is not one of their options: at most 8 for the global file, and 3 each for
+  the project file and the plugin options. Before, most of these gave no message, so old mistakes in a
+  config file may now show warnings after you upgrade. The warnings change no setting and no decision.
+  On V1, the config hash in the audit changes for a config with such a mistake.
+  Invalid `policyRules` in inline options, which were dropped without a word, are counted too. A file
+  with more than 65,536 characters of JSON is not checked, and a warning says so.
+- The package ships a JSON Schema for the config file, `dist/config.schema.json`. Point `$schema` at it
+  and your editor can complete and check the settings; see
+  [Configuration](docs/CONFIGURATION.md#shared-reviewer-settings).
 
 ### Changed
 
@@ -25,13 +35,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [TUI guide](docs/TUI.md#progress-strip-v2).
 - A policy rule in the global config or trusted inline options may have only the keys `id`, `source`,
   `when`, `effect` and `reason`. With any other key, `description` included, automatic approval now
-  stays off until the rule is fixed. An `allow` rule with such a key is also rejected; a `deny`,
-  `manual` or `review` rule still applies, as if the key were not there. Before, the key was ignored.
+  stays off until the rule is fixed; if OpenCode started with it, a restart can be needed as well. An
+  `allow` rule with such a key is also rejected; a `deny`, `manual` or `review` rule still applies, as
+  if the key were not there. Before, the key was ignored.
   The message on stderr and in `doctor` lists the allowed keys. If you keep notes in a rule, move them to
   `reason` or a comment.
 - A project rule with an unrecognised key is handled as before. A warning on stderr now says how many
   `deny`, `manual` and `review` rules in the project config have one. Rules in the plugin options in
-  `opencode.json` are also handled as before, without the warning.
+  `opencode.json` are also handled as before. For both, a config warning names the key.
+- TUI: config warnings that arrive together share one toast, with the reasons that keep automatic
+  approval off first. It names all of those, adds warnings up to three entries in all and counts the
+  other warnings. Before, each had its own toast and only the last one stayed on screen. On V1, the
+  toast for a request that needs you now comes after it, and a review status that leaves out config
+  warnings says how many.
 - Messages about an invalid setting name the setting and no longer print its value:
   `emergencyBrake.trustedHosts` entries (now given by position), `enforcementMode`, `escalationMode`,
   `systemOneEscalation`, `systemOneDenialReview` and `auditPath`. A message about a malformed config
@@ -52,6 +68,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that the redacted command does not show is not shown here either. A missing file is listed and not
   rejected. The list has at most 2,000 characters, and only with a redirected file the total evidence
   limit grows by as much.
+- While the global config file is malformed or unreadable, no model reviews: requests that the
+  emergency brake and policy rules do not decide go to you, or are denied if `escalationMode: "deny"`
+  is in force. A global file that is broken at startup cannot set it. Before, the default model or the
+  one loaded at startup still reviewed them. If the file breaks while OpenCode V2 runs, reviews resume
+  once it is fixed. If it was broken at startup, restart OpenCode after you fix it, unless its startup
+  settings are the ones already in use.
 
 ### Fixed
 
@@ -97,6 +119,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   package script is left unresolved. So do npm's directory and workspace options written with one
   dash, such as `npm -prefix app`, and `-C` or `-w` run together with other flags, such as `-sC app`.
   Options after `npm run --` belong to the script and no longer count.
+- `git restore`, `git checkout`, `git rm`, `git mv` and `patch` commands that reach a protected config
+  file outside the project through a directory change, `git -C` or `patch -d`
+  (`cd ~ && git restore AGENTS.md`) now go to you, as `rm` and `cp` do. A command that names the file
+  by its own path, such as `git restore ~/AGENTS.md`, already did. A protected file name also goes to
+  you when the command does not show which directory it is in, or when it is written from the top of
+  the work tree (`:/AGENTS.md`), even inside a project.
+- On V2, automatic approval stays off until a restart when `policyRules`, `escalationReviewer` or
+  `systemOneProvider` was invalid at startup, or the global config file was unusable then. Before, it
+  came back as soon as the file was fixed, although these settings are read only at startup. No
+  restart is needed when the file asks for what OpenCode is already running with, for example after
+  you remove an invalid `escalationReviewer`.
+- When a degraded config blocks an approval, the request reason and the warning on stderr now say when
+  OpenCode has to be restarted. The warning for an unusable global config file says that no model
+  reviews.
 
 ## [3.11.0] - 2026-12-22
 

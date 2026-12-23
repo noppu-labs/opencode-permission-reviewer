@@ -132,7 +132,7 @@
     "fta": "fta .",
     "knip": "knip",
     "audit": "bun audit --ignore GHSA-chp3-j5qr-2vfr --ignore GHSA-wp8c-jm64-5g84",
-    "build": "rm -rf dist && tsdown && bun scripts/copy-tui.ts",
+    "build": "rm -rf dist && tsdown && bun scripts/copy-tui.ts && bun scripts/write-config-schema.ts",
     "test": "bun test",
     "test:stress": "bun test tests/stress.test.ts --timeout 30000",
     "test:package": "bun test tests/package-smoke.test.ts --timeout 120000",

@@ -7,6 +7,7 @@ import {
   loadResolvedConfig,
   projectConfigPath,
 } from "../../../modules/config/services/loader.ts";
+import { loadStartupConfig } from "../../../modules/config/services/startup-config.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
 import { SUPPORTED_V2_RANGE } from "../host-guard.ts";
 import { createV2ReviewerBackend } from "./backend-factory.ts";
@@ -23,7 +24,7 @@ import { registerStatusRpc } from "./server-status.ts";
 
 export async function setup(ctx: Context): Promise<() => Promise<void>> {
   return setupWithServices(ctx, {
-    loadConfig: loadResolvedConfig,
+    loadConfig: loadStartupConfig,
     connect: resolveV2Host,
     createBackend: createV2ReviewerBackend,
     brakeSettings: () => createBrakeSettingsSource(globalConfigPath()),
