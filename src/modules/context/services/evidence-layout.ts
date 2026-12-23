@@ -53,6 +53,8 @@ export function evidenceSections(
   ];
 }
 
+/** Each evidence provider may use `maxEnrichmentChars`. The transcript is last,
+ *  so its newest message would be cut first. */
 export function evidenceBudget(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
@@ -60,7 +62,7 @@ export function evidenceBudget(
   return (
     config.maxContextChars +
     config.maxPartChars * 2 +
-    config.maxEnrichmentChars +
+    Math.max(config.maxEnrichmentChars, envelope.enrichment.length) +
     config.maxIntentChars +
     (envelope.verifiedScript?.status === "full"
       ? envelope.verifiedScript.text.length
