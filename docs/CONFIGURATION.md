@@ -431,11 +431,11 @@ own timeout. V1 loads everything at startup.
 A config file that exists but cannot be honored fails closed on the trusted side. Any of these
 marks the run as degraded:
 
-- A malformed or unreadable global config. No model reviews a request then, as with an invalid
-  `model` below. If the file was already broken at startup, an `escalationMode: "deny"` in it is not in
-  force, so requests go to you. A running V2 session that meets this after an edit keeps its last good live settings
-  (see [Live reload](#live-reload-v2)) and stays degraded until the file is fixed. V1 reads the file
-  at startup only, so a later edit has no effect until you restart OpenCode.
+- A malformed or unreadable global config. No model reviews a request then, as with an invalid `model`
+  below. If the file was already broken at startup, an `escalationMode: "deny"` in it is not in force,
+  so requests go to you. A running V2 session that meets this after an edit keeps its last good live
+  settings (see [Live reload](#live-reload-v2)) and stays degraded until the file is fixed. V1 reads
+  the file at startup only, so a later edit has no effect until you restart OpenCode.
 - Trusted `policyRules` dropped by validation, or with an
   [unrecognised key](#declarative-policy-rules).
 - An invalid `model` in the global config or trusted inline options: a value that is not text in
@@ -453,10 +453,11 @@ marks the run as degraded:
 In a degraded run, reviews still run (except with an invalid `model` or an unusable global config
 file), but automatic approval stays off and everything escalates until the file is fixed. On V1,
 restart OpenCode after every fix. On V2, restart it if it started with the file unusable, or with an
-invalid `model`, `policyRules`, `escalationReviewer` or `systemOneProvider`;
-[Live reload](#live-reload-v2) says when that is not needed. The plugin reports the degradation on stderr, and `doctor` lists each reason
-under `degraded:`. The restart reason is the exception: on V2 it appears in the `status` RPC and in
-the reason of each request that it keeps from being reviewed or approved.
+invalid `model`, `policyRules`, `escalationReviewer` or `systemOneProvider`; [Live
+reload](#live-reload-v2) says when that is not needed. The plugin reports the degradation on stderr,
+and `doctor` lists each reason under `degraded:`. The restart reason is the exception: on V2 it
+appears in the `status` RPC and in the reason of each request that it keeps from being reviewed or
+approved.
 
 A malformed project file is reported and ignored, without degrading the run: the project layer
 can only add restrictions, so losing it never loosens the trusted config.

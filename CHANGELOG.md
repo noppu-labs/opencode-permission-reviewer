@@ -52,9 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - While the global config file is malformed or unreadable, no model reviews: requests that the
   emergency brake and policy rules do not decide go to you, or are denied if `escalationMode: "deny"`
   is in force. A global file that is broken at startup cannot set it. Before, the default model or the
-  one loaded at startup still reviewed them.
-  If the file breaks while OpenCode V2 runs, reviews resume once it is fixed. If it was broken at
-  startup, restart OpenCode after you fix it, unless its startup settings are the ones already in use.
+  one loaded at startup still reviewed them. If the file breaks while OpenCode V2 runs, reviews resume
+  once it is fixed. If it was broken at startup, restart OpenCode after you fix it, unless its startup
+  settings are the ones already in use.
 
 ### Fixed
 

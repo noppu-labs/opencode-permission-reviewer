@@ -43,7 +43,7 @@ function isPolicyRulesEntry(entry: string): boolean {
 const LOST_FILE =
   " config file is missing or unusable since it was last read; the last good live settings stay in force";
 
-/** The entry of a file that was readable, or present, and no longer is. */
+/** The entry of a file that is unusable, or missing after it was read. */
 export function lostFileEntry(layer: "global" | "project"): string {
   return `${layer}${LOST_FILE}`;
 }
