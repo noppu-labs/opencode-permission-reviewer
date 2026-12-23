@@ -16,10 +16,12 @@ import {
 } from "./brake-body-commands.ts";
 import { type BrakeChecks, brakeChecks } from "./brake-checks.ts";
 import { heredocTexts } from "./brake-heredoc-texts.ts";
+import { logicalLines } from "./brake-logical-lines.ts";
 import {
   ANALYSIS_LIMIT_REASON,
   brakeReadingsReason,
 } from "./brake-readings.ts";
+import { wordHashTexts } from "./brake-word-hashes.ts";
 
 /*
  * Deterministic emergency brake.
@@ -68,6 +70,11 @@ import {
  * last two only when the text has a backslash), so a command any of them
  * blocks stays blocked. The last two read as the first does but decode
  * `$'…'` words the way zsh and bash 3.2 do.
+ *
+ * In all six a `#` right after a `)` starts a comment, as after a subshell.
+ * The shell reads it as part of the word when the `)` ends a substitution. So
+ * when the six give no reason, they run again on the texts of
+ * brake-word-hashes.ts, which have a plain character in place of that `#`.
  */
 
 /** The brake's reason to reject `request` under `settings`, if any. A rule
@@ -84,6 +91,49 @@ export function emergencyBrakeReason(
   // analysis cannot finish is rejected for THAT reason, before any lexing or
   // detector runs, and is never described as detected destruction.
   if (command.length > MAX_ANALYSIS_INPUT_CHARS) return ANALYSIS_LIMIT_REASON;
+  return textReason(command, settings) ?? wordHashReason(command, settings);
+}
+
+/** The first reason for `command` read with a `#` after a substitution or an
+ *  array as part of the word. It is asked last and has budgets of its own, so
+ *  it can only add a stop. It gives no analysis limit, as every other reading
+ *  was finished: past a limit it judges line by line. */
+function wordHashReason(
+  command: string,
+  settings: EmergencyBrakeSettings,
+): string | undefined {
+  for (const text of wordHashTexts(command)) {
+    const reason = textReason(text, settings);
+    const found =
+      reason === ANALYSIS_LIMIT_REASON
+        ? changedLinesReason(command, text, settings)
+        : reason;
+    if (found !== undefined) return found;
+  }
+}
+
+/** The first reason, other than the analysis limit, among the lines of
+ *  `text` that `command` does not have. No host is trusted, as the whole text
+ *  could not be checked for a redirected transfer. */
+function changedLinesReason(
+  command: string,
+  text: string,
+  settings: EmergencyBrakeSettings,
+): string | undefined {
+  const lines = new Set(logicalLines(text));
+  for (const line of logicalLines(command)) lines.delete(line);
+  for (const line of lines) {
+    const reason = textReason(line, { ...settings, trustedHosts: [] });
+    if (reason !== undefined && reason !== ANALYSIS_LIMIT_REASON) return reason;
+  }
+}
+
+/** The first reason among the readings that take a `#` right after a `)` as
+ *  the start of a comment. */
+function textReason(
+  command: string,
+  settings: EmergencyBrakeSettings,
+): string | undefined {
   const checks = brakeChecks(settings, command);
   const trusted = trustedHostsInForce(command, checks)
     ? checks
