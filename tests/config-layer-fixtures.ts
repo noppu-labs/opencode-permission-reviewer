@@ -7,6 +7,7 @@ import {
   setGlobalConfigPathForTests,
 } from "../src/modules/config/services/loader.ts";
 import type { InlineOptionsTrust } from "../src/modules/config/services/sources.ts";
+import { loadStartupConfig } from "../src/modules/config/services/startup-config.ts";
 import { captureWarnings, tempDir } from "./trust-hardening/trust-fixtures.ts";
 
 /** Config layers for one load. A string is written as is, so a test can plant
@@ -17,6 +18,8 @@ export interface Layers {
   inline?: Record<string, unknown>;
   trust?: InlineOptionsTrust;
   printConfigWarnings?: boolean;
+  /** Load as the server does at startup, with the settings check. */
+  startup?: boolean;
 }
 
 export interface Loaded {
@@ -43,9 +46,11 @@ export function loadLayers(layers: Layers): Loaded {
     if (layers.project !== undefined) {
       write(projectConfigPath(dir), layers.project);
     }
-    const config = loadResolvedConfig(layers.inline, dir, layers.trust, {
-      printConfigWarnings: layers.printConfigWarnings ?? true,
-    });
+    const config = layers.startup
+      ? loadStartupConfig(layers.inline, dir, layers.trust)
+      : loadResolvedConfig(layers.inline, dir, layers.trust, {
+          printConfigWarnings: layers.printConfigWarnings ?? true,
+        });
     return { config, warnings };
   } finally {
     restore();

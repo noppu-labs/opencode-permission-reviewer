@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { satisfies, valid } from "semver";
+import { configJsonSchema } from "../scripts/write-config-schema.ts";
 import { TUI_SHIP_FILES } from "./package-tui-files.ts";
 
 const CWD = `${import.meta.dir}/..`;
@@ -239,6 +240,7 @@ describe("npm pack ship set", () => {
       "docs/MIGRATION.md",
       "dist/explain.js",
       "dist/tui/tui.tsx",
+      "dist/config.schema.json",
       // TUI ships as raw TSX so the host compiles it with its Solid pipeline.
       ...TUI_SHIP_FILES,
     ]) {
@@ -288,6 +290,12 @@ describe("npm pack ship set", () => {
         f.endsWith("-plan.md"),
     );
     expect(forbidden).toEqual([]);
+  }, 120_000);
+
+  test("the config schema in the tarball is the one of these sources", async () => {
+    expect(
+      JSON.parse(await readFromTarball(packOnce(), "dist/config.schema.json")),
+    ).toEqual(configJsonSchema());
   }, 120_000);
 
   test("the packaged package.json is public and points at dist", async () => {

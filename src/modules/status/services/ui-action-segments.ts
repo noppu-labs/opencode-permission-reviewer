@@ -1,5 +1,6 @@
 // Server only: it runs the shell lexer, which the TUI never ships.
 
+import { isDeepStrictEqual } from "node:util";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { extractHeredocs } from "../../analysis/capability/heredoc/heredoc-extractor.ts";
 import { lexSegments } from "../../analysis/shell/shell-scanner.ts";
@@ -88,10 +89,8 @@ function requestSegments(
 function keepsSegments(plain: ReviewUiStatus, full: ReviewUiStatus): boolean {
   return (
     Buffer.byteLength(JSON.stringify(full), "utf8") <= MAX_STATUS_BYTES &&
-    (full.configWarnings?.length ?? 0) ===
-      (plain.configWarnings?.length ?? 0) &&
-    (full.configDegraded?.length ?? 0) ===
-      (plain.configDegraded?.length ?? 0) &&
+    isDeepStrictEqual(full.configWarnings, plain.configWarnings) &&
+    isDeepStrictEqual(full.configDegraded, plain.configDegraded) &&
     full.reason === plain.reason &&
     full.decision?.rationale === plain.decision?.rationale &&
     full.decision?.script_analysis === plain.decision?.script_analysis

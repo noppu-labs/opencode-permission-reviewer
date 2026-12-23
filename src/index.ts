@@ -12,7 +12,7 @@ import { V1ReviewCoordinator as ApprovalReviewerRuntime } from "./adapters/openc
 import { createV1Adapter } from "./adapters/opencode/v1-adapter.ts";
 import { setup } from "./adapters/opencode/v2/server.ts";
 import { createAuditWriter } from "./modules/audit/services/audit.ts";
-import { loadResolvedConfig } from "./modules/config/services/loader.ts";
+import { loadStartupConfig } from "./modules/config/services/startup-config.ts";
 import { AskDecisionRegistry } from "./modules/context/services/ask-decisions.ts";
 
 type HookEvent = Parameters<NonNullable<Hooks["event"]>>[0];
@@ -25,7 +25,7 @@ export const server: Plugin = async (
   // config. Treat that unknown provenance like V2: inline values may tighten
   // policy, but only the dedicated global file may select the reviewer or
   // relax trusted restrictions.
-  const config = loadResolvedConfig(options, input.directory, "unknown");
+  const config = loadStartupConfig(options, input.directory, "unknown");
   const debugLogger = (message: string, details?: unknown): void => {
     console.error(`[opencode-permission-reviewer] ${message}`, details ?? "");
   };

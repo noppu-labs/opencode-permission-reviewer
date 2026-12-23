@@ -53,7 +53,7 @@ reason follows. Host interruption, event-stream loss, and fail-closed settings c
 request instead. A broken TUI transport never changes the safety decision.
 
 Reviewer config that cannot take effect, such as `systemOneEscalation: "reasoning-first"` without an
-`escalationReviewer`, raises one toast per entry per TUI session and keeps a line in the sidebar, for
+`escalationReviewer`, raises a toast once per TUI session and keeps a line in the sidebar, for
 example `⚠ reviewer: reasoning-first inactive (no escalationReviewer)`. A degraded config raises an
 error toast and an `✕` line, since automatic approval stays off until it is fixed and, for some
 problems from startup, OpenCode is restarted. With several warnings the line shows the count and the

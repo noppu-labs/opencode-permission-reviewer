@@ -215,11 +215,44 @@ describe("whole-status size fit", () => {
         configDegraded: list("d"),
       },
     );
-    expect(status.configWarnings).toBeUndefined();
-    expect(status.configDegraded).toBeUndefined();
+    expect(status.configWarnings).toEqual([
+      "5 more config warnings; run doctor",
+    ]);
+    expect(status.configDegraded).toEqual(["5 more reasons; run doctor"]);
     expect("actionSegments" in status).toBe(false);
     expect(status.decision?.rationale).toEndWith("…");
     expect(status.reason).toBe(CJK.repeat(2_000));
     expectFits(status);
+  });
+
+  test("config entries dropped to fit are counted, warnings first", () => {
+    const lists = {
+      configWarnings: ["w0", "w1", "4 more config warnings; run doctor"],
+      configDegraded: ["d0", "d1"],
+    };
+    const base = {
+      ...createUiStatus(request(), "denied", options),
+      ...lists,
+      reason: "",
+    };
+    const over = (excess: number): ReviewUiStatus =>
+      fitStatus({
+        ...base,
+        reason: "r".repeat(MAX_STATUS_BYTES - jsonBytes(base) + excess),
+      });
+    expect(over(0)).toMatchObject(lists);
+    expect(over(1)).toMatchObject({
+      configWarnings: ["w0", "5 more config warnings; run doctor"],
+      configDegraded: ["d0", "d1"],
+    });
+    expect(over(6)).toMatchObject({
+      configWarnings: ["6 more config warnings; run doctor"],
+      configDegraded: ["d0", "d1"],
+    });
+    const all = over(200);
+    expect(all.configWarnings).toEqual(["6 more config warnings; run doctor"]);
+    expect(all.configDegraded).toEqual(["2 more reasons; run doctor"]);
+    expect(all.reason).toEndWith("…");
+    for (const status of [over(1), over(6), all]) expectFits(status);
   });
 });
