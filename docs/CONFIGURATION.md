@@ -242,9 +242,9 @@ missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
   URL's origin only, and the name of the key variable, then a `system one: key from ...` line that
   says `apiKeyEnv` or `host provider settings (read at review time)`. When the key variable
   is not plainly a name, `doctor` shows its first four characters, or `name not shown` when it has
-  fewer than 16, as in the "Missing credentials" message. `doctor` never prints the variable's value or the URL's
-  path. The settings that `--endpoint` adds to the JSON output follow the same rules. Without
-  `--endpoint` it does not query the host.
+  fewer than 16, as in the "Missing credentials" message. `doctor` never prints the variable's
+  value or the URL's path. The settings that `--endpoint` adds to the JSON output follow the same
+  rules. Without `--endpoint` it does not query the host.
 
 ## Emergency brake
 

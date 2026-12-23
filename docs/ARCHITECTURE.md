@@ -148,9 +148,9 @@ Reports versions, configuration sources, the policy hash and whether the audit p
 - Options: `--project <dir>`, `-h`/`--help`.
 - Output: JSON on stdout with `command`, `directory`, `sources` (as in `doctor`), `config` (the
   whole resolved configuration) and `policy` (rule count and effective policy hash). The
-  configuration holds no keys: `systemOneProvider.apiKeyEnv` is a variable name, and
-  `systemOneProvider.baseURL` is cut to its origin, since its path may carry a token. Everything
-  else, including free text such as `policy`, appears as written.
+  key's value is never read. `systemOneProvider.baseURL` is cut to its origin, since its path may
+  carry a token. Everything else appears as written, including free text such as `policy` and
+  `systemOneProvider.apiKeyEnv`, so a key pasted there in place of a variable name is shown.
 - Exit 2 with a usage line when `print-effective` is missing or with `--help`. It writes nothing.
 
 #### `audit report`
