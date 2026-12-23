@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.12.0] - 2026-12-24
+
 ### Added
 
 - `protectedConfigEscalation` (default `true`) controls the deterministic human escalation for
@@ -75,6 +77,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one loaded at startup still reviewed them. If the file breaks while OpenCode V2 runs, reviews resume
   once it is fixed. If it was broken at startup, restart OpenCode after you fix it, unless its startup
   settings are the ones already in use.
+- Bumped the runtime dependency `@opencode/client` and the dev dependency `@opencode/plugin` to
+  2.6.7.
 
 ### Fixed
 
