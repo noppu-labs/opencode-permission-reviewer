@@ -93,6 +93,8 @@ describe("a git option that is not in the list gives no answer", () => {
     git for-each-ref --format='%(signature)'
     git for-each-ref --format '%(*signature:grade)'
     git for-each-ref --sort=-signature
+    git for-each-ref --sort=v:signature
+    git for-each-ref --sort=-version:signature:key
     f='%(signature)'; git for-each-ref --format "$f"
     git branch --format='%(signature:key)'
     git log --nosuch

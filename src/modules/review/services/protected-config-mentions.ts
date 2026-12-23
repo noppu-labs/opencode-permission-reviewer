@@ -11,7 +11,7 @@ import { within } from "./shell-pattern-segments.ts";
 export const FULL_PATH = /^(?:\/|~\/|file:\/\/)/;
 /** What stands between the paths of a text. The `:` is that of a list or a
  *  mount, not that of an address. */
-const BETWEEN = /[\s=,;"'`()<>]+|:(?=[/~.](?!\/))/;
+const BETWEEN = /[\s=,;|&"'`()<>]+|:(?=\/(?!\/)|~\/|\.{1,2}\/)/;
 const ADDRESS = /^(?!file:)[a-z][a-z+.-]*:\/\//i;
 const VARIABLE = /\{env:([^}]*)\}/g;
 const PATTERN_SEGMENT = /[*?[{]/;
@@ -86,7 +86,9 @@ export function mentionedFiles(
   const files = new Set<string>();
   for (const piece of pieces) {
     if (!mayBePath(piece)) continue;
-    for (const file of placesOf(filledIn(piece), folders)) files.add(file);
+    const filled = filledIn(piece);
+    if (!mayBePath(filled)) continue;
+    for (const file of placesOf(filled, folders)) files.add(file);
     if (files.size > MAX_FILES) throw new Error("too many files are named");
   }
   return [...files];

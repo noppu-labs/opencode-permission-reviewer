@@ -14,7 +14,8 @@ const SPLIT = /[\s;|&<>=()`]+/;
 /** Text right before a substitution. Of backticks, only where one opens a
  *  group that holds a `$(`. */
 const GLUED_START = /[\w.?*\]](?:\$\(|`[^`]*\$\()/;
-const MOVE = /(?:^|[\s;|&({`])(?:cd|chdir|pushd)(?![^\s;|&)`])/;
+const FUNCTION = /\(\s*\)\s*[{(]/;
+const MOVE = /(?:^|\{)(?:cd|chdir|pushd)$/;
 
 function tailReaches(
   rest: Path,
@@ -85,8 +86,21 @@ function readings(path: string, kept: number): readonly Path[] {
  *  substitution in it. */
 function wordsOf(text: string): { plain: Set<string>; glued: Set<string> } {
   const plain = new Set(text.split(SPLIT));
-  const pieces = text.split(/[)`]/).map((piece) => piece.trimEnd());
-  const glued = new Set(pieces.join("").split(SPLIT));
+  // Each piece, then the sign that ends it.
+  const pieces = text.split(/([)`])/);
+  // Blanks before a `)` do not end a word that goes on after it. A backtick may
+  // also open a group, and then they do.
+  const joins = ["", ")", ")`"].map((closing) =>
+    pieces
+      .map((piece, index) => {
+        if (index % 2 === 1) return "";
+        const sign = pieces[index + 1];
+        const ends = sign === undefined || closing.includes(sign);
+        return ends ? piece.trimEnd() : piece;
+      })
+      .join(""),
+  );
+  const glued = new Set(joins.flatMap((joined) => joined.split(SPLIT)));
   plain.delete("");
   glued.delete("");
   return { plain, glued };
@@ -155,17 +169,19 @@ export class CommandText {
   readonly moves: boolean;
   /** A substitution goes on a word that starts before it. */
   readonly gluesStart: boolean;
-  /** Its parentheses do not pair up, as with one in quotes or in a `case`. */
-  readonly isUneven: boolean;
+  /** Its parentheses do not pair up, as with one in quotes or in a `case`, or
+   *  it defines a function. A substitution in it may then end later. */
+  readonly isUnclear: boolean;
   readonly #text: string;
   readonly #answers = new Map<string, boolean>();
   #paths: WrittenPaths | undefined;
 
   constructor(text: string) {
     this.#text = fold(text.replace(/['"\\]/g, ""));
-    this.moves = MOVE.test(this.#text);
+    this.moves = this.#text.split(SPLIT).some((word) => MOVE.test(word));
     this.gluesStart = GLUED_START.test(this.#text);
-    this.isUneven =
+    this.isUnclear =
+      FUNCTION.test(this.#text) ||
       this.#text.split("(").length !== this.#text.split(")").length;
   }
 

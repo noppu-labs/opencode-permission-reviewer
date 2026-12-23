@@ -168,6 +168,18 @@ describe("a config path written out in a substitution goes to the user", () => {
     "cd ~ && touch .$(echo $(echo config/opencode/x))",
     "cd ~/.c?nfig && touch open$(echo $(echo code/x))",
     "cd ~/.c?nfig && touch open`echo $(echo code/x)`",
+    // The word that changes directory has another sign right beside it.
+    "echo $(cd>/dev/null ~; mytool AGENTS.md)",
+    "V=$(cd>/dev/null ~/; node gen.js AGENTS.md)",
+    "echo $(pushd>/dev/null ~; mytool AGENTS.md)",
+    "echo $(cd</dev/null ~; mytool AGENTS.md)",
+    "echo $(c=cd; $c ~/; mytool AGENTS.md)",
+    "echo $($(true)cd ~/; mytool AGENTS.md)",
+    "cd>/dev/null ~/ && touch $(echo ./AGENTS.md)",
+    // A backtick that opens a group ends the word before it.
+    "echo x > $(echo $(echo ~/AG)ENTS `true`).md",
+    "echo x > $(echo `echo ~/AG`ENTS `true`).md",
+    "echo x > $(printf %s $(echo ~/AG )ENTS `true`).md",
   ])("%s", (command) => expect(asks(command)).toBe(true));
 
   // A `)` before the end of the substitution makes its end unclear.
@@ -177,10 +189,19 @@ describe("a config path written out in a substitution goes to the user", () => {
     "echo x > $(ls a/b; (cd ~/x); cd ~/; echo ./.con)fig/opencode/tui.json",
     "x=$(echo a/b ')'; cd ~/; mytool AGENTS.md)",
     "x=$(case a/b in a/b) cd ~/; mytool AGENTS.md;; esac)",
+    "x=$(ls a/b;(cd ~/x); cd ~/; mytool AGENTS.md)",
+    "x=$(ls a/b; !(cd ~/x); cd ~/; mytool AGENTS.md)",
+    "x=$(ls a/b; if(true)then cd ~/; mytool AGENTS.md; fi)",
+    "x=$(ls a/b; f() { cd ~/; }; f; mytool AGENTS.md)",
+    "x=$(ls a/b; cat <(ls); cd ~/; mytool AGENTS.md)",
   ])("%s", (command) => expect(asks(command)).toBe(true));
 
   test.each([
     "x=$(node -p \"require('./package.json').version\") && cd a && mytool $x",
+    // The parentheses of a call do not make names elsewhere count.
+    "cd web && V=$(node -p \"require('./package.json').version\") && git add AGENTS.md",
+    "cd web && V=$(node -p \"require('./package.json').version\") && npx prettier --write '*.json'",
+    "cd web && X=$(python3 -c \"import json; print(json.load(open('src/a.json'))['v'])\") && npm run b -- AGENTS.md",
     'x="$(cd a/b; echo v1).tgz"',
     'cp a "$(cd "$(dirname "$0")/.." && pwd)/dist/x.js"',
     "x=$(cd a/b/../c; mytool d/../e.ts)",

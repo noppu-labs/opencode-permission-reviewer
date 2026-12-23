@@ -128,6 +128,9 @@ describe("a path under another key of the global config", () => {
       `node ${join(project, PLUGIN)} --quiet`,
       "{env:DOT_DIR}",
       "--import={env:DOT_DIR}",
+      `cat ${join(project, PLUGIN)}|node`,
+      `node ${join(project, PLUGIN)}&`,
+      `NODE_PATH=/usr/lib:${join(project, PLUGIN)}`,
     ]) {
       command("node", text);
       expect([text, asks(PLUGIN), asks(OTHER)]).toEqual([text, true, false]);
@@ -152,6 +155,13 @@ describe("a path under another key of the global config", () => {
     command(...words);
     expect(asks(PLUGIN)).toBe(false);
     expect(asks("src/reviewer.js")).toBe(false);
+  });
+
+  test("a long value of a variable does not let the name decide", () => {
+    process.env.DOT_DIR = `a.${"b".repeat(300)}.c/d`;
+    const headers = { Authorization: "Bearer {env:DOT_DIR}" };
+    listed({ mcp: { x: { type: "remote", url: "https://a.b", headers } } });
+    expect(asks(PLUGIN)).toBe(false);
   });
 
   test("in a prompt or an address is not in the way either", () => {

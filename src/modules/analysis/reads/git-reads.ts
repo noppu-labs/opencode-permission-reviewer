@@ -22,7 +22,7 @@ const NEEDS_WORD = new Set(["stash", "worktree"]);
 
 /** A format or sort key for which git verifies a signature. It starts the
  *  program that its settings name for that. */
-const VERIFIES = /%[-+ ]?G|%\(\*?signature|^--sort=-?\*?signature/;
+const VERIFIES = /%[-+ ]?G|%\(\*?signature|^--sort=.*signature/;
 const TAKES_FORMAT = /^--(?:format|sort)$/;
 
 const areAll = (words: readonly ReadWord[], allowed: RegExp): boolean =>

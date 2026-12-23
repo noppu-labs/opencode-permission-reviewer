@@ -26,8 +26,9 @@ function leadingGroup(word: string): number {
 /** Characters of a body times those after it that are joined; past that the
  *  word counts as reaching. */
 const MAX_JOINED = 200_000;
-/** A `(` of its own, whose `)` ends the group too early. */
-const OTHER_GROUP = /[^$]\(/;
+/** A `(` where a command can start. Its `)` ends the group too early. The one of
+ *  a call, as in `require('./a.json')`, does not count. */
+const OTHER_GROUP = /[^$\w]\(|\b(?:then|do|else|elif|if|while|until|time|in)\(/;
 const NO_COMMAND = new CommandText("");
 
 /** Whether a relative word whose first segment is a variable, substitution,
@@ -57,7 +58,7 @@ export function leadReaches(
     moves,
     gluesStart: command.gluesStart,
   });
-  const isUnclear = command.isUneven || OTHER_GROUP.test(body);
+  const isUnclear = command.isUnclear || OTHER_GROUP.test(body);
   return wants.some(
     (want) =>
       afterReaches(after, want) ||
