@@ -92,8 +92,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   credential-file export before any model call. See
   [Emergency brake](HOW-IT-WORKS.md#2-emergency-brake) for the forms it recognizes and its limits,
   and [Emergency brake settings](#emergency-brake-settings) for what you can switch off.
-- An agent request that touches the reviewer's global config always goes to you, never to automatic
-  approval. See [Protected global config](#protected-global-config).
+- With `protectedConfigEscalation: true` (the default), an agent request that touches the reviewer's
+  global config goes to you, never to automatic approval. See
+  [Protected global config](#protected-global-config).
 - A manual reply that arrives while a review is in flight supersedes it. The reviewer stops without
   replying or resurrecting a UI state.
 
@@ -114,7 +115,8 @@ blocks automatic approval until a readable file returns, and the running session
 good live settings instead of falling back to the defaults. So does a mistyped value in the global
 file, for that setting; a stricter value that the project file sets for a threshold,
 `escalationMode`, `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept
-one. A write to the global config file by an agent still always goes to you.
+one. With `protectedConfigEscalation: true` (the default), a write to the global config file by an
+agent still goes to you.
 
 ### Settings editor
 
@@ -313,9 +315,12 @@ wget options a trusted transfer may use:
 
 ### Protected global config
 
-A request that touches the global config file `~/.config/opencode/permission-reviewer.jsonc`, or
-its directory, goes to you, never to automatic approval. Without this rule, an agent could add a
-trusted host or switch a rule off, and live reload would apply it to the very next command.
+By default (`protectedConfigEscalation: true`), a request that touches the global config file
+`~/.config/opencode/permission-reviewer.jsonc`, or its directory, goes to you, never to automatic
+approval. Without this rule, an agent could add a trusted host or switch a rule off, and live
+reload would apply it to the very next command. Set `protectedConfigEscalation: false` in trusted
+global config to disable this special escalation and send those requests through the normal
+reviewer instead; only trusted config can change it.
 
 The rule runs after the emergency brake, the preflight denial and any enforce-mode deny or manual
 route, and before the reviewer call, so a deterministic denial still denies. It applies to every

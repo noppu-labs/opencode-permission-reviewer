@@ -157,6 +157,10 @@ export interface ReviewerConfig {
    *   (non-interactive fail-closed). Never relaxes an explicit deny.
    */
   escalationMode: EscalationMode;
+  /** When true (default), requests touching the reviewer's global config are
+   *  escalated to a human without review. When false, the normal reviewer
+   *  handles them like any other request. */
+  protectedConfigEscalation: boolean;
   /** Max hops when walking session parents (default 8). */
   maxSessionDepth: number;
   /** Max parent sessions fetched during lineage traversal. */

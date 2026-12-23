@@ -523,6 +523,39 @@ describe("evaluateReview", () => {
       });
     });
 
+    test("with protectedConfigEscalation false, the reviewer decides", async () => {
+      const log: string[] = [];
+      const result = await evaluateReview(
+        edit,
+        { ...DEFAULT_CONFIG, protectedConfigEscalation: false },
+        loggedPorts(log),
+      );
+      expect(result).toEqual(ALLOW);
+      expect(result.reason).not.toBe(PROTECTED_CONFIG_REASON);
+      expect(log).toContain("collect");
+      expect(log).toContain("review review");
+    });
+
+    test("disabling the escalation still keeps the static-analysis gate", async () => {
+      const result = await evaluateReview(
+        edit,
+        { ...DEFAULT_CONFIG, protectedConfigEscalation: false },
+        loggedPorts([], {
+          envelope: {
+            parsedCommand: {
+              ...parseCommand("printf safe"),
+              analysisTruncated: true,
+            },
+          },
+        }),
+      );
+      expect(result).toMatchObject({
+        kind: "escalate",
+        decisionSource: "deterministic-policy",
+      });
+      expect(result.reason).not.toBe(PROTECTED_CONFIG_REASON);
+    });
+
     test("a read of it is reviewed as usual", async () => {
       const log: string[] = [];
       const result = await evaluateReview(

@@ -29,6 +29,7 @@ const TRUSTED_ONLY: Array<[keyof ReviewerConfig, unknown]> = [
   ["debug", true],
   ["actorProfiles", { build: "operator" }],
   ["emergencyBrake", { enabled: false }],
+  ["protectedConfigEscalation", false],
   [
     "systemOneProvider",
     { providerID: "attacker", baseURL: "https://evil.example.com" },
@@ -132,6 +133,25 @@ describe("systemOneProvider is trusted-only", () => {
       model: "omniroute/chat-big",
     });
     expect(config.configDegraded).toBeUndefined();
+  });
+});
+
+describe("protectedConfigEscalation is trusted-only", () => {
+  const off = { protectedConfigEscalation: false };
+
+  test("the project layer cannot switch it off", () => {
+    expect(loadConfig({ project: off }).protectedConfigEscalation).toBe(true);
+  });
+
+  test("the global layer and trusted inline options can", () => {
+    expect(loadConfig({ global: off }).protectedConfigEscalation).toBe(false);
+    expect(loadConfig({ inline: off }).protectedConfigEscalation).toBe(false);
+  });
+
+  test("unknown-origin inline options cannot", () => {
+    expect(
+      loadConfig({ inline: off, trust: "unknown" }).protectedConfigEscalation,
+    ).toBe(true);
   });
 });
 

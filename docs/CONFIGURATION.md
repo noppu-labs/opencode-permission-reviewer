@@ -152,6 +152,7 @@ falls back to the default.
 | `debug`                                          | `false`                                                            | boolean                             | Verbose logs to stderr                                                                                                          |
 | `enforcementMode`                                | `observe`                                                          | `observe` / `enforce`               | `enforce` applies declarative policy routes; `observe` audits them only                                                         |
 | `escalationMode`                                 | `manual`                                                           | `manual` / `deny`                   | How final escalations are disposed (`manual` = human; `deny` = fail-closed reject)                                              |
+| `protectedConfigEscalation`                      | `true`                                                             | boolean                             | Force human escalation for requests touching global config; `false` uses the normal reviewer                                    |
 | `maxSessionDepth`                                | `8`                                                                | `1` to `32`                         | Parent-session lineage walk depth                                                                                               |
 | `maxParentSessions`                              | `8`                                                                | `0` to `32`                         | Max parent sessions resolved for actor context                                                                                  |
 | `actorProfiles`                                  | `{}`                                                               | name → profile map                  | Trusted agent name → profile (`read-only`, `validation`, `workspace`, …)                                                        |
@@ -289,8 +290,8 @@ cannot be parsed gives the defaults too (everything on).
 - **Editing.** Edit the file by hand, or use [`/permission-reviewer`](TUI.md#permissions-menu-v2) on V2.
   The menu writes only the global file, keeps its comments and other keys, and says on saving
   whether a setting applies at the next review or when OpenCode restarts.
-  An agent request that touches the global config always goes to you; see
-  [Safety](SAFETY.md#protected-global-config).
+  With `protectedConfigEscalation: true` (the default), an agent request that touches the global
+  config goes to you; see [Safety](SAFETY.md#protected-global-config).
 
 ### Trusted hosts
 
@@ -326,7 +327,7 @@ The project layer cannot:
   `systemOneProvider`, or replace the `policy` text. These decide where code and context travel
   and how the reviewer enforces and reports.
 - Redirect `auditPath`.
-- Flip `retainReviewSessions`, `askDecisions`, or `debug`.
+- Flip `retainReviewSessions`, `askDecisions`, `debug`, or `protectedConfigEscalation`.
 - Grant `actorProfiles`.
 - Set `repositoryTrust: "trusted"`.
 - Set `enforcementMode` in either direction.
@@ -357,9 +358,9 @@ with no restart: `enforcementMode`, `escalationMode`, `reviewBudgetMs`, `timeout
 re-runs the same loader as at startup when either file changes, so inline options, the project
 layer and the trust boundary apply as they did. Every other key, including `model`, `variant`,
 `escalationReviewer`, `systemOneProvider`, `outputFormat`, `audit`, `auditPath`, `askDecisions`,
-`retainReviewSessions`, the context budgets, `riskPolicy`, `policyRules` and `actorProfiles`, still
-loads once at startup, as does the escalation reviewer's own timeout. V1 loads everything at
-startup.
+`retainReviewSessions`, `protectedConfigEscalation`, the context budgets, `riskPolicy`,
+`policyRules` and `actorProfiles`, still loads once at startup, as does the escalation reviewer's
+own timeout. V1 loads everything at startup.
 
 - Each review keeps the config it started with. A file edit during a review applies to the next
   one, and the review's audit record carries the hash of the config that decided it. The hash is
