@@ -15,6 +15,7 @@ import {
   enrichSshEvidence,
   type SshEnrichmentResult,
 } from "../src/modules/evidence/ssh/ssh-evidence.ts";
+import type { RedirectedFile } from "../src/modules/evidence/ssh/ssh-redirected-files.ts";
 import { request } from "./helpers.ts";
 
 /** In every file, so that no text shows any of its content. */
@@ -28,6 +29,7 @@ beforeAll(async () => {
     await writeFile(join(directory, path), CONTENT);
   await symlink(join(directory, ".env"), join(directory, "link"));
   await symlink("/etc/hosts", join(directory, "outside"));
+  await symlink(join(directory, "sub"), join(directory, "to-sub"));
 });
 
 afterAll(async () => {
@@ -99,7 +101,17 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
     ['ssh h bash > "$LOG"<p.sh', ["1 p.sh present"]],
     ["ssh h bash < p.sh>/dev/null", ["1 p.sh present"]],
     ["ssh h bash < p.sh<p2.sh>log", ["1 p.sh present", "1 p2.sh present"]],
-    ["ssh h bash > log<$(pwd)/p.sh", ["1 $ unresolved"]],
+    ["ssh h bash > log<$(pwd)/p.sh", ["1 <not shown> unresolved"]],
+    ["ssh h bash < p.sh > >(tee log)", ["1 p.sh present"]],
+    ["ssh h bash < p.sh > $(pwd)/log", ["1 p.sh present"]],
+    // The path is looked up as the system reads it.
+    ["ssh h bash < ./p.sh", ["1 ./p.sh present"]],
+    ["ssh h bash < sub/../p.sh", ["1 sub/../p.sh present"]],
+    ["ssh h bash < to-sub/../p2.sh", ["1 to-sub/../p2.sh present"]],
+    ["ssh h bash < none/../p.sh", ["1 none/../p.sh missing"]],
+    ["ssh h bash < p.sh/", ["1 p.sh/ unavailable"]],
+    ["ssh h bash < 'a b, (c).sh'", ["1 <not shown> unresolved"]],
+    ["ssh h bash < 'a b, c@1=2%+:.sh'", ["1 a b, c@1=2%+:.sh missing"]],
     // After a `case` in a substitution.
     ["ssh h bash -s $(case $e in p) a;; esac) < p.sh", ["1 p.sh present"]],
     [
@@ -119,12 +131,55 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
     expect(preflightDenial).toBeUndefined();
   });
 
+  // The shell may open another file, or none.
+  test.each([
+    "p[1].sh",
+    "*.sh",
+    "p?.sh",
+    "$DIR/p.sh",
+    "$1",
+    "~/p.sh",
+    "~user/p.sh",
+    "/dev/tcp/127.0.0.1/1",
+    "/dev/udp/127.0.0.1/1",
+    "/dev/fd/3",
+    "/DEV/fd/3",
+    "/dev/../etc/hosts",
+    "//dev/fd/3",
+    "../../../../../../../../../../../../dev/fd/3",
+    "/proc/self/fd/3",
+    "=p.sh",
+  ])("%s is not one plain path", async (target) => {
+    const { files } = await listedIn(`ssh h bash < ${target}`);
+    expect(files).toEqual([`1 ${target} unresolved`]);
+  });
+
+  test.each([
+    ['"p[1].sh"', "p[1].sh"],
+    ["p(1|2).sh", "<not shown>"],
+    ["p.sh(N)", "<not shown>"],
+    ["{p,q}.sh", "<not shown>"],
+    ['"$(pwd)/p.sh"', "<not shown>"],
+    ["`pwd`/p.sh", "<not shown>"],
+    ["${DIR}/p.sh", "<not shown>"],
+    ['"p\nq.sh"', "<not shown>"],
+    ["''", "<not shown>"],
+  ])("%s is not one plain path, shown as %s", async (target, shown) => {
+    const { files } = await listedIn(`ssh h bash < ${target}`);
+    expect(files).toEqual([`1 ${shown} unresolved`]);
+  });
+
   test.each([
     ["ssh h uptime > log< p.sh", ["1 p.sh present"]],
     // ssh may be an operand, or its stdin another one.
     ["grep ssh hosts < p.sh", ["1 p.sh present"]],
     ["flock l ssh h bash < p.sh", ["1 p.sh present"]],
     ["xargs ssh h bash < p.sh", ["1 p.sh present"]],
+    // `-W` sends stdin to the address, also when nothing runs over there.
+    ["ssh -W db:22 h < p.sh", ["1 p.sh present"]],
+    ["ssh -N -W db:22 h < p.sh", ["1 p.sh present"]],
+    ["ssh -NW db:22 h < p.sh", ["1 p.sh present"]],
+    ["ssh h -W db:22 -o SessionType=none < p.sh", ["1 p.sh present"]],
   ])("%s, without the signal", async (command, files) => {
     expect(await listedIn(command)).toEqual({ runs: false, files });
   });
@@ -138,6 +193,11 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
     "ssh h bash <&3",
     "ssh -n h bash < p.sh",
     "ssh -o StdinNull=yes h bash < p.sh",
+    "ssh -N h bash < p.sh",
+    "ssh -o SessionType=none h bash < p.sh",
+    "ssh -n -W db:22 h < p.sh",
+    "ssh -f -N -W db:22 h < p.sh",
+    "ssh -W db:22 -o StdinNull=yes h < p.sh",
     "ssh h bash 3< p.sh",
     "ssh h bash > p.sh",
     "ssh h bash > 'a<p.sh'",
@@ -158,13 +218,16 @@ describe("the redirected files and the rest of the evidence", () => {
     const both = await enrich(piped.replaceAll(/(bash|db')/g, "$1 < p2.sh"));
     expect(plain.text).toContain("CONTENT");
     expect(both.text).toStartWith(`${plain.text}\nSSH_REDIRECTED_FILES\n`);
-    const redirectedFiles = [
+    const redirectedFiles: RedirectedFile[] = [
       { path: join(directory, "p2.sh"), status: "present" },
     ];
+    const [first, second] = plain.audit;
+    if (first === undefined || second === undefined)
+      throw new Error("two ssh records expected");
     expect(both.audit).toEqual([
-      { ...plain.audit[0], executesStdin: true, redirectedFiles },
-      { ...plain.audit[1], executesStdin: false, redirectedFiles },
-    ] as SshEnrichmentResult["audit"]);
+      { ...first, executesStdin: true, redirectedFiles },
+      { ...second, executesStdin: false, redirectedFiles },
+    ]);
   });
 
   test("a missing piped file is denied as before", async () => {
@@ -173,34 +236,54 @@ describe("the redirected files and the rest of the evidence", () => {
   });
 
   test("files that do not fit are counted and shorten no record", async () => {
-    const command = `cat p.sh | ssh h bash${" < p.sh < p2.sh < x".repeat(3)}`;
-    const records = (await enrich("cat p.sh | ssh h bash")).text;
-    const full = (await enrich(command)).text;
+    const piped = "cat p.sh | ssh h bash";
+    const records = (await enrich(piped)).text;
     const seen = new Set<number>();
-    for (let max = 1; max <= full.length; max += 7) {
-      const { text, audit } = await enrich(command, max);
+    for (let count = 1; count <= 40; count += 1) {
+      const paths = Array.from({ length: count }, (_, at) => ` < /a${at}`);
+      const { text, audit } = await enrich(piped + paths.join(""));
       const listed = audit[0]?.redirectedFiles?.length ?? 0;
       seen.add(listed);
-      const [shown = "", count] = text.split(
-        "\n<ssh_redirected_files_not_listed",
-      );
-      expect(count).toBe(
-        listed === 3 ? undefined : ` count="${3 - listed}" />`,
-      );
-      if (max < records.length) continue;
-      expect(shown).toStartWith(records);
-      expect(shown.length).toBeLessThanOrEqual(max + "SSH_ANALYSIS\n".length);
+      expect(text).toStartWith(`${records}\n`);
+      expect(text.length).toBeLessThanOrEqual(records.length + 2_000);
+      const left = `_not_listed count="${count - listed}" />`;
+      if (listed === count) expect(text).not.toContain("_not_listed");
+      else expect(text).toEndWith(left);
     }
-    expect([...seen].sort((a, b) => a - b)).toEqual([0, 1, 2, 3]);
+    expect(Math.max(...seen)).toBeGreaterThan(15);
   });
 
-  test("the paths hold no credential", async () => {
-    const value = ["abcdef", "1234567890", "XYZ"].join("");
-    const { text, audit } = await enrich(
-      `ssh h bash < "$(curl -H 'Authorization: Bearer ${value}' u)" < 'token=${value}/x'`,
-    );
-    expect(JSON.stringify([text, audit])).not.toContain(value);
-    expect(audit[0]?.redirectedFiles).toHaveLength(2);
+  const VALUE = ["abcdef", "1234567890", "XYZ"].join("");
+  test.each([
+    `https://bob:${VALUE}@h.test/x.sh`,
+    `s3://${VALUE}@bucket/x.sh`,
+    `postgres://bob:${VALUE}@h.test/db`,
+    `https://h.test/x.sh?access_token=${VALUE}`,
+    `https://h.test/x.sh?sig=${VALUE}`,
+    `-u admin:${VALUE}`,
+    `curl --user admin:${VALUE} h.test`,
+    `$(curl -s -u admin:${VALUE} https://h.test/x)`,
+    `\`curl -u admin:${VALUE} h.test\``,
+    `\${X:-${VALUE}}`,
+    `$(ssh db 'cat ${VALUE}')`,
+    `DB_PASSWORD=${VALUE} psql`,
+    `token=${VALUE}/x`,
+    ["AKIA", "ABCDEFGHIJ234567"].join(""),
+    ["ghp_", VALUE, VALUE].join(""),
+  ])("%s is shown neither in a path nor in its directory", async (secret) => {
+    const value = secret.includes(VALUE) ? VALUE : secret;
+    for (const command of [
+      `ssh h bash < "${secret}"`,
+      `ssh h bash < "sub/${secret}/p.sh"`,
+      `cd "${secret}" && ssh h bash < p.sh`,
+      `cd "sub/${secret}/x" && ssh h bash < ./p.sh`,
+    ]) {
+      const { text, audit } = await enrich(command);
+      const [, section] = text.split("\nSSH_REDIRECTED_FILES\n");
+      expect(audit[0]?.redirectedFiles).toHaveLength(1);
+      expect(section).toContain('"path": ');
+      expect(JSON.stringify([section, audit])).not.toContain(value);
+    }
   });
 
   test("a key written as the target of a redirection is not shown", async () => {
@@ -220,16 +303,9 @@ test("no file is opened, and the paths looked up are limited", async () => {
   try {
     const paths = Array.from({ length: 3000 }, (_, at) => ` </a${at}`).join("");
     const { audit, text } = await enrich(`ssh h bash${paths}`, 1_000_000);
-    expect(audit[0]?.redirectedFiles).toHaveLength(32);
-    expect(text).toEndWith('_not_listed count="2968" />');
+    const listed = audit[0]?.redirectedFiles?.length ?? 0;
+    expect(text).toEndWith(`_not_listed count="${3000 - listed}" />`);
     expect(lookup.mock.calls.length).toBeLessThan(40);
-    const long = ` < ${"d/".repeat(500)}`;
-    const many = [1, 2, 3, 4, 5].map((at) => `${long}${at}`).join("");
-    const wide = await enrich(`ssh h bash${many}`, 1_000_000);
-    expect(wide.audit[0]?.redirectedFiles).toHaveLength(3);
-    expect(wide.text.split("\nSSH_REDIRECTED_FILES")[1]?.length).toBeLessThan(
-      4_100,
-    );
     await enrich("ssh h bash < p.sh");
     expect(open).not.toHaveBeenCalled();
   } finally {

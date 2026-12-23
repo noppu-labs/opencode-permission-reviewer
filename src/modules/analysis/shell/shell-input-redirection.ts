@@ -9,8 +9,9 @@ import {
 } from "./shell-token.ts";
 
 export interface StdinRedirection {
-  /** The file, as the command names it. Unset for a heredoc, a here-string, a
-   *  process substitution and a copied descriptor. */
+  /** The file, as the command names it, with the `(` where the lexer ended the
+   *  word at one. Unset for a heredoc, a here-string, a process substitution
+   *  and a copied descriptor. */
   path?: string;
 }
 
@@ -27,6 +28,13 @@ export function stdinRedirections(
   redirections: readonly ShellRedirection[],
 ): StdinRedirection[] {
   const sources = redirections.flatMap(sourceOf);
+  const last = sources.at(-1);
+  if (
+    segment.endedBy === "(" &&
+    last?.path &&
+    segment.tokens.at(-1)?.value.endsWith(last.path)
+  )
+    last.path += "(";
   // In `< <(cmd)` the second `<` belongs to the substitution.
   if (opensInputSubstitution(segment) && isOpenInput(segment.tokens.at(-2)))
     sources.push({});
@@ -59,7 +67,6 @@ export function opensInputSubstitution({
   return endedBy === "(" && isOpenInput(tokens.at(-1));
 }
 
-/** Whether `path` is the stdin of the process that opens it. */
 export function isStdinPath(path: string): boolean {
   return STDIN_PATH.test(path);
 }

@@ -34,6 +34,7 @@ export interface SshAuditSummary {
   stdinSource?: string;
   stdinStatus?: string;
   stdinReason?: string;
+  /** Set with a redirected file: whether the far side may run it. */
   executesStdin?: boolean;
   /** The redirected files that the evidence lists for this ssh. */
   redirectedFiles?: RedirectedFile[];
@@ -106,15 +107,9 @@ export async function enrichSshEvidence(
   }
 
   if (records.length === 0) return { text: "", audit: [] };
-  const text = boundedRecords(records, maxChars);
-  const section = await redirectedSection(
-    redirected,
-    command,
-    scope,
-    maxChars - text.length,
-  );
+  const section = await redirectedSection(redirected, command, scope);
   return {
-    text: `SSH_ANALYSIS\n${text}${section.text}`,
+    text: `SSH_ANALYSIS\n${boundedRecords(records, maxChars)}${section.text}`,
     audit: audit.map((entry, index) => ({
       ...entry,
       ...section.audit.get(index + 1),

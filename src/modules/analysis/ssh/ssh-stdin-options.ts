@@ -10,9 +10,8 @@ import {
   sshValueOption,
 } from "./ssh-value-options.ts";
 
-/** `-n` and `-f` read nothing from stdin, `-N` runs nothing on the far side,
- *  and `-G` and `-V` print and exit. */
-const NO_STDIN_FLAGS = /[nfNGV]/;
+/** `-n` and `-f` read nothing from stdin, and `-G` and `-V` print and exit. */
+const NO_STDIN_FLAGS = /[nfGV]/;
 /** `-O` talks to the control master and `-Q` lists algorithms: neither opens a
  *  session. */
 const NO_SESSION_OPTIONS: ReadonlySet<string> = new Set(["-O", "-Q"]);
@@ -31,13 +30,8 @@ const SSHPASS_VALUE_OPTIONS: ReadonlySet<string> = new Set([
   "-P",
 ]);
 
-/** The `-o` settings that do what `-n`, `-N` and `-f` do, by keyword, with
- *  the value that does it. */
-const NO_STDIN_SETTINGS: ReadonlyMap<string, RegExp> = new Map([
-  ["stdinnull", /^(?:yes|true)$/i],
-  ["sessiontype", /^none$/i],
-  ["forkafterauthentication", /^(?:yes|true)$/i],
-]);
+/** The `-o` settings that do what `-n` and `-f` do. */
+const NO_STDIN_SETTINGS = ["stdinnull", "forkafterauthentication"];
 
 /** Whether the `ssh` at `sshIndex` of `words` is the command they run and gets
  *  their stdin: after wrappers that pass it on or one `sshpass`. Not when it is
@@ -95,12 +89,22 @@ export function stdinRoute(
     ...optionsIn(words, start, destination),
     ...optionsIn(words, destination + 1, remoteCommand ?? words.length),
   ];
-  const drops = options.some(
-    ({ flags, option }) =>
-      NO_STDIN_FLAGS.test(flags) || NO_SESSION_OPTIONS.has(option),
-  );
-  if (drops || settingDropsStdin(options)) return "nowhere";
-  return options.some(({ option }) => option === "-W") ? "address" : "session";
+  const settings = settingsIn(options);
+  const drops =
+    options.some(
+      ({ flags, option }) =>
+        NO_STDIN_FLAGS.test(flags) || NO_SESSION_OPTIONS.has(option),
+    ) ||
+    NO_STDIN_SETTINGS.some((key) =>
+      /^(?:yes|true)$/i.test(settings.get(key) ?? ""),
+    );
+  if (drops) return "nowhere";
+  if (options.some(({ option }) => option === "-W")) return "address";
+  // `-N` and its setting run nothing on the far side.
+  const noCommand =
+    options.some(({ flags }) => flags.includes("N")) ||
+    settings.get("sessiontype")?.toLowerCase() === "none";
+  return noCommand ? "nowhere" : "session";
 }
 
 /** One option word: its letters without a value, and the option with a value
@@ -135,7 +139,7 @@ function optionsIn(
 
 /** `-o` takes a line of ssh_config, and the first value given for a keyword
  *  counts. */
-function settingDropsStdin(options: readonly SshOption[]): boolean {
+function settingsIn(options: readonly SshOption[]): Map<string, string> {
   const settings = new Map<string, string>();
   for (const { option, value } of options) {
     if (option !== "-o") continue;
@@ -144,7 +148,5 @@ function settingDropsStdin(options: readonly SshOption[]): boolean {
     const key = keyword.toLowerCase();
     if (!settings.has(key)) settings.set(key, setting);
   }
-  return [...NO_STDIN_SETTINGS].some(([key, drops]) =>
-    drops.test(settings.get(key) ?? ""),
-  );
+  return settings;
 }
