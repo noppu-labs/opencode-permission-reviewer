@@ -19,9 +19,9 @@ export function configJsonSchema(): Record<string, unknown> {
     properties: Object.fromEntries(
       Object.entries(properties ?? {}).map(([key, property]) => [
         key,
-        defaults[key] === undefined
+        typeof property === "boolean" || defaults[key] === undefined
           ? property
-          : { ...Object(property), default: defaults[key] },
+          : { ...property, default: defaults[key] },
       ]),
     ),
   };

@@ -1,9 +1,18 @@
-// The config file's schema: the source of the setting warnings and of the JSON
-// Schema for editors. The resolver decides what a value does and does not read
-// this file; tests/config-schema.test.ts checks that the two agree. It imports
-// zod, so no file in the TUI ship list may import it.
+// No file in the TUI ship list may import this one: it imports zod.
+// The resolver does not read it, so change both; see docs/DEVELOPMENT.md.
 import { z } from "zod";
-import { BRAKE_RULES } from "../../../kernel/emergency-brake-settings.ts";
+import {
+  BRAKE_RULES,
+  type EmergencyBrakeSettings,
+} from "../../../kernel/emergency-brake-settings.ts";
+import type {
+  EscalationReviewerConfig,
+  PolicyCondition,
+  PolicyRule,
+  ReviewerConfig,
+  RiskPolicy,
+  SystemOneProviderConfig,
+} from "../../../kernel/reviewer-config.ts";
 import {
   ACTION_CLASSES,
   ACTOR_PROFILES,
@@ -16,37 +25,16 @@ import {
   REVIEW_BUDGET_BOUNDS,
   REVIEW_TIMEOUT,
 } from "./config-knobs.ts";
+import {
+  bounded,
+  flag,
+  flags,
+  knobs,
+  oneOf,
+  type ShapeOf,
+  text,
+} from "./config-schema-fields.ts";
 
-type Bounds = readonly [min: number, max: number];
-
-const bounded = <T extends z.ZodNumber>(type: T, [min, max]: Bounds): T =>
-  type.min(min).max(max);
-
-/** One optional setting per row of a bounds table. */
-function knobs<K extends string>(
-  type: () => z.ZodNumber,
-  bounds: Readonly<Record<K, Bounds>>,
-  about: Readonly<Record<K, string>>,
-): Record<K, z.ZodOptional<z.ZodNumber>> {
-  const rows = (Object.keys(bounds) as K[]).map((key) => [
-    key,
-    bounded(type(), bounds[key]).optional().describe(about[key]),
-  ]);
-  return Object.fromEntries(rows);
-}
-
-const oneOf = <const T extends readonly string[]>(
-  options: T,
-): z.ZodOptional<z.ZodType> => z.enum(options).optional();
-const flag = (about: string): z.ZodOptional<z.ZodBoolean> =>
-  z.boolean().optional().describe(about);
-const flags = (
-  keys: readonly string[],
-  type: () => z.ZodType,
-): Record<string, z.ZodOptional<z.ZodType>> =>
-  Object.fromEntries(keys.map((key) => [key, type().optional()]));
-
-const text = (): z.ZodString => z.string().min(1);
 const outputFormat = oneOf(["json_schema", "text"]);
 const repositoryTrust = z.enum(["trusted", "untrusted", "unknown"]);
 const actorProfile = z.enum([...ACTOR_PROFILES]);
@@ -55,14 +43,14 @@ const authorizations = z
   .optional();
 const failureMode = oneOf(["manual", "deny"]);
 
-const ESCALATION_REVIEWER: z.ZodRawShape = {
+const ESCALATION_REVIEWER: ShapeOf<EscalationReviewerConfig> = {
   model: z.string().describe("provider/model"),
   variant: text().optional(),
   outputFormat,
   timeoutMs: bounded(z.int(), REVIEW_TIMEOUT.timeoutMs).optional(),
 };
 
-const SYSTEM_ONE_PROVIDER: z.ZodRawShape = {
+const SYSTEM_ONE_PROVIDER: ShapeOf<SystemOneProviderConfig> = {
   providerID: z.string().describe("Letters, digits, '.', '_' and '-' only"),
   modelIDs: z
     .array(text())
@@ -77,14 +65,14 @@ const SYSTEM_ONE_PROVIDER: z.ZodRawShape = {
   allowInsecureHTTP: flag("Allow plain http to a host other than localhost"),
 };
 
-const RISK_CELLS: z.ZodRawShape = {
+const RISK_CELLS: ShapeOf<RiskPolicy["allow"]> = {
   low: authorizations,
   medium: authorizations,
   high: authorizations,
   critical: authorizations,
 };
 
-const RISK_POLICY: z.ZodRawShape = {
+const RISK_POLICY: ShapeOf<RiskPolicy> = {
   allow: z
     .strictObject(RISK_CELLS)
     .optional()
@@ -94,7 +82,7 @@ const RISK_POLICY: z.ZodRawShape = {
   onReviewerFailure: failureMode,
 };
 
-const CONDITION: z.ZodRawShape = {
+const CONDITION: ShapeOf<PolicyCondition> = {
   always: z.literal(true).optional().describe("Match everything; use it alone"),
   actionClass: z.array(z.enum(ACTION_CLASSES)).min(1).optional(),
   actorProfile: z.array(actorProfile).min(1).optional(),
@@ -102,7 +90,7 @@ const CONDITION: z.ZodRawShape = {
   ...flags(CONDITION_FLAG_KEYS, () => z.literal(true)),
 };
 
-const POLICY_RULE: z.ZodRawShape = {
+const POLICY_RULE: ShapeOf<PolicyRule> = {
   id: text(),
   source: z
     .enum(["builtin", "global", "project", "inline"])
@@ -119,9 +107,12 @@ const POLICY_RULE: z.ZodRawShape = {
     ),
 };
 
-const BRAKE_SWITCHES = flags(BRAKE_RULES, () => z.boolean());
+const BRAKE_SWITCHES: ShapeOf<EmergencyBrakeSettings["rules"]> = flags(
+  BRAKE_RULES,
+  () => z.boolean(),
+);
 
-const EMERGENCY_BRAKE: z.ZodRawShape = {
+const EMERGENCY_BRAKE: ShapeOf<EmergencyBrakeSettings> = {
   enabled: flag("Master switch for the three rule groups"),
   rules: z.strictObject(BRAKE_SWITCHES).optional(),
   trustedHosts: z
@@ -130,8 +121,10 @@ const EMERGENCY_BRAKE: z.ZodRawShape = {
     .describe("Hosts such as api.example.com or *.example.com"),
 };
 
-/** In the resolver's order, which is also the order of the warnings. */
-const SETTINGS: z.ZodRawShape = {
+/** In the resolver's order. Warnings about wrong types follow it. */
+const SETTINGS: ShapeOf<
+  Omit<ReviewerConfig, "configDegraded" | "configWarnings">
+> = {
   model: z.string().optional().describe("Reviewer model, as provider/model"),
   variant: text().optional().describe("Reasoning variant passed to OpenCode"),
   outputFormat: outputFormat.describe("How the reviewer returns its decision"),

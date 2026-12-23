@@ -6,10 +6,13 @@ import {
   CONFIG_SCHEMA,
   SETTING_NAMES,
 } from "../src/modules/config/models/config-schema.ts";
+import { SYSTEM_ONE_PROVIDER_KEYS } from "../src/modules/config/models/system-one-provider-config.ts";
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import { parseJsoncStrict } from "../src/modules/config/services/jsonc.ts";
 import { settingWarnings } from "../src/modules/config/services/setting-warnings.ts";
 import { configFingerprint } from "../src/modules/evidence/ssh/verified-ssh-script.ts";
+import { CONDITION_FLAG_KEYS } from "../src/modules/policy/config-rule-condition.ts";
+import { asObjectLike } from "../src/utils/is-record.ts";
 import {
   type Layers,
   type Loaded,
@@ -612,18 +615,41 @@ const REVIEWER_BLOCKS = [
     .map((block): [string, Record<string, unknown>] => [file, block]),
 );
 
-/** A valid value for every setting. */
+/** A valid value for every setting, nested ones included. */
 const VALID: Record<string, unknown> = {
   $schema: "https://example.com/config.schema.json",
   ...DEFAULT_CONFIG,
   auditPath: "/var/log/audit.jsonl",
   policy: "Be careful.",
-  escalationReviewer: { model: "a/b", variant: "high", timeoutMs: 60_000 },
-  systemOneProvider: { providerID: "p", modelIDs: ["m"] },
+  escalationReviewer: {
+    model: "a/b",
+    variant: "high",
+    outputFormat: "text",
+    timeoutMs: 60_000,
+  },
+  systemOneProvider: {
+    providerID: "p",
+    modelIDs: ["m"],
+    baseURL: "http://a.example.com",
+    apiKeyEnv: "A_KEY",
+    allowInsecureHTTP: true,
+  },
+  emergencyBrake: {
+    ...DEFAULT_CONFIG.emergencyBrake,
+    trustedHosts: ["*.example.com"],
+  },
   reviewBudgetMs: 300_000,
   actorProfiles: { build: "workspace" },
   policyRules: [
-    { ...RULE, when: { actionClass: ["network"], deletion: true } },
+    {
+      ...RULE,
+      when: {
+        actionClass: ["network"],
+        actorProfile: ["operator"],
+        repositoryTrust: ["untrusted"],
+        ...Object.fromEntries(CONDITION_FLAG_KEYS.map((flag) => [flag, true])),
+      },
+    },
     { ...RULE, when: { always: true } },
   ],
 };
@@ -643,6 +669,31 @@ describe("a valid config loads exactly as without the check", () => {
 
   test.each(REVIEWER_BLOCKS)("an example in %s: %j", (_file, block) => {
     expectSame({ global: block });
+  });
+
+  /** Every key of `value` by its path, with list indexes left out. */
+  function paths(value: unknown, path: string[] = []): string[] {
+    if (Array.isArray(value)) return value.flatMap((item) => paths(item, path));
+    return Object.entries(asObjectLike(value) ?? {}).flatMap(([key, child]) => [
+      [...path, key].join("."),
+      ...paths(child, [...path, key]),
+    ]);
+  }
+
+  test("every setting at once, nested ones included", () => {
+    const names = [
+      ...[...SETTING_NAMES].flatMap(([parent, children]) =>
+        children.map((name) => (parent === "" ? name : `${parent}.${name}`)),
+      ),
+      ...SYSTEM_ONE_PROVIDER_KEYS.map((name) => `systemOneProvider.${name}`),
+      ...CONDITION_FLAG_KEYS.map((name) => `policyRules.when.${name}`),
+    ];
+    expect(paths(VALID)).toEqual(expect.arrayContaining(names));
+    expectSame({ global: VALID });
+    expect(start({ global: VALID }).config.configDegraded).toBeUndefined();
+    expect(start({ global: VALID }).config).toMatchObject(
+      JSON.parse(JSON.stringify({ ...VALID, $schema: undefined })),
+    );
   });
 
   test.each(Object.keys(VALID))("%s in every layer", (key) => {
