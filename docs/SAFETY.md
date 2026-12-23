@@ -500,7 +500,8 @@ model, which reviews the request like any other.
 The text of a `$(...)` or backtick substitution is checked for config paths like the rest of the
 command, in every spelling described above, and so is a relative path in it that ends like a config
 path (`$(cd ~; echo .c?nfig/opencode/x)`) and a path in it that goes on after its end
-(`$(echo ~/)AGENTS.md`). A `/` inside a substitution at the start of a word is not taken as part of the
+(`$(echo ~/)AGENTS.md`). Such a path is also read with its `..` steps taken. A bare file name such as
+`AGENTS.md` or `./AGENTS.md` in it counts only when the command changes directory. A `/` inside a substitution at the start of a word is not taken as part of the
 path around it, so `kill $(cat tmp/server.pid)` and `V=$(node -p "require('./package.json').version")`
 do not go to you. When a variable, a brace group or another substitution comes first in the word, as in
 `"$IMAGE:$(cat a/tag)"`, the `/` still counts.
@@ -534,7 +535,8 @@ that a shell uses itself, such as `PATH` or zsh's `path` and `histchars`. The ar
 readers such as `cat` are not looked at, because no option of theirs writes. For tools that can also
 write or run a program, such as `git`, `sed`, `sort` and `find`, an unknown or shortened option keeps
 the question, and so does a variable that could hold one. `sed -n 1p "$f"` counts as a read only when
-the command shows every value of `f` and none starts with `-`.
+the command shows every value of `f` and none starts with `-`. The variable may also be empty when the
+command uses it, so `"$f-x"` and `"$f$g"` keep the question, while `"$f/x"` and `"$f.json"` do not.
 
 Forms that bash and zsh, or GNU and BSD tools, read in different ways keep the question too:
 here-documents and here-strings, a line joined in the middle of a word, a `#` right after a `)`, text
@@ -557,12 +559,15 @@ name. An edit of `modules/opencode/permission-reviewer.jsonc` in a repository do
 - it has a second name (a hard link);
 - it is a project's `.opencode/permission-reviewer.jsonc`, or in a place that `OPENCODE_CONFIG` or
   `OPENCODE_CONFIG_DIR` names;
-- the global `opencode.json` lists it under `instructions`, lists a local plugin in the same package,
-  or has its path under another key, because reviewer sessions may load those files;
+- the global `opencode.json`, or the file that `OPENCODE_CONFIG` names, lists it under `instructions`,
+  lists a local plugin in the same package, or has its path under another key, because reviewer
+  sessions may load those files. A relative path under another key is taken from the config's folder
+  and the session's;
 - that config does not show which files it names, so the name decides. This is so when it cannot be
-  read, has `{file:…}` anywhere, has a plugin or instruction with `{env:…}` in it, a relative
-  instruction, which OpenCode looks up from the session's directory, or a plugin such as
-  `name@file:../dir`;
+  read, has `{file:…}` anywhere, a path with `{env:…}` in it, a relative instruction, which OpenCode
+  looks up from the session's directory, a relative path with a protected name under another key, such
+  as `./dot/.config/opencode/x.js`, a plugin such as `name@file:../dir`, or more than 300 paths under
+  other keys;
 - its name, relative to the worktree, starts with a `$`, `{` or `~` and ends like a protected path, such
   as `{{cookiecutter.name}}/AGENTS.md`, or has a comma and a space in it;
 - the request does not state its full path. On V2 a relative path starts at the session's working

@@ -131,7 +131,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `V=$(node -p "require('./package.json').version")` go to the reviewer instead of to you. After a
   variable or another substitution in the same word (`"$IMAGE:$(cat a/tag)"`) it still counts. A config
   path written out inside the substitution still goes to you, also when it goes on after the end
-  (`$(echo ~/)AGENTS.md`), and so does a relative path in it that ends like one. A path that only the
+  (`$(echo ~/)AGENTS.md`), and so does a relative path in it that ends like one. A bare file name in it
+  counts only when the command changes directory. A path that only the
   substitution yields (`echo x > $(cat a/p)`) is not recognized and goes to the reviewer. So does a
   command in a substitution that names only a parent folder of the config, as it does outside one.
 - The question for a request that could change the global config says what matched, for example

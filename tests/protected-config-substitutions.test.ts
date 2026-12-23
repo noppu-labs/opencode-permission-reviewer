@@ -168,7 +168,17 @@ describe("a config path written out in a substitution goes to the user", () => {
     "cd ~ && touch .$(echo $(echo config/opencode/x))",
   ])("%s", (command) => expect(asks(command)).toBe(true));
 
+  // A `)` before the end of the substitution makes its end unclear.
   test.each([
+    "x=$( (cd ~/x); cd ~/; mytool AGENTS.md )",
+    "echo x > $( (cd ~/x); cd ~/; echo A )GENTS.md",
+    "echo x > $(ls a/b; (cd ~/x); cd ~/; echo ./.con)fig/opencode/tui.json",
+    "x=$(echo a/b ')'; cd ~/; mytool AGENTS.md)",
+    "x=$(case a/b in a/b) cd ~/; mytool AGENTS.md;; esac)",
+  ])("%s", (command) => expect(asks(command)).toBe(true));
+
+  test.each([
+    "x=$(node -p \"require('./package.json').version\") && cd a && mytool $x",
     'x="$(cd a/b; echo v1).tgz"',
     'cp a "$(cd "$(dirname "$0")/.." && pwd)/dist/x.js"',
     "x=$(cd a/b/../c; mytool d/../e.ts)",

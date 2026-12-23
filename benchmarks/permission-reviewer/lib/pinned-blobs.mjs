@@ -89,9 +89,9 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config.ts":
     "d9c7f3c5e73e71e87b27a89f97fb2b56ce149013",
   "src/modules/review/services/protected-config-reach.ts":
-    "403471992e8f1ab10f5fc20dbee9e8625555a7e3",
+    "17490867bce001eb16e5ac05a13d6f8aee0b4b02",
   "src/modules/review/services/protected-config-text.ts":
-    "4fd6781c4184de193aab46d1069bf5c613ae1d32",
+    "6f97c6767ab2629930a727b6dc90b25b1a87fe2f",
   "src/modules/review/services/shell-path-words.ts":
     "f55100bc4274bc4e70fec8b29770ea12f05ce716",
   "src/modules/review/services/shell-pattern-segments.ts":
@@ -154,8 +154,10 @@ export const PINNED_BLOBS = {
     "a2d004e953363a5355a9c9a1cda416f329760ffd",
   "src/modules/review/services/protected-config-listed.ts":
     "e89c45e3fa4809a46e0a49b0bd81d7b31834999b",
+  "src/modules/review/services/shell-written-paths.ts":
+    "788e827eb1880473bb347c157cf1ec8f16c6bbf0",
   "src/modules/review/services/shell-lead-reach.ts":
-    "2e8e482360247c3c7e829a62e42c572b2e4ed078",
+    "1fec1749cec7ca9e889f6ba6f03b59b2fab5575c",
   "src/modules/review/services/protected-config-plain-reach.ts":
     "50f63818307c21f73474815e03d8ced1e1c06eaf",
   "src/modules/analysis/brake/emergency-brake.ts":

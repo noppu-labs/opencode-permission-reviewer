@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { withoutTrailingSlashes } from "../../../utils/trailing-slashes.ts";
 import { leadReaches } from "./shell-lead-reach.ts";
 import { segmentsReach, within } from "./shell-pattern-segments.ts";
+import type { CommandText } from "./shell-written-paths.ts";
 
 const PARENT_STEP = /\/\.\.(?=\/|$)/;
 const PARENT_STEPS = /\/\.\.(?=\/|$)/g;
@@ -170,13 +171,13 @@ function linkedForms(path: string): string[] | undefined {
 /** Whether a command word could reach any of `targets` by name, pattern,
  *  link or `..` step. Relative words are tried against each base. A path
  *  longer than `MAX_PHYSICAL_LENGTH`, with more than `MAX_PARENT_STEPS` `..`
- *  steps, or needing more than `MAX_LINKS` links counts as reaching. `moves` is
- *  set for a word of a command that changes directory. */
+ *  steps, or needing more than `MAX_LINKS` links counts as reaching. `command` is
+ *  the text that the word is from. */
 export function reachesTarget(
   word: string,
   bases: readonly string[],
   targets: readonly string[],
-  moves = false,
+  command?: CommandText,
 ): boolean {
   const expanded = expandStart(word);
   for (const path of statedPaths(word, bases)) {
@@ -192,5 +193,5 @@ export function reachesTarget(
     );
     if (hit) return true;
   }
-  return !isAbsolute(expanded) && leadReaches(expanded, targets, moves);
+  return !isAbsolute(expanded) && leadReaches(expanded, targets, command);
 }
