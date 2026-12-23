@@ -619,6 +619,7 @@ const REVIEWER_BLOCKS = [
 const VALID: Record<string, unknown> = {
   $schema: "https://example.com/config.schema.json",
   ...DEFAULT_CONFIG,
+  model: "p/m",
   auditPath: "/var/log/audit.jsonl",
   policy: "Be careful.",
   escalationReviewer: {
@@ -690,8 +691,11 @@ describe("a valid config loads exactly as without the check", () => {
     ];
     expect(paths(VALID)).toEqual(expect.arrayContaining(names));
     expectSame({ global: VALID });
-    expect(start({ global: VALID }).config.configDegraded).toBeUndefined();
-    expect(start({ global: VALID }).config).toMatchObject(
+    const { config, warnings } = start({ global: VALID });
+    expect(warnings).toEqual([]);
+    expect(config.configWarnings).toBeUndefined();
+    expect(config.configDegraded).toBeUndefined();
+    expect(config).toMatchObject(
       JSON.parse(JSON.stringify({ ...VALID, $schema: undefined })),
     );
   });
