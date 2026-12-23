@@ -33,7 +33,20 @@ function leadingGroup(word: string): number {
   return 0;
 }
 
-const LEADING_STEPS = /^(?:\.\.?\/)+/;
+const LEADING_STEPS = /^(?:\.\.?\/+)+/;
+/** Characters of a body times those after it that are joined; past that the
+ *  word counts as reaching. */
+const MAX_JOINED = 200_000;
+
+/** The parts of a path, and without the empty and `.` ones when it has some
+ *  after its first part: those name nothing. */
+function readings(path: string): readonly (readonly string[])[] {
+  const parts = path.split("/");
+  const named = parts.filter(
+    (part, index) => index === 0 || (part !== "" && part !== "."),
+  );
+  return named.length === parts.length ? [parts] : [parts, named];
+}
 
 /** Whether a relative path written out in the text of a substitution is the
  *  end of `want`, as in `$(cd ~; echo .c?nfig/opencode/x)`. A name without a
@@ -43,7 +56,8 @@ function bodyReaches(body: string, want: readonly string[]): boolean {
   const words = body.split(/[\s;|&<>=()`]+/);
   const least = words.some((word) => /^(?:cd|pushd)$/.test(word)) ? 1 : 2;
   return words
-    .map((word) => word.replace(LEADING_STEPS, "").split("/"))
+    .flatMap((word) => readings(word.replace(LEADING_STEPS, "")))
+    .map((path) => path.slice(path.lastIndexOf("..") + 1))
     .some(
       (path) =>
         path.length >= least &&
@@ -52,12 +66,14 @@ function bodyReaches(body: string, want: readonly string[]): boolean {
     );
 }
 
-/** Whether the segments of `word` after its first, which stands for any
- *  leading part of `want` short of the whole of it, can be the rest of
- *  `want`. After a `..` step the lead can stand anywhere, so the part after
- *  the last `..` is tried the same way. */
-function restReaches(word: string, want: readonly string[]): boolean {
-  const [first = "", ...rest] = word.split("/");
+/** Whether the segments after the first, which stands for any leading part of
+ *  `want` short of the whole of it, can be the rest of `want`. After a `..`
+ *  step the lead can stand anywhere, so the part after the last `..` is tried
+ *  the same way. */
+function restReaches(
+  [first = "", ...rest]: readonly string[],
+  want: readonly string[],
+): boolean {
   if (rest.length === 0) return false;
   if (tailReaches(rest, want, advance(CLOSED, first))) return true;
   const up = rest.lastIndexOf("..");
@@ -69,18 +85,43 @@ function restReaches(word: string, want: readonly string[]): boolean {
   return tailReaches(rest.slice(up + 1), want, state);
 }
 
+/** Whether a word of the text of a substitution, joined to what follows the
+ *  substitution, is such a path, as in `$(echo ~/)AGENTS.md`. The end of a
+ *  substitution inside it may cut the path as well. */
+function joinedReaches(
+  body: string,
+  after: string,
+  want: readonly string[],
+): boolean {
+  if (after === "") return false;
+  if (body.length * after.length > MAX_JOINED) return true;
+  const words = new Set([
+    ...body.split(/[\s;|&<>=()`]+/),
+    ...body.replace(/[)`]/g, "").split(/[\s;|&<>=(]+/),
+  ]);
+  words.delete("");
+  return [...words].some((word) =>
+    readings(`${word}${after}`).some((path) => restReaches(path, want)),
+  );
+}
+
 /** Whether a relative word whose first segment is a variable, substitution,
  *  brace group or `~name` can name `directory` or something below it. A
  *  substitution at the start stands for one part of the path, whatever is
- *  written in it; a path written out in it is checked on its own. */
+ *  written in it. A path written out in it, or that goes on after its end, is
+ *  checked too. */
 export function leadReaches(word: string, directory: string): boolean {
   const folded = fold(word);
   const want = fold(directory).split("/");
-  if (!/^[$`{~]/.test(folded) || !restReaches(folded, want)) return false;
+  if (!/^[$`{~]/.test(folded) || !restReaches(folded.split("/"), want))
+    return false;
   const group = leadingGroup(folded);
+  if (group === 0) return true;
+  const body = folded.slice(0, group);
+  const after = folded.slice(group);
   return (
-    group === 0 ||
-    bodyReaches(folded.slice(0, group), want) ||
-    restReaches(`$x${folded.slice(group)}`, want)
+    bodyReaches(body, want) ||
+    readings(`$x${after}`).some((path) => restReaches(path, want)) ||
+    joinedReaches(body, after, want)
   );
 }

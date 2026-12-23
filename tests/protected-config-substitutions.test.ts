@@ -19,7 +19,7 @@ const asks = (command: string): boolean =>
     [PROJECT],
   );
 
-describe("a `/` inside a substitution is not part of the word's path", () => {
+describe("a `/` inside a substitution at the start of a word is not part of the word's path", () => {
   test.each([
     `for p in @a/cli b; do w=$(curl -fsSL "https://h/point/last-week/$p" | python3 -c 'import json,sys;print(json.load(sys.stdin)["downloads"])'); echo "$p $w"; done`,
     `V=$(node -p "require('./package.json').version"); echo "v$V"`,
@@ -34,6 +34,10 @@ describe("a `/` inside a substitution is not part of the word's path", () => {
     // The path comes only from the substitution, so the text does not show it.
     "echo x > $(cat a/p)",
     "rm $(find / -name 'opencode.json')",
+    "echo x > $(cat a/p).md",
+    'cp a "$(basename src/a.ts .ts).test.ts"',
+    "echo x > logs-$(date +%Y/%m).txt",
+    "echo x > $(date +%Y/%m)-notes.md",
   ])("%s", (command) => expect(asks(command)).toBe(false));
 });
 
@@ -81,5 +85,44 @@ describe("a config path written out in a substitution goes to the user", () => {
     "cp a $(ls -d ~/.c*/opencode)/opencode.json",
     "echo x > $(echo ~/)/.c?nfig/opencode/a",
     "echo x > $(cat a/b)/opencode/tui.json",
+  ])("%s", (command) => expect(asks(command)).toBe(true));
+
+  // An empty part and `.` name nothing.
+  test.each([
+    'touch "$(dirname ~/x)//AGENTS.md"',
+    'touch "$(dirname ~/x)/./AGENTS.md"',
+    'touch "$(dirname ~/x)//.//./AGENTS.md"',
+    "touch `dirname ~/x`//AGENTS.md",
+    "touch $(dirname ~/x)/.c?nfig/./opencode/AGENTS.md",
+    "touch $(dirname ~/x)//.c?nfig//opencode/a",
+    "touch $(dirname ~/x)/y/..//AGENTS.md",
+    "echo x > $(cd ~; echo .c?nfig//opencode/a)",
+    "echo x > $(cd ~; echo .c?nfig/./opencode/a)",
+    "echo x > $(cd ~; echo y/../.c?nfig/opencode/a)",
+    "x=$(cd ~/; mytool .//AGENTS.md)",
+  ])("%s", (command) => expect(asks(command)).toBe(true));
+
+  // The path goes on after the end of the substitution.
+  test.each([
+    "echo x > $(echo ~/)AGENTS.md",
+    'echo x > "$(echo ~/)AGENTS.md"',
+    'echo x > "$(echo ~/)"AGENTS.md',
+    "echo x > `echo ~/`AGENTS.md",
+    'echo x > "$(echo ~/AGENTS).md"',
+    "echo x > $(echo $HOME/AGENTS).md",
+    `echo x > $(echo ${homedir()}/AGENTS).md`,
+    "echo x > $(echo ../../AGENTS).md",
+    "echo x > $(echo ~/.config/open)code/agents/a.md",
+    "echo x > $(echo ~/.c?nfig/o)pencode/a",
+    "echo x > $(echo ~/.conf)ig/opencode/a",
+    "echo x > $(printf %s ~//)AGENTS.md",
+    "echo x > $(printf '%s' ~/./AG)ENTS.md",
+    "echo x > $(echo ~/x/../)AGENTS.md",
+    "echo x > $(echo $(echo ~/))AGENTS.md",
+    "echo x > $(echo $(echo ~/)AG)ENTS.md",
+    "echo x > $(echo $(echo $(echo ~/)A)G)ENTS.md",
+    "echo x > $(echo ~)$(echo /AGENTS.md)",
+    "echo x > $(echo ~/)$(echo AGENTS.md)",
+    "echo x > ~/$(echo .config/open)code/a",
   ])("%s", (command) => expect(asks(command)).toBe(true));
 });

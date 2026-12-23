@@ -151,7 +151,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-listed.ts":
     "6d4c720ee5cc4a84b94b87c6822de733bf092216",
   "src/modules/review/services/shell-lead-reach.ts":
-    "48b09c843c5c58c317ab2bfca037f7dc25ce46c3",
+    "750738f280fe37b7eb36527b661d9a1874b216d6",
   "src/modules/review/services/protected-config-plain-reach.ts":
     "fb226447fadcb2f2319df15eb7267f2628108d7a",
   "src/modules/analysis/brake/emergency-brake.ts":
