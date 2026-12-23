@@ -3,6 +3,7 @@ import {
   DEFAULT_EMERGENCY_BRAKE,
   type EmergencyBrakeSettings,
 } from "../src/kernel/emergency-brake-settings.ts";
+import { ANALYSIS_LIMIT_REASON } from "../src/modules/analysis/brake/brake-readings.ts";
 import { emergencyBrakeReason } from "../src/modules/analysis/brake/emergency-brake.ts";
 import { analyzeCapability } from "../src/modules/analysis/capability/bash-analyzer.ts";
 import { parseCommand } from "../src/modules/analysis/capability/command-parser.ts";
@@ -32,7 +33,7 @@ function classOf(command: string): string {
   return analyzeCapability(parseCommand(command), "/w", "/w").actionClass.value;
 }
 
-/** Rows whose `CMD` some shell runs: the `#` before it is part of the word. */
+/** Rows in which some shell can read the `#` before `CMD` as part of the word. */
 const AFTER_SUBSTITUTION = [
   "echo $(true)#; CMD",
   "echo $(a)#b#c; CMD",
@@ -53,6 +54,13 @@ const AFTER_SUBSTITUTION = [
   "x=$(echo \"$(a)#b$( (echo 'a'))\"b)#; CMD",
   'echo $(a)#"\nb"; CMD',
   "echo $(echo ')')#b; CMD",
+  'nix build $(grep -c "foo(" f)#pkg; CMD',
+  'nix build $(grep "foo(x)" f)#pkg; CMD',
+  "nix build $(awk -F'(' '{print $2}' f)#pkg; CMD",
+  "nix build $(cut -d'(' -f2 f)#pkg; CMD",
+  "nix build $(sed 's/(.*//' f)#pkg; CMD",
+  "echo $(git log --grep='^feat(' -1)#b; CMD",
+  "echo $(echo \\( )#b; CMD",
   "echo $(a #(\n)#b; CMD",
   "bash -c 'echo $(true)#b; CMD'",
   'bash -c "echo $(true)#b; CMD"',
@@ -106,9 +114,14 @@ const NOT_RUN = [
   "(echo $(a))#b; CMD",
   "((1))#b; CMD",
   "f()#b; CMD",
+  "echo $(f()#b; CMD\n{ a; })",
+  "# see f(x)\\\n#b; CMD",
+  "echo a # see f(x)\\\n# don't\necho 'b; CMD'",
   "f() { a; }\n(f)#b; CMD",
   "case x in x)#b; CMD\nesac",
   "case $x in (a)#b; CMD\nesac",
+  "case $x in a | b)#c; CMD\nesac",
+  "(case x in y | x) a;; esac)#b; CMD",
   "x=(a) #b; CMD",
   "x= (a)#b; CMD",
   "x=1; (a)#b; CMD",
@@ -272,21 +285,33 @@ describe("the brake settings at a # that touches a parenthesis", () => {
 });
 
 describe("the analysis limit at a # that touches a parenthesis", () => {
-  // A letter in place of the # takes each of these past the limit.
-  test.each(["nix build $(pwd)#pkg; echo ok\n", "x=(a)#b\n"])(
-    "denies no long script of %j",
-    (line) => {
-      const script = line.repeat(1500 + 1500 * Number(line.length < 10));
-      expect(reasonFor(script)).toBeUndefined();
-      expect(reasonFor(script.replaceAll("#", "b"))).toContain("budget");
-      expect(reasonFor(`${script}echo $(true)#b; CMD`)).toContain(DESTROYS);
-    },
-  );
+  // Read as a comment, the end of each line costs nothing.
+  test.each([
+    ["nix build $(pwd)#pkg; echo ok\n", 900, 1500],
+    ["x=(a)#b\n", 1500, 3000],
+  ])("holds for scripts of %j", (line, within, past) => {
+    expect(reasonFor(line.repeat(within))).toBeUndefined();
+    expect(reasonFor(`${line.repeat(within)}echo $(a)#b; CMD`)).toContain(
+      DESTROYS,
+    );
+    expect(reasonFor(line.repeat(past))).toBe(ANALYSIS_LIMIT_REASON);
+  });
 
   test("takes linear time on long texts", () => {
     const started = performance.now();
     for (const part of [")#", "(", "()#'", "\\", "'(", "case x in ", "$(a)#b "])
       reasonFor(`echo ${part.repeat(60_000 / part.length)}`);
+    reasonFor(`case x ${"in a | ".repeat(10_000)}`);
     expect(performance.now() - started).toBeLessThan(4000);
+  });
+
+  test.each([
+    ["wrappers", `${"env -S -i ".repeat(10)}'$x' a`],
+    ["quoted substitutions", `${'"$('.repeat(100)}a${')"'.repeat(100)} \\a`],
+  ])("judges many different lines of %s under one limit", (_name, end) => {
+    const lines = Array.from({ length: 200 }, (_, i) => `x=(a)#${i}; ${end}`);
+    const started = performance.now();
+    expect(reasonFor(lines.join("\n"))).toBe(ANALYSIS_LIMIT_REASON);
+    expect(performance.now() - started).toBeLessThan(3000);
   });
 });

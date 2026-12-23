@@ -88,8 +88,10 @@ It catches all of these:
 It also reads the command that follows `if`, `elif`, `while`, `until`, `coproc`, `function name {`
 and `time`, including nested conditions.
 
-A `#` right after a substitution or an array, as in `nix build $(pwd)#pkg`, is read both as the start
-of a comment and as part of the word. The brake stops the command if either reading gives a reason.
+A `#` right after `$(…)`, `$((…))`, `<(…)`, `>(…)` or an array (`x=(…)`), as in
+`nix build $(pwd)#pkg`, is read both as the start of a comment and as part of the word. The brake
+stops the command if either reading gives a reason. Parentheses are paired by counting them, so with
+unpaired ones in quotes or `case` patterns a `#` can be read the wrong way round.
 
 A live root glob (`rm -rf /*`) and redirections onto real block devices (`> /dev/sda`,
 `tee /dev/sda`) count as root destruction.

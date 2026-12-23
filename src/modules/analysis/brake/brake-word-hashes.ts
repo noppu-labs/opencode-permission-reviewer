@@ -1,18 +1,20 @@
 // The texts in which a `#` right after a substitution or an array is part of the word, as the shells read it.
 
-/** A command string may write a parenthesis or `#` as an escape in `$'…'`,
- *  and may have quotes, backslashes and line continuations between them. */
+/** Between the `)` and the `#` a command may have quotes, backslashes and
+ *  line continuations. In `$'…'` a command string may write either one as an
+ *  escape; an escaped `(` is not found. */
 const JOINS: string = String.raw`(?:\\\n|["'\\])*`;
 const CLOSE: string = String.raw`(?:\)|\\(?:x29|0?51|[uU]0{0,6}29))`;
 const HASH: string = String.raw`(?:#|\\(?:x23|0?43|[uU]0{0,6}23))`;
 
 /** The parentheses of a command and what starts a comment. Quoted ones that
- *  stand alone (`')'`) and the `)` of a `case` pattern pair with nothing. */
+ *  stand alone (`')'`) and the `)` of a `case` pattern after `in`, `;;` or
+ *  `;;&` pair with nothing. A pattern in quotes with a blank is not found. */
 const MARKS = new RegExp(
   [
     String.raw`(?<![^\s=(])(?<quote>\\?["'])[()]+\k<quote>(?!${HASH})`,
     String.raw`\b(?<caseWord>case)(?=\s)`,
-    String.raw`(?:\b(?<caseIn>in)|(?<caseNext>;;&?))\s+(?!esac\b)[^\s()]+(?=\))`,
+    String.raw`(?:\b(?<caseIn>in)|(?<caseNext>;;&?))\s+(?!esac\b)[^\s()|]+(?:\s*\|\s*[^\s()|]+){0,50}(?=\))`,
     String.raw`(?<comment>(?<![^\s;&|(](?:\\\n)?)#)`,
     String.raw`(?<open>\()`,
     `(?<close>${CLOSE})(?:${JOINS}(?<hash>${HASH}))?`,
@@ -40,7 +42,6 @@ export function wordHashTexts(command: string): string[] {
   return [...texts];
 }
 
-/** The parentheses read so far. */
 interface MarkScan {
   command: string;
   /** The characters before a `(` whose `)` does not end the word. */
@@ -68,7 +69,7 @@ function replaceWordHashes(command: string, signs: string): string {
   let text = "";
   for (const mark of command.matchAll(MARKS)) {
     const hash = mark.groups?.hash;
-    if (!endsInWord(scan, mark) || hash === undefined) continue;
+    if (!takeMark(scan, mark) || hash === undefined) continue;
     const after = mark.index + mark[0].length;
     text += command.slice(copied, after - hash.length) + WORD_CHARACTER;
     copied = after;
@@ -76,18 +77,22 @@ function replaceWordHashes(command: string, signs: string): string {
   return text + command.slice(copied);
 }
 
-/** Takes in one mark. Whether it is a `)` that the word goes on after. */
-function endsInWord(scan: MarkScan, mark: RegExpExecArray): boolean {
+/** Takes in one mark. Whether it is a `)` that the word goes on after. Every
+ *  `)` in a comment counts as one, as the comment's `#` may be quoted text. */
+function takeMark(scan: MarkScan, mark: RegExpExecArray): boolean {
   const { open, close, hash, comment } = mark.groups ?? {};
-  if (mark.index < scan.commentEnd) return close !== undefined;
-  readCase(scan, mark);
-  if (open !== undefined) scan.inWord.push(opensInWord(scan, mark.index));
+  const end = mark.index + mark[0].length;
+  const inComment = mark.index < scan.commentEnd;
+  if (inComment && end <= scan.commentEnd) return close !== undefined;
+  if (!inComment) readCase(scan, mark);
+  if (open !== undefined) scan.inWord.push(goesOnAfter(scan, mark.index));
   const goesOn =
+    !inComment &&
     close !== undefined &&
     mark.index !== scan.patternEnd &&
     (scan.inWord.pop() ?? true);
   if (!goesOn && (hash ?? comment) !== undefined)
-    scan.commentEnd = lineEnd(scan.command, mark.index + mark[0].length);
+    scan.commentEnd = lineEnd(scan.command, end);
   return goesOn;
 }
 
@@ -101,12 +106,22 @@ function readCase(scan: MarkScan, mark: RegExpExecArray): void {
     scan.patternEnd = mark.index + mark[0].length;
 }
 
-/** Whether one of `signs` comes before the `(` at `index`, past quotes,
- *  backslashes and line continuations. */
-function opensInWord({ command, signs }: MarkScan, index: number): boolean {
+/** Whether the word goes on after the `)` of the `(` at `index`: when one of
+ *  `signs` comes before it, past quotes, backslashes and line continuations.
+ *  A `(` that is only text, as in `"foo("`, keeps the state around it. The
+ *  `()` of a function header does not. */
+function goesOnAfter(scan: MarkScan, index: number): boolean {
+  const { command, signs, inWord } = scan;
   let at = index - 1;
   while (at >= 0 && isJoin(command, at)) at -= 1;
-  return at >= 0 && signs.includes(command.charAt(at));
+  if (at >= 0 && signs.includes(command.charAt(at))) return true;
+  if (command[index + 1] === ")") return false;
+  return !opensGroup(command, index) && (inWord.at(-1) ?? false);
+}
+
+/** Whether a `(` at `index` may open a subshell, a `case` pattern or an array. */
+function opensGroup(command: string, index: number): boolean {
+  return index === 0 || /[\s;|&(=!{`]/.test(command.charAt(index - 1));
 }
 
 function isJoin(command: string, at: number): boolean {
