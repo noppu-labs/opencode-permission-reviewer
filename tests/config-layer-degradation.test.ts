@@ -287,7 +287,7 @@ describe("a message about an invalid setting does not repeat its value", () => {
   const SETTINGS: Record<string, unknown> = {
     model: VALUE,
     escalationReviewer: { model: VALUE },
-    systemOneProvider: { providerID: VALUE, baseURL: VALUE, apiKeyEnv: VALUE },
+    systemOneProvider: VALUE,
     enforcementMode: VALUE,
     escalationMode: VALUE,
     systemOneEscalation: VALUE,
@@ -310,6 +310,30 @@ describe("a message about an invalid setting does not repeat its value", () => {
     ).toEqual([]);
   });
 
+  // The provider's check stops at its first problem.
+  test.each([
+    { providerID: `${VALUE}/` },
+    { modelIDs: `${VALUE}` },
+    { modelIDs: [`${VALUE} `, 1] },
+    { baseURL: VALUE },
+    { baseURL: `ftp://${VALUE}.test` },
+    { baseURL: `https://user:${VALUE}@acme.test` },
+    { apiKeyEnv: VALUE },
+    { allowInsecureHTTP: VALUE },
+  ])("systemOneProvider %j", (field) => {
+    const systemOneProvider = {
+      providerID: "acme",
+      modelIDs: ["m"],
+      baseURL: "https://acme.test",
+      ...field,
+    };
+    const { config, warnings } = loadLayers({ global: { systemOneProvider } });
+    const [name = ""] = Object.keys(field);
+    const [reason = ""] = config.configDegraded ?? [];
+    expect(reason).toContain(`systemOneProvider.${name}`);
+    expect([reason, ...warnings].join("\n")).not.toContain(VALUE);
+  });
+
   test("the syntax error of a malformed file is named without the file's text", () => {
     const { warnings } = loadLayers({
       global: `{"model": ${VALUE.replaceAll("-", "_")}}`,
@@ -317,7 +341,7 @@ describe("a message about an invalid setting does not repeat its value", () => {
     });
     expect(warnings).toHaveLength(2);
     expect(warnings[0]).toEndWith(
-      "global.jsonc is malformed and was ignored (JSON Parse error: Unexpected identifier)",
+      "global.jsonc is malformed and was ignored (JSON Parse error: Unexpected identifier …)",
     );
     expect(warnings[1]).toEndWith("(top-level value is not a JSON object)");
   });

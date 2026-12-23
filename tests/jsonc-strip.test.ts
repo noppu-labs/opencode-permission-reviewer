@@ -5,6 +5,20 @@ import {
   stripCommentsAndTrailingCommas,
 } from "../src/modules/config/services/jsonc.ts";
 
+describe("syntax errors", () => {
+  test.each([
+    ['{"a": PASTED}', "JSON Parse error: Unexpected identifier …"],
+    [
+      String.raw`{"a":"C:\users\PASTED"}`,
+      "JSON Parse error: … is not a valid unicode escape",
+    ],
+    ['{"a": @PASTED}', "JSON Parse error: Unrecognized token '@'"],
+    ['{"a": "PASTED', "JSON Parse error: Unterminated string"],
+  ])("%s is explained without the text of the file", (text, message) => {
+    expect(() => parseJsoncStrict(text)).toThrow(new SyntaxError(message));
+  });
+});
+
 describe("JSONC stripping", () => {
   test("an escaped quote does not end the string, so later markers stay text", () => {
     expect(parseJsonc('{"a":"q\\" // kept"}')).toEqual({ a: 'q" // kept' });

@@ -22,7 +22,7 @@ function resolveRules(raw: unknown): EmergencyBrakeSettings["rules"] {
 }
 
 /** Normalized hosts in first-seen order; each entry that is not a host
- *  pattern is dropped with a warning that gives its position. */
+ *  pattern is dropped with a warning. */
 function resolveTrustedHosts(raw: unknown): {
   hosts: string[];
   warnings: string[];

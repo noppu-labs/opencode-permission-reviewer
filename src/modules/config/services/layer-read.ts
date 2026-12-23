@@ -50,17 +50,9 @@ export function readConfigLayer(path: string): ConfigLayer {
     return {
       raw: {},
       status: "malformed",
-      warning: `permission-reviewer config at ${path} is malformed and was ignored (${syntaxProblem(error)})`,
+      warning: `permission-reviewer config at ${path} is malformed and was ignored (${error instanceof Error ? error.message : String(error)})`,
     };
   }
-}
-
-/** The parser's message up to the first double quote: engines quote the text of
- *  the file from there on. */
-function syntaxProblem(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  const [problem = ""] = message.split('"', 1);
-  return problem.trim().replace(/,$/, "") || "not valid JSON";
 }
 
 export type ConfigText =

@@ -43,8 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Messages about an invalid setting name the setting and no longer print its value:
   `emergencyBrake.trustedHosts` entries (now given by position), `enforcementMode`, `escalationMode`,
-  `systemOneEscalation`, `systemOneDenialReview` and `auditPath`. The message about a malformed config
-  file no longer quotes text from the file.
+  `systemOneEscalation`, `systemOneDenialReview` and `auditPath`. A message about a malformed config
+  file no longer repeats the text that the parser quotes from it.
 
 ## [3.11.0] - 2026-12-22
 

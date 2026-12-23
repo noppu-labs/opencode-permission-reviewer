@@ -17,12 +17,34 @@ export function parseJsonc(text: string): Record<string, unknown> {
   }
 }
 
+/** The parser's message without the text it puts in double quotes, which is
+ *  copied from the file and could be a key. One character can stay, as in
+ *  `Unrecognized token '@'`. */
+function withoutQuotedText(message: string): string {
+  const start = message.indexOf('"');
+  if (start === -1) return message;
+  const end = message.lastIndexOf('"');
+  const rest = end === start ? "" : message.slice(end + 1);
+  return `${message.slice(0, start)}…${rest}`;
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    // No `cause`: it would hold the text removed here.
+    throw new SyntaxError(
+      withoutQuotedText(error instanceof Error ? error.message : String(error)),
+    );
+  }
+}
+
 /** Strict variant used by the config loader: throws on a syntax error or on a
  *  top-level non-object so callers can distinguish a malformed config file
  *  (worth warning about) from a missing one (the common case). */
 export function parseJsoncStrict(text: string): Record<string, unknown> {
   const stripped = stripCommentsAndTrailingCommas(text);
-  const parsed: unknown = JSON.parse(stripped);
+  const parsed = parseJson(stripped);
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error("top-level value is not a JSON object");
   }
