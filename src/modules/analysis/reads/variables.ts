@@ -5,7 +5,8 @@ import { type ReadWord, readWord } from "./word-reading.ts";
 /** Variables that hold a full path in every session. */
 const HOLDS_A_PATH = new Set(["HOME", "PWD"]);
 const ASSIGNMENT = /^([A-Za-z_]\w*)\+?=/;
-const MAX_DEPTH = 5;
+/** Variables one after another that are followed to a value. */
+const MAX_STEPS = 5;
 
 export interface Assignment {
   name: string;
@@ -24,8 +25,11 @@ export function assignmentIn(raw: string): Assignment | undefined {
  *  stands for one the text does not show. */
 export class Variables {
   readonly #values = new Map<string, (ReadWord | undefined)[]>();
+  /** Per variable, what `#stepsTo` found, so that each is followed once. */
+  readonly #steps = new Map<string, number>();
 
   add(name: string, value: ReadWord | undefined): void {
+    this.#steps.clear();
     const values = this.#values.get(name);
     if (values === undefined) this.#values.set(name, [value]);
     else values.push(value);
@@ -33,14 +37,35 @@ export class Variables {
 
   /** Whether the command gets `word` as one word, or as several words, that
    *  cannot start with `-`. */
-  isOperand(word: ReadWord, depth = 0): boolean {
-    if (word.splits || depth > MAX_DEPTH) return false;
-    if (word.lead !== undefined) return word.lead !== "-";
-    if (word.literal || word.variable === undefined) return false;
-    const values = this.#values.get(word.variable);
-    if (values === undefined) return HOLDS_A_PATH.has(word.variable);
-    return values.every(
-      (value) => value !== undefined && this.isOperand(value, depth + 1),
-    );
+  isOperand(word: ReadWord): boolean {
+    return this.#stepsOf(word) <= MAX_STEPS;
+  }
+
+  /** How many variables lie between `word` and its first character: infinite
+   *  when that is a `-` or the text does not show it. */
+  #stepsOf({ splits, lead, literal, variable }: ReadWord): number {
+    if (splits) return Number.POSITIVE_INFINITY;
+    if (lead !== undefined) return lead === "-" ? Number.POSITIVE_INFINITY : 0;
+    if (literal || variable === undefined) return Number.POSITIVE_INFINITY;
+    return 1 + this.#stepsTo(variable);
+  }
+
+  /** The most steps that a value of the variable `name` takes. */
+  #stepsTo(name: string): number {
+    const known = this.#steps.get(name);
+    if (known !== undefined) return known;
+    const values = this.#values.get(name);
+    if (values === undefined)
+      return HOLDS_A_PATH.has(name) ? 0 : Number.POSITIVE_INFINITY;
+    // Stands while the values are followed, so a circle of variables ends.
+    this.#steps.set(name, Number.POSITIVE_INFINITY);
+    let most = 0;
+    for (const value of values)
+      most = Math.max(
+        most,
+        value === undefined ? Number.POSITIVE_INFINITY : this.#stepsOf(value),
+      );
+    this.#steps.set(name, most);
+    return most;
   }
 }

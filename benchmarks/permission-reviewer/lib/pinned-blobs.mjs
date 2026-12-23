@@ -133,13 +133,13 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/reads/tools.ts":
     "e67e52b954153691186184c40f1aecb755409a87",
   "src/modules/analysis/reads/variables.ts":
-    "02fb76af54a2b3a1b26e97ad15618e2c4709d137",
+    "34a4aaa02ed457b37264027149d14e02d0e201dc",
   "src/modules/analysis/reads/word-reading.ts":
     "5790c2a06218fc1296bb09e4195eefaf7af04ac1",
   "src/modules/review/services/protected-config-reads.ts":
     "2daa81620bb607d394bb9cfe230c07037432f69c",
   "src/modules/analysis/reads/text-forms.ts":
-    "09df5d30f41bda4776b9fbf21f1387f1a7a94fec",
+    "d6d0bcb0752dd59fb944933c2d22cc136485e643",
   "src/modules/analysis/reads/git-option-rules.ts":
     "b8ede70cc293f719e4f313f642ef7aea111e9bf5",
   "src/modules/analysis/reads/git-history.ts":
