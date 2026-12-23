@@ -149,8 +149,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every heredoc, here-string and piped `cat` written on a shell or interpreter now counts as a script it
   may run, also when another input follows, as in `bash <<E <file`. zsh reads all of them, bash and dash
   only the last one, so some commands are judged more strictly than those two need. An input that a
-  command only inherits does not count when it has its own, as in `sh -c 'bash <file' <<E`. A file
-  `/dev/stdin` or `/dev/fd/3` counts as the descriptor it stands for.
+  command only inherits does not count when it has its own, as in `sh -c 'bash <file' <<E`. For
+  this rule a file `/dev/stdin` or `/dev/fd/3` counts as the descriptor it stands for.
 - A quoted word right before an operator keeps its source text. `touch "$HOME/x">log` is now an external
   write, as it is with a space before the `>`.
 - The emergency brake also reads `&>` as `&` and `>`, because dash and other POSIX shells have no `&>`. In
