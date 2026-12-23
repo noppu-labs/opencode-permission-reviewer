@@ -22,6 +22,7 @@ import {
   classifyFileMutation,
   classifyFileWrite,
 } from "./file-effect-classifiers.ts";
+import { noteNamedPaths } from "./named-path-writes.ts";
 import {
   classifyGit,
   classifyNetworkClient,
@@ -125,6 +126,7 @@ function classifyEarlierForms(
   classifyDeletion(cmd, base, facts, context);
   classifyOperandWrites(cmd, base, facts, context);
   classifyGit(cmd, base, facts, context);
+  noteNamedPaths(cmd, base, facts, context);
   // No privilege-wrapper classifier: `classifySegmentHeads` detects those
   // wrappers before the lexer peels them.
   classifyServiceManager(base, facts);

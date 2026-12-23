@@ -21,13 +21,14 @@ import {
   encodeUiStatus,
 } from "../src/modules/status/models/ui-protocol.ts";
 import { ReviewUiState } from "../src/modules/status/services/ui-state.ts";
+import { redactSecrets } from "../src/utils/redact.ts";
 import { decision, defined, MockClient, request, runtime } from "./helpers.ts";
 
 const execFileAsync = promisify(execFile);
 
-// Catches superlinear blowups, not small slowdowns: linear runs take about
-// 200 ms locally and up to about 1.2 s on shared CI runners.
-const LINEAR_TIME_LIMIT_MS = 2_000;
+// Catches superlinear blowups, not small slowdowns: linear runs take up to
+// about 400 ms locally and about 2.1 s on a slow shared CI runner.
+const LINEAR_TIME_LIMIT_MS = 4_000;
 
 function repeated(unit: string[], count: number): string[] {
   return Array.from({ length: Math.floor(count) }, () => unit).flat();
@@ -409,6 +410,13 @@ describe("stress and adversarial robustness", () => {
     lexSegments(command);
     expect(Date.now() - started).toBeLessThan(LINEAR_TIME_LIMIT_MS);
   }, 60_000);
+
+  test("redacts long words with a URL scheme and many colons in linear time", () => {
+    const word = `${"a-".repeat(250)}://${":".repeat(500)} `;
+    const start = performance.now();
+    expect(redactSecrets(word.repeat(100))).toBe(word.repeat(100));
+    expect(performance.now() - start).toBeLessThan(LINEAR_TIME_LIMIT_MS);
+  });
 
   test("lexes double parentheses holding heredocs well past the input cap in linear time", () => {
     const unit =

@@ -12,15 +12,25 @@ import { shellReadsStdin } from "../shell/shell-script-readers.ts";
 import type { ShellToken } from "../shell/shell-token.ts";
 import {
   commandStart,
+  joinsWords,
   skipWrapperArguments,
   timeoutCommandIndex,
 } from "../shell/shell-wrapper-options.ts";
 import { remoteCommandTexts } from "../ssh/ssh-remote-command.ts";
 import { peelEnv } from "./env-readings.ts";
 import { operandTailIndex } from "./operand-tail-index.ts";
+import {
+  continuedSegments,
+  segmentsAfterHeredoc,
+} from "./substitution-tail-segments.ts";
 import { walkLimitReached } from "./walk-limits.ts";
 import { reanalysisSegments } from "./walk-reanalysis.ts";
-import type { EnvOptionsReading, WalkLevel, WalkSink } from "./walk-sink.ts";
+import type {
+  EnvOptionsReading,
+  WalkLevel,
+  WalkSink,
+  WalkTail,
+} from "./walk-sink.ts";
 import { peelWatch } from "./watch-command.ts";
 
 export function walk(
@@ -30,6 +40,7 @@ export function walk(
   depth: number,
   remote = false,
   reading: EnvOptionsReading = "both",
+  tail: WalkTail = "none",
 ): void {
   // Depth and expansion budget: recursion here is driven by the (untrusted)
   // command text, so both bounds are hard stops, not tuning knobs. Hitting
@@ -40,6 +51,7 @@ export function walk(
     return;
   }
   const normalized = normalizeShellRedirections(tokens);
+  if (depth > 0) for (const own of normalized.redirections) own.depth = depth;
   sink.segmentRedirections.push(...normalized.redirections);
   const words = normalized.tokens;
   const level: WalkLevel = {
@@ -48,6 +60,7 @@ export function walk(
     depth,
     remote,
     reading,
+    tail,
   };
   let i: number | undefined = commandStart(words);
   while (i !== undefined && i < words.length) i = peel(words, i, level);
@@ -79,9 +92,26 @@ function peel(
   if (base === "time")
     return commandStart(words, skipWrapperArguments(words, i, base));
   if (TRANSPARENT_WRAPPERS.has(base))
-    return skipWrapperArguments(words, i, base);
+    return peelTransparent(words, i, base, level);
   peelCommand(words, i, base, level);
   return undefined;
+}
+
+/** The index of the command after the transparent wrapper at `i`. The first
+ *  wrapper of a level that joins its words takes the empty ones out of
+ *  `words`, the level's own list. */
+function peelTransparent(
+  words: ShellToken[],
+  i: number,
+  base: string,
+  level: WalkLevel,
+): number {
+  const start = skipWrapperArguments(words, i, base);
+  if (level.joined === true || !joinsWords(words, i, start, base)) return start;
+  level.joined = true;
+  const rest = words.splice(start);
+  for (const word of rest) if (word.value !== "") words.push(word);
+  return start;
 }
 
 /** The checks after the transparent wrappers, in order: a command string,
@@ -116,6 +146,7 @@ function peelCommand(
   }
   const { sink } = level;
   sink.commands.push(words.slice(i));
+  sink.tails.push(level.tail !== "none");
   sink.redirections.push(level.redirections);
   sink.budget.remainingCommands -= 1;
 }
@@ -128,8 +159,15 @@ function reanalyzeIfPresent(text: string | null, level: WalkLevel): boolean {
 
 /** Re-lex a command string and walk each of its segments one level deeper. */
 function reanalyze(text: string, level: WalkLevel): void {
-  for (const sub of reanalysisSegments(text, level.sink) ?? [])
-    walkDeeper(sub.tokens, level);
+  const { segments, heredoc } = reanalysisSegments(text, level.sink);
+  const tails = continuedSegments(segments);
+  const unread = new Set(heredoc ? segmentsAfterHeredoc(segments) : []);
+  segments.forEach((segment, index) => {
+    let tail: WalkTail = tails.has(segment) ? "word" : "none";
+    if (index === 0 && level.tail === "word") tail = "word";
+    if (level.tail === "unread" || unread.has(segment)) tail = "unread";
+    walkDeeper(segment.tokens, { ...level, tail });
+  });
 }
 
 /** Walk the operand tail from `start` one level deeper, if any is left. */
@@ -138,6 +176,6 @@ function walkTail(words: ShellToken[], start: number, level: WalkLevel): void {
 }
 
 function walkDeeper(tokens: ShellToken[], level: WalkLevel): void {
-  const { sink, redirections, depth, remote, reading } = level;
-  walk(tokens, sink, redirections, depth + 1, remote, reading);
+  const { sink, redirections, depth, remote, reading, tail } = level;
+  walk(tokens, sink, redirections, depth + 1, remote, reading, tail);
 }

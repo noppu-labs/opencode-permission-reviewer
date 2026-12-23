@@ -65,6 +65,7 @@ export function analyzeSegmentRedirections(
   const sink: WalkSink = {
     ...(heads !== undefined && { heads }),
     commands: [],
+    tails: [],
     redirections: [],
     truncated: false,
     budget: budget ?? newAnalysisBudget(),
@@ -75,6 +76,7 @@ export function analyzeSegmentRedirections(
   walk(segment.tokens, sink, [], 0);
   return {
     commands: sink.commands,
+    tails: sink.tails,
     redirections: sink.redirections,
     truncated: sink.truncated,
     segmentRedirections: sink.segmentRedirections,

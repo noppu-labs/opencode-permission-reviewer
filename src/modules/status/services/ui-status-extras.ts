@@ -5,6 +5,7 @@ import type { ReviewDecision } from "../../../kernel/review-decision.ts";
 import type { HandoffInfo } from "../../../kernel/review-handoff.ts";
 import type { ManualResolution } from "../../../kernel/review-result.ts";
 
+/** The line for entries left out included. */
 const MAX_LIST_ENTRIES = 5;
 const MAX_ENTRY_CHARS = 200;
 const MAX_MODEL_CHARS = 200;
@@ -34,11 +35,30 @@ interface StatusExtras {
   configDegraded?: string[];
 }
 
-function boundedList(values: readonly string[] | undefined): string[] {
-  return (values ?? [])
-    .slice(0, MAX_LIST_ENTRIES)
+type EntryKind = "config warning" | "reason";
+
+/** Stands for `count` entries that a list or a toast leaves out. */
+export function leftOutLine(count: number, kind: EntryKind): string {
+  return `${count} more ${kind}${count === 1 ? "" : "s"}; run doctor`;
+}
+
+const LEFT_OUT = /^(\d+) more (?:config warning|reason)s?; run doctor$/;
+
+/** How many entries a `leftOutLine` stands for; 0 for any other entry. */
+export function leftOutCount(entry: string | undefined): number {
+  return Number(LEFT_OUT.exec(entry ?? "")?.[1] ?? 0);
+}
+
+function boundedList(
+  values: readonly string[] | undefined,
+  kind: EntryKind,
+): string[] {
+  const entries = (values ?? [])
     .map((entry) => boundedText(entry, MAX_ENTRY_CHARS))
     .filter((entry) => entry.length > 0);
+  if (entries.length <= MAX_LIST_ENTRIES) return entries;
+  const kept = entries.slice(0, MAX_LIST_ENTRIES - 1);
+  return [...kept, leftOutLine(entries.length - kept.length, kind)];
 }
 
 function boundedHandoff(handoff: HandoffInfo): HandoffInfo {
@@ -56,8 +76,8 @@ function boundedHandoff(handoff: HandoffInfo): HandoffInfo {
 /** The hand-off, resolution, deciding model and config lists a status
  *  carries; an empty list is left out. */
 export function statusExtras(options: StatusExtrasOptions): StatusExtras {
-  const configWarnings = boundedList(options.configWarnings);
-  const configDegraded = boundedList(options.configDegraded);
+  const configWarnings = boundedList(options.configWarnings, "config warning");
+  const configDegraded = boundedList(options.configDegraded, "reason");
   return {
     ...(options.handoff === undefined
       ? {}
@@ -77,17 +97,26 @@ export function statusExtras(options: StatusExtrasOptions): StatusExtras {
  *  `decodeUiStatus` enforces. */
 export const MAX_STATUS_BYTES = 12_000;
 
-function withoutLastEntry<T extends StatusExtras>(status: T): T | undefined {
-  const key =
-    (status.configWarnings?.length ?? 0) > 0
-      ? "configWarnings"
-      : (status.configDegraded?.length ?? 0) > 0
-        ? "configDegraded"
-        : undefined;
-  if (key === undefined) return;
-  const { [key]: list, ...rest } = status;
-  const kept = (list ?? []).slice(0, -1);
-  return (kept.length === 0 ? rest : { ...rest, [key]: kept }) as T;
+/** The list with its last named entry counted instead, or undefined when it
+ *  names none. */
+function withoutLastEntry(
+  list: readonly string[] | undefined,
+  kind: EntryKind,
+): string[] | undefined {
+  const named = (list ?? []).filter((entry) => leftOutCount(entry) === 0);
+  if (named.length === 0) return;
+  const count = leftOutCount(list?.at(-1)) + 1;
+  return [...named.slice(0, -1), leftOutLine(count, kind)];
+}
+
+function withShorterList<T extends StatusExtras>(status: T): T | undefined {
+  const configWarnings = withoutLastEntry(
+    status.configWarnings,
+    "config warning",
+  );
+  if (configWarnings !== undefined) return { ...status, configWarnings };
+  const configDegraded = withoutLastEntry(status.configDegraded, "reason");
+  return configDegraded && { ...status, configDegraded };
 }
 
 /** The config lists the fit drops and the texts it shortens. */
@@ -105,12 +134,12 @@ function jsonBytes(value: unknown): number {
   return Buffer.byteLength(JSON.stringify(value), "utf8");
 }
 
-/** Drops config list entries, warnings before degraded reasons and the last
- *  first, until the encoded status fits the cap. */
+/** Counts config list entries instead of naming them, warnings before degraded
+ *  reasons and the last first, until the encoded status fits the cap. */
 function fitConfigLists<T extends StatusExtras>(status: T): T {
   let fitted = status;
   while (jsonBytes(fitted) > MAX_STATUS_BYTES) {
-    const next = withoutLastEntry(fitted);
+    const next = withShorterList(fitted);
     if (next === undefined) break;
     fitted = next;
   }

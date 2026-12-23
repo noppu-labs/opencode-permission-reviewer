@@ -6,13 +6,13 @@ import type {
 } from "../../../kernel/reviewer-config.ts";
 import { emergencyBrakeReason } from "../../analysis/brake/emergency-brake.ts";
 import { globalConfigPath } from "../../config/services/loader.ts";
-import { noModelReason } from "../../config/services/trusted-degradation.ts";
+import { noModelReason } from "../../config/services/startup-reasons.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
 import { applyEscalationDisposition } from "../../decision/escalation.ts";
 import { evaluatePolicy } from "../../policy/policy-engine.ts";
 import {
   PROTECTED_CONFIG_REASON,
-  touchesProtectedConfig,
+  protectedConfigMatch,
 } from "./protected-config.ts";
 import { gateReviewedResult } from "./review-result-gates.ts";
 
@@ -35,7 +35,8 @@ export async function evaluateReview(
   const envelope = await ports.collect(request);
   const routed = beforeReview(envelope, config, ports);
   if (routed !== undefined) return routed;
-  // The model in `config` is not the user's choice, so it must not get the
+  // With an unusable global file or an invalid model, at startup or now, the
+  // model in `config` may not be the user's choice, so it must not get the
   // review context. The deterministic denials and routes above still apply.
   const noModel = noModelReason(config);
   if (noModel !== undefined)
@@ -123,16 +124,15 @@ function beforeReview(
   const routed = enforcedRoute(trace, config);
   if (routed !== undefined) return routed;
   if (!ports.active()) return superseded();
-  if (
-    touchesProtectedConfig(
-      envelope.request,
-      globalConfigPath(),
-      [envelope.directory, envelope.worktree],
-      envelope.parsedCommand,
-    )
-  ) {
-    return escalate(PROTECTED_CONFIG_REASON, config);
-  }
+  const match = config.protectedConfigEscalation
+    ? protectedConfigMatch(envelope.request, globalConfigPath(), {
+        directories: [envelope.directory, envelope.worktree],
+        parsed: envelope.parsedCommand,
+        tool: envelope.requestingTool,
+      })
+    : undefined;
+  if (match !== undefined)
+    return escalate(`${PROTECTED_CONFIG_REASON} ${match}`, config);
   // Static-analysis limits gate BEFORE the model runs: a command whose
   // structure could not be fully analyzed must not spend a review (and a
   // simulated model allow must not bypass the protection). The reviewer is

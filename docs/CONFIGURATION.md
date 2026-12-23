@@ -11,6 +11,20 @@ On V1, both the server plugin and the TUI overlay read this file, so you set sha
 instead of repeating them in two plugin entries. On V2, the server reads the file and the TUI
 receives effective settings and review status from the server.
 
+Add a `$schema` line and your editor can complete and check the settings:
+
+```jsonc
+// ~/.config/opencode/permission-reviewer.jsonc
+{
+  "$schema": "https://unpkg.com/@noppu-labs/opencode-permission-reviewer@3/dist/config.schema.json",
+  "model": "openai/gpt-6-luna",
+}
+```
+
+The plugin ignores the line. VS Code may ask before it downloads the schema. The link serves the
+newest 3.x schema. If your install is older, your editor can offer a setting that the plugin then
+reports as unknown. The same file ships in the package as `dist/config.schema.json`.
+
 ## OpenCode V1
 
 Register the plugin in your `opencode.json`, either the project file or
@@ -83,6 +97,15 @@ in the trusted process environment. An identity check rejects a server that is
 not running this plugin. Provider credentials stay inside OpenCode. See
 [Migration and rollback](MIGRATION.md) for the full connection requirements.
 
+OpenCode's `OPENCODE_CONFIG_PROJECT_DISABLE` switch (older name `OPENCODE_DISABLE_PROJECT_CONFIG`)
+must be off in the OpenCode server's environment. The plugin that isolates the reviewer loads from an
+`opencode.json` in the reviewer's own directory, which OpenCode treats as project config. With the
+switch on, every review by an OpenCode model fails after 15 seconds, or sooner if the review budget
+runs out, and follows `riskPolicy.onReviewerFailure`. System One reviews still run, with two
+exceptions. A hand-off to `escalationReviewer` fails. So does a review whose `systemOneProvider`
+leaves out `baseURL` or `apiKeyEnv`, because the missing value is read from your OpenCode provider
+config at that same location.
+
 ### Structured output, retention, and budget
 
 Structured output uses a dedicated schema-validated result tool. All operational tools stay
@@ -109,8 +132,14 @@ raise `confidenceThreshold`.
 
 ## All configuration options
 
-Every option is optional. Numeric options are clamped to the bounds below, and an invalid value
-falls back to the default.
+Every option is optional. Numbers are clamped to the bounds below. A value of the wrong type falls
+back to the default with a [warning](#config-warnings), with three exceptions:
+
+- An invalid `reviewBudgetMs` becomes `180000`, not the default in the table.
+- A wrong entry in a `riskPolicy.allow` list, in `actorProfiles` or in `emergencyBrake.trustedHosts`
+  is dropped and the other entries stay.
+- An invalid `model`, `escalationReviewer`, `systemOneProvider`, `enforcementMode`, `escalationMode`
+  or `policyRules` entry in the global file [degrades the run](#degraded-config) instead.
 
 | Option                                           | Default                                                            | Bounds / type                       | Description                                                                                                                     |
 | ------------------------------------------------ | ------------------------------------------------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -143,6 +172,7 @@ falls back to the default.
 | `debug`                                          | `false`                                                            | boolean                             | Verbose logs to stderr                                                                                                          |
 | `enforcementMode`                                | `observe`                                                          | `observe` / `enforce`               | `enforce` applies declarative policy routes; `observe` audits them only                                                         |
 | `escalationMode`                                 | `manual`                                                           | `manual` / `deny`                   | How final escalations are disposed (`manual` = human; `deny` = fail-closed reject)                                              |
+| `protectedConfigEscalation`                      | `true`                                                             | boolean                             | Send requests that could change the global config to you; `false` uses the normal reviewer                                      |
 | `maxSessionDepth`                                | `8`                                                                | `1` to `32`                         | Parent-session lineage walk depth                                                                                               |
 | `maxParentSessions`                              | `8`                                                                | `0` to `32`                         | Max parent sessions resolved for actor context                                                                                  |
 | `actorProfiles`                                  | `{}`                                                               | name → profile map                  | Trusted agent name → profile (`read-only`, `validation`, `workspace`, …)                                                        |
@@ -192,8 +222,10 @@ missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
   your global OpenCode provider config. The key comes from the environment variable `apiKeyEnv`
   names, read in the OpenCode server's environment; when `apiKeyEnv` is unset, from the provider's
   key in the same host config. When `apiKeyEnv` is set it is the only source: an empty or missing
-  variable fails with "Missing credentials" and nothing else is tried. A built-in provider's key
-  variable is never sent to a generic endpoint unless `apiKeyEnv` names it.
+  variable fails with "Missing credentials" and nothing else is tried. That message shows the
+  variable whole only when it is plainly a name, such as `OPENAI_API_KEY`, in case a key was pasted
+  there. A built-in provider's key variable is never sent to a generic endpoint unless `apiKeyEnv`
+  names it.
 - The host lookup runs at the reviewer's own isolated location, which sees your global OpenCode
   config and nothing from the repository. A repository's own `opencode.json` is never used, even
   when it defines the same provider. If that location cannot be set up, the review fails as a
@@ -225,11 +257,14 @@ missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
   decision models. Its `baseURL` and `apiKeyEnv` are ignored for those models, and requests go to
   `opencode.ai` with `OPENCODE_API_KEY`. A proxy needs a provider ID that is not built in.
 - An invalid value in a trusted layer is ignored and degrades the run: automatic approval stays off
-  until it is fixed (see [Degraded config](#degraded-config)).
+  until it is fixed and, if OpenCode started with it, OpenCode is restarted (see [Degraded config](#degraded-config)).
 - `doctor` prints one `system one:` line with the provider ID, the model IDs (or `all`), the base
   URL's origin only, and the name of the key variable, then a `system one: key from ...` line that
-  says `apiKeyEnv` or `host provider settings (read at review time)`. It never prints a key or
-  the URL's path, and it does not query the host.
+  says `apiKeyEnv` or `host provider settings (read at review time)`. When the key variable
+  is not plainly a name, `doctor` shows its first four characters, or `name not shown` when it has
+  fewer than 16, as in the "Missing credentials" message. `doctor` never prints the variable's
+  value or the URL's path. The settings that `--endpoint` adds to the JSON output follow the same
+  rules. Without `--endpoint` it does not query the host.
 
 ## Emergency brake
 
@@ -259,9 +294,10 @@ in the global file `~/.config/opencode/permission-reviewer.jsonc`:
 | `rules.credentialExport`  | `true`  | A network utility with credential material in its arguments                                         |
 | `trustedHosts`            | `[]`    | Hosts the credential-export rule lets a `curl` or `wget` reach; see [Trusted hosts](#trusted-hosts) |
 
-Every field is optional. A missing or wrong-typed field takes its default, and unknown rule names
-are ignored, so a malformed `emergencyBrake` never loosens the brake. A global config file that
-cannot be parsed gives the defaults too (everything on).
+Every field is optional. A missing or wrong-typed field takes its default and an unknown name has no
+effect, so a malformed `emergencyBrake` never loosens the brake. A wrong type and an unknown name
+each give a [config warning](#config-warnings). A global config file that cannot be parsed gives the
+defaults too (everything on).
 
 - **Trusted only.** `emergencyBrake` is a trusted-only key. The project layer and untrusted inline
   options cannot set it, in either direction (see
@@ -280,8 +316,8 @@ cannot be parsed gives the defaults too (everything on).
 - **Editing.** Edit the file by hand, or use [`/permission-reviewer`](TUI.md#permissions-menu-v2) on V2.
   The menu writes only the global file, keeps its comments and other keys, and says on saving
   whether a setting applies at the next review or when OpenCode restarts.
-  An agent request that touches the global config always goes to you; see
-  [Safety](SAFETY.md#protected-global-config).
+  With `protectedConfigEscalation: true` (the default), an agent request that could change the global
+  config goes to you; see [Safety](SAFETY.md#protected-global-config).
 
 ### Trusted hosts
 
@@ -317,7 +353,7 @@ The project layer cannot:
   `systemOneProvider`, or replace the `policy` text. These decide where code and context travel
   and how the reviewer enforces and reports.
 - Redirect `auditPath`.
-- Flip `retainReviewSessions`, `askDecisions`, or `debug`.
+- Flip `retainReviewSessions`, `askDecisions`, `debug`, or `protectedConfigEscalation`.
 - Grant `actorProfiles`.
 - Set `repositoryTrust: "trusted"`.
 - Set `enforcementMode` in either direction.
@@ -334,8 +370,14 @@ The project layer cannot set the reviewer resource options at all: `timeoutMs`, 
 long a review runs and how much conversation reaches the provider. Raising them sends more to the
 provider and lowering them hides evidence, so only global configuration may change them.
 
-Project and inline values of the wrong type, including `null`, are ignored. They are never
-normalized back to defaults.
+Project and inline values of the wrong type, including `null`, do not reset a trusted value to its
+default. They are ignored, except in these cases, all stricter:
+
+- When a project file or the plugin options set `riskPolicy.allow`, each cell that is missing or not a
+  list becomes empty.
+- When the global file sets `riskPolicy` but leaves out `allow` or some of its cells, a `riskPolicy`
+  object in one of them, whatever it holds, empties the cells left out.
+- An `audit` value that is not a boolean turns the audit on.
 
 ## Live reload (V2)
 
@@ -348,9 +390,9 @@ with no restart: `enforcementMode`, `escalationMode`, `reviewBudgetMs`, `timeout
 re-runs the same loader as at startup when either file changes, so inline options, the project
 layer and the trust boundary apply as they did. Every other key, including `model`, `variant`,
 `escalationReviewer`, `systemOneProvider`, `outputFormat`, `audit`, `auditPath`, `askDecisions`,
-`retainReviewSessions`, the context budgets, `riskPolicy`, `policyRules` and `actorProfiles`, still
-loads once at startup, as does the escalation reviewer's own timeout. V1 loads everything at
-startup.
+`retainReviewSessions`, `protectedConfigEscalation`, the context budgets, `riskPolicy`,
+`policyRules` and `actorProfiles`, still loads once at startup, as does the escalation reviewer's
+own timeout. V1 loads everything at startup.
 
 - Each review keeps the config it started with. A file edit during a review applies to the next
   one, and the review's audit record carries the hash of the config that decided it. The hash is
@@ -370,8 +412,28 @@ startup.
   OpenCode: until then no model reviews, and requests go to you or are denied with
   `escalationMode: "deny"`. `doctor` loads the file afresh, so it does not list this reason. No
   restart is needed if you remove `model` or set it to the default, because the default is what
-  OpenCode loaded. If that file is later broken or deleted, no model reviews until it is readable
-  again.
+  OpenCode loaded. If OpenCode started with an invalid `model`, deleting the global config file does
+  not count as removing the setting: no model reviews until a readable file asks for the loaded model,
+  or OpenCode restarts.
+- `policyRules`, `escalationReviewer` and `systemOneProvider` are read at startup too. If one was
+  invalid in the global file when OpenCode started, or a rule there had an unrecognised key, automatic
+  approval stays off until you correct it and restart OpenCode. Reviews go on. No restart is needed if
+  the file now gives the value OpenCode is running with, for example after you remove an invalid
+  `escalationReviewer` or only the rules that were dropped. A `deny`, `manual` or `review` rule with an
+  unrecognised key was loaded, so removing it needs a restart.
+- While the global config file is malformed or unreadable, no model reviews. If it was fine when
+  OpenCode started, reviews resume at the next request after you fix it. If it was already broken at
+  startup, OpenCode runs on defaults: after you fix or delete it, no model reviews until you restart
+  OpenCode. A readable file needs no restart while every startup value is the one OpenCode loaded.
+  Startup values in the project file count as well. If the project file is then broken or deleted,
+  that alone does not bring the restart back: reviews go on, without automatic approval, as long as the
+  startup values in the global file stay the same.
+- After a startup with one of these problems, a later edit can bring the restart back: one that gives
+  the setting a value that is not loaded, or, if the file was unusable, one that changes any startup
+  value in the global or project file.
+- One degraded entry asks for the restart and names the startup problems that still wait for it. A
+  value that becomes invalid while OpenCode runs, and is then corrected, needs no restart, because the
+  startup value stayed in use.
 - Removing a key from a readable file returns it to the default.
 - On V2 the `status` RPC reports the live `configDegraded` and the live hash. `configWarnings`,
   `model` and `variant` are those of startup, except that while no model may review they are
@@ -386,36 +448,46 @@ startup.
   `systemOneEscalation: "standard"` and `systemOneDenialReview: false`; it cannot lower a
   threshold or set `timeoutMs` or `reviewBudgetMs`. Deleting the project file keeps the values it
   raised until a readable file returns.
-- A reload prints the loader's warnings about an unusable file, an invalid model or escalation
-  reviewer, or dropped policy rules, on each edit of either file. The per-value warnings are not
-  printed again.
+- A reload prints the loader's warnings on each edit of either file: an unusable file, or policy rules
+  that were dropped or have an unrecognised key, in either one, and an invalid `model`,
+  `escalationReviewer`, `systemOneProvider`, `enforcementMode` or `escalationMode` in the global file.
+  The per-value warnings are not printed again.
 
 ## Degraded config
 
 A config file that exists but cannot be honored fails closed on the trusted side. Any of these
 marks the run as degraded:
 
-- A malformed or unreadable global config. A running V2 session that meets this after an edit keeps
-  its last good live settings (see [Live reload](#live-reload-v2)) and stays degraded until the file
-  is fixed.
-- Trusted `policyRules` dropped by validation.
-- An invalid `model` in the global config or trusted inline options: a value that is not text in
+- A malformed or unreadable global config. No model reviews a request then, as with an invalid `model`
+  below. If the file was already broken at startup, an `escalationMode: "deny"` in it is not in force,
+  so requests go to you unless another source sets it. A running V2 session that meets this after an
+  edit keeps its last good live settings (see [Live reload](#live-reload-v2)) and stays degraded until
+  the file is fixed. V1 reads the file at startup only, so a later edit has no effect until you restart
+  OpenCode.
+- Trusted `policyRules` dropped by validation, or with an
+  [unrecognised key](#declarative-policy-rules).
+- An invalid `model` in the global config: a value that is not text in
   `provider/model` form, with text on both sides of the first slash, no spaces around either part and
   no second slash right after the first. No model reviews a request then, and nothing is sent to the
   default model. The emergency brake, policy rules and other fixed checks still apply, and every
   other request goes to you, or is denied with `escalationMode: "deny"`. The same applies when a
   running V2 session's file gets an invalid `model`, and it lasts if that file is then broken or
   deleted, until a readable file gives a valid one.
-- An invalid `escalationReviewer`, `enforcementMode`, or `escalationMode` in the global config.
-- An invalid `systemOneProvider` in the global config or trusted inline options.
+- An invalid `escalationReviewer`, `enforcementMode`, or `escalationMode` in the global config. When
+  only the reviewer's `variant`, `outputFormat` or `timeoutMs` is invalid, the message says the
+  reviewer was ignored, but it stays in use with the default for that field.
+- An invalid `systemOneProvider` in the global config.
 - An `escalationReviewer` on the `systemOneProvider`'s provider is dropped, which degrades the run,
   when the provider has no `modelIDs` or its `modelIDs` list that model.
 
-In a degraded run, reviews still run (except with an invalid `model`), but automatic approval stays
-off and everything escalates until the file is fixed, or until you then restart OpenCode when `model`
-was invalid at startup. The plugin reports the degradation on stderr, and `doctor` lists each reason
-under `degraded:`. The restart reason is the exception: on V2 it appears in the `status` RPC and in
-the reason of each request that would otherwise have gone to the reviewer.
+In a degraded run, reviews still run (except with an invalid `model` or an unusable global config
+file), but automatic approval stays off and everything escalates until the file is fixed. On V1,
+restart OpenCode after every fix. On V2, restart it if it started with the file unusable, or with an
+invalid `model`, `policyRules`, `escalationReviewer` or `systemOneProvider`; [Live
+reload](#live-reload-v2) says when that is not needed. The plugin reports the degradation on stderr,
+and `doctor` lists each reason under `degraded:`. The restart reason is the exception: on V2 it
+appears in the `status` RPC and in the reason of each request that it keeps from being reviewed or
+approved.
 
 A malformed project file is reported and ignored, without degrading the run: the project layer
 can only add restrictions, so losing it never loosens the trusted config.
@@ -423,25 +495,36 @@ can only add restrictions, so losing it never loosens the trusted config.
 ## Config warnings
 
 A config warning reports a setting that cannot do what it says. Warnings never change a decision
-and never degrade the run. The plugin writes each one to stderr when it loads the config, `doctor`
-lists them under `warning:`, and `config print-effective` shows them as `configWarnings`.
+and never degrade the run. The plugin writes each one to stderr when it loads the config. `doctor`
+lists those of the global and the project file under `warning:`, and `config print-effective` shows
+them as `configWarnings`. Neither command reads the inline options that OpenCode passes to the plugin.
+Warnings about those are on the stderr of the process that runs the plugin. The V2 background service
+does not show its stderr, so there use `doctor --endpoint <url> --json` with `OPENCODE_PASSWORD` set:
+`host.runtime.configWarnings` is the running server's list, inline options included. A message about an invalid value names the setting and leaves the value out, because
+audit records copy these messages.
 
 You get a warning when:
 
+- A setting name is unknown, at the top level or inside a setting, for example `global config: unknown
+  setting modle has no effect; did you mean model?`. An unknown key in a
+  policy rule of the global config [degrades the run](#declarative-policy-rules) instead.
+- A setting has a value of the wrong type or not one of its options, for example `global config:
+  timeoutMs is not valid; expected a number`. A number outside its bounds is clamped without a warning.
 - An `emergencyBrake.trustedHosts` entry in the global config is not a valid
   [host pattern](#trusted-hosts). The entry is ignored.
+  The warning gives its position: `emergencyBrake.trustedHosts[0]` is the first entry.
 - `systemOneProvider` has no `modelIDs` (every model on the provider is then a System One model),
   its `apiKeyEnv` names the key variable of a built-in provider, or `model` is not a System One
   model on the provider (another provider, a model `modelIDs` leaves out, or one a built-in provider
   already covers), so it is inactive.
-- `auditPath` in the global config or trusted inline options is relative, so it would depend on the
+- `auditPath` in the global config is relative, so it would depend on the
   directory OpenCode runs in, or names no file (`~`, `~/` or `/`). It is ignored and
   records go to the default path. Use an absolute path or one under `~/`; `~name/...` counts as
   relative.
-- `systemOneEscalation` or `systemOneDenialReview` has an invalid value in the global config or
-  trusted inline options. It falls back to `"standard"` or `false`, which adds no hand-off to
-  `escalationReviewer`, so unlike an invalid `escalationMode` it does not degrade the run. A
-  repository's invalid value is dropped without a warning, and the trusted value stays.
+- `systemOneEscalation` or `systemOneDenialReview` has an invalid value in the global config. It falls
+  back to `"standard"` or `false`, which adds no hand-off to `escalationReviewer`, so unlike an
+  invalid `escalationMode` it does not degrade the run. An invalid value in a project file is
+  dropped, and the trusted value stays.
 - `systemOneEscalation: "reasoning-first"` or `systemOneDenialReview: true` is set but inactive,
   because `model` is not a System One model or no valid `escalationReviewer` is configured. For example:
   `systemOneEscalation "reasoning-first" is inactive: no escalationReviewer is configured; System One
@@ -451,11 +534,77 @@ You get a warning when:
   reasoning reviewer then escalate to you instead. For example: `reviewBudgetMs 20000 leaves less
   than 15000 ms after timeoutMs; hand-offs to the reasoning reviewer will escalate to you instead`.
 
+The first two cases cover the global file, the project file and inline options, and the text names
+which one. They follow these rules:
+
+- The check runs when OpenCode starts and, for the two files, in `doctor` and
+  `config print-effective`. A [live reload](#live-reload-v2) does not repeat it.
+- The global file gives at most 8 of these warnings, and the project file and inline options 3 each.
+  When there are more, the last one is a count.
+- The text never holds the value. A name with a digit, a space or another unusual character, or over
+  50 characters, shows as `(name not shown)`, also in the message about an unknown key in
+  `systemOneProvider`. In a project file or inline options, so does a name that is not all letters.
+- The value of a setting that already has its own warning or degrades the run is not reported twice. An
+  unknown name inside `escalationReviewer` has its own line even so. A setting that a project file or
+  inline options can never set, such as `model` or `enforcementMode`, is not reported there, and an
+  unknown name close to one of those gets no suggestion. The text gives only the values that the file
+  can set, for example `project config: repositoryTrust is not valid; expected "untrusted"`.
+- `policyRules` entries in inline options that are not valid give one line with their count, for
+  example `inline options: 2 policyRules entries are not valid and were ignored`.
+- A file or inline options with more than 65,536 characters of JSON, not counting comments and
+  spacing, is not checked: `project config: too large to check for unknown or mistyped settings`. The
+  line about invalid inline `policyRules` still appears. If the check fails for another reason, such
+  as over 1,000 levels of nesting, it gives one line: `project config: settings could not be checked`.
+  The settings apply in both cases.
+
 ## Declarative policy rules
 
-In `policyRules`, a `when` condition drops the whole rule if it has an unknown key (a typo), a
-`false` flag, or is an empty object. This keeps a mistyped rule from turning into a universal
-match.
+A rule needs an `id`, a `source`, an `effect` and a `reason`, and can have a `when`. In the global file:
+
+```jsonc
+{
+  "enforcementMode": "enforce",
+  "policyRules": [
+    {
+      "id": "ask-before-deletion",
+      "source": "global",
+      "effect": "manual",
+      "reason": "Deletions need a person",
+      "when": { "deletion": true }
+    }
+  ]
+}
+```
+
+Any other key, `description` and `enabled` included, is not recognised:
+
+- In the global config or trusted inline options, an `allow` rule with such a key is dropped. A `deny`,
+  `manual` or `review` rule still applies, as if the key were not there. Either way the run is
+  [degraded](#degraded-config), so automatic approval stays off until the key is fixed or removed and,
+  if OpenCode started with it, OpenCode is restarted. On V2 no restart is needed when the corrected
+  rules are the ones already loaded, for example after you remove `description` from a `deny` rule.
+  The message is the same for every effect: `1 policy rule(s) in the global config have a key other than
+  id, source, when, effect and reason`.
+- In the project config, a `deny`, `manual` or `review` rule also applies as if the key were not
+  there. A warning on stderr says how many such rules there are, and the run is not degraded. Plugin
+  options in `opencode.json` are treated the same way, without that warning. In both, a
+  [config warning](#config-warnings) names the key, for example `project config: unknown setting
+  policyRules[0].whn has no effect; did you mean when?`.
+
+Rules load at startup. On V2, an edit to a rule is checked and reported at the next review or status
+read, but the rules in force stay those of startup until you restart OpenCode; see
+[Live reload](#live-reload-v2).
+
+`source` says where the rule is written: `"global"` in the global file, `"project"` in a project file
+and `"inline"` in plugin options. A rule in the global file without it is dropped and degrades the
+run. In a project file and in the plugin options of `opencode.json` the plugin sets it to
+`"project"` itself, but the JSON Schema asks for it everywhere. A global `allow` rule that sets
+`source: "project"` never applies.
+
+A `when` condition drops the whole rule if it has an unknown key (a typo), a
+`false` flag, or is an empty object. This keeps a typo inside `when` from turning the rule into a
+universal match. It does not cover the name `when` itself: if that is misspelled, a `deny`, `manual` or
+`review` rule matches every request.
 
 To write a catch-all rule, spell it explicitly: omit `when` entirely, or use
 `"when": { "always": true }`, which is valid only on its own. A catch-all from the trusted global

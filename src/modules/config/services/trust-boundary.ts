@@ -1,5 +1,5 @@
-import type { PolicyRule } from "../../../kernel/reviewer-config.ts";
 import { isRecord } from "../../../utils/is-record.ts";
+import { asProjectRules } from "../models/config-policy-rules.ts";
 import { DEFAULT_RISK_POLICY } from "../models/config-risk-policy.ts";
 import { DEFAULT_CONFIG } from "./config.ts";
 import { clampRiskPolicy } from "./risk-policy-clamp.ts";
@@ -131,12 +131,7 @@ function combinePolicyRules(
   trusted: Record<string, unknown>,
 ): void {
   if (Array.isArray(clamped.policyRules)) {
-    const projectRules = (
-      clamped.policyRules as Array<Record<string, unknown>>
-    ).map((rule) => ({
-      ...rule,
-      source: "project" as PolicyRule["source"],
-    }));
+    const projectRules = asProjectRules(clamped.policyRules);
     const trustedRules = Array.isArray(trusted.policyRules)
       ? trusted.policyRules
       : [];

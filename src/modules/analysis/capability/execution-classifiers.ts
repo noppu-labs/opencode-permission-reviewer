@@ -17,6 +17,12 @@ export interface CommandContext extends AnalysisRoots {
   /** A word in the command names a variable that moves where git writes
    *  (`namesGitLocation`). */
   gitLocationVariable: boolean;
+  /** Something in the line may move the work tree this command's git uses
+   *  (`workTreeMoves`). */
+  gitWorkTreeMoved?: boolean;
+  /** False leaves out the files that git and patch commands name
+   *  (`noteNamedPaths`). */
+  namedPaths?: boolean;
   /** The command is the rest of a word after a substitution, which the lexer
    *  split out of it (`$(pwd)/src`), not a command of its own. */
   afterSubstitution?: boolean;

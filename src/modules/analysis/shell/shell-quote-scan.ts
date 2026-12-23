@@ -45,14 +45,14 @@ export function opensQuote(lex: LexState, c: string): boolean {
  *  locale `$"…"` one: the next character is the quote, the run of unquoted
  *  `$` ending here is odd (so `$$'…'` stays a plain quote), and the scan
  *  reads bash's quoting. The `undecoded` reading opens `$'…'` only; the
- *  previous release's opens neither. */
+ *  previous release's and dash's open neither. */
 function opensDollarQuote(lex: LexState): boolean {
   if (lex.command[lex.index] !== "$") return false;
   const next = lex.command[lex.index + 1];
   if (next !== "'" && next !== '"') return false;
   const { quoting } = lex.budget;
-  if (quoting === "previous" || (quoting === "undecoded" && next === '"'))
-    return false;
+  if (quoting === "previous" || quoting === "dash") return false;
+  if (quoting === "undecoded" && next === '"') return false;
   return lex.dollarRun % 2 === 1;
 }
 

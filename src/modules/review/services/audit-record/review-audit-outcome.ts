@@ -5,7 +5,7 @@
 import type { ReviewExecutionResult } from "../../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../../kernel/reviewer-config.ts";
 import type { ReviewAuditRecord } from "../../../audit/models/audit-record.ts";
-import { noModelReason } from "../../../config/services/trusted-degradation.ts";
+import { noModelReason } from "../../../config/services/startup-reasons.ts";
 
 export function reviewerModelField(
   result: Pick<ReviewExecutionResult, "reviewerModel">,

@@ -18,6 +18,7 @@ import {
   PEM_BLOCK,
   PEM_HEADER,
   PEM_HEADERS,
+  PEM_MARKER,
   PEM_TRUNCATED,
   REDACT,
   redactCredentialsOnly,
@@ -34,9 +35,6 @@ const KEY_ARMOR_LINE =
   /^(?:=[A-Za-z0-9+/]{4}|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [A-Za-z0-9 ,.:/@_+=-]*)?$/;
 // The few characters between the markers of a `sed '/BEGIN/,/END/p'` range.
 const SED_RANGE_BODY = /^[\s/,]{0,3}$/;
-// A BEGIN or END private-key marker; the capture group keeps it in `split`.
-const KEY_MARKER =
-  /(-----(?:BEGIN|END) (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----)/;
 const KEY_BASE64_LINE = /^[A-Za-z0-9+/]+={0,2}$/;
 // A whole line that the backstop would redact as a key-shaped run.
 const KEY_RUN_LINE = new RegExp(`^(?:${BASE64_RUN.source})$`);
@@ -113,7 +111,7 @@ export function redactionHidesKeyText(input: string): boolean {
  *  consume a marker. */
 export function redactCredentialsAroundKeys(text: string): string {
   return text
-    .split(KEY_MARKER)
+    .split(PEM_MARKER)
     .map((part, index) =>
       index % 2 === 1 ? part : redactCredentialsOnly(part),
     )

@@ -7,7 +7,15 @@ import {
 import { valueAt } from "./panel-settings.ts";
 import { valueProblem } from "./panel-values.ts";
 import type { InvalidValues, PanelRead } from "./settings-file-io.ts";
-import { preview } from "./system-one-routing.ts";
+
+const PREVIEW_CHARS = 80;
+
+function preview(value: unknown): string {
+  const json = JSON.stringify(value) ?? String(value);
+  return json.length > PREVIEW_CHARS
+    ? `${json.slice(0, PREVIEW_CHARS)}…`
+    : json;
+}
 
 /** What the file stores for the key; anything at its `unsetPath` counts. */
 function heldValue(raw: Record<string, unknown>, spec: KeySpec): unknown {

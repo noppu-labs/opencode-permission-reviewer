@@ -6,7 +6,7 @@ import {
   hashEffectivePolicy,
 } from "../../policy/policy-engine.ts";
 import { namedReviewer } from "../../status/models/ui-protocol.ts";
-import { loadResolvedConfig } from "../services/loader.ts";
+import { loadStartupConfig } from "../services/startup-config.ts";
 import { inspectConfigSources } from "./config-sources.ts";
 
 export async function runConfig(argv: string[]): Promise<number> {
@@ -24,7 +24,7 @@ export async function runConfig(argv: string[]): Promise<number> {
     return 2;
   }
   const directory = values.project ?? process.cwd();
-  const config = loadResolvedConfig(undefined, directory);
+  const config = loadStartupConfig(undefined, directory);
   const sources = inspectConfigSources(directory);
   const report = {
     command: "print-effective",

@@ -137,9 +137,10 @@ Reports versions, configuration sources, the policy hash and whether the audit p
 - Output: a report with `mode` (`local-only` or `connected`), `host`, `version`, `config` (each
   config file's path, whether it exists and the first 16 hex digits of its SHA-256, then `model`,
   `enforcementMode`, `repositoryTrust`, the policy rule count, the effective policy hash, the
-  generic System One provider when one is set (base URL origin and key variable name, never a
-  key), config warnings and degradations) and `audit` (path, writable, error). JSON with
-  `--json`, text otherwise. Exit 0.
+  generic System One provider when one is set (base URL origin and key variable name,
+  shortened or left out unless it is plainly a name), config warnings and degradations) and `audit`
+  (path, writable, error). JSON with `--json`, text otherwise. Exit 0. `config` covers the global
+  and the project file, not the inline plugin options, and the text output says so.
 - Writes: the writability probe creates the audit directory and opens the audit file for
   appending with mode 0600, so it creates an empty audit file when there is none.
 
@@ -147,10 +148,11 @@ Reports versions, configuration sources, the policy hash and whether the audit p
 
 - Options: `--project <dir>`, `-h`/`--help`.
 - Output: JSON on stdout with `command`, `directory`, `sources` (as in `doctor`), `config` (the
-  whole resolved configuration) and `policy` (rule count and effective policy hash). The
-  configuration holds no keys: `systemOneProvider.apiKeyEnv` is a variable name, and
-  `systemOneProvider.baseURL` is cut to its origin, since its path may carry a token. Everything
-  else, including free text such as `policy`, appears as written.
+  whole resolved configuration) and `policy` (rule count and effective policy hash). Like `doctor`,
+  it does not read the inline plugin options. The key's value is never read.
+  `systemOneProvider.baseURL` is cut to its origin, since its path may carry a token. Everything else
+  appears as written, including free text such as `policy` and `systemOneProvider.apiKeyEnv`, so a key
+  pasted there in place of a variable name is shown.
 - Exit 2 with a usage line when `print-effective` is missing or with `--help`. It writes nothing.
 
 #### `audit report`
@@ -213,6 +215,7 @@ The server part reads these from the OpenCode server's environment.
 | `TYPESAFE_BASE_URL` | Read by the TypeSafe SDK as the endpoint for the `typesafe-ai` provider only, the one provider the plugin gives no fixed URL | Default `https://api.typesafe.ai`. Must be the final address, because redirects are refused. The plugin does not check this value, so whoever sets it decides where that provider's key and request go, over HTTP or HTTPS. |
 | `XDG_CONFIG_HOME` | `init`'s OpenCode config directory | See [Configuration files](#configuration-files) |
 | `HOME` | Where `~` paths and the V2 isolated location land | |
+| `OPENCODE_CONFIG_PROJECT_DISABLE`, else `OPENCODE_DISABLE_PROJECT_CONFIG` | V2: naming the cause when the reviewer's isolation plugin does not load | OpenCode's own switch. Reviews by OpenCode models need it off ([Reviewer sessions and host connection](CONFIGURATION.md#reviewer-sessions-and-host-connection)) |
 
 `git` runs with the server's whole environment plus `GIT_OPTIONAL_LOCKS=0`,
 `GIT_TERMINAL_PROMPT=0` and `GIT_CONFIG_NOSYSTEM=1`, and with fsmonitor and hooks turned off on
@@ -255,7 +258,7 @@ event can approve, deny or change a review.
 | Name | Kind | Returns |
 | --- | --- | --- |
 | `identity` | method | The server instance's identity string |
-| `status` | method | `host`, `hostVersion`, `generation`, `directory`, `adapter`, `backend` (`system-one` or `v2-isolated-session`), `active`, `pending`, `revision`, `outputFormat`, `model`, `escalationReviewerModel`, `variant`, `configDegraded`, `configWarnings`, `emergencyBrake`, `settings` (the resolved values of the settings the menu edits), `effectiveConfigHash`, `connection`, `eventConnection` and `capabilities` |
+| `status` | method | `host`, `hostVersion`, `generation`, `directory`, `adapter`, `backend` (`system-one` or `v2-isolated-session`), `active`, `pending`, `revision`, `outputFormat`, `model`, `escalationReviewerModel` (only when an `escalationReviewer` is set), `variant`, `configDegraded`, `configWarnings`, `emergencyBrake`, `settings` (the resolved values of the settings the menu edits), `effectiveConfigHash`, `connection`, `eventConnection` and `capabilities` |
 | `snapshot` | method | `generation`, `revision`, `directory` and `reviews`, the statuses the server holds |
 | `review.updated` | event | `generation`, `revision`, `directory` and one review `status` |
 

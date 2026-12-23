@@ -5,6 +5,8 @@ import { CHROOT_LONG_OPTIONS } from "../walk/gnu-long-option-tables.ts";
 import { resolveGnuLongOption } from "../walk/gnu-long-options.ts";
 import { COMPOUND_STARTS, headerEnd } from "./command-header.ts";
 import {
+  JOINING_OPTIONS,
+  type JoiningOptions,
   LONE_DASH_OPTION_WRAPPERS,
   VALUE_OPTIONS,
 } from "./shell-lexer-tables.ts";
@@ -130,6 +132,46 @@ export function skipWrapperArguments(
     else return i;
   }
   return i;
+}
+
+/** Whether the options of the `wrapper` at `index`, whose command starts at
+ *  `end`, make it join its words into a command line: an empty word is then
+ *  gone when the shell reads that line. */
+export function joinsWords(
+  words: readonly ShellToken[],
+  index: number,
+  end: number,
+  wrapper: string,
+): boolean {
+  const joining = JOINING_OPTIONS[wrapper];
+  if (joining === undefined) return false;
+  const valueOpts = valueOptionsOf(wrapper);
+  let i = index + 1;
+  while (i < end) {
+    const opt = elementAt(words, i, "tokens").value;
+    if (!opt.startsWith("-")) {
+      i += 1;
+      continue;
+    }
+    if (isJoiningOption(opt, joining, valueOpts)) return true;
+    i = skipWrapperOption(opt, i, valueOpts);
+  }
+  return false;
+}
+
+/** getopt accepts a long option by its first letters, and the letters of a
+ *  cluster end at the first one that takes a value. */
+function isJoiningOption(
+  opt: string,
+  joining: JoiningOptions,
+  valueOpts: ReadonlySet<string>,
+): boolean {
+  if (opt.startsWith("--"))
+    return opt.length > 3 && joining.long.some((name) => name.startsWith(opt));
+  const letters = [...opt.slice(1)];
+  const valued = letters.findIndex((letter) => valueOpts.has(`-${letter}`));
+  const flags = valued === -1 ? letters : letters.slice(0, valued);
+  return flags.some((letter) => joining.letters.includes(letter));
 }
 
 /** Short-option clusters follow getopt semantics: a value-taking letter takes

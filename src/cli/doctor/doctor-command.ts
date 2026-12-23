@@ -2,7 +2,7 @@
 import { parseArgs } from "node:util";
 import { resolveAuditPath } from "../../modules/audit/services/audit.ts";
 import { inspectConfigSources } from "../../modules/config/controllers/config-sources.ts";
-import { loadResolvedConfig } from "../../modules/config/services/loader.ts";
+import { loadStartupConfig } from "../../modules/config/services/startup-config.ts";
 import {
   filterProjectAllowRules,
   hashEffectivePolicy,
@@ -13,6 +13,7 @@ import { probeOpencodeVersion } from "../init/init-host-version.ts";
 import { checkWritable, connectedStatus } from "./doctor-probes.ts";
 import {
   type DoctorReport,
+  doctorRuntime,
   doctorSystemOneProvider,
   printDoctorHuman,
 } from "./doctor-report.ts";
@@ -31,7 +32,9 @@ export async function runDoctor(argv: string[]): Promise<number> {
     allowPositionals: false,
   });
   if (values.help) {
-    console.error("Usage: doctor [--project <dir>] [--json]");
+    console.error(
+      "Usage: doctor [--project <dir>] [--endpoint <url>] [--binary <path>] [--json]",
+    );
     return 0;
   }
   const report = await buildReport(
@@ -54,7 +57,7 @@ async function buildReport(
   binary: string | undefined,
 ): Promise<DoctorReport> {
   const pkg = readPackageJson();
-  const config = loadResolvedConfig(undefined, directory);
+  const config = loadStartupConfig(undefined, directory);
   const sources = inspectConfigSources(directory);
   const effectiveHash = hashEffectivePolicy(
     filterProjectAllowRules(config.policyRules),
@@ -72,7 +75,7 @@ async function buildReport(
       binaryVersion: binary
         ? ((await probeOpencodeVersion(binary)) ?? null)
         : null,
-      runtime: connected ?? null,
+      runtime: doctorRuntime(connected),
     },
     version: {
       package: pkg.version,

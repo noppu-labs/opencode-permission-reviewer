@@ -58,7 +58,8 @@ export async function assembleEvidence(
     Math.min(ctx.config.timeoutMs, 15_000),
   );
   const { messages, intentMessages } = transcriptMessages(responses);
-  const request = withCallWorkdir(asked, requestingCall(asked, messages));
+  const call = requestingCall(asked, messages);
+  const request = withCallWorkdir(asked, call);
 
   // Resolve actor/lineage/intent. The resolver is resilient — it never throws,
   // degrading to "unknown" — so this cannot block a review.
@@ -102,6 +103,7 @@ export async function assembleEvidence(
 
   return envelopeFrom({
     request,
+    requestingTool: call?.tool,
     ctx,
     messages,
     intentMessages,

@@ -9,7 +9,9 @@ in the docs. Setup, the `check` scripts, and pull request rules are in
 
 `bun run build` runs tsdown to bundle the server, the CLI, and the RPC protocol into
 `dist/index.js`, `dist/explain.js`, and `dist/rpc.js`, then runs `bun scripts/copy-tui.ts` to copy
-the slim TUI source graph into `dist/tui/` as raw TSX. The package exports map onto those files:
+the slim TUI source graph into `dist/tui/` as raw TSX. Last, `bun scripts/write-config-schema.ts`
+writes `dist/config.schema.json`, the JSON Schema for the config file, which editors read by URL or
+path and which is not an export. The package exports map onto the other files:
 
 - Server: `main` and `./server` resolve to `dist/index.js` (bundled).
 - TUI overlay: `./tui` resolves to `dist/tui/tui.tsx` (raw TSX, not a JS bundle).
@@ -21,6 +23,13 @@ The TUI must stay unbundled. OpenCode's host compiles plugin `.tsx` with its own
 pipeline, and a prebundled TUI entry loads but never renders, so do not add one. When you
 change the TUI, keep the file list in `scripts/tui-ship-paths.ts` in sync with the imports of
 `src/tui.tsx` and its copied modules (no server engine).
+
+The JSON Schema and the warnings about unknown and mistyped settings both come from
+`src/modules/config/models/config-schema.ts`. The resolver does not read it, so change both when you
+add or change a setting. A name that only the config types have does not compile, and
+`tests/config-schema.test.ts` fails when the accepted values disagree. The schema imports zod, which
+the TUI must not load: call `loadStartupConfig` at a server start and `loadResolvedConfig` from the
+TUI.
 
 `dist/` is gitignored and rebuilt explicitly with `bun run build`. Installs run no lifecycle
 scripts (the package declares none), so never rely on `bun install` producing `dist/`, and never

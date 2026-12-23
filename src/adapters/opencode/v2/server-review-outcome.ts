@@ -4,7 +4,7 @@
 
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
-import { noModelReason } from "../../../modules/config/services/trusted-degradation.ts";
+import { noModelReason } from "../../../modules/config/services/startup-reasons.ts";
 import {
   NO_REVIEWER,
   type ReviewUiStatus,

@@ -1,4 +1,4 @@
-import { basename, resolve } from "node:path";
+import { basename } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
 import { interpreterFamily } from "../../analysis/walk/executable-family.ts";
@@ -9,8 +9,14 @@ import type { FileEvidence } from "../files/file-evidence.ts";
 import { startDirectoryFor } from "../files/shell-workdir.ts";
 import { startSegments } from "../files/start-segments.ts";
 import { localExecutableCommand } from "../providers/local-command.ts";
+import type { EvidenceScope } from "../providers/provider.ts";
 import { sourceCommand } from "../providers/source-command.ts";
 import { localScriptText, recordFor } from "./local-script-record.ts";
+import {
+  type InterpreterScript,
+  type ScriptSource,
+  scriptSource,
+} from "./local-script-source.ts";
 
 export interface LocalScriptEnrichmentResult {
   text: string;
@@ -32,10 +38,8 @@ const INTERPRETERS = new Set([
   "perl",
 ]);
 
-interface InterpreterScript {
-  interpreter: string;
-  path: string;
-}
+const AMBIGUOUS_PATH_REASON =
+  "the path has .. after a symbolic link or a missing folder, so the file the interpreter runs is not known";
 
 function interpreterScripts(tokens: string[]): InterpreterScript[] {
   const command = localExecutableCommand(tokens)?.tokens;
@@ -57,12 +61,14 @@ function unlocated(
   return segment.directory === undefined && !path.startsWith("/");
 }
 
-function scriptKey(
+async function locatedSource(
   script: InterpreterScript,
   segment: ShellCommandSegmentWithDirectory,
   directory: string,
-): string {
-  return `${script.interpreter}\0${unlocated(segment, script.path) ? `unresolved:${script.path}` : resolve(segment.directory ?? directory, script.path)}`;
+): Promise<ScriptSource | undefined> {
+  return unlocated(segment, script.path)
+    ? undefined
+    : scriptSource(script, directory);
 }
 
 function unlocatedEvidence(
@@ -77,23 +83,25 @@ function unlocatedEvidence(
   };
 }
 
-interface EvidenceScope {
-  directory: string;
+type ReadScope = Pick<EvidenceScope, "worktree" | "maxChars"> & {
   rootDirectory: string;
-  worktree: string;
-  maxChars: number;
-}
+};
 
-function scriptEvidence(
-  script: InterpreterScript,
-  segment: ShellCommandSegmentWithDirectory,
-  scope: EvidenceScope,
+async function scriptEvidence(
+  source: ScriptSource,
+  directory: string,
+  scope: ReadScope,
 ): Promise<FileEvidence> {
-  if (unlocated(segment, script.path))
-    return Promise.resolve(unlocatedEvidence(script.path, segment));
+  if (source.ambiguous)
+    return {
+      source: "file",
+      path: source.name,
+      status: "unavailable",
+      reason: AMBIGUOUS_PATH_REASON,
+    };
   return includeEvidenceFile(
-    script.path,
-    segment.directory ?? scope.directory,
+    source.path,
+    directory,
     scope.rootDirectory,
     scope.worktree,
     scope.maxChars,
@@ -119,20 +127,25 @@ export async function enrichLocalScriptEvidence(
   const records: Array<Record<string, unknown>> = [];
   const seen = new Set<string>();
 
-  for (const segment of segments) {
-    for (const script of interpreterScripts(segment.tokens)) {
-      const key = scriptKey(script, segment, directory);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      // biome-ignore lint/performance/noAwaitInLoops: kept sequential on the evidence trust path: the script count comes from the reviewed command, so one script evidence file is open at a time (includeEvidenceFile closes its handle and retries a missing file once after 100 ms); records are appended in command order
-      const file = await scriptEvidence(script, segment, {
-        directory,
-        rootDirectory,
-        worktree,
-        maxChars,
-      });
-      records.push(recordFor(script.interpreter, file.path, file));
-    }
+  const scripts = segments.flatMap((segment) =>
+    interpreterScripts(segment.tokens).map((script) => ({ script, segment })),
+  );
+  for (const { script, segment } of scripts) {
+    const base = segment.directory ?? directory;
+    // biome-ignore lint/performance/noAwaitInLoops: kept sequential on the evidence trust path: the script count comes from the reviewed command, so one script evidence file is open at a time (includeEvidenceFile closes its handle and retries a missing file once after 100 ms); records are appended in command order
+    const source = await locatedSource(script, segment, base);
+    const key = `${script.interpreter}\0${source?.key ?? `unresolved:${script.path}`}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const file =
+      source === undefined
+        ? unlocatedEvidence(script.path, segment)
+        : await scriptEvidence(source, base, {
+            rootDirectory,
+            worktree,
+            maxChars,
+          });
+    records.push(recordFor(script.interpreter, file.path, file));
   }
 
   return { text: localScriptText(records, maxChars) };

@@ -136,5 +136,21 @@ test("the status RPC names the configured reasoning reviewer's model", async () 
     escalationReviewerModel: LUNA,
   });
   const none = await start();
-  expect((await none.rpc.status()).escalationReviewerModel).toBeUndefined();
+  expect(await none.rpc.status()).not.toHaveProperty("escalationReviewerModel");
+});
+
+// OpenCode answers a call with HTTP 500 when any value in the reply is undefined.
+test.each([
+  ["the defaults", {}],
+  ["a reasoning reviewer", { model: JEV, escalationReviewer: REASONING }],
+  ["a custom provider", { systemOneProvider: { providerID: "proxy" } }],
+  ["a degraded config", { configDegraded: ["the global config is broken"] }],
+])("the RPC replies are plain JSON with %s", async (_name, config) => {
+  const harness = await start({ config });
+  await harness.evaluate(harness.input());
+  for (const reply of [
+    await harness.rpc.status(),
+    await harness.rpc.snapshot(),
+  ])
+    expect(JSON.parse(JSON.stringify(reply))).toStrictEqual(reply);
 });

@@ -20,12 +20,7 @@
  * `map` runs first on every value, including the root, so bigint and circular
  * values become strings that are redacted like any other.
  */
-import { redactSecrets } from "./redact.ts";
-
-// The BEGIN/END marker shapes redact.ts uses for private keys, including the
-// `PGP PRIVATE KEY BLOCK` form. The capture group makes `split` keep them.
-const KEY_MARKER =
-  /(-----(?:BEGIN|END) (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----)/;
+import { PEM_MARKER, redactSecrets } from "./redact.ts";
 
 // A credential value wrapped onto later lines: runs of 16+ base64-like
 // characters with upper, lower and digit after a line break or tab. Serialized
@@ -47,7 +42,7 @@ function redactSegment(part: string): string {
  *  pass still sees each marker. */
 function redactAroundKeyMarkers(text: string): string {
   return text
-    .split(KEY_MARKER)
+    .split(PEM_MARKER)
     .map((part, index) => (index % 2 === 1 ? part : redactSegment(part)))
     .join("");
 }

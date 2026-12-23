@@ -4,18 +4,14 @@ import type { FileEvidence } from "./file-evidence.ts";
 
 export function commandSignals(
   remoteCommand: string,
-  hasStdin: boolean,
+  executesStdin: boolean,
 ): Record<string, boolean> {
   return {
     stagingHint: /\bstag(?:e|ing)?\b/i.test(remoteCommand),
     productionHint: /\bprod(?:uction)?\b/i.test(remoteCommand),
-    executesStdin:
-      hasStdin &&
-      /\b(?:(?:python|pypy|node|ruby|perl)[\d.]*t?|bash|sh|zsh|dash|ksh|ash)\s+-$/.test(
-        remoteCommand,
-      ),
+    executesStdin,
     secretReadHint:
-      /\b(?:env|printenv)\b|(?:^|[\s/])\.env\b|\/proc\/\d+\/environ\b|(?:cat|sed|grep)\s+[^\n;]*(?:credential|secret|token|private[_-]?key)/i.test(
+      /\b(?:env|printenv)\b|(?:^|[\s/])\.env\b|\/proc\/\d+\/environ\b|(?:cat|sed|grep)\s+(?!\s)(?:(?!(?:cat|sed|grep)\s)[^\n;])*(?:credential|secret|token|private[_-]?key)/i.test(
         remoteCommand,
       ),
     mutationHint:

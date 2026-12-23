@@ -22,6 +22,7 @@ export const TRUST_BOUNDARY_KEYS: ReadonlySet<string> = new Set([
   "enforcementMode",
   "riskPolicy",
   "escalationMode",
+  "protectedConfigEscalation",
   "systemOneEscalation",
   "systemOneDenialReview",
   "policyRules",
@@ -71,6 +72,8 @@ export const TRUST_BOUNDARY_KEYS: ReadonlySet<string> = new Set([
  *  - emergencyBrake: the brake's on/off switch, rule families and trusted
  *    hosts. A repository must not disable the guard that protects the machine
  *    from that repository's own commands, nor trust a host of its choosing.
+ *  - protectedConfigEscalation: only trusted config may let the normal reviewer
+ *    handle edits to the config that controls the emergency brake.
  *  - systemOneProvider: the endpoint and key variable decide where evidence
  *    and a key go, so only trusted global/inline config may name them.
  *  - actorProfiles: name→profile mappings are a trust delegation (which agent
@@ -101,6 +104,7 @@ export const TRUSTED_ONLY_KEYS = [
   "debug",
   "actorProfiles",
   "emergencyBrake",
+  "protectedConfigEscalation",
   "systemOneProvider",
 ] as const;
 

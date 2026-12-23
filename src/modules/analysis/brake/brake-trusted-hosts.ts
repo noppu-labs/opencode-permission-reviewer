@@ -154,6 +154,13 @@ function curlRedirectsSafely(
   });
 }
 
+/** Whether `command` is a curl or wget with known options only and no URL. */
+export function hasNoUrl(command: readonly ShellToken[]): boolean {
+  const tool = transferTool(command[0]?.value ?? "");
+  if (tool === undefined) return false;
+  return parseTransfer(command, TRANSFER_OPTIONS[tool])?.operands.length === 0;
+}
+
 /** Whether `command` is a curl or wget that can only reach hosts in
  *  `patterns`: known options only, every operand a trusted URL, no
  *  unquoted expansion, and redirects that cannot carry a secret away. */

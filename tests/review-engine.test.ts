@@ -245,11 +245,53 @@ describe("evaluateReview", () => {
     expect(result).toEqual({
       kind: "escalate",
       reason:
-        "Automatic approval is disabled: the reviewer configuration is degraded (global config is malformed). Fix the trusted config to restore auto-approval.",
+        "Automatic approval is disabled: the reviewer configuration is degraded (global config is malformed). Fix the trusted config to restore auto-approval; restart OpenCode if approval stays off after the fix.",
       reviewSessionID: "ses_review",
       decisionSource: "deterministic-policy",
       escalationDisposition: "manual",
     });
+  });
+
+  const POLICY_RESTART =
+    "policyRules was invalid when OpenCode started; restart OpenCode to load the current config";
+  const FIX =
+    "Fix the trusted config to restore auto-approval; restart OpenCode if approval stays off after the fix.";
+  test.each([
+    [[POLICY_RESTART], "Restart OpenCode to restore auto-approval."],
+    [[POLICY_RESTART, "global config is malformed"], FIX],
+    [
+      ["1 policy rule(s) from the global config were dropped by validation"],
+      FIX,
+    ],
+    [["global config enforcementMode is invalid and was ignored"], FIX],
+  ])(
+    "%j blocks an approval and says what restores it",
+    async (entries, fix) => {
+      const result = await evaluateReview(
+        request(),
+        { ...DEFAULT_CONFIG, configDegraded: entries },
+        loggedPorts([]),
+      );
+      expect(result.reason).toEndWith(`(${entries.join("; ")}). ${fix}`);
+    },
+  );
+
+  test("an unusable file is named before a carried invalid model", async () => {
+    const file = "global config file is malformed and was ignored";
+    const result = await evaluateReview(
+      request(),
+      {
+        ...DEFAULT_CONFIG,
+        configDegraded: [
+          "global config model is invalid and was ignored",
+          file,
+        ],
+      },
+      loggedPorts([]),
+    );
+    expect(result.reason).toBe(
+      `No model reviewed this request: ${file}. Fix the global config file; restart OpenCode if approval stays off after the fix.`,
+    );
   });
 
   describe("with an invalid model", () => {
@@ -277,7 +319,7 @@ describe("evaluateReview", () => {
         expect(result).toEqual({
           kind,
           reason:
-            "No model reviewed this request: global config model is invalid and was ignored. Set model to a provider/model ID in the trusted config, and restart OpenCode if it started with the invalid one.",
+            "No model reviewed this request: global config model is invalid and was ignored. Set model to a provider/model ID in the trusted config; restart OpenCode if approval stays off after the fix.",
           decisionSource: "deterministic-policy",
           escalationDisposition: escalationMode,
         });
@@ -287,7 +329,11 @@ describe("evaluateReview", () => {
 
     test.each([
       "inline config model is invalid and was ignored",
-      "the model was invalid when OpenCode started; restart OpenCode to use the corrected one",
+      "the model was invalid when OpenCode started; restart OpenCode to load the current config",
+      "the model and policyRules were invalid when OpenCode started; restart OpenCode to load the current config",
+      "the global config file was unusable when OpenCode started; restart OpenCode to load the current config",
+      "global config file is malformed and was ignored",
+      "global config file exists but could not be read",
     ])("%j skips the model too", async (entry) => {
       const log: string[] = [];
       const result = await evaluateReview(
@@ -299,6 +345,24 @@ describe("evaluateReview", () => {
       expect(result.reason).toContain("restart OpenCode");
       expect(result.reason).not.toContain("Fix the trusted config");
       neverReviewed(log);
+    });
+
+    test.each([
+      "global config file is missing or unusable since it was last read; the last good live settings stay in force",
+      "project config file is missing or unusable since it was last read; the last good live settings stay in force",
+      "1 policy rule(s) from the global config were dropped by validation",
+      "policyRules was invalid when OpenCode started; restart OpenCode to load the current config",
+      'global config escalationMode "the model was invalid when OpenCode started; restart OpenCode to load the current config" is invalid and was ignored',
+    ])("%j still lets the model review, without approving", async (entry) => {
+      const log: string[] = [];
+      const result = await evaluateReview(
+        request(),
+        { ...DEFAULT_CONFIG, configDegraded: [entry] },
+        loggedPorts(log),
+      );
+      expect(result.kind).toBe("escalate");
+      expect(result.reason).toContain("Automatic approval is disabled");
+      expect(log).toContain("review review");
     });
 
     test("the emergency brake still denies first", async () => {
@@ -447,7 +511,7 @@ describe("evaluateReview", () => {
         );
         expect(result).toMatchObject({
           kind,
-          reason: PROTECTED_CONFIG_REASON,
+          reason: `${PROTECTED_CONFIG_REASON} It names the config file.`,
           escalationDisposition: escalationMode,
           decisionSource: "deterministic-policy",
         });
@@ -471,7 +535,7 @@ describe("evaluateReview", () => {
       );
       expect(result).toMatchObject({
         kind: "escalate",
-        reason: PROTECTED_CONFIG_REASON,
+        reason: `${PROTECTED_CONFIG_REASON} It names the config file.`,
         decisionSource: "deterministic-policy",
       });
       expect(log).not.toContain("review review");
@@ -488,7 +552,7 @@ describe("evaluateReview", () => {
         kind: "deny",
         decisionSource: "deterministic-policy",
       });
-      expect(result.reason).not.toBe(PROTECTED_CONFIG_REASON);
+      expect(result.reason).not.toContain(PROTECTED_CONFIG_REASON);
       expect(log).toContain("observe deny");
       expect(log.some((entry) => entry.startsWith("review "))).toBe(false);
     });
@@ -523,6 +587,61 @@ describe("evaluateReview", () => {
       });
     });
 
+    test("with protectedConfigEscalation false, the reviewer decides", async () => {
+      const log: string[] = [];
+      const result = await evaluateReview(
+        edit,
+        { ...DEFAULT_CONFIG, protectedConfigEscalation: false },
+        loggedPorts(log),
+      );
+      expect(result).toEqual(ALLOW);
+      expect(result.reason).not.toContain(PROTECTED_CONFIG_REASON);
+      expect(log).toContain("collect");
+      expect(log).toContain("review review");
+    });
+
+    test("disabling the escalation still keeps the static-analysis gate", async () => {
+      const result = await evaluateReview(
+        edit,
+        { ...DEFAULT_CONFIG, protectedConfigEscalation: false },
+        loggedPorts([], {
+          envelope: {
+            parsedCommand: {
+              ...parseCommand("printf safe"),
+              analysisTruncated: true,
+            },
+          },
+        }),
+      );
+      expect(result).toMatchObject({
+        kind: "escalate",
+        decisionSource: "deterministic-policy",
+      });
+      expect(result.reason).not.toContain(PROTECTED_CONFIG_REASON);
+    });
+
+    test("the read tool's request to leave the project is reviewed as usual", async () => {
+      const external = request({
+        permission: "external_directory",
+        patterns: [`${configPath}/../*`],
+        metadata: { filepath: configPath },
+        always: [],
+      });
+      const evaluate = (requestingTool?: string): Promise<{ kind: string }> =>
+        evaluateReview(
+          external,
+          DEFAULT_CONFIG,
+          loggedPorts([], {
+            ...(requestingTool !== undefined && {
+              envelope: { requestingTool },
+            }),
+          }),
+        );
+      expect(await evaluate("read")).toEqual(ALLOW);
+      expect(await evaluate("edit")).toMatchObject({ kind: "escalate" });
+      expect(await evaluate()).toMatchObject({ kind: "escalate" });
+    });
+
     test("a read of it is reviewed as usual", async () => {
       const log: string[] = [];
       const result = await evaluateReview(
@@ -539,6 +658,38 @@ describe("evaluateReview", () => {
       expect(log).toContain("collect");
     });
   });
+
+  test.each([
+    [true, "present", true],
+    [false, "present", false],
+    [true, "missing", false],
+    [true, "blocked", false],
+  ] as const)(
+    "a redirected file, executesStdin %p and %s: script guidance %p",
+    async (executesStdin, status, expected) => {
+      const command = "ssh host.invalid bash < b";
+      const pending = request({ metadata: { command }, patterns: [command] });
+      const result = await evaluateReview(
+        pending,
+        DEFAULT_CONFIG,
+        loggedPorts([], {
+          envelope: {
+            sshAudit: [
+              {
+                destination: "host.invalid",
+                executesStdin,
+                redirectedFiles: [{ path: "/w/b", status }],
+              },
+            ],
+          },
+          review: { kind: "escalate", reason: "needs a look" },
+        }),
+      );
+      expect(result.reason.includes("stage its exact bytes locally")).toBe(
+        expected,
+      );
+    },
+  );
 
   test("an allow is never given the script guidance", async () => {
     const pending = request({

@@ -1,18 +1,23 @@
 // Splits shell redirections (`2>log`, `cmd>out`, `<<<word`) away from command words.
 
-import { elementAt } from "../../../utils/element-at.ts";
-import { redirectionsIn } from "./shell-redirection-operators.ts";
+import {
+  type FoundOperator,
+  redirectionsIn,
+} from "./shell-redirection-operators.ts";
 import {
   hasQuotedChar,
   indexSpans,
   type ShellToken,
   sliceIndexed,
+  sliceToken,
 } from "./shell-token.ts";
 
 export interface ShellRedirection {
   operator: string;
   target: string;
   quoted: boolean;
+  /** The depth of the command string that holds it; not set outside of one. */
+  depth?: number;
 }
 
 /** The heredoc extractor inserts this inert marker after removing the body.
@@ -21,6 +26,11 @@ const HEREDOC_MARKER = /^<HEREDOC:sha256:[a-f0-9]+>$/;
 
 /** The operator of a heredoc redirection, with its descriptor if any. */
 const HEREDOC_OPERATOR = /^[0-9]*<<-?$/;
+
+/** Whether `redirection` is a heredoc (`<<`, `<<-`), not a here-string. */
+export function isHeredoc(redirection: ShellRedirection): boolean {
+  return HEREDOC_OPERATOR.test(redirection.operator);
+}
 
 interface RedirectionSplit {
   words: ShellToken[];
@@ -35,7 +45,7 @@ function noteMarker(split: RedirectionSplit, marker: string): void {
   const index = split.redirections.length - 1;
   const last = split.redirections[index];
   if (split.markers === undefined || last === undefined) return;
-  if (!HEREDOC_OPERATOR.test(last.operator) || split.markers.has(index)) return;
+  if (!isHeredoc(last) || split.markers.has(index)) return;
   split.markers.set(index, marker);
 }
 
@@ -51,68 +61,91 @@ function pushRedirection(
   });
 }
 
-/** Push the word text between `cursor` and the operator at `found`, and
- *  return the operator. An all-digit prefix immediately before the operator
- *  is an IO number, not a command word (`2>`, `10>>`), and joins the
- *  operator instead. */
-function splitLeadingWord(
+/** A word that is only an empty quote, as the lexer gives it. */
+const EMPTY_WORD: ShellToken = { raw: "''", value: "", spans: [] };
+
+/** Source text of an IO number: bare digits right before the operator. A quote
+ *  or an escape among them makes a word (`"2">`, `2""3>`). A `\<newline>` does
+ *  not in bash and dash; zsh reads a word there. The lexer drops `\<CR>` too. */
+const IO_NUMBER = /^(?:[0-9]|\\[\r\n])+[&<>]/;
+
+/** Source text of a word that starts with its operator. In `"">log` an empty
+ *  quoted word comes first, and it leaves no character in the value. */
+const STARTS_WITH_OPERATOR = /^[&<>]/;
+
+/** Push the text before the token's first operator, at `found`, and return
+ *  that operator. The text is the target of `pending`, the operator the last
+ *  token ended with, when there is one. Otherwise it is a command word, except
+ *  that an IO number (`2>`, `10>>`) joins the operator. */
+function splitLeadingText(
   token: ShellToken,
-  cursor: number,
-  found: { index: number; operator: string },
-  words: ShellToken[],
-  slice: (start: number, end: number) => ShellToken,
+  found: FoundOperator,
+  split: RedirectionSplit,
+  pending: string | undefined,
 ): string {
-  const prefix = token.value.slice(cursor, found.index);
-  if (cursor === 0 && /^[0-9]+$/.test(prefix))
-    return `${prefix}${found.operator}`;
-  if (found.index > cursor) words.push(slice(cursor, found.index));
+  if (found.index === 0 && STARTS_WITH_OPERATOR.test(token.raw))
+    return found.operator;
+  const text =
+    found.index === 0 ? EMPTY_WORD : sliceToken(token, 0, found.index);
+  if (pending !== undefined) pushRedirection(split, pending, text);
+  else if (IO_NUMBER.test(token.raw) && !hasQuotedChar(text))
+    return `${text.value}${found.operator}`;
+  else split.words.push(text);
   return found.operator;
 }
 
-/** Split one word into its words and redirections, starting at the first
- *  operator `found`. Returns the last operator when the word ends right after
- *  it, so the caller can take the next word as its target. */
+/** Split one word into its words and redirections at its `operators`. Returns
+ *  the last operator when the word ends right after it, so the caller can take
+ *  the next word as its target. */
 function splitWordRedirections(
   token: ShellToken,
-  operators: { index: number; operator: string }[],
+  operators: FoundOperator[],
   split: RedirectionSplit,
+  pending: string | undefined,
 ): string | undefined {
   const spans = indexSpans(token);
   const slice = (start: number, end: number): ShellToken =>
     sliceIndexed(token, spans, start, end);
-  let cursor = 0;
   let dangling: string | undefined;
   operators.forEach((found, position) => {
     const following = operators[position + 1];
-    const operator = splitLeadingWord(token, cursor, found, split.words, slice);
+    const operator =
+      position === 0
+        ? splitLeadingText(token, found, split, pending)
+        : found.operator;
     const targetStart = found.index + found.operator.length;
     const end = following?.index ?? token.value.length;
     if (targetStart < end)
       pushRedirection(split, operator, slice(targetStart, end));
     else if (following === undefined) dangling = operator;
-    cursor = end;
   });
   return dangling;
 }
 
-/** Push a word with no redirection as is; otherwise split it and return the
- *  operator left without a target at its end, if any. */
+/** Push a word with no redirection as is, or as the target of `pending`, the
+ *  operator the last token ended with; otherwise split it and return the
+ *  operator left without a target at its end, if any. A `pending` operator
+ *  right before another one has no target and is dropped. */
 function splitWord(
   token: ShellToken,
   split: RedirectionSplit,
+  pending: string | undefined,
 ): string | undefined {
+  const operators = redirectionsIn(token);
+  const isTarget = pending !== undefined && operators[0]?.index !== 0;
   // The marker is evidence metadata: it is neither a command word nor a
-  // redirection, so it leaves the words and the redirection list alone.
-  if (HEREDOC_MARKER.test(token.value)) {
+  // redirection, so it leaves the words and the redirection list alone. A
+  // quoted word of that form right after an operator is that operator's target.
+  if (!isTarget && HEREDOC_MARKER.test(token.value)) {
     noteMarker(split, token.value);
     return undefined;
   }
-  const operators = redirectionsIn(token);
   if (operators.length === 0) {
-    split.words.push(token);
+    if (pending === undefined) split.words.push(token);
+    else pushRedirection(split, pending, token);
     return undefined;
   }
-  return splitWordRedirections(token, operators, split);
+  return splitWordRedirections(token, operators, split, pending);
 }
 
 /** Whether the word's text ends in an empty quote (`<<<''`, `>$""`): the
@@ -121,8 +154,6 @@ function endsInEmptyQuote(token: ShellToken): boolean {
   const last = token.spans?.at(-1);
   return last?.quoted === true && last.text === "";
 }
-
-const EMPTY_TARGET: ShellToken = { raw: "", value: "", spans: [] };
 
 /**
  * Split shell redirections away from command words. Shell accepts them before,
@@ -160,18 +191,11 @@ export function heredocPlaceholders(
 }
 
 function splitTokens(tokens: ShellToken[], split: RedirectionSplit): void {
-  for (let tokenIndex = 0; tokenIndex < tokens.length; tokenIndex += 1) {
-    const token = elementAt(tokens, tokenIndex, "tokens");
-    const dangling = splitWord(token, split);
-    if (dangling === undefined) continue;
-    if (endsInEmptyQuote(token)) {
-      pushRedirection(split, dangling, EMPTY_TARGET);
-      continue;
-    }
-    const candidate = tokens[tokenIndex + 1];
-    if (candidate === undefined || redirectionsIn(candidate)[0]?.index === 0)
-      continue;
-    pushRedirection(split, dangling, candidate);
-    tokenIndex += 1;
+  let pending: string | undefined;
+  for (const token of tokens) {
+    pending = splitWord(token, split, pending);
+    if (pending === undefined || !endsInEmptyQuote(token)) continue;
+    pushRedirection(split, pending, EMPTY_WORD);
+    pending = undefined;
   }
 }

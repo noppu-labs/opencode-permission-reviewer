@@ -53,13 +53,14 @@ reason follows. Host interruption, event-stream loss, and fail-closed settings c
 request instead. A broken TUI transport never changes the safety decision.
 
 Reviewer config that cannot take effect, such as `systemOneEscalation: "reasoning-first"` without an
-`escalationReviewer`, raises one toast per entry per TUI session and keeps a line in the sidebar,
-for example `⚠ reviewer: reasoning-first inactive (no escalationReviewer)`. A degraded config raises
-an error toast and an `✕` line, since automatic approval stays off until it is fixed. With several
-warnings the line shows the count and the first; `doctor` lists them all. A healthy config shows no
-line. V2 reads these lists from the reviewer's `status` RPC each time the TUI connects or the
-directory changes, so they appear before the first review. V1 reads them from each review status, so
-they first appear when a review starts.
+`escalationReviewer`, raises a toast once per TUI session and keeps a line in the sidebar, for
+example `⚠ reviewer: reasoning-first inactive (no escalationReviewer)`. A degraded config raises an
+error toast and an `✕` line, since automatic approval stays off until it is fixed and, for some
+problems from startup, OpenCode is restarted. With several warnings the line shows the count and the
+first. `doctor` lists those of the global and the project file. For inline plugin options, see
+[Config warnings](CONFIGURATION.md#config-warnings). A healthy config shows no line. V2 reads these lists
+from the reviewer's `status` RPC each time the TUI connects or the directory changes, so they appear
+before the first review. V1 reads them from each review status, so they first appear when a review starts.
 
 ## The review pipeline
 
@@ -87,6 +88,19 @@ It catches all of these:
 
 It also reads the command that follows `if`, `elif`, `while`, `until`, `coproc`, `function name {`
 and `time`, including nested conditions.
+
+A `#` right after `$(…)`, `$((…))`, `<(…)`, `>(…)` or an array (`x=(…)`), as in
+`nix build $(pwd)#pkg`, is read both as the start of a comment and as part of the word. The brake
+stops the command if either reading gives a reason. Parentheses are paired by counting them, so with
+unpaired ones in quotes or `case` patterns a `#` can be read the wrong way round.
+
+A script that a shell or `ssh` reads from a heredoc, a here-string or a `cat` before the pipe is judged
+line by line, like a command of its own. When more than one input is written on the command, as in
+`bash <<E <file`, zsh reads them all, and bash and dash read only the last one. The brake does not know
+which shell runs the command, so it judges every one of them.
+
+For the same reason it reads `&>` in two ways: as one operator, and as `&` followed by `>`, which is how
+dash and other POSIX shells read it.
 
 A live root glob (`rm -rf /*`) and redirections onto real block devices (`> /dev/sda`,
 `tee /dev/sda`) count as root destruction.
@@ -131,13 +145,15 @@ shell are trusted by design.
 #### Protected global config
 
 After the brake, the preflight denial and any enforce-mode deny or manual route, and before the
-reviewer call, a request that touches the reviewer's global config file or its directory (any
-permission but `read`, `glob`, `grep` and `list`) is escalated, so it reaches you or, under
-`escalationMode: "deny"`, is denied. Only its patterns, the command and its path fields are read,
-not diffs or file content. It matches the text, expands shell patterns in path words, and resolves
-symlinks on disk. It has known false positives, such as `webpack.config` and `src/reviewer.js`,
-sends input too long or too deeply nested to check in full to you, and leaves forms it cannot see
-to the reviewer model. See [Safety](SAFETY.md#protected-global-config).
+reviewer call, a request that could change the reviewer's global config file or its directory is
+escalated, so it reaches you or, under `escalationMode: "deny"`, is denied. Requests that only read
+are left out: the read and web tools, and commands made only of known tools that write nothing. An
+edit is judged mainly by where the file is. Set `protectedConfigEscalation: false` in the global config
+to send these requests through the normal reviewer instead. Only its patterns, the command and its
+path fields are read, not diffs or file content. It matches the text, expands shell patterns in
+path words, and resolves symlinks on disk. It has known false positives, such as `webpack.config`
+and `src/reviewer.js` in a command that may write, sends input too long or too deeply nested to check
+in full to you, and leaves forms it cannot see to the reviewer model. See [Safety](SAFETY.md#protected-global-config).
 
 ### 3. Evidence
 
@@ -207,6 +223,58 @@ SSH commands are parsed into the destination, options, remote command, environme
 secret, and stdin signals, plus bounded stdin content for the common `cat script | ssh ... python -`
 pattern. Sensitive paths, credential-like literal content, binary files, unresolved shell
 expressions, and symlinks escaping approved roots are excluded.
+
+Files that a redirection gives to ssh (`ssh host bash < deploy.sh`) are listed after the records of the
+ssh calls, by path and without their content. No file is opened. The status is what this machine has at
+that path at review time: `present`, `missing`, `blocked` (a sensitive path, or an existing one outside
+the approved roots), `unavailable` (not a regular file, or the lookup failed) or `unresolved`. The last
+one means that the working directory is not known, or that the path leads into `/dev` or `/proc`, starts
+with `=`, has 1,024 bytes or more, or holds anything but letters, digits, spaces and
+`._-/+@%,=:`. A link to an open descriptor may also be `unavailable` or `missing`. The evidence says
+that the file an ssh gets depends on the shell and on the machine. A redirection is also listed where
+ssh may be an operand (`grep ssh hosts < hosts`), but not when ssh does not use its stdin (`-n`).
+
+The path is given as the command writes it, relative to the directory of the shell at that redirection
+(`env -C sub ssh host bash < p.sh` opens `p.sh`, not `sub/p.sh`). It is `<not shown>`, in the audit too,
+when the redacted command does not hold the same text (a credential, or a name in several quoted parts),
+when it holds an option or anything but letters, digits, spaces, `._-/+@%,~*[]` and `$NAME`, and when the
+command has more than 1,024 characters without a space. A line break or a tab is no space here, so a long
+base64 block hides the names, and each of these counts as two characters, as do quotes and backslashes.
+The list has at most 2,000 characters, on top of the other evidence limits. Files that do not fit are
+counted, and so are all files when the command holds a private key marker.
+
+The `executesStdin` signal says that the remote side runs what may arrive on ssh's stdin. It needs
+something that may supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a
+here-string, a process substitution or a copied descriptor (`<&3`). It is set for:
+
+- a shell, Python, Node, Ruby or Perl that has no script of its own (`bash`, `bash -s`, `python3 -`),
+  `source /dev/stdin`, and a shell with both `-c` and `-s`;
+- a shell that starts without a command: an ssh with no remote command, `sudo -i`, `sudo -s` or `su`;
+- any of these after `sudo` and similar wrappers, in an ssh inside the remote command, or in
+  `docker exec`, `podman exec` and `kubectl exec`, with or without `-i`;
+- a command that is itself a variable (`ssh h '$CMD'`).
+
+It is not set when another command or a redirection inside the remote command supplies the
+interpreter's stdin (`cat x | bash`, but `cat x | python3 -` does set it), or when ssh does not pass its
+stdin on: with `-n`, `-f`, `-N`, `-G`, `-V`, `-O` or `-Q`, or the `-o` settings `StdinNull`,
+`ForkAfterAuthentication` and `SessionType=none`. When the analysis cannot tell, it looks at the end of
+the remote command only: an interpreter and `-` set the signal (`docker exec $OPTS app python -`), and
+anything else does not.
+
+What a variable or a substitution holds is not known. In the place of the host it may hold options, so
+in `ssh $OPTS $KEY h bash` the signal is set when it would be for any reading, and only an option that is
+written out turns it off (`ssh -v$OPTS h bash` sets it). A backtick substitution or a quoted `"$(cmd)"`
+among ssh's options or in its host leaves the place of the host open, and then the signal is mostly set
+whatever the remote command is.
+
+The analysis reads text only, so a missing signal does not prove that the remote side ignores its
+stdin. Among the forms it does not read are a nested command string with several commands
+(`sh -c 'cd /srv && bash'`), a pipe or a redirection into a group or loop around ssh
+(`cat p.sh | (ssh h bash)`), a redirection that an earlier `exec` makes (`exec < p.sh; ssh h bash`), a
+substitution between a pipe and ssh (`cat p.sh | env X=$(y) ssh h bash`), and a `|`, `;` or `&` inside
+backticks (``ssh h bash 2> `mktemp -t x | head -1` ``). With an unquoted `$(...)` in the value of an
+option before the host there is no record at all (`ssh -i $(pwd)/key h bash`). The other way round, the
+lines of a heredoc that no shell runs (`cat > f <<E`) get records as if they ran.
 
 ### Verified remote shell scripts
 
@@ -328,6 +396,32 @@ The directory follows `cd` and `pushd` through conditions, loops, braces and pip
 command text cannot tell which directory a later command runs in (a function, `eval` or `source`,
 a here-document after a `cd`), its relative paths are reported as unresolved instead of being read
 from a guessed directory.
+
+How a `..` in a path is read:
+
+- After a symbolic link it leaves the folder the link points to, as when the shell opens the file:
+  with `link -> deep/er`, `bash link/../p.sh` shows `deep/p.sh`, and the root checks apply to that
+  file. `cd link/..` works on the text of the path.
+- After a missing folder the file is unavailable. The missing names of a working directory that does
+  not exist yet count as ordinary folders, so after `mkdir -p build && cd build`,
+  `bash ../configure.sh` is shown.
+- `node` resolves the path as text from its real working directory, so neither rule applies to its
+  scripts. The same holds for a path that ends in `/` or `/.` and is run by `bun`.
+- `bun`, `deno` and `tsx` may do either with other paths. When the two readings lead to different
+  files, neither is shown. A name that leads to no folder is dropped as in text, so
+  `bun missing/../p.js` shows `p.js`.
+- On Windows every path is resolved as text before a link is followed, and the search for
+  `package.json` goes up the path as given.
+
+Links and folders are read as they are on disk at review time. When the command itself first replaces
+or creates a link, as in `ln -s deep/er new && cd new && bash ../p.sh`, or creates the folder that a
+link leads to, the evidence can show another file than the one that runs.
+
+The search for the nearest `package.json` looks in at most 8 directories: the real directory and the
+ones above it. Behind a link to a deeper folder it can end before npm's search does, and then reports
+that no manifest was found. The session directory and the ones above it are taken as given, also when
+one is a link.
+
 When the shell request states a `workdir`, that directory (followed to its real path) is where the
 command starts, and relative paths in script, ssh, package-script and Git evidence resolve from it.
 A `workdir` that is not an existing directory leaves relative paths unresolved (an absolute path is
@@ -350,5 +444,6 @@ The only deterministic SSH preflight rejection is an executable stdin file that 
 exist after a 100 ms recheck, when no earlier command in the line other than `cd` could have created
 it. A command that is only a redirection does not count. When one could, the stdin record still reports the file as missing and the reviewer decides. A
 `~` source or a `cat -` input is reported as unresolved, not looked up under the working directory.
+A missing file that is redirected into ssh (`ssh host bash < script`) is listed and not rejected.
 The primary agent gets an actionable instruction to create the file and retry. Every other SSH
 case (sensitive, binary, blocked, or truncated evidence) remains a reviewer decision.

@@ -1,8 +1,9 @@
-import type {
-  ReviewerConfig,
-  SystemOneProviderConfig,
-} from "../../../kernel/reviewer-config.ts";
-import { countInvalidPolicyRules } from "../models/config-policy-rules.ts";
+import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
+import {
+  countRuleIssues,
+  HAVE_UNKNOWN_KEY,
+  ruleDegradation,
+} from "../models/config-policy-rules.ts";
 import { systemOneProviderIssue } from "../models/system-one-provider-config.ts";
 import type { ConfigLayer } from "./layer-read.ts";
 import {
@@ -10,6 +11,14 @@ import {
   isValidEscalationReviewer,
 } from "./reviewer-model.ts";
 import type { InlineOptionsTrust } from "./sources.ts";
+import {
+  INVALID_MODEL,
+  ignoredSettingEntry,
+  invalidModelEntry,
+  isInvalidModelEntry,
+  RESTART_IF_STILL_OFF,
+  UNUSABLE_GLOBAL_FILE,
+} from "./startup-reasons.ts";
 
 /** Trusted mode fields and the values resolveConfig honors. A mistyped mode
  *  silently falls back to the less restrictive default in resolveConfig, so it
@@ -19,21 +28,6 @@ const MODE_FIELDS = [
   ["enforcementMode", ["enforce", "observe"]],
   ["escalationMode", ["manual", "deny"]],
 ] as const;
-
-function invalidModelEntry(layer: "global" | "inline"): string {
-  return `${layer} ${INVALID_MODEL}`;
-}
-
-/** The entry of a config resolved without the loader, which names the layer. */
-const INVALID_MODEL = "config model is invalid and was ignored";
-
-export function isInvalidModelEntry(entry: string): boolean {
-  return (
-    entry === INVALID_MODEL ||
-    entry === invalidModelEntry("global") ||
-    entry === invalidModelEntry("inline")
-  );
-}
 
 export function isInvalidModel(model: unknown): boolean {
   return model !== undefined && !isProviderModelId(model);
@@ -47,26 +41,6 @@ export function withInvalidModel(
   return isInvalidModel(model) && !entries.some(isInvalidModelEntry)
     ? [...entries, INVALID_MODEL]
     : [...entries];
-}
-
-/** Stands in for the entry above once the file is fixed: `model` is read at
- *  startup only. */
-export const MODEL_NEEDS_RESTART =
-  "the model was invalid when OpenCode started; restart OpenCode to use the corrected one";
-
-/** Why no model may review under `config`, or undefined when one may.
- *  `config.model` then holds a model the user's file does not ask for: the
- *  default, or the one a running session started with. */
-export function noModelReason(
-  config: Pick<ReviewerConfig, "configDegraded">,
-): string | undefined {
-  const entries = config.configDegraded ?? [];
-  const invalid = entries.find(isInvalidModelEntry);
-  if (invalid !== undefined)
-    return `${invalid}. Set model to a provider/model ID in the trusted config, and restart OpenCode if it started with the invalid one.`;
-  return entries.includes(MODEL_NEEDS_RESTART)
-    ? `${MODEL_NEEDS_RESTART}.`
-    : undefined;
 }
 
 function invalidModel(
@@ -91,9 +65,19 @@ function invalidEscalationReviewer(
     return [];
   return systemOneProvider !== undefined && isValidEscalationReviewer(reviewer)
     ? [
-        `${layer} config escalationReviewer is a System One model on systemOneProvider "${systemOneProvider.providerID}" and was ignored`,
+        ignoredSettingEntry(
+          layer,
+          "escalationReviewer",
+          `is a System One model on systemOneProvider "${systemOneProvider.providerID}" and was ignored`,
+        ),
       ]
-    : [`${layer} config escalationReviewer is invalid and was ignored`];
+    : [
+        ignoredSettingEntry(
+          layer,
+          "escalationReviewer",
+          "is invalid and was ignored",
+        ),
+      ];
 }
 
 function invalidSystemOneProvider(
@@ -105,7 +89,11 @@ function invalidSystemOneProvider(
   return issue === undefined
     ? []
     : [
-        `${layer} config systemOneProvider is invalid and was ignored: ${issue}`,
+        ignoredSettingEntry(
+          layer,
+          "systemOneProvider",
+          `is invalid and was ignored: ${issue}`,
+        ),
       ];
 }
 
@@ -117,58 +105,54 @@ function invalidModes(
   for (const [key, valid] of MODE_FIELDS) {
     const value = raw[key];
     if (value !== undefined && !(valid as readonly unknown[]).includes(value)) {
-      invalid.push(
-        `${layer} config ${key} ${JSON.stringify(value)} is invalid and was ignored`,
-      );
+      invalid.push(`${layer} config ${key} is invalid and was ignored`);
     }
   }
   return invalid;
 }
 
-function warnUntilFixed(
-  entries: string[],
-  effect = "automatic approval stays disabled until it is fixed",
-): string[] {
+const UNTIL_FIXED = `automatic approval stays disabled until it is fixed; ${RESTART_IF_STILL_OFF}`;
+const NOT_REVIEWED = `requests are not reviewed and ${UNTIL_FIXED}`;
+const RULES_UNTIL_FIXED = `automatic approval stays disabled until they are fixed; ${RESTART_IF_STILL_OFF}`;
+
+function warnUntilFixed(entries: string[], effect = UNTIL_FIXED): string[] {
   for (const entry of entries) {
     console.warn(`permission-reviewer: ${entry}; ${effect}`);
   }
   return entries;
 }
 
-/** A TRUSTED layer that exists but cannot be honored may have lost the very
+/** A trusted layer that exists but cannot be honored may have lost the
  *  restrictions it was supposed to carry (deny rules, enforce mode, stricter
- *  thresholds). That must degrade the config — automatic approval stays off
- *  until the file is fixed — instead of quietly reactivating defaults. Each
- *  reason found in a readable global file is also warned about. */
+ *  thresholds). It degrades the config instead of quietly reactivating defaults.
+ *  Each reason is also warned about. */
 export function globalLayerDegradation(
   layer: ConfigLayer,
   systemOneProvider?: SystemOneProviderConfig,
 ): string[] {
-  if (layer.status === "malformed")
-    return ["global config file is malformed and was ignored"];
-  if (layer.status === "read-error")
-    return ["global config file exists but could not be read"];
+  if (layer.status === "malformed" || layer.status === "read-error")
+    return warnUntilFixed([UNUSABLE_GLOBAL_FILE[layer.status]], NOT_REVIEWED);
   if (layer.status !== "ok") return [];
   const degraded = [
-    ...warnUntilFixed(
-      invalidModel(layer.raw, "global"),
-      "requests are not reviewed and automatic approval stays disabled until it is fixed and, if OpenCode started with it, OpenCode is restarted",
-    ),
+    ...warnUntilFixed(invalidModel(layer.raw, "global"), NOT_REVIEWED),
     ...warnUntilFixed(
       invalidEscalationReviewer(layer.raw, "global", systemOneProvider),
     ),
   ];
-  const invalidRules = countInvalidPolicyRules(layer.raw.policyRules);
-  if (invalidRules > 0) {
-    degraded.push(
-      `${invalidRules} policy rule(s) from the global config were dropped by validation`,
-    );
+  const rules = countRuleIssues(layer.raw.policyRules);
+  if (rules.invalid > 0) {
     console.warn(
-      `permission-reviewer: ${invalidRules} policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed`,
+      `permission-reviewer: ${rules.invalid} policy rule(s) in the global config are invalid and were dropped; ${RULES_UNTIL_FIXED}`,
+    );
+  }
+  if (rules.unknownKey > 0) {
+    console.warn(
+      `permission-reviewer: ${rules.unknownKey} policy rule(s) in the global config ${HAVE_UNKNOWN_KEY}; ${RULES_UNTIL_FIXED}`,
     );
   }
   return [
     ...degraded,
+    ...ruleDegradation(rules, "the global config"),
     ...warnUntilFixed(invalidSystemOneProvider(layer.raw, "global")),
     ...warnUntilFixed(invalidModes(layer.raw, "global")),
   ];
@@ -183,16 +167,12 @@ export function inlineDegradation(
   systemOneProvider?: SystemOneProviderConfig,
 ): string[] {
   if (inlineTrust !== "trusted") return [];
-  const invalidRules = countInvalidPolicyRules(inlineOptions?.policyRules);
-  const degraded =
-    invalidRules > 0
-      ? [
-          `${invalidRules} policy rule(s) from inline config were dropped by validation`,
-        ]
-      : [];
-  if (inlineOptions === undefined) return degraded;
+  if (inlineOptions === undefined) return [];
   return [
-    ...degraded,
+    ...ruleDegradation(
+      countRuleIssues(inlineOptions.policyRules),
+      "inline config",
+    ),
     ...invalidModel(inlineOptions, "inline"),
     ...invalidEscalationReviewer(inlineOptions, "inline", systemOneProvider),
     ...invalidSystemOneProvider(inlineOptions, "inline"),

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type CliSession, cliSandbox, PKG } from "./cli-run.ts";
 import { toJsonl } from "./helpers.ts";
@@ -18,7 +18,7 @@ function fresh(): void {
 const USAGE = `Usage:
   opencode-permission-reviewer init [--project <dir>] [--global] [--tui] [--dry-run] [--print] [--yes]
   opencode-permission-reviewer explain [--event <file>] [--project <dir>]
-  opencode-permission-reviewer doctor [--project <dir>] [--json]
+  opencode-permission-reviewer doctor [--project <dir>] [--endpoint <url>] [--binary <path>] [--json]
   opencode-permission-reviewer config print-effective [--project <dir>]
   opencode-permission-reviewer audit report [--path <file>] [--project <dir>] [--json]
   opencode-permission-reviewer script command --file <path> --host <host> [--port <port>] [--shell bash|sh]`;
@@ -317,8 +317,7 @@ describe("audit report output", () => {
 
 const NOT_JEV =
   'systemOneEscalation "reasoning-first" is inactive: the reviewer model is not a System One model';
-const DEGRADED =
-  'global config escalationMode "DENY" is invalid and was ignored';
+const DEGRADED = "global config escalationMode is invalid and was ignored";
 
 describe("doctor output", () => {
   test("the human report lists versions, config and audit lines", async () => {
@@ -340,6 +339,7 @@ version
 config
   global:     <TMP>/home/.config/opencode/permission-reviewer.jsonc  exists=no  sha256=-
   project:    <TMP>/proj/.opencode/permission-reviewer.jsonc  exists=no  sha256=-
+  options:    inline plugin options are not read here; warnings about them are on OpenCode's stderr, and on V2 in doctor --endpoint <url> --json
   model:      openai/gpt-6-luna
   mode:       observe (declarative rules audited only; reviewer auto-allow/deny remains active)
   trust:      unknown
@@ -452,7 +452,7 @@ audit
     const human = await cli(["doctor"]);
     expect(human.code).toBe(0);
     expect(human.stderr).toStartWith(
-      `permission-reviewer: ${DEGRADED}; automatic approval stays disabled until it is fixed\npermission-reviewer: ${NOT_JEV}\nopencode-permission-reviewer doctor`,
+      `permission-reviewer: ${DEGRADED}; automatic approval stays disabled until it is fixed; restart OpenCode if approval stays off after the fix\npermission-reviewer: ${NOT_JEV}\nopencode-permission-reviewer doctor`,
     );
     expect(human.stderr).toContain(
       `  warning:    ${NOT_JEV}\n  degraded:   ${DEGRADED}\naudit\n`,
@@ -492,6 +492,61 @@ audit
       stderr: "Reviewer host connections outside loopback require HTTPS\n",
     });
   }, 30_000);
+
+  test("a connected run reports the host's provider without its key or URL path", async () => {
+    fresh();
+    const pasted = "PASTED_1f9c2b7d4ft8";
+    const provider = {
+      providerID: "omniroute",
+      baseURL: "https://gw.example.com/path-token/v1",
+      apiKeyEnv: pasted,
+    };
+    const replies: unknown[] = [
+      {
+        model: "omniroute/m",
+        settings: { variant: "high", systemOneProvider: provider },
+      },
+      { settings: { systemOneProvider: { ...provider, providerID: 5 } } },
+      { settings: { variant: "high" } },
+    ];
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => Response.json({ output: replies.shift() }),
+    });
+    const runtime = async (): Promise<unknown> => {
+      const { stdout } = await cli(
+        ["doctor", "--json", "--endpoint", `http://127.0.0.1:${server.port}`],
+        { env: { OPENCODE_PASSWORD: "synthetic" } },
+      );
+      expect(stdout).not.toContain(pasted);
+      expect(stdout).not.toContain("path-token");
+      return JSON.parse(stdout).host.runtime;
+    };
+    try {
+      expect(await runtime()).toEqual({
+        model: "omniroute/m",
+        settings: {
+          variant: "high",
+          systemOneProvider: {
+            providerID: "omniroute",
+            modelIDs: null,
+            baseURLOrigin: "https://gw.example.com",
+            baseURLSource: "systemOneProvider.baseURL",
+            apiKeyEnv: "PAST…",
+            keySource: "apiKeyEnv",
+            allowInsecureHTTP: false,
+          },
+        },
+      });
+      expect(await runtime()).toEqual({
+        settings: { systemOneProvider: "not shown: not a valid provider" },
+      });
+      expect(await runtime()).toEqual({ settings: { variant: "high" } });
+    } finally {
+      await server.stop(true);
+    }
+  }, 30_000);
 });
 
 describe("config print-effective output", () => {
@@ -516,7 +571,7 @@ describe("config print-effective output", () => {
     expect(result.stderr).toContain(`permission-reviewer: ${NOT_JEV}\n`);
   }, 15_000);
 
-  test("with an invalid model, no command names the default one as the reviewer", async () => {
+  test("with an invalid model or an unusable global file, no command names the default one as the reviewer", async () => {
     fresh();
     const global = join(home, ".config", "opencode");
     mkdirSync(global, { recursive: true });
@@ -525,8 +580,10 @@ describe("config print-effective output", () => {
       permission: "bash",
       metadata: { command: "ls" },
     });
-    const seen = async (model: string): Promise<Record<string, unknown>> => {
-      writeFileSync(file, JSON.stringify({ model, variant: "high" }));
+    const seen = async (text: string): Promise<Record<string, unknown>> => {
+      rmSync(file, { recursive: true, force: true });
+      if (text === "directory") mkdirSync(file);
+      else writeFileSync(file, text);
       const [doctor, human, explain, effective] = await Promise.all([
         cli(["doctor", "--json"]),
         cli(["doctor"]),
@@ -541,19 +598,20 @@ describe("config print-effective output", () => {
         effective: [config.model, config.variant],
       };
     };
-    expect(await seen("a/b")).toEqual({
+    expect(await seen('{ "model": "a/b", "variant": "high" }')).toEqual({
       doctor: "a/b",
       human: "a/b",
       explain: "a/b",
       effective: ["a/b", "high"],
     });
-    expect(await seen("a/")).toEqual({
-      doctor: "no model",
-      human: "no model",
-      explain: "no model",
-      effective: ["no model", "none"],
-    });
-  }, 30_000);
+    for (const text of ['{ "model": "a/" }', "{ nope", "directory"])
+      expect(await seen(text)).toEqual({
+        doctor: "no model",
+        human: "no model",
+        explain: "no model",
+        effective: ["no model", "none"],
+      });
+  }, 60_000);
 
   test("a provider base URL prints as its origin only", async () => {
     fresh();

@@ -75,14 +75,24 @@ reasoning reviewer".
 
 ## Config warnings
 
-A setting that is on but cannot take effect, such as `systemOneEscalation: "reasoning-first"`
-without an `escalationReviewer`, raises a warning toast. A degraded config, which keeps automatic
-approval off until it is fixed, raises an error toast. Each distinct warning is shown once per TUI
-session. On V2 the warnings arrive when the TUI connects; on V1 they arrive with the first review.
+A setting that is on but cannot take effect, such as `systemOneEscalation: "reasoning-first"` without
+an `escalationReviewer`, raises a warning toast. A degraded config, which keeps automatic approval off
+until it is fixed and, for some problems from startup, OpenCode is restarted
+([details](CONFIGURATION.md#degraded-config)), raises an error toast. Each distinct warning is shown
+once per TUI session. On V2 the warnings arrive when the TUI connects; on V1 they arrive with the
+first review.
+
+An unknown or mistyped setting raises a warning toast too, within the limits in
+[Config warnings](CONFIGURATION.md#config-warnings). Entries that arrive together share one toast, the
+reasons for a degraded config first. It names every reason, adds warnings up to three entries in all
+and counts the other warnings, for example `2 more config warnings; run doctor`. On V1 a review status
+carries up to five warnings and five reasons for a degraded config; when there are more, the last
+entry of each says how many.
 
 The sidebar keeps a line for as long as a warning applies. With several warnings it shows the
-count and the first one; `opencode-permission-reviewer doctor` lists them all. A healthy config
-shows no toast and no sidebar line.
+count and the first one. `opencode-permission-reviewer doctor` lists those of the global and the
+project file. For inline plugin options, see [Config warnings](CONFIGURATION.md#config-warnings). A
+healthy config shows no toast and no sidebar line.
 
 ![Config warnings. A warning toast titled "Permission reviewer config": systemOneEscalation "reasoning-first" is inactive because no escalationReviewer is configured, and System One escalations still go to you. An error toast titled "Permission reviewer config degraded": automatic approval is disabled because the global config file is malformed and was ignored. Three sidebar lines: one warning, several warnings, and a degraded config. A healthy config, which shows nothing.](images/config-warnings.svg)
 
@@ -159,9 +169,10 @@ Permission reviewer
   holds. A base URL is saved the way the loader reads it: trailing slashes and a final `/v1` or
   `/v1/systemone` are removed. These ask first: turning plain HTTP on, removing the provider,
   emptying the model IDs (every model on the provider then counts as a System One model), a variable
-  name that looks like a key (the name is then shown in the menu and in `doctor` output), a provider
-  ID that is a built-in System One provider, a new base URL host when a key variable is set (the key
-  is then sent there), and any loader warning the edit adds. These ask even when the stored provider
+  name that looks like a key (the name is then shown in the menu and in `config print-effective`
+  output), a provider ID that is a built-in System One provider, a new base URL host when a key
+  variable is set (the key is then sent there), and any loader warning the edit adds.
+  These ask even when the stored provider
   is one the loader ignores. A provider that would turn a usable escalation reviewer's model into a
   System One model is refused. When the file holds a provider the loader ignores, the section shows
   `Provider (invalid)` and the reason on the row it names, and offers `Remove provider…`.

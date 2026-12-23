@@ -9,6 +9,7 @@ export function sshRecord(
   preceding: string | undefined,
   stdin: FileEvidence | undefined,
   remoteCommandSha256: string | undefined,
+  executesStdin: boolean,
 ): Record<string, unknown> {
   const analyzedStdin = stdinSignals(stdin);
   return {
@@ -25,7 +26,7 @@ export function sshRecord(
       : { strictHostKeyChecking: parsed.strictHostKeyChecking }),
     remoteCommand: parsed.remoteCommand || "<interactive or unspecified>",
     ...(remoteCommandSha256 === undefined ? {} : { remoteCommandSha256 }),
-    signals: commandSignals(parsed.remoteCommand, stdin !== undefined),
+    signals: commandSignals(parsed.remoteCommand, executesStdin),
     ...(analyzedStdin === undefined ? {} : { stdinSignals: analyzedStdin }),
     ...stdinField(stdin, preceding),
   };

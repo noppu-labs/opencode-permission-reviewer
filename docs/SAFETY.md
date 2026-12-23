@@ -92,8 +92,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   credential-file export before any model call. See
   [Emergency brake](HOW-IT-WORKS.md#2-emergency-brake) for the forms it recognizes and its limits,
   and [Emergency brake settings](#emergency-brake-settings) for what you can switch off.
-- An agent request that touches the reviewer's global config always goes to you, never to automatic
-  approval. See [Protected global config](#protected-global-config).
+- With `protectedConfigEscalation: true` (the default), an agent request that could change the
+  reviewer's global config goes to you, never to automatic approval. See
+  [Protected global config](#protected-global-config).
 - A manual reply that arrives while a review is in flight supersedes it. The reviewer stops without
   replying or resurrecting a UI state.
 
@@ -111,10 +112,16 @@ including the emergency brake in force, and the status RPC reports the current o
 `configWarnings` entry in an audit record is the startup list, not a description of the live edit.
 A global or project file that becomes malformed, unreadable or missing after it was read
 blocks automatic approval until a readable file returns, and the running session keeps its last
-good live settings instead of falling back to the defaults. So does a mistyped value in the global
-file, for that setting; a stricter value that the project file sets for a threshold,
-`escalationMode`, `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept
-one. A write to the global config file by an agent still always goes to you.
+good live settings instead of falling back to the defaults. While the global file is malformed or
+unreadable, no model reviews either, and requests that the fixed checks do not decide go to you, or
+are denied if `escalationMode: "deny"` is in force; a global file that is broken at startup cannot set
+it. An invalid `model`, `policyRules`, `escalationReviewer` or `systemOneProvider` at startup keeps
+automatic approval off until OpenCode restarts, or until the global file asks for the value already in
+use; see [Live reload](CONFIGURATION.md#live-reload-v2). A mistyped live value in the global file
+also keeps the last good one; a stricter value that the project file sets for a threshold,
+`escalationMode`, `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept one.
+With `protectedConfigEscalation: true` (the default), a write to the global config file by an agent
+still goes to you.
 
 ### Settings editor
 
@@ -313,13 +320,17 @@ wget options a trusted transfer may use:
 
 ### Protected global config
 
-A request that touches the global config file `~/.config/opencode/permission-reviewer.jsonc`, or
-its directory, goes to you, never to automatic approval. Without this rule, an agent could add a
-trusted host or switch a rule off, and live reload would apply it to the very next command.
+By default (`protectedConfigEscalation: true`), a request that could change the global config file
+`~/.config/opencode/permission-reviewer.jsonc`, or its directory, goes to you, never to automatic
+approval. Without this rule, an agent could add a trusted host or switch a rule off, and live reload
+would apply it to the very next command. Set `protectedConfigEscalation: false` in trusted global
+config to disable this special escalation and send those requests through the normal reviewer
+instead; only trusted config can change it. The question says what matched, for example
+`It names ".config/opencode".`
 
 The rule runs after the emergency brake, the preflight denial and any enforce-mode deny or manual
 route, and before the reviewer call, so a deterministic denial still denies. It applies to every
-permission except `read`, `glob`, `grep` and `list`. It reads the request's patterns, its `always`
+request except those [that only read](#requests-that-only-read). It reads the request's patterns, its `always`
 entries, the `bash` command and the path fields of its metadata: `filepath`, `filePath`, `path`,
 `filename`, `movePath` and `workdir`, the same keys of the V2 tool input, and `filePath`, `file`,
 `movePath` and `path` in each `files` entry. A
@@ -369,7 +380,9 @@ and `~/.local/share/opencode/permission-reviewer-isolated-v2`, and `AGENTS.md`, 
 - it is relative and its first segment is a variable, a substitution, a brace group or `~name`,
   and the rest can expand, as above, to what is left of the target once that first segment stands
   for one or more of its leading directories. After a `..` step the first segment can stand
-  anywhere, so the part after the last `..` is matched the same way;
+  anywhere, so the part after the last `..` is matched the same way. A substitution at the start
+  counts as one such segment, whatever `/` is inside it (see
+  [Substitutions](#substitutions-in-a-command));
 - it resolves on disk to the target or something in it. Each symlink is followed, including one
   before a `..` step, so the step goes up from the link's target. A dangling link is followed to
   where a write through it would land, and a `..` step in a link's own target is resolved the same
@@ -399,6 +412,53 @@ directory is itself a link, its real path is tried as well, because `..` may go 
 request's `workdir` is tried as well as the session directory, so a session at an ancestor with a
 `workdir` below it can be routed more often than needed.
 
+Files named by `git restore`, `git checkout`, `git rm`, `git mv` and `patch` (its original file,
+`-o` and `-r`) are checked the same way, after `git -C` and `patch -d` are applied, but only from the
+directory the command starts in: the request's `workdir`, or the session directory when it has none.
+So `cd .. && git restore AGENTS.md` is left to the reviewer model when it leads from a subdirectory to
+the repository's own file, and goes to you when it leads to `~/AGENTS.md`. A path that has the `..`
+itself (`git restore ../../AGENTS.md`) is checked from the worktree root as well.
+This check adds nothing to the action class. A form that leaves the file alone is not a write:
+`git restore --staged` without `--worktree`, `git rm --cached`, a dry run, or `git checkout -b`.
+
+The directory also counts as unknown, so a protected name goes to you inside a project too, when:
+
+- the path starts at the top of the work tree (`:/AGENTS.md`, `:(top)AGENTS.md`), because the command
+  does not say where the top is;
+- `git -C` or `patch -d` names a directory the text does not show (`git -C "$X"`);
+- the command has `--git-dir`, `--work-tree` or a `core.worktree` setting, or `GIT_DIR` or
+  `GIT_WORK_TREE` is set for it.
+
+Where the text cannot show that a variable or the setting is only mentioned, it counts for every
+command in the line:
+
+- A variable set before a plain `git` command is for that command, and a mention in its arguments is
+  ignored. So `echo $GIT_DIR; git restore AGENTS.md` goes to you and
+  `git commit -m 'explain GIT_DIR' && git restore AGENTS.md` does not.
+- A longer name that ends in one of the two counts (`MY_GIT_DIR`). One that goes on after it does not
+  (`GIT_DIRTY`).
+- `git config`, `git init` and `git clone` can save the work tree, and `git rebase`, `git bisect`,
+  `git submodule` and `git filter-branch` can run commands that do. A variable, option or setting in
+  one of those counts for every command in the line, even if it only reads
+  (`git config --get core.worktree`).
+
+Not recognized in these commands:
+
+- a work tree that the same command writes straight into `.git/config` or another configuration file,
+  a Git alias given with `-c alias.x=...`, and any other command handed to Git through an option or a
+  `-c` setting, such as `git difftool -x`, `git grep -O` or `-c diff.external=...`;
+- a work tree variable set by `${GIT_WORK_TREE:=...}` in the arguments of a plain `git` command, read
+  from a file that a here-document wrote, or named with braces (`export GIT_{DIR,WORK_TREE}=x`), a
+  quoted pattern with an unpaired brace (`'[A{]GENTS.md'`), and a subcommand after a variable
+  (`git $OPTS restore AGENTS.md`).
+
+A pathspec is read as Git reads it: `'AGENTS\.md'` names `AGENTS.md`, unless `:(literal)` or
+`--literal-pathspecs` is used (the variable `GIT_LITERAL_PATHSPECS` is not taken into account). With
+those, only a glob the shell expands, one that is not quoted, counts as a glob. A glob is matched as
+a shell glob, where `*` stays within one directory level; in Git it can cross levels. In `git -C
+~/x`, as in any path written with `~`, the home directory is the real one, even if the command
+changed `HOME`.
+
 When the directory cannot be tracked (`cd -`, a bare `cd`, `popd`, a variable or substitution as
 the `cd` argument, a loop, a command string such as `sh -c '...'` that changes directory, a wrapper
 such as `env -C` or `ssh`), a target whose first name is one of `AGENTS.md`, `CLAUDE.md`,
@@ -407,28 +467,115 @@ in any directory above. A glob such as `*` or `*.md` named from an ancestor of t
 location is routed too, whether or not a file matches. A word of only brackets, or with an unpaired
 brace or bracket, is not read as a pattern. This check does not route reads. More than 2000
 distinct write targets (counted per target and directory) in one command, or more work than the
-check allows for one request, is routed without being checked in full.
+check allows for one request, is routed without being checked in full. A git command that names
+about 750 files or more can reach that limit.
 
-The rule errs toward asking, so it has false positives. `webpack.config`, `src/reviewer.js` and a
-bare `~/.config` all match, and so does a word that starts with a variable when the rest of it
-looks like the end of the config path. A pattern or variable directly under your home directory,
-such as `ls ~/*` or `echo x > ~/$x/y`, matches as well, because it can name a file the reviewer
-session loads. A `bash` command that only reads the file matches too, because the command text
-cannot tell a read from a write. A write named after an untracked directory also matches,
-including one on a remote host. Some forms are not recognized: a new file name in the global config
-directory after a directory that cannot be tracked (including `config.json`, `tui.json`, `plugin`
-and `plugins` there), a target named by a variable, a name written by `eval`, a pipe into a shell,
-`patch`, `find -exec` or the `{}` of `xargs -I{}`, a download saved under a name from the response
-(`curl -J` is matched only by a glob from an ancestor), whole-directory writes such as `tar -x`,
-`unzip`, `rsync -a src/ ./` and `git checkout .`, git commands that name a path (`git rm`,
-`git restore`, `git checkout -- FILE`), a link made and followed in the same command, other file
-options of curl and wget not named above, a variable or substitution in the middle of a path that
-stands for several directory levels (it is matched as one level, by its position), a leading
-variable set outside the command that stands for the whole config directory, followed by a name
-in it, a pattern that names a directory above the config directory, a pattern over the name of a
-symlink, glob forms that need a shell option other than `extglob`, and anything else the rule
-cannot see in the request. Those are left to the reviewer model, which reviews the request like
-any other.
+The rule errs toward asking, so it has false positives. When the text does not show that a command
+only reads, `webpack.config`, `src/reviewer.js` and a bare `~/.config` in it all match, and so does a
+word that starts with a variable or a substitution when the rest of it looks like the end of the
+config path. A pattern or variable directly under your home directory, such as `echo x > ~/$x/y`,
+matches as well, because it can name a file the reviewer session loads. A write named after an
+untracked directory also matches, including one on a remote host. Some forms are not recognized: a
+path that only a substitution yields, a new file name in the global config directory after a
+directory that cannot be tracked (including `config.json`, `tui.json`, `plugin` and `plugins`
+there), a target named by a variable, a name written by `eval`, a pipe into a shell, `find -exec` or
+the `{}` of `xargs -I{}`, a download saved under a name from the response (`curl -J` is matched only
+by a glob from an ancestor), whole-directory writes such as `tar -x`, `unzip`, `rsync -a src/ ./`
+and `git checkout .`, a file named after an unquoted `$(...)` in the same command (`git checkout
+$(git merge-base main HEAD) -- FILE`), a Git pathspec that only excludes (`:!x`) or that is a glob
+from the top of the work tree (`:/*.md`), Git paths read from a file (`--pathspec-from-file`), other
+git commands that write files (such as `git apply`, `git clean`, `git stash`, `git reset --hard`,
+`git checkout BRANCH`, `git checkout-index` and the `--output` of `git diff` or `git archive`), a
+`patch` that takes the file name from the diff (`patch -p1 < p.diff`) and the backups `patch` makes,
+a link made and followed in the same command, other file options of curl and wget not named above, a
+variable or substitution in the middle of a path that stands for several directory levels (it is
+matched as one level, by its position), a leading variable set outside the command that stands for
+the whole config directory, followed by a name in it, a pattern that names a directory above the
+config directory, a pattern over the name of a symlink, glob forms that need a shell option other
+than `extglob`, and anything else the rule cannot see in the request. Those are left to the reviewer
+model, which reviews the request like any other.
+
+#### Substitutions in a command
+
+The text of a `$(...)` or backtick substitution is checked for config paths like the rest of the
+command, in every spelling described above, and so is a relative path in it that ends like a config
+path (`$(cd ~; echo .c?nfig/opencode/x)`) and a path in it that goes on after its end
+(`$(echo ~/)AGENTS.md`). Such a path is also read with its `..` steps taken. A bare file name such as
+`AGENTS.md` or `./AGENTS.md` in it counts only when the command changes directory. When the text does
+not show where a substitution ends, as with a subshell or a quoted `)` in it, names in the rest of the
+command count the same way. A `/` inside a substitution at the start of a word is not taken as part of
+the path around it, so `kill $(cat tmp/server.pid)` and `V=$(node -p "require('./package.json').version")`
+do not go to you. When a variable, a brace group or another substitution comes first in the word, as in
+`"$IMAGE:$(cat a/tag)"`, the `/` still counts.
+
+- A path that only a substitution yields is not recognized. The text of `echo x > $(cat a/p)` does not
+  show which file is written, so the reviewer model decides.
+- A command inside a substitution that names only a parent folder of the config goes to the reviewer
+  model, as it does outside one.
+- A substitution with `$((` in it keeps the stricter reading, in which any `/` in it can match, because
+  a shell may run it as a command.
+
+#### Requests that only read
+
+These requests cannot change the config, so they do not go to you, whatever they name. The reviewer
+model still reviews them like any other request. A command longer than 16,384 characters or with more
+than 2,000 words is not checked for this and is judged by what it names.
+
+- `read`, `glob`, `grep`, `list` and `websearch`, and `webfetch` of an `http` or `https` address.
+- `external_directory`, the question whether a tool may leave the project, when the transcript shows
+  that a `read`, `glob`, `grep` or `list` call raised it, or a shell call whose command only reads.
+- A `bash` command in which every part is a known tool in a form that writes nothing. Among them are
+  `cat`, `ls`, `head`, `grep`, `rg`, `jq`, `stat`, `diff`, `find` without an action that deletes,
+  writes or runs a program other than a plain reader such as `cat` or `grep`, `sed` with a script that
+  only prints, `awk` with no `>`, single `|`, `@`, `getline` or `system` in its program (a comparison
+  with `>` counts too), `sort` without `-o`, `git log`, `git diff`, `git status` and similar, and
+  `--version` of a few programs, joined by pipes, `&&`, loops, conditions and substitutions.
+
+For a command, anything the check does not know keeps the question: another program (`python3`,
+`node`, `npm`, a script), a function, an alias, `eval`, a `case`, arithmetic or an assignment to a name
+that a shell uses itself, such as `PATH` or zsh's `path` and `histchars`. The arguments of plain
+readers such as `cat` are not looked at, because no option of theirs writes. For tools that can also
+write or run a program, such as `git`, `sed`, `sort` and `find`, an unknown or shortened option keeps
+the question, and so does a variable that could hold one. `sed -n 1p "$f"` counts as a read only when
+the command shows every value of `f` and none starts with `-`. The variable may also be empty when the
+command uses it, so `"$f-x"` and `"$f$g"` keep the question, while `"$f/x"` and `"$f.json"` do not.
+
+Forms that bash and zsh, or GNU and BSD tools, read in different ways keep the question too:
+here-documents and here-strings, a line joined in the middle of a word, a `#` right after a `)`, text
+glued to `<&-`, a number of two digits before a redirection, a number pattern such as `<1-9>`, a
+backslash in a command with backticks, and a locale other than `C` or a UTF-8 one.
+
+Output may go to `/dev/null`, to the terminal, or to a file under `/tmp` with no name in its path that
+starts with a dot. The file is looked up on disk as below. A `git` command counts only in the
+session's own repository, without `git -C` or a stated `workdir`, and not for `external_directory`.
+After a `cd`, only `git rev-parse` counts, when it asks where the repository is or what `HEAD` is. The
+tools are taken to be the system's own, and your shell, git and tool settings are trusted. On Windows
+no command counts as a read.
+
+A file tool (`edit`) names plain files, so its request is judged by where the file is and not by its
+name. An edit of `modules/opencode/permission-reviewer.jsonc` in a repository does not go to you, unless:
+
+- a link in a protected directory leads to it. Links are followed at any depth, but inside an
+  installed package only in its own `node_modules`. With more than 20,000 entries the name decides; a
+  link and a directory count for ten;
+- it has a second name (a hard link);
+- it is a project's `.opencode/permission-reviewer.jsonc`, or in a place that `OPENCODE_CONFIG` or
+  `OPENCODE_CONFIG_DIR` names;
+- the global `opencode.json`, or the file that `OPENCODE_CONFIG` names, lists it under `instructions`,
+  lists a local plugin in the same package, or has its path under another key, because reviewer
+  sessions may load those files. A relative path of a file under another key is taken from the
+  config's folder and the session's;
+- that config does not show which files it names, so the name decides. This is so when it cannot be
+  read, has `{file:…}` anywhere, a path with `{env:…}` in it, a relative instruction, which OpenCode
+  looks up from the session's directory, a relative path with a protected name under another key, such
+  as `./dot/.config/opencode/x.js`, a plugin such as `name@file:../dir`, or texts under other
+  keys that may name more than 300 files. A `{env:…}` with a `/` or a `.` beside it counts as a path;
+- its name, relative to the worktree, starts with a `$`, `{` or `~` and ends like a protected path, such
+  as `{{cookiecutter.name}}/AGENTS.md`, or has a comma and a space in it;
+- the request does not state its full path. On V2 a relative path starts at the session's working
+  directory, which the request does not state, and a patch gives only relative names for files in the
+  project;
+- the request has more than 100 files to look up.
 
 ### Reviewer isolation
 
@@ -507,9 +654,27 @@ action class `package-management` does not match it.
 
 Limits: a runner's subcommand is read from the word right after it, so `npm --prefix dir start`
 is not seen as `npm start`; a program named by a variable (`$CMD`) has no path to read; a program
-path that is a glob or a brace expansion (`./*.sh`, `./{a,b}.sh`) is not counted. Inside a `sh -c`
-string, a command after a word that opens a substitution is read as the rest of that word, so a
-program path there (`sh -c 'echo $(date); ./x.sh'`) is not counted.
+path that is a glob or a brace expansion (`./*.sh`, `./{a,b}.sh`) is not counted.
+
+Substitutions and parentheses can make a command misread. These are examples, not a full list. A
+"string" is a command string (`sh -c '...'`) or a double-quoted substitution.
+
+- Some programs are missed, so the command keeps another class, usually `unknown` or
+  `workspace-write`: after an assignment that holds a substitution (`x=$(date) ./x.sh`), and right
+  after `f() {` or a `case` pattern written `(a)`, each at the top level or in a string after an
+  earlier substitution; in `if (test $(date)) then ./x.sh; fi`; and after a heredoc in a command
+  string, when a command before the program has a substitution.
+- Some commands count as `code-execution` though no program path runs, mostly when a redirection
+  target holds an unquoted `$(...)` followed by a path: `> $(pwd)/x.log`,
+  `echo $(date) > $(pwd)/x.log` at the top level, `sh -c 'ls > $(pwd)/x.log'`. Quoting the target
+  (`> "$(pwd)/x.log"`) avoids this.
+- A path that is only data can count in the same way after a `(`, a `|` or a `)`: in an array
+  (`files=(src/a.ts src/b.ts)`), a `case` pattern, `[[ ]]`, an extended glob or unquoted arithmetic,
+  or as the rest of an argument whose substitution holds a `case`. So can a line of a heredoc body in
+  a command string that has no substitution before it, or in a group that starts with `((`.
+
+A policy rule that must cover such workspace writes should therefore use the `writesWorkspace`
+condition, which matches them in either class, and not the action class `workspace-write`.
 
 ### Evidence and intent
 

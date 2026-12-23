@@ -191,7 +191,7 @@ describe("audit writer", () => {
         },
         resolution: "reasoning-unavailable",
         configWarnings: [
-          `systemOneEscalation "${GITHUB_PAT_ALPHANUMERIC}" is not "standard" or "reasoning-first"; using "standard"`,
+          `systemOneProvider is inactive: config.model "acme/${GITHUB_PAT_ALPHANUMERIC}" is not a System One model on provider "acme"`,
           "w".repeat(5_000),
         ],
       }),
@@ -201,7 +201,7 @@ describe("audit writer", () => {
     expect(parsed.resolution).toBe("reasoning-unavailable");
     const [secret, long] = defined(parsed.configWarnings, "configWarnings");
     expect(secret).not.toContain(GITHUB_PAT_ALPHANUMERIC);
-    expect(secret).toStartWith("systemOneEscalation ");
+    expect(secret).toStartWith("systemOneProvider is inactive");
     expect(defined(long, "long warning").length).toBeLessThanOrEqual(2_001);
   });
 

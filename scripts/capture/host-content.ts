@@ -3,7 +3,7 @@ import { systemOneRoutingWarnings } from "../../src/modules/config/services/syst
 import { globalLayerDegradation } from "../../src/modules/config/services/trusted-degradation.ts";
 import {
   type ConfigToast,
-  configToasts,
+  configToast,
   type SidebarLine,
   sidebarLine,
 } from "../../src/ui/config-notices.ts";
@@ -93,15 +93,14 @@ export function manualToastBlocks(): Block[] {
   }));
 }
 
-function toastBlocks(
+function configToastBlock(
   caption: string,
   warnings: readonly string[],
   degraded: readonly string[],
-): Block[] {
-  return configToasts(warnings, degraded).map((toast) => ({
-    caption: `${caption} · ${HOST_FRAME}`,
-    rows: toastRows(toast),
-  }));
+): Block {
+  const toast = configToast(warnings, degraded);
+  invariant(toast !== undefined, `no toast for ${caption}`);
+  return { caption: `${caption} · ${HOST_FRAME}`, rows: toastRows(toast) };
 }
 
 function sidebarBlock(
@@ -120,12 +119,12 @@ function sidebarBlock(
 /** The inactive-setting and degraded-config toasts, the sidebar lines, and the healthy case, which shows nothing. */
 export function configWarningBlocks(): Block[] {
   invariant(
-    configToasts([], []).length === 0 && sidebarLine([], []) === undefined,
+    configToast([], []) === undefined && sidebarLine([], []) === undefined,
     "a healthy config must show no toast and no sidebar line",
   );
   return [
-    ...toastBlocks("toast for an inactive setting", [INERT_WARNING], []),
-    ...toastBlocks("toast for a degraded config", [], [DEGRADED]),
+    configToastBlock("toast for an inactive setting", [INERT_WARNING], []),
+    configToastBlock("toast for a degraded config", [], [DEGRADED]),
     sidebarBlock("sidebar line, one warning", [INERT_WARNING], []),
     sidebarBlock(
       "sidebar line, several warnings",

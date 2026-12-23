@@ -22,11 +22,17 @@ type CommandBody = Extract<SubstitutionBody, { kind: "command" }>;
 
 /** The segments lexed from a command substitution's body, which follow the
  *  segment that holds the substitution: they run in a subshell, not on the
- *  command's own line. */
-const SUBSTITUTION_SEGMENTS = new WeakSet<ShellSegment>();
+ *  command's own line. Each maps to the innermost body it was lexed from. */
+const SUBSTITUTION_SEGMENTS = new WeakMap<ShellSegment, CommandBody>();
 
 export function isSubstitutionSegment(segment: ShellSegment): boolean {
   return SUBSTITUTION_SEGMENTS.has(segment);
+}
+
+/** An object that stands for the substitution body `segment` was lexed from,
+ *  the innermost one; `undefined` for a segment of the line itself. */
+export function substitutionBodyOf(segment: ShellSegment): object | undefined {
+  return SUBSTITUTION_SEGMENTS.get(segment);
 }
 
 /** Lex the body of a command substitution into segments of its own, under
@@ -49,7 +55,8 @@ function lexBody(
   if (budget.substitutionCharsRemaining < 0) budget.tokensRemaining = 0;
   else {
     for (const segment of lexSegments(text, budget)) {
-      SUBSTITUTION_SEGMENTS.add(segment);
+      if (!SUBSTITUTION_SEGMENTS.has(segment))
+        SUBSTITUTION_SEGMENTS.set(segment, body);
       lex.substitutions.push(segment);
     }
   }

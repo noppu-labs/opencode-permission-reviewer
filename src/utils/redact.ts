@@ -32,6 +32,9 @@ export const PEM_BLOCK: RegExp =
   /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----([\s\S]{0,8192}?)-----END (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/g;
 export const PEM_HEADER: RegExp =
   /-----BEGIN (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----/;
+// A BEGIN or END marker. The capture group makes `split` keep it.
+export const PEM_MARKER: RegExp =
+  /(-----(?:BEGIN|END) (?:[A-Z ]*PRIVATE KEY(?: BLOCK)?)-----)/;
 // What a key looks like within 256 characters of its header: a run of 24 or
 // more base64 characters that holds a digit and a capital letter in its first
 // 64 characters, wherever it sits on its line (after a line number, a `# `, a quote or an escaped `\n`),
@@ -135,9 +138,10 @@ const RULES: ReadonlyArray<Rule> = [
   },
   // Credentials embedded in a URL userinfo component. A password is optional:
   // token-as-username URLs are credentials too, while SCP-style git@host paths
-  // have no URL scheme and stay untouched.
+  // have no URL scheme and stay untouched. The user part takes the `:password`
+  // too: a group of its own for it would only cost time.
   {
-    re: /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@[\]]+)(?::[^\s/@[\]]*)?@/gi,
+    re: /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@[\]]+@/gi,
     replace: (_m: string, g: string[]) => `${g[0] ?? ""}${REDACT("userinfo")}@`,
   },
   // Auth-scheme prefixes (Bearer / Basic / Token) followed by a token.

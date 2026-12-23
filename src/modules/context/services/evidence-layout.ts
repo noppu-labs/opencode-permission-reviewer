@@ -1,6 +1,7 @@
 // The reviewer evidence layout: the section order with PENDING_PERMISSION first, and the total evidence budget.
 
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import { REDIRECTED_FILES_CHARS } from "../../evidence/ssh/ssh-redirected-files.ts";
 import type { ReviewEnvelope } from "../models/review-envelope.ts";
 import {
   actorEvidenceSections,
@@ -64,6 +65,10 @@ export function evidenceBudget(
     config.maxIntentChars +
     (envelope.verifiedScript?.status === "full"
       ? envelope.verifiedScript.text.length
+      : 0) +
+    // Set for every ssh with a redirected file, listed or only counted.
+    (envelope.sshAudit.some(({ executesStdin }) => executesStdin !== undefined)
+      ? REDIRECTED_FILES_CHARS
       : 0)
   );
 }

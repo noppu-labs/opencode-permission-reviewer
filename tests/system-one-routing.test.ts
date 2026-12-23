@@ -38,29 +38,20 @@ describe("invalid System One routing values", () => {
       systemOneDenialReview: "yes",
     });
     expect(config.configWarnings).toEqual([
-      'systemOneEscalation "Reasoning-First" is not "standard" or "reasoning-first"; using "standard"',
-      'systemOneDenialReview "yes" is not a boolean; using false',
+      'systemOneEscalation is not "standard" or "reasoning-first"; using "standard"',
+      "systemOneDenialReview is not a boolean; using false",
     ]);
     expect(config.configDegraded).toBeUndefined();
   });
 
-  test("null and non-string values are named as JSON", () => {
+  test("null and non-string values are invalid too", () => {
     expect(
       resolveConfig({ systemOneEscalation: null, systemOneDenialReview: 0 })
         .configWarnings,
     ).toEqual([
-      'systemOneEscalation null is not "standard" or "reasoning-first"; using "standard"',
-      "systemOneDenialReview 0 is not a boolean; using false",
+      'systemOneEscalation is not "standard" or "reasoning-first"; using "standard"',
+      "systemOneDenialReview is not a boolean; using false",
     ]);
-  });
-
-  test("a long invalid value is cut in the warning", () => {
-    const [warning] =
-      resolveConfig({ systemOneEscalation: "x".repeat(500) }).configWarnings ??
-      [];
-    expect(warning).toBe(
-      `systemOneEscalation "${"x".repeat(79)}… is not "standard" or "reasoning-first"; using "standard"`,
-    );
   });
 
   test("source configWarnings are never read back", () => {
@@ -113,7 +104,7 @@ describe("inert routing settings", () => {
         systemOneDenialReview: true,
       }).configWarnings,
     ).toEqual([
-      'systemOneEscalation "on" is not "standard" or "reasoning-first"; using "standard"',
+      'systemOneEscalation is not "standard" or "reasoning-first"; using "standard"',
       DENIAL_NOT_JEV,
     ]);
   });
@@ -224,7 +215,7 @@ describe("hand-off budget floor warning", () => {
         reviewBudgetMs: 20_000,
       }).configWarnings,
     ).toEqual([
-      'systemOneEscalation "on" is not "standard" or "reasoning-first"; using "standard"',
+      'systemOneEscalation is not "standard" or "reasoning-first"; using "standard"',
       floorWarning(20_000),
     ]);
   });
@@ -300,7 +291,7 @@ describe("System One model warnings", () => {
         reviewBudgetMs: 20_000,
       }).configWarnings,
     ).toEqual([
-      'systemOneEscalation "on" is not "standard" or "reasoning-first"; using "standard"',
+      'systemOneEscalation is not "standard" or "reasoning-first"; using "standard"',
       unbenchmarked("cloudflare/clef-flash"),
       "reviewBudgetMs 20000 leaves less than 15000 ms after timeoutMs; hand-offs to the reasoning reviewer will escalate to you instead",
     ]);

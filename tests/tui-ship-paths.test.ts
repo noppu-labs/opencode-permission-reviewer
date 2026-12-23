@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { TUI_SHIP_PATHS } from "../scripts/tui-ship-paths.ts";
 
@@ -16,6 +16,14 @@ describe("TUI ship list", () => {
     expect(
       TUI_SHIP_PATHS.filter(
         (path, index) => TUI_SHIP_PATHS.indexOf(path) !== index,
+      ),
+    ).toEqual([]);
+  });
+
+  it("holds no file that imports zod, which would slow every TUI start", () => {
+    expect(
+      TUI_SHIP_PATHS.filter((path) =>
+        /from "zod/.test(readFileSync(join(src, path), "utf8")),
       ),
     ).toEqual([]);
   });

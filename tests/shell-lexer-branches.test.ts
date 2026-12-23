@@ -334,11 +334,14 @@ describe("shell redirection normalizer edges", () => {
     ]);
   });
 
-  test("operator lookahead skips quoted characters, so a quoted > can join an operator", () => {
+  test("a quoted > is the target's text and never part of an operator", () => {
     expect(redirectionsOf('echo >">">f')).toEqual([
       {
         words: ["echo"],
-        redirections: [{ operator: ">", target: "f", quoted: false }],
+        redirections: [
+          { operator: ">", target: ">", quoted: true },
+          { operator: ">", target: "f", quoted: false },
+        ],
       },
     ]);
     expect(redirectionsOf("echo >'>'f")).toEqual([

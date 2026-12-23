@@ -1,7 +1,10 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
-import { countInvalidPolicyRules } from "../models/config-policy-rules.ts";
+import {
+  countProjectRuleIssues,
+  HAVE_UNKNOWN_KEY,
+} from "../models/config-policy-rules.ts";
 import { resolveSystemOneProvider } from "../models/system-one-provider-config.ts";
 import { DEFAULT_CONFIG, resolveConfig } from "./config.ts";
 import { type ConfigLayer, readConfigLayer } from "./layer-read.ts";
@@ -35,10 +38,21 @@ export function projectConfigPath(directory: string): string {
   return join(directory, ".opencode", "permission-reviewer.jsonc");
 }
 
+export type SettingsLayer =
+  "global config" | "inline options" | "project config";
+
 export interface LoadOptions {
   /** Off for a caller that shows `configWarnings` another way, such as the TUI
    *  from server statuses. */
   printConfigWarnings?: boolean;
+  /** Warnings about one layer as written, before the merge hides which file a
+   *  key came from. Passed in because it uses zod, which the TUI, a user of
+   *  this loader, must not load. */
+  checkSettings?: (
+    layer: SettingsLayer,
+    raw: Record<string, unknown>,
+    trusted: boolean,
+  ) => string[];
 }
 
 /** Load and merge config from global, project, and inline sources.
@@ -55,7 +69,10 @@ export function loadResolvedConfig(
   inlineOptions: Record<string, unknown> | undefined,
   directory?: string,
   inlineTrust: InlineOptionsTrust = "trusted",
-  { printConfigWarnings = true }: LoadOptions = {},
+  {
+    printConfigWarnings = true,
+    checkSettings = (): string[] => [],
+  }: LoadOptions = {},
 ): ReviewerConfig {
   const globalLayer = readConfigLayer(globalConfigPath());
   const projectLayer: ConfigLayer =
@@ -77,25 +94,53 @@ export function loadResolvedConfig(
     ...globalLayerDegradation(globalLayer, trustedProvider),
     ...inlineDegradation(inlineOptions, inlineTrust, trustedProvider),
   ];
-  // Dropped project rules are warned about but never degrade the config:
-  // configDegraded describes trusted sources only, and project rules cannot
-  // weaken trusted restrictions anyway.
-  const invalidProjectRules = countInvalidPolicyRules(
-    projectLayer.raw.policyRules,
-  );
-  if (invalidProjectRules > 0) {
-    console.warn(
-      `permission-reviewer: ${invalidProjectRules} policy rule(s) in the project config are invalid and were dropped`,
-    );
-  }
+  warnAboutProjectRules(projectLayer.raw.policyRules);
   if (degraded.length > 0) out.configDegraded = degraded;
-  const config = resolveConfig(out);
+  const config = withWarnings(resolveConfig(out), [
+    ...checkSettings("global config", globalLayer.raw, true),
+    ...checkSettings(
+      "inline options",
+      inlineOptions ?? {},
+      inlineTrust === "trusted",
+    ),
+    ...checkSettings("project config", projectLayer.raw, false),
+  ]);
   if (printConfigWarnings) {
     for (const warning of config.configWarnings ?? []) {
       console.warn(`permission-reviewer: ${warning}`);
     }
   }
   return config;
+}
+
+/** Project rules never degrade the config: they cannot weaken trusted
+ *  restrictions. */
+function warnAboutProjectRules(rules: unknown): void {
+  const { invalid, unknownKey } = countProjectRuleIssues(rules);
+  if (invalid > 0) {
+    console.warn(
+      `permission-reviewer: ${invalid} policy rule(s) in the project config are invalid and were dropped`,
+    );
+  }
+  if (unknownKey > 0) {
+    console.warn(
+      `permission-reviewer: ${unknownKey} policy rule(s) in the project config ${HAVE_UNKNOWN_KEY}`,
+    );
+  }
+}
+
+/** Without `added` the config stays as resolved: the V1 audit hash covers
+ *  whether the key is there. */
+function withWarnings(
+  config: ReviewerConfig,
+  added: readonly string[],
+): ReviewerConfig {
+  return added.length === 0
+    ? config
+    : {
+        ...config,
+        configWarnings: [...(config.configWarnings ?? []), ...added],
+      };
 }
 
 function mergeLayers(

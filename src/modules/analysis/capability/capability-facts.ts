@@ -140,7 +140,9 @@ export function recordWrite(
     recordPath(facts, classifyPath(resolve(from, target), directory, worktree));
 }
 
-function noteWrite(
+/** Add a write target for the protected-config check only: the write facts,
+ *  and so the action class, do not change. */
+export function noteWrite(
   facts: CapabilityFacts,
   target: string,
   where: CommandDirectory,

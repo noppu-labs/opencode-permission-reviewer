@@ -7,6 +7,189 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.12.0] - 2026-12-24
+
+### Added
+
+- `protectedConfigEscalation` (default `true`) controls the deterministic human escalation for
+  requests that could change the reviewer's global config or `~/.config/opencode`. Set it to `false`
+  in trusted global config to send those requests through the normal reviewer. Project config and
+  untrusted inline options cannot disable it.
+- A config warning reports unknown settings, with a known name when one is close, and settings whose
+  value has the wrong type or is not one of their options: at most 8 for the global file, and 3 each for
+  the project file and the plugin options. Before, most of these gave no message, so old mistakes in a
+  config file may now show warnings after you upgrade. The warnings change no setting and no decision.
+  On V1, the config hash in the audit changes for a config with such a mistake.
+  Invalid `policyRules` in inline options, which were dropped without a word, are counted too. A file
+  with more than 65,536 characters of JSON is not checked, and a warning says so. `doctor` and
+  `config print-effective` show these warnings for the two files. They do not read the plugin options,
+  which `doctor` now says; [Configuration](docs/CONFIGURATION.md#config-warnings) says where to see
+  warnings about those.
+- The package ships a JSON Schema for the config file, `dist/config.schema.json`. Point `$schema` at it
+  and your editor can complete and check the settings; see
+  [Configuration](docs/CONFIGURATION.md#shared-reviewer-settings).
+
+### Changed
+
+- The README opens with a link to a [demo video](https://youtu.be/LaF6-S0e88c), and "How it works" shows
+  screenshots of real sessions. The hand-off progress image is now only in the
+  [TUI guide](docs/TUI.md#progress-strip-v2).
+- A policy rule in the global config or trusted inline options may have only the keys `id`, `source`,
+  `when`, `effect` and `reason`. With any other key, `description` included, automatic approval now
+  stays off until the rule is fixed; if OpenCode started with it, a restart can be needed as well. An
+  `allow` rule with such a key is also rejected; a `deny`, `manual` or `review` rule still applies, as
+  if the key were not there. Before, the key was ignored.
+  The message on stderr and in `doctor` lists the allowed keys. If you keep notes in a rule, move them to
+  `reason` or a comment.
+- A project rule with an unrecognised key is handled as before. A warning on stderr now says how many
+  `deny`, `manual` and `review` rules in the project config have one. Rules in the plugin options in
+  `opencode.json` are also handled as before. For both, a config warning names the key.
+- TUI: config warnings that arrive together share one toast, with the reasons that keep automatic
+  approval off first. It names all of those, adds warnings up to three entries in all and counts the
+  other warnings. Before, each had its own toast and only the last one stayed on screen. On V1, the
+  toast for a request that needs you now comes after it, and a review status that leaves out config
+  warnings says how many.
+- Messages about an invalid setting name the setting and no longer print its value:
+  `emergencyBrake.trustedHosts` entries (now given by position), `enforcementMode`, `escalationMode`,
+  `systemOneEscalation`, `systemOneDenialReview` and `auditPath`. A message about a malformed config
+  file no longer repeats the text that the parser quotes from it. The message about an unknown key in
+  `systemOneProvider` leaves out a name with a digit, a space or another unusual character, or over 50
+  characters.
+- The "Missing credentials" message and `doctor` show the variable in `systemOneProvider.apiKeyEnv`
+  whole only when it is plainly a name, such as `OPENAI_API_KEY`. Otherwise they show the first four
+  characters, or none of a short value. The host settings in `doctor --endpoint --json` follow the
+  same rule and give the base URL's origin only.
+- The SSH evidence now recognises more remote commands that run the script on stdin: `bash`,
+  `bash -s`, `python3`, the same inside `docker exec`, `podman exec` and `kubectl exec`, an ssh with no
+  remote command, `sudo -i` and `su`. A script that a pipe, heredoc, here-string or redirection gives to
+  ssh itself counts. `source /dev/stdin` and a shell with both `-c` and `-s` count too. The `exec`
+  commands count with or without `-i`. An ssh with an option such as `-n`, which passes no stdin on, does
+  not count. Where a variable or a substitution leaves open what ssh runs, the evidence mostly says that
+  the script may run.
+- The SSH evidence now lists the files redirected into ssh (`ssh host bash < script.sh`), with the path
+  as the command writes it and whether a file is there on this machine, but not their content. A path
+  that the redacted command does not show is not shown here either. A missing file is listed and not
+  rejected. The list has at most 2,000 characters, and only with a redirected file the total evidence
+  limit grows by as much.
+- While the global config file is malformed or unreadable, no model reviews: requests that the
+  emergency brake and policy rules do not decide go to you, or are denied if `escalationMode: "deny"`
+  is in force. A global file that is broken at startup cannot set it. Before, the default model or the
+  one loaded at startup still reviewed them. If the file breaks while OpenCode V2 runs, reviews resume
+  once it is fixed. If it was broken at startup, restart OpenCode after you fix it, unless its startup
+  settings are the ones already in use.
+- Bumped the runtime dependency `@opencode/client` and the dev dependency `@opencode/plugin` to
+  2.6.7.
+
+### Fixed
+
+- V2: a reviewer whose isolation plugin does not load within 15 seconds now says so, instead of only
+  "The operation timed out". If `OPENCODE_CONFIG_PROJECT_DISABLE` or its older name
+  `OPENCODE_DISABLE_PROJECT_CONFIG` is on, the error names it as the cause. Reviews by OpenCode models
+  cannot run with that switch on, and the docs now say so.
+- A project policy rule without a `source`, or with an unknown one, is no longer reported as dropped.
+  It was never dropped: project rules get `source: "project"` when the config is loaded. An `allow` rule
+  from a project still has no effect.
+- Evidence files are opened as the shell opens them when a path has `..` after a symbolic link. With
+  `link -> deep/er`, `bash link/../p.sh` and `cd link && bash ../p.sh` run `deep/p.sh`, and the evidence
+  showed `p.sh`. It now shows `deep/p.sh` under its own path. This covers local scripts, files piped to
+  `ssh`, verified ssh scripts and `script command`. After `cd link`, the nearest `package.json` is
+  searched for above the real directory, as npm, pnpm and Bun do.
+- A path with `..` after a folder that does not exist, or one that uses a file as a folder, is
+  reported as unavailable instead of showing a file the shell cannot open. That also holds when an
+  earlier command creates the folder, as in `mkdir -p new && bash new/../p.sh`, which does run. For
+  a file piped to `ssh`, both get the existing "does not exist" denial, unless an earlier command
+  may create the file. Only the path itself counts: after `mkdir -p build && cd build`, `bash
+  ../configure.sh` is still shown. Scripts run by `node`, `bun`, `deno` and `tsx` are still shown
+  too, because `node` and `bun` read such a path as text.
+- `node` resolves a script path as text from its real working directory, and the evidence now does the
+  same for it. `bun`, `deno` and `tsx` may open another file than the shell would, so their script is
+  reported as unavailable when the two readings lead to different files. A script path that ends in
+  `/` or `/.` is still shown for `node` and `bun`, which run the file before that end, and for `deno`
+  and `tsx` when the two readings agree.
+- On Windows these paths are resolved as text, as before.
+- The emergency brake also reads a `#` right after a substitution (`$(…)`, `$((…))`, `<(…)` or `>(…)`)
+  as part of the word, as the shells do, and a `#` right after an array (`x=(…)`), as bash does. This
+  can only add a stop. The action class, the evidence and the TUI's list of commands are unchanged.
+- A program path that comes after a substitution in a command string (`sh -c 'echo $(date); ./x.sh'`)
+  or in a double-quoted substitution (`x="$(echo $(date); ./x.sh)"`) now counts as running code, as it
+  does outside one. An argument such as the one in `sh -c 'cat $(dirname $0)/x.txt'` still does not,
+  and a program after a heredoc in a command string is still missed. Some paths that are only data now
+  count there too, as they already do outside a string: in an array (`files=(src/a.ts src/b.ts)`), a
+  `case` pattern, `[[ ]]` or unquoted arithmetic, in the lines of a heredoc in a group that starts with
+  `((`, and in a later command that starts with a redirection to a path that begins with a substitution
+  (`sh -c 'echo $(date); > $(pwd)/x.log'`). Commands that now count and were classed as package
+  management, a workspace or temporary write, or unknown are now classed as code execution, so in
+  `enforce` mode a policy rule on their former class no longer matches them.
+- `npm --prefi`, which npm 10 and 11 read as `--prefix`, now counts as choosing a directory, so the
+  package script is left unresolved. So do npm's directory and workspace options written with one
+  dash, such as `npm -prefix app`, and `-C` or `-w` run together with other flags, such as `-sC app`.
+  Options after `npm run --` belong to the script and no longer count.
+- Requests that cannot change the reviewer's global config no longer go to you because they mention it
+  (`protectedConfigEscalation`). They go to the reviewer like any other request:
+  - commands that only read, such as `cat ~/.config/opencode/opencode.json`,
+    `find ~/.config -iname '*x*' | head` or a loop that prints files. A command with a part whose effect
+    the check does not know still goes to you;
+  - an edit of a repository file that only has a name like the config, such as
+    `modules/opencode/permission-reviewer.jsonc`. A file that a link in the config directory leads to
+    still goes to you, and so do a file that the global `opencode.json` names, such as a local plugin,
+    and an edit that V2 states with a relative path;
+  - `webfetch` and `websearch`, and the `external_directory` request of a `read`, `glob`, `grep` or `list`
+    call or of a command that only reads.
+- A `/` inside a `$(...)` or backtick substitution at the start of a word no longer counts as part of a
+  config path, so commands such as `kill $(cat tmp/server.pid)` and
+  `V=$(node -p "require('./package.json').version")` go to the reviewer instead of to you. After a
+  variable or another substitution in the same word (`"$IMAGE:$(cat a/tag)"`) it still counts. A config
+  path written out inside the substitution still goes to you, also when it goes on after the end
+  (`$(echo ~/)AGENTS.md`), and so does a relative path in it that ends like one. A bare file name in it
+  counts only when the command changes directory. A path that only the
+  substitution yields (`echo x > $(cat a/p)`) is not recognized and goes to the reviewer. So does a
+  command in a substitution that names only a parent folder of the config, as it does outside one.
+- The question for a request that could change the global config says what matched, for example
+  `It names ".config/opencode".`, and no longer mentions the emergency brake.
+- `git restore`, `git checkout`, `git rm`, `git mv` and `patch` commands that reach a protected config
+  file outside the project through a directory change, `git -C` or `patch -d`
+  (`cd ~ && git restore AGENTS.md`) now go to you, as `rm` and `cp` do. A command that names the file
+  by its own path, such as `git restore ~/AGENTS.md`, already did. A protected file name also goes to
+  you when the command does not show which directory it is in, or when it is written from the top of
+  the work tree (`:/AGENTS.md`), even inside a project.
+- On V2, automatic approval stays off until a restart when `policyRules`, `escalationReviewer` or
+  `systemOneProvider` was invalid at startup, or the global config file was unusable then. Before, it
+  came back as soon as the file was fixed, although these settings are read only at startup. No
+  restart is needed when the file asks for what OpenCode is already running with, for example after
+  you remove an invalid `escalationReviewer`.
+- When a degraded config blocks an approval, the request reason and the warning on stderr now say when
+  OpenCode has to be restarted. The warning for an unusable global config file says that no model
+  reviews.
+- A redirection operator right after a quoted or escaped character is now read where the shell reads
+  it. In `cat "notes">>log` the word is `notes` and the operator is `>>`, as with a space before the
+  operator. Before, a two- or three-character operator there took the last character of the word.
+  `>"a">b` now keeps both of its targets. The emergency brake, the capability facts and the SSH, Git
+  and script evidence all read commands this way.
+- A redirection target with a space before it now ends at the next operator, with or without quotes.
+  `> a>>b` has the targets `a` and `b`, as in the shell. Before, it was one target, `a>>b`.
+- A quoted or escaped number, or an empty quoted word, right before a redirection operator is now a
+  word of the command. In `echo "2">log` the word is `2`. Only a bare number, as in `echo 2>log`, is a
+  descriptor.
+- `ssh host ""` is now read as an ssh with no remote command, and `node ""`, `perl ""` and `ruby ""` as an
+  interpreter with no script file. All of them read their script from stdin.
+  A shell with an empty script name, as in `bash ""`, also counts as reading stdin.
+- `sudo` with `-i` or `-s`, and `run0` with `-i` or `--via-shell`, join their words into one command
+  line. An empty word is gone there, so `sudo -i "" ls` is now read as `ls`.
+- An empty word after a shell's `-s` now ends its options, and a `cat` with `-` among its files now
+  counts as passing its stdin on, whatever the other files are.
+- Every heredoc, here-string and piped `cat` written on a shell or interpreter now counts as a script it
+  may run, also when another input follows, as in `bash <<E <file`. zsh reads all of them, bash and dash
+  only the last one, so some commands are judged more strictly than those two need. An input that a
+  command only inherits does not count when it has its own, as in `sh -c 'bash <file' <<E`. For
+  this rule a file `/dev/stdin` or `/dev/fd/3` counts as the descriptor it stands for.
+- A quoted word right before an operator keeps its source text. `touch "$HOME/x">log` is now an external
+  write, as it is with a space before the `>`.
+- The emergency brake also reads `&>` as `&` and `>`, because dash and other POSIX shells have no `&>`. In
+  `echo a &>log ls` they run `ls`. This includes a `&>` that a command string gets from quotes, or from
+  an escape as newer bash, bash 3.2 or zsh reads it.
+- V2: the reviewer's `status` call no longer fails with HTTP 500 when no `escalationReviewer` is set. The
+  TUI reads the settings in force and the config warnings from it, and `doctor --endpoint` its report.
+
 ## [3.11.0] - 2026-12-22
 
 ### Added

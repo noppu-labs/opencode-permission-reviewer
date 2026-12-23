@@ -376,7 +376,7 @@ describe("trusted degradation judges escalationReviewer against the trusted prov
       'global config escalationReviewer is a System One model on systemOneProvider "omniroute" and was ignored',
     ]);
     expect(warnings).toEqual([
-      'permission-reviewer: global config escalationReviewer is a System One model on systemOneProvider "omniroute" and was ignored; automatic approval stays disabled until it is fixed',
+      'permission-reviewer: global config escalationReviewer is a System One model on systemOneProvider "omniroute" and was ignored; automatic approval stays disabled until it is fixed; restart OpenCode if approval stays off after the fix',
     ]);
   });
 
@@ -560,6 +560,26 @@ describe("generic System One endpoint and key choice", () => {
     const empty = run();
     expect(empty).toMatch(/Missing credentials/);
     expect(empty).not.toContain(HOST_KEY);
+  });
+
+  test.each([
+    ["OMNIROUTE_API_KEY", "OMNIROUTE_API_KEY"],
+    ["awk_1f9c2b7d4ft8", "awk_…"],
+    ["short_pasted", "name not shown"],
+  ])("a missing apiKeyEnv %s is shown as %s", (apiKeyEnv, shown) => {
+    delete process.env[apiKeyEnv];
+    const message = messageOf(() =>
+      genericEndpoint({
+        generic: {
+          providerID: "o",
+          apiKeyEnv,
+          baseURL: "https://gw.example.com",
+        },
+        label,
+      }),
+    );
+    expect(message).toContain(`systemOneProvider.apiKeyEnv (${shown}) is`);
+    if (shown !== apiKeyEnv) expect(message).not.toContain(apiKeyEnv);
   });
 
   test("the host key is used only when apiKeyEnv is unset", () => {
