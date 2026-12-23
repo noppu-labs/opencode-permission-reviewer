@@ -280,7 +280,6 @@ export function runtime(
   };
 }
 
-/** An entry of the ssh evidence, as the reviewer gets it. */
 export interface SshEvidenceEntry {
   kind: string;
   call?: number;
