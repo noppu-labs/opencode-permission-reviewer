@@ -12,6 +12,10 @@ describe("syntax errors", () => {
       String.raw`{"a":"C:\users\PASTED"}`,
       "JSON Parse error: … is not a valid unicode escape",
     ],
+    [
+      String.raw`{"a":"\u"PASTED"}`,
+      "JSON Parse error: … is not a valid unicode escape",
+    ],
     ['{"a": @PASTED}', "JSON Parse error: Unrecognized token '@'"],
     ['{"a": "PASTED', "JSON Parse error: Unterminated string"],
   ])("%s is explained without the text of the file", (text, message) => {

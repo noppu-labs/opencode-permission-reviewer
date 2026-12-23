@@ -17,8 +17,8 @@ export function parseJsonc(text: string): Record<string, unknown> {
   }
 }
 
-/** The parser's message without the text it puts in double quotes, which is
- *  copied from the file and could be a key. One character can stay, as in
+/** The parser's message without its double-quoted text, which is copied from
+ *  the file and could be an API key. A single character can stay, as in
  *  `Unrecognized token '@'`. */
 function withoutQuotedText(message: string): string {
   const start = message.indexOf('"');
