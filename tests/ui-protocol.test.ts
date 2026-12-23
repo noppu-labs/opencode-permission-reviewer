@@ -88,6 +88,7 @@ describe("TUI status protocol", () => {
     });
     expect(status.configWarnings).toBeUndefined();
     expect(status.configDegraded).toHaveLength(5);
+    expect(status.configDegraded?.at(-1)).toBe("4 more reasons; run doctor");
     expect(status.configDegraded?.every((entry) => entry.length <= 200)).toBe(
       true,
     );
@@ -95,6 +96,21 @@ describe("TUI status protocol", () => {
     expect(status.handoff?.failureKind).toHaveLength(40);
     expect(status.handoff?.trigger).toBe("jev-failure");
     expect(status.decidedBy).toBe(`${"b".repeat(199)}…`);
+  });
+
+  test("the last entry of a list that is cut says how many are left out", () => {
+    const list = (length: number): string[] =>
+      Array.from({ length }, (_, index) => `w${index}`);
+    const warnings = (length: number): string[] | undefined =>
+      createUiStatus(request(), "approved", {
+        ...options,
+        configWarnings: list(length),
+      }).configWarnings;
+    expect(warnings(5)).toEqual(list(5));
+    expect(warnings(9)).toEqual([
+      ...list(4),
+      "5 more config warnings; run doctor",
+    ]);
   });
 
   test("a status with every field at its bound stays under the command cap", () => {

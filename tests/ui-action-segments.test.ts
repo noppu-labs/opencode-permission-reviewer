@@ -512,7 +512,10 @@ describe("server statuses", () => {
       ...withOptions,
       actionSegments: actionSegments(WIDE_COMMAND) ?? [],
     });
-    expect(withSegments.configWarnings).toHaveLength(2);
+    expect(withSegments.configWarnings).toEqual([
+      ...entries.slice(0, 2),
+      "1 more config warning; run doctor",
+    ]);
     const status = createServerUiStatus(crowded, "reviewing", withOptions);
     expect(status.configWarnings).toEqual(entries);
     expect("actionSegments" in status).toBe(false);
