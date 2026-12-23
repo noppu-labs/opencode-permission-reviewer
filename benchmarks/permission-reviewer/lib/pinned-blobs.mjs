@@ -89,7 +89,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config.ts":
     "a4522531f971843942ea16f602a9b3ec64431fc7",
   "src/modules/review/services/protected-config-reach.ts":
-    "d0015da470f86724363899c9a6ef730c9dedfb53",
+    "b44c242d25c501aca2d7a9dbbb3dd51ec24204da",
   "src/modules/review/services/protected-config-text.ts":
     "5a372356a7cecc8bc68b483f02eff5b81d5969c6",
   "src/modules/review/services/shell-path-words.ts":
@@ -127,7 +127,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/reads/read-only-command.ts":
     "df37724bb3363ad42c852faac9687ad5fc24d32c",
   "src/modules/analysis/reads/text-filters.ts":
-    "71d20f8c1033f32f371cd7a8aeeacaf7a5b96bee",
+    "d581e60682cf855db484222e8f55263b05158807",
   "src/modules/analysis/reads/tool-rules.ts":
     "abbe03088ab5076cce7a88db2d40069f374389b0",
   "src/modules/analysis/reads/tools.ts":
@@ -143,15 +143,15 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/reads/git-option-rules.ts":
     "b8ede70cc293f719e4f313f642ef7aea111e9bf5",
   "src/modules/analysis/reads/git-history.ts":
-    "9a6f6cc5ee8e8d5058ffac5bad997df21006b42c",
+    "43e97e7275b78fff76c707595e48693190a448e1",
   "src/modules/analysis/reads/git-options.ts":
-    "05b294c7732ffc0bf33e7061014337465871646d",
+    "497479aa48d9cdae52e342a9a110868b7aab1291",
   "src/modules/analysis/reads/shell-names.ts":
     "8eb1686bbcc8773f44fdef13860bc1fe5608f1e2",
   "src/modules/review/services/protected-config-listed.ts":
     "2ec79ede89bfc25b244e79f7c19471c682030d0b",
   "src/modules/review/services/shell-lead-reach.ts":
-    "750738f280fe37b7eb36527b661d9a1874b216d6",
+    "86da4051870de422edae2f56a37c5f1b7a4d0562",
   "src/modules/review/services/protected-config-plain-reach.ts":
     "50f63818307c21f73474815e03d8ced1e1c06eaf",
   "src/modules/analysis/brake/emergency-brake.ts":

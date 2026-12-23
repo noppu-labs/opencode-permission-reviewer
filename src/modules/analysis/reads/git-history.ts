@@ -5,7 +5,7 @@ import type { ReadsOnly } from "./tool-rules.ts";
 
 /** What log, diff and show print of a change. */
 const CHANGE =
-  "patch no-patch raw stat numstat shortstat compact-summary summary dirstat patch-with-stat name-only name-status color no-color color-words color-moved word-diff minimal patience histogram diff-algorithm find-renames find-copies no-renames full-index binary abbrev text ignore-space-at-eol ignore-space-change ignore-all-space ignore-blank-lines ignore-cr-at-eol function-context inter-hunk-context relative no-relative no-prefix src-prefix dst-prefix no-ext-diff no-textconv check pickaxe-regex pickaxe-all";
+  "patch no-patch raw stat numstat shortstat compact-summary summary dirstat patch-with-stat name-only name-status color no-color color-words color-moved word-diff minimal patience histogram diff-algorithm find-renames find-copies no-renames full-index binary abbrev ignore-space-at-eol ignore-space-change ignore-all-space ignore-blank-lines ignore-cr-at-eol function-context inter-hunk-context relative no-relative no-prefix src-prefix dst-prefix no-ext-diff no-textconv check pickaxe-regex pickaxe-all";
 const CHANGE_SHORT: string = String.raw`-[abcmprstuwzRW]|-U\d+|-[MCB]\d*%?|-[SGL].+`;
 const CHANGE_VALUED = "diff-filter unified";
 /** Which commits log and its relatives take, and how they print them. */

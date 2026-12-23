@@ -42,6 +42,7 @@ describe("an awk program that can write or run something gives no answer", () =>
     "awk '{print}' f -e 'BEGIN{x=1}'",
     `awk '{print}' "$f"`,
     "awk '{print}' $f",
+    "awk '{print}' $HOME/$f",
     `awk -v "x=$y" '{print}' f`,
   ])("%s", (command) => expect(reads(command)).toBe(false));
 
@@ -50,6 +51,7 @@ describe("an awk program that can write or run something gives no answer", () =>
     "awk -F: '{print $1}' /etc/passwd",
     "awk -F '\\t' -v n=3 'NR==n || /a/ {printf \"%s\\n\", $2}' f",
     "awk '{s += $1} END {print s}' x=1 f -",
+    "awk '{print $1}' $HOME/a /b",
     `for f in a b; do awk 'NR<5' "$f"; done`,
   ])("the usual form %s counts", (command) =>
     expect(reads(command)).toBe(true),
@@ -83,6 +85,7 @@ describe("a git option that is not in the list gives no answer", () => {
     "git diff --output a",
     "git diff -pOa",
     "git diff --textconv",
+    "git diff --text",
     "git diff --submodule=diff",
     "git shortlog --output=a",
     "git rev-list --output=a HEAD",

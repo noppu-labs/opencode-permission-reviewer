@@ -190,8 +190,5 @@ export function reachesTarget(
     );
     if (hit) return true;
   }
-  return (
-    !isAbsolute(expanded) &&
-    targets.some((target) => leadReaches(expanded, target))
-  );
+  return !isAbsolute(expanded) && leadReaches(expanded, targets);
 }

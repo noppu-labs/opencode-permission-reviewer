@@ -30,7 +30,7 @@ export const GIT_READERS: ReadonlyMap<string, ReadsOnly> = new Map([
     "grep",
     printsWith({
       short: String.raw`-${GREP_LETTER}+|-\d+|-${GREP_LETTER}*[eABCm].+`,
-      long: "cached untracked no-index text ignore-case word-regexp invert-match full-name extended-regexp basic-regexp perl-regexp fixed-strings line-number column files-with-matches name-only files-without-match null only-matching count color no-color break heading show-function function-context all-match and or not quiet",
+      long: "cached untracked no-index ignore-case word-regexp invert-match full-name extended-regexp basic-regexp perl-regexp fixed-strings line-number column files-with-matches name-only files-without-match null only-matching count color no-color break heading show-function function-context all-match and or not quiet",
       shortValued: `-${GREP_LETTER}*[eABCm]`,
       valued: "context after-context before-context max-count max-depth",
     }),

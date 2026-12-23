@@ -48,22 +48,34 @@ function readings(path: string): readonly (readonly string[])[] {
   return named.length === parts.length ? [parts] : [parts, named];
 }
 
-/** Whether a relative path written out in the text of a substitution is the
- *  end of `want`, as in `$(cd ~; echo .c?nfig/opencode/x)`. A name without a
- *  `/` counts only when the text changes directory. Words that start at the
- *  root, the home directory or a variable are checked elsewhere. */
-function bodyReaches(body: string, want: readonly string[]): boolean {
-  const words = body.split(/[\s;|&<>=()`]+/);
+const SPLIT = /[\s;|&<>=()`]+/;
+
+/** The relative paths written out in the text of a substitution, as in
+ *  `$(cd ~; echo .c?nfig/opencode/x)`. A name without a `/` counts only when
+ *  the text changes directory. Words that start at the root, the home directory
+ *  or a variable are checked elsewhere. */
+function relativePaths(body: string): (readonly string[])[] {
+  const words = body.split(SPLIT);
   const least = words.some((word) => /^(?:cd|pushd)$/.test(word)) ? 1 : 2;
   return words
     .flatMap((word) => readings(word.replace(LEADING_STEPS, "")))
     .map((path) => path.slice(path.lastIndexOf("..") + 1))
-    .some(
-      (path) =>
-        path.length >= least &&
-        /^[^$~]*[\w.]/.test(path[0] ?? "") &&
-        tailReaches(path, want, CLOSED),
+    .filter(
+      (path) => path.length >= least && /^[^$~]*[\w.]/.test(path[0] ?? ""),
     );
+}
+
+/** The paths that a word of the text of a substitution makes with what follows
+ *  the substitution, as in `$(echo ~/)AGENTS.md`. The end of a substitution
+ *  inside it may cut the path as well. */
+function joinedPaths(body: string, after: string): (readonly string[])[] {
+  if (after === "") return [];
+  const words = new Set([
+    ...body.split(SPLIT),
+    ...body.replace(/[)`]/g, "").split(SPLIT),
+  ]);
+  words.delete("");
+  return [...words].flatMap((word) => readings(`${word}${after}`));
 }
 
 /** Whether the segments after the first, which stands for any leading part of
@@ -85,43 +97,31 @@ function restReaches(
   return tailReaches(rest.slice(up + 1), want, state);
 }
 
-/** Whether a word of the text of a substitution, joined to what follows the
- *  substitution, is such a path, as in `$(echo ~/)AGENTS.md`. The end of a
- *  substitution inside it may cut the path as well. */
-function joinedReaches(
-  body: string,
-  after: string,
-  want: readonly string[],
-): boolean {
-  if (after === "") return false;
-  if (body.length * after.length > MAX_JOINED) return true;
-  const words = new Set([
-    ...body.split(/[\s;|&<>=()`]+/),
-    ...body.replace(/[)`]/g, "").split(/[\s;|&<>=(]+/),
-  ]);
-  words.delete("");
-  return [...words].some((word) =>
-    readings(`${word}${after}`).some((path) => restReaches(path, want)),
-  );
-}
-
 /** Whether a relative word whose first segment is a variable, substitution,
- *  brace group or `~name` can name `directory` or something below it. A
- *  substitution at the start stands for one part of the path, whatever is
+ *  brace group or `~name` can name one of `directories` or something below it.
+ *  A substitution at the start stands for one part of the path, whatever is
  *  written in it. A path written out in it, or that goes on after its end, is
  *  checked too. */
-export function leadReaches(word: string, directory: string): boolean {
+export function leadReaches(
+  word: string,
+  directories: readonly string[],
+): boolean {
   const folded = fold(word);
-  const want = fold(directory).split("/");
-  if (!/^[$`{~]/.test(folded) || !restReaches(folded.split("/"), want))
-    return false;
+  if (!/^[$`{~]/.test(folded)) return false;
+  const parts = folded.split("/");
+  const wants = directories
+    .map((directory) => fold(directory).split("/"))
+    .filter((want) => restReaches(parts, want));
   const group = leadingGroup(folded);
-  if (group === 0) return true;
+  if (wants.length === 0 || group === 0) return wants.length > 0;
   const body = folded.slice(0, group);
   const after = folded.slice(group);
-  return (
-    bodyReaches(body, want) ||
-    readings(`$x${after}`).some((path) => restReaches(path, want)) ||
-    joinedReaches(body, after, want)
+  if (body.length * after.length > MAX_JOINED) return true;
+  const written = relativePaths(body);
+  const leading = [...readings(`$x${after}`), ...joinedPaths(body, after)];
+  return wants.some(
+    (want) =>
+      written.some((path) => tailReaches(path, want, CLOSED)) ||
+      leading.some((path) => restReaches(path, want)),
   );
 }

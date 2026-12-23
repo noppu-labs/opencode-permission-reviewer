@@ -93,7 +93,10 @@ function awkProgram(args: readonly ReadWord[]): number {
   }
 }
 
-/** Some versions take an option after the program too, so no later word may
+/** A path that starts with a variable every session sets, also unquoted. */
+const HOME_PATH = /^\$\{?(?:HOME|PWD)\}?\/[^$`]*$/;
+
+/** Some versions may take an option after the program too, so no later word may
  *  be one. */
 export function awkReads(
   args: readonly ReadWord[],
@@ -108,7 +111,12 @@ export function awkReads(
     !AWK_OUTPUT.test(program.text.replaceAll("||", " ")) &&
     args
       .slice(at + 1)
-      .every((word) => word.text === "-" || variables.isOperand(word))
+      .every(
+        (word) =>
+          word.text === "-" ||
+          HOME_PATH.test(word.text) ||
+          variables.isOperand(word),
+      )
   );
 }
 
