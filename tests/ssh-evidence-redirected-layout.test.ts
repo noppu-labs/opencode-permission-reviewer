@@ -26,8 +26,7 @@ const HELD_BACK = {
     "the content is not shown because a private key or credential may be involved",
 };
 
-const FAR_SIDE =
-  "the redirected file is on a heredoc line that may run elsewhere";
+const FAR_SIDE = "the line with this redirection may run elsewhere";
 
 /** Text with the characters of a key body, the same in every run. */
 const BASE64 = Array.from({ length: 40 }, (_, at) =>
@@ -525,7 +524,7 @@ describe("a file that is blocked for its content", () => {
       const [entry] = split(json).redirected;
       seen.add(`${entry?.status ?? "none"}${count === "" ? "" : ", counted"}`);
       expect(json.length).toBeLessThanOrEqual(max + "SSH_ANALYSIS\n".length);
-      expect(audit[0]?.stdinStatus).toBe(entry?.status ?? "truncated");
+      expect(String(audit[0]?.stdinStatus)).toBe(entry?.status ?? "truncated");
     }
     expect(seen).toContain("blocked, counted");
     expect(seen).toContain("blocked");

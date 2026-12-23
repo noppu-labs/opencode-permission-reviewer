@@ -1,7 +1,12 @@
 // What a command's own redirections may put on its stdin: files, the text of a heredoc or here-string, or something they do not name.
 
+import { redirectionsIn } from "./shell-redirection-operators.ts";
 import type { ShellRedirection } from "./shell-redirections.ts";
-import type { ShellSegment, ShellToken } from "./shell-token.ts";
+import {
+  type ShellSegment,
+  type ShellToken,
+  sliceToken,
+} from "./shell-token.ts";
 
 export type StdinRedirection =
   /** A file, as the command names it. */
@@ -28,6 +33,24 @@ export function stdinRedirections(
   if (opensInputSubstitution(segment) && isOpenInput(segment.tokens.at(-2)))
     sources.push({ kind: "unnamed" });
   return sources;
+}
+
+/** The tokens with a redirection that ends a word as a token of its own:
+ *  `normalizeShellRedirections` takes all of the word after `>` for its target,
+ *  in `> log<file` too. */
+export function separateRedirections(
+  tokens: readonly ShellToken[],
+): ShellToken[] {
+  return tokens.flatMap((token) => {
+    const at = redirectionsIn(token)[0]?.index ?? 0;
+    // Digits before the operator are its descriptor. An empty quote at the end
+    // is a target that a slice would lose.
+    const whole =
+      at === 0 ||
+      /^\d+$/.test(token.value.slice(0, at)) ||
+      token.spans?.at(-1)?.text === "";
+    return whole ? [token] : [sliceToken(token, 0, at), sliceToken(token, at)];
+  });
 }
 
 /** Whether the lexer ended the segment at the `(` of a `<(cmd)`. */

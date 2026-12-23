@@ -12,7 +12,7 @@ import {
 
 export type LocatedFields = Pick<
   DirectorySegment,
-  "tokens" | "preceding" | "endedBy" | "stdinFrom"
+  "tokens" | "preceding" | "endedBy" | "stdinFrom" | "words"
 >;
 
 type SegmentDirectory =
@@ -26,12 +26,14 @@ export function locatedFields({
   preceding,
   endedBy,
   stdinFrom,
+  words,
 }: DirectorySegment): LocatedFields {
   return {
     tokens,
     ...(preceding === undefined ? {} : { preceding }),
     ...(endedBy === undefined ? {} : { endedBy }),
     ...(stdinFrom === undefined ? {} : { stdinFrom }),
+    ...(words === undefined ? {} : { words }),
   };
 }
 

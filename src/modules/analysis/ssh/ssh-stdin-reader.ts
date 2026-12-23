@@ -18,8 +18,8 @@ import type { PeeledHead } from "../walk/walk-sink.ts";
 import { headsPassStdin, stdinRoute } from "./ssh-stdin-options.ts";
 
 /** What reads the stdin a segment was given: the words of one command, or a
- *  shell without a script of its own: a login shell, or one with `-c` and `-s`,
- *  where `sh` may read stdin after its command string. */
+ *  shell without a script: one that ssh or `sudo` starts without a command, or
+ *  one with `-c` and `-s`, where `sh` may read stdin after its command string. */
 export type StdinReader = readonly ShellToken[] | "shell";
 
 type CommandParts = Omit<SegmentFeedParts, "segment">;
@@ -56,7 +56,7 @@ function stdinReader(
   if (part.stdinShells.some(keepsStdin)) return "shell";
   const [command, ...others] = part.effective;
   if (command === undefined)
-    return startsLoginShell(part, heads) ? "shell" : undefined;
+    return startsShell(part, heads) ? "shell" : undefined;
   if (others.length > 0 || !keepsStdin(part.redirections[0] ?? [])) return;
   const inside = commandInside(command);
   if (inside === undefined) return command;
@@ -71,9 +71,9 @@ function stdinReader(
   return stdinReader({ ...walked, effective: commands }, innerHeads, depth + 1);
 }
 
-/** Whether a segment without a command leaves its stdin to a login shell:
- *  that of an ssh with no remote command, or of `sudo -i`. */
-function startsLoginShell(
+/** Whether a segment without a command leaves its stdin to the shell it starts:
+ *  that of an ssh with no remote command, or of `sudo -i` or `sudo -s`. */
+function startsShell(
   { bareSsh, segmentRedirections }: CommandParts,
   heads: readonly PeeledHead[],
 ): boolean {
@@ -92,7 +92,7 @@ function nestedSshPassesStdin({ head, tokens, index }: PeeledHead): boolean {
   return stdinRoute(words, index + 1) === "session";
 }
 
-function keepsStdin(redirections: readonly ShellRedirection[]): boolean {
+export function keepsStdin(redirections: readonly ShellRedirection[]): boolean {
   const own = redirections.filter((one) => !keepsOwnStdin(one));
   return stdinSource(own).kind === "pipe";
 }

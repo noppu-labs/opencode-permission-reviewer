@@ -40,7 +40,6 @@ async function executesStdin(command: string): Promise<boolean> {
   return (await firstRecord(command)).signals.executesStdin;
 }
 
-/** `remote` as the remote command of an ssh that a script is piped into. */
 function piped(remote: string): Promise<boolean> {
   return executesStdin(`cat p.sh | ssh h '${remote}'`);
 }
@@ -127,7 +126,6 @@ describe("remote commands that run the script on stdin", () => {
     "sudo sh -sc ls",
     "docker exec -i app sh -sc ls",
     "ssh h2 sh -sc ls",
-    // Login shells.
     "sudo -i",
     "sudo -s",
     "sudo -iu app",
@@ -142,7 +140,6 @@ describe("remote commands that run the script on stdin", () => {
     "sudo su -",
     "sudo su - app",
     "cat | sudo -i",
-    // Wrappers inside a container.
     "docker exec -i app sudo bash",
     "docker exec -i app env A=1 bash",
     "docker exec -i app /usr/bin/env bash",
@@ -154,7 +151,6 @@ describe("remote commands that run the script on stdin", () => {
     "kubectl exec -i p -- sudo -i",
     "docker-compose exec -T app bash",
     "docker-compose -f f.yml exec app sudo bash",
-    // The option that hands stdin to the container.
     "docker exec -ti app bash",
     "docker exec --interactive app bash",
     "docker exec --interactive=true app bash",
@@ -228,7 +224,6 @@ describe("remote commands that run the script on stdin", () => {
     "podman -r --url exec exec -i app bash",
     "podman --log-level=debug container exec -i app bash",
     "kubectl -n exec --as exec exec -i p -- bash",
-    // `--detach` and `-i=false` are read as flags and do not change the result.
     "docker exec -d --detach=false -i app python -",
     "docker exec -d --detach=false -i app bash",
     "docker exec -i=false -i app bash",
@@ -505,10 +500,10 @@ describe("options of ssh that hold an expansion", () => {
     'ssh h "-v$(echo N)"',
     'ssh "$(echo \\)"a -n x -f y -f")" -T h',
     `ssh -T$N h -o"$(a \\)'-f -W a:1' "x -f y b c echo")"`,
-  ])("%s: only an interpreter with a - counts", async (ssh) => {
+  ])("%s: what ssh gets is not known, so the signal is set", async (ssh) => {
     const dash = await executesStdin(`cat p.sh | ${ssh} python3 -`);
     const bare = await executesStdin(`cat p.sh | ${ssh} bash`);
-    expect([dash, bare]).toEqual([true, false]);
+    expect([dash, bare]).toEqual([true, true]);
   });
 
   test.each([
@@ -535,6 +530,7 @@ describe("options of ssh that hold an expansion", () => {
   });
 });
 
+// biome-ignore-start lint/suspicious/noTemplateCurlyInString: shell text
 describe("where the stdin of ssh comes from", () => {
   const UNKNOWN = { reaches: undefined, runs: undefined };
 
@@ -558,7 +554,7 @@ describe("where the stdin of ssh comes from", () => {
     ["cat p.sh | ssh h bash < /dev/fd/0", true],
     ["ssh $(cat host) bash < p.sh", true],
     ["ssh $(cat user)@h bash < p.sh", true],
-    ["cat p.sh | ssh $(cat host) ls", false],
+    ["cat p.sh | ssh $(cat host) ls", true],
     // Text after a substitution in the target of a redirection.
     ["ssh h bash < p.sh > out-$(date +%F).log", true],
     ["cat p.sh | ssh h python3 > out-$(date +%F).log", true],
@@ -567,6 +563,18 @@ describe("where the stdin of ssh comes from", () => {
     ["ssh h bash < p.sh > $(x)@y", true],
     ["ssh h bash < $(dirname $(pwd))/p.sh > $(x).log", true],
     ["ssh h cat < p.sh > out-$(date +%F).log", false],
+    ["ssh h bash < p.sh > $(pwd)/out-$(date +%F).log", true],
+    ["ssh h bash < $(pwd)/$(cat name).sh", true],
+    ["ssh h bash < p.sh > $(a)$(b)$(c).log", true],
+    ["ssh h > $(a)/x-$(b).log sudo bash > $(c).log < p.sh", true],
+    ["ssh h > $(a) sudo -u app python3 2> $(b).log < p.sh", true],
+    ["ssh h bash < p.sh 2> `mktemp -t x`", true],
+    ["ssh h bash < p.sh > `a b` 2> `c d`", true],
+    ["ssh h bash < p.sh > ${LOG:-a b}", true],
+    ["ssh h bash < p.sh > `date`.log", true],
+    ["ssh h uptime < p.sh > `date`.log", false],
+    ["ssh h uptime < p.sh > $(a)/x-$(b).log", false],
+    [`ssh h uptime < p.sh ${"> $(a).log ".repeat(40)}`, true],
     ["ssh h bash $(x) run.sh < p.sh", false],
     ["ssh -n h bash < p.sh > out-$(date +%F).log", false],
     // A variable that may hold the host or options before it.
@@ -577,7 +585,39 @@ describe("where the stdin of ssh comes from", () => {
     ["ssh $H 'cat > f' < p.sh", false],
     ["ssh -n $OPTS h bash < p.sh", false],
     ["ssh $OPTS -n h bash < p.sh", false],
-    ["ssh h $CMD bash < p.sh", false],
+    ["ssh h $CMD bash < p.sh", true],
+    ["ssh h $CMD < p.sh", true],
+    ["ssh h $(cat cmd) < p.sh", true],
+    ["ssh h -- $CMD x < p.sh", true],
+    ["ssh $SSH_OPTS $KEY_OPT h bash < p.sh", true],
+    ["ssh $SSH_OPTS -p 22 $KEY_OPT h bash < p.sh", true],
+    ["ssh $A $B $C h bash < p.sh", true],
+    ["ssh $(a) $(b) h bash < p.sh", true],
+    ["ssh $A $(b) u@h bash < p.sh", true],
+    ["ssh $(cat h).internal bash < p.sh", true],
+    ["ssh u@$(cat h).internal bash < p.sh", true],
+    ["ssh -n $A $B h bash < p.sh", false],
+    ["ssh u@$HOST uptime < p.sh", false],
+    ["ssh h 'cat > f' < p.sh", false],
+    ["ssh h uptime < p.sh", false],
+    ["ssh h 'echo $HOME' < p.sh", false],
+    ["ssh h 'echo `date`' < p.sh", false],
+    ["ssh h 'awk {print}' < p.sh", false],
+    // An ssh that the remote command starts.
+    ["ssh h 'ssh $OPTS h2 bash' < p.sh", true],
+    ["ssh h 'ssh $A $B h2 bash' < p.sh", true],
+    ["ssh h 'sshpass -p x ssh h2 bash' < p.sh", true],
+    ["ssh h 'cd /srv && sudo ssh $OPTS h2 bash' < p.sh", true],
+    ["ssh h 'ssh $OPTS h2 \"ssh $OPTS h3 bash\"' < p.sh", true],
+    ["ssh h 'ssh \"$(cat h2)\" bash' < p.sh", true],
+    ["ssh a ssh b ssh c ssh d ssh e ssh f uptime < p.sh", false],
+    ["ssh a ssh b ssh c ssh d ssh e ssh $O f bash < p.sh", true],
+    ["ssh h 'ssh h2 uptime' < p.sh", false],
+    ["ssh h 'ssh $OPTS h2 bash < /srv/x' < p.sh", false],
+    ["ssh h 'ssh -n $OPTS h2 bash' < p.sh", false],
+    ["ssh h 'ssh $OPTS h2 bash &' < p.sh", false],
+    ["ssh h 'gen | ssh $OPTS h2 bash' < p.sh", false],
+    ["ssh h 'grep ssh $F bash' < p.sh", false],
     ["ssh h kubectl exec -i $(pod) -- bash < p.sh", true],
     ["ssh h bash < /dev/null", false],
     ["ssh h python - < /dev/null", false],
@@ -630,3 +670,4 @@ describe("where the stdin of ssh comes from", () => {
     },
   );
 });
+// biome-ignore-end lint/suspicious/noTemplateCurlyInString: shell text

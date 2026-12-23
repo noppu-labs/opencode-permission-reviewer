@@ -1,9 +1,9 @@
-// Puts double quotes around the unquoted `$(…)` of a command, so that the lexer keeps each in its word instead of ending the command there.
+// Rewrites the `$(…)` of a command so that the lexer reads the text around them as the shell does: an unquoted one gets quotes, to stay in its word, and a quoted one can be emptied.
 
 import { substitutionBodyEnd } from "../shell/shell-substitution-end.ts";
 
-/** Text that is copied as it is: an escape, a quoted string, a backtick
- *  substitution, and a comment. */
+/** Text that is copied as it is: an escape, a single-quoted or `$'...'` string,
+ *  a backtick substitution, and a comment. */
 const LITERAL =
   /\\[\s\S]|\$'(?:\\[\s\S]|[^'\\])*'|'[^']*'|`(?:\\[\s\S]|[^`\\])*`|(?<![^\s;|&()])#[^\n]*/y;
 /** The same inside double quotes, where only a backslash and a backtick
@@ -12,6 +12,23 @@ const QUOTED_LITERAL = /\\[\s\S]|`(?:\\[\s\S]|[^`\\])*`/y;
 
 /** Nothing changes from a substitution that is not closed. */
 export function quoteSubstitutions(command: string): string {
+  const { text, rest } = rewritten(command, (body, inDouble) =>
+    inDouble ? body : `"${body}"`,
+  );
+  return text + rest;
+}
+
+/** `command` with each `$(…)` in double quotes emptied. The lexer ends the
+ *  outer quotes at a quote inside one, and then takes its text for commands. */
+export function emptyQuotedSubstitutions(command: string): string {
+  return rewritten(command, (body, inDouble) => (inDouble ? "$()" : body)).text;
+}
+
+/** `rest` starts at a substitution that is not closed. */
+function rewritten(
+  command: string,
+  rewrite: (body: string, inDouble: boolean) => string,
+): { text: string; rest: string } {
   let text = "";
   let inDouble = false;
   let index = 0;
@@ -19,8 +36,7 @@ export function quoteSubstitutions(command: string): string {
     if (command.startsWith("$(", index)) {
       const end = substitutionBodyEnd(command, index + 2, "command") + 1;
       if (end > command.length) break;
-      const body = command.slice(index, end);
-      text += inDouble ? body : `"${body}"`;
+      text += rewrite(command.slice(index, end), inDouble);
       index = end;
       continue;
     }
@@ -29,7 +45,7 @@ export function quoteSubstitutions(command: string): string {
     text += copied;
     index += copied.length;
   }
-  return text + command.slice(index);
+  return { text, rest: command.slice(index) };
 }
 
 function literalAt(command: string, index: number, inDouble: boolean): string {

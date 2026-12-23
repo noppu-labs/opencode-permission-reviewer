@@ -1,5 +1,6 @@
 // Whether an ssh hands its stdin to the far side, and whether the remote command there runs it as code.
 
+import { basename } from "node:path";
 import {
   newWalked,
   type Walked,
@@ -10,11 +11,18 @@ import { withScanBudget } from "../capability/heredoc/heredoc-scan-budget.ts";
 import { separatePlaceholders } from "../capability/heredoc/heredoc-scripts.ts";
 import { COMPOUND_STARTS } from "../shell/command-header.ts";
 import { lexSegmentsBounded, newAnalysisBudget } from "../shell/shell-lexer.ts";
+import { normalizeShellRedirections } from "../shell/shell-redirections.ts";
 import { isSubstitutionSegment } from "../shell/shell-substitution-lex.ts";
 import type { ShellSegment } from "../shell/shell-token.ts";
 import { quoteSubstitutions } from "./quoted-substitutions.ts";
+import { EXPANSION, endsExpansion, mayBeSplit } from "./ssh-expansions.ts";
 import { isSshCommand, stdinRoute } from "./ssh-stdin-options.ts";
-import { passesStdin, runsStdin, segmentReader } from "./ssh-stdin-reader.ts";
+import {
+  keepsStdin,
+  passesStdin,
+  runsStdin,
+  segmentReader,
+} from "./ssh-stdin-reader.ts";
 import { LITERAL_SSH_READING, readSshArguments } from "./ssh-value-options.ts";
 
 /** `reaches`: ssh sends its stdin to the far side. `undefined` when it is not
@@ -27,15 +35,18 @@ export type SshStdinUse =
   | { reaches: false; runs: false }
   | { reaches: undefined; runs: undefined };
 
-const VARIABLE = /^\$(?:\w+|\{\w+\})$/;
+/** How many ssh calls inside one another are read for expansions. Each level is
+ *  lexed up to twice. */
+const MAX_NESTED = 3;
 
-/** A variable in the place of the destination may hold options, and the next
- *  word is the destination then. One that has a space is not. */
+/** An expansion in the place of the destination may hold options, and then the
+ *  next word is the destination. A next word with a space is a command. */
 export function sshStdinUse(
   words: readonly string[],
   sshIndex: number,
+  depth = 0,
 ): SshStdinUse {
-  const use = readStdinUse(words, sshIndex);
+  const use = readStdinUse(words, sshIndex, depth);
   if (use.reaches !== true || use.runs) return use;
   const { destination = words.length } = readSshArguments(
     words,
@@ -43,15 +54,20 @@ export function sshStdinUse(
     LITERAL_SSH_READING,
   );
   const next = words[destination + 1] ?? " ";
-  if (!VARIABLE.test(words[destination] ?? "") || /\s/.test(next)) return use;
+  if (!EXPANSION.test(words[destination] ?? "") || /\s/.test(next)) return use;
   const other = readStdinUse(
     words.filter((_, at) => at !== destination),
     sshIndex,
+    depth,
   );
   return other.runs ? other : use;
 }
 
-function readStdinUse(words: readonly string[], sshIndex: number): SshStdinUse {
+function readStdinUse(
+  words: readonly string[],
+  sshIndex: number,
+  depth: number,
+): SshStdinUse {
   if (!isSshCommand(words, sshIndex))
     return { reaches: undefined, runs: undefined };
   const start = sshIndex + 1;
@@ -60,27 +76,27 @@ function readStdinUse(words: readonly string[], sshIndex: number): SshStdinUse {
     start,
     LITERAL_SSH_READING,
   );
-  if (words.slice(start, remoteCommand).some(mayBeSplit))
-    return { reaches: true, runs: undefined };
+  if (
+    words.slice(start, remoteCommand).some(mayBeSplit) ||
+    words.slice(remoteCommand).some(endsExpansion)
+  )
+    return { reaches: true, runs: true };
   const route = stdinRoute(words, start);
   if (route === "nowhere") return { reaches: false, runs: false };
   if (route === "address") return { reaches: true, runs: undefined };
+  if (EXPANSION.test(words[remoteCommand] ?? ""))
+    return { reaches: true, runs: true };
   const remote = words.slice(remoteCommand).join(" ");
-  return { reaches: true, runs: remoteRunsStdin(remote) };
-}
-
-/** Whether an expansion in `word` may go on in the next words, which are then
- *  no options. Quotes and escapes are gone from the words, so where it ends
- *  is not known: a bracket that seems to close it may be a quoted one. Only
- *  `$NAME` and `${NAME}` are sure to be whole. */
-function mayBeSplit(word: string): boolean {
-  return /`|\$[[(]|\$\{(?!\w+\})/.test(word);
+  return { reaches: true, runs: remoteRunsStdin(remote, depth) };
 }
 
 /** An empty command starts a login shell, which runs its stdin. A command
  *  string that holds more than one command (`sh -c 'a; b'`) is not looked
  *  into, and one too long to analyze in full gives `undefined`. */
-function remoteRunsStdin(remoteCommand: string): true | undefined {
+function remoteRunsStdin(
+  remoteCommand: string,
+  depth: number,
+): true | undefined {
   if (remoteCommand.trim() === "") return true;
   return withScanBudget(remoteCommand.length, () => {
     const { sanitizedCommand } = extractHeredocs(remoteCommand);
@@ -90,7 +106,7 @@ function remoteRunsStdin(remoteCommand: string): true | undefined {
     if (lex.truncated) return;
     const walked = newWalked();
     if (walkSegments(lex.segments, newAnalysisBudget(), walked)) return;
-    return someCommandRunsStdin(walked);
+    return someCommandRunsStdin(walked, depth);
   });
 }
 
@@ -103,10 +119,10 @@ interface StdinFlow {
   innerPassedOn: boolean;
 }
 
-function someCommandRunsStdin({
-  parts,
-  segmentHeads,
-}: Walked): true | undefined {
+function someCommandRunsStdin(
+  { parts, segmentHeads }: Walked,
+  depth: number,
+): true | undefined {
   const flow: StdinFlow = {
     passedOn: false,
     hostReads: false,
@@ -119,6 +135,7 @@ function someCommandRunsStdin({
     // What a group reads is not followed: once another command feeds one,
     // nothing after it counts.
     if (!reads && isPiped(segment) && opensGroup(segment)) return;
+    if (reads && nestedSshRuns(segment, depth)) return true;
     const reader = reads
       ? segmentReader(part, segmentHeads[index] ?? [])
       : undefined;
@@ -126,6 +143,21 @@ function someCommandRunsStdin({
     noteFlow(flow, inner, reads, passesStdin(reader));
   }
   return;
+}
+
+/** Whether `segment` is an ssh whose far side may run the stdin it is given. */
+function nestedSshRuns(
+  { tokens, endedBy }: ShellSegment,
+  depth: number,
+): boolean {
+  const { tokens: words, redirections } = normalizeShellRedirections(tokens);
+  const values = words.map(({ value }) => value);
+  const sshIndex = values.findIndex((value) => basename(value) === "ssh");
+  if (sshIndex < 0 || endedBy === "&" || !keepsStdin(redirections))
+    return false;
+  return depth < MAX_NESTED
+    ? sshStdinUse(values, sshIndex, depth + 1).runs === true
+    : values.some((value) => /[$`]/.test(value));
 }
 
 function noteFlow(

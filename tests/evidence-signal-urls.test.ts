@@ -1,0 +1,121 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { analyzeScriptContent } from "../src/modules/evidence/files/evidence-signals.ts";
+import { enrichLocalScriptEvidence } from "../src/modules/evidence/local-script/local-script-evidence.ts";
+import { enrichSshEvidence } from "../src/modules/evidence/ssh/ssh-evidence.ts";
+import { evidenceJson } from "../src/utils/evidence-json.ts";
+import { request } from "./helpers.ts";
+
+const joined = (...parts: string[]): string => parts.join("");
+const LETTERS = joined("aB1cD2eF3gH4", "iJ5kL6mN7oP8");
+const SPECIAL = ["^", '"', "|", "`", "{", "}", "\\", "'", "<", ">", "$", "%"];
+/** A synthetic value with `mark` in it, in two parts. */
+const values = SPECIAL.map((mark) => ({
+  mark,
+  value: joined("Zq8Wv3Kx7Jp2", mark, "Lm9Rt5Yb1Nc4"),
+}));
+
+/** `VALUE` stands for the synthetic value. */
+const FORMS: Array<[string, string]> = [
+  ["a password in a URL", "curl https://deploy:VALUE@h.test/x"],
+  ["a user in a URL", "curl http://VALUE@h.test/x"],
+  ["the same in quotes", 'git clone "https://ci:VALUE@h.test/r.git"'],
+  ["a query token", "curl https://h.test/x?token=VALUE"],
+  ["a later query key", 'curl "https://h.test/x?a=1&api_key=VALUE"'],
+  ["an assigned URL", "API_TOKEN=https://h.test/VALUE"],
+  ["a password that is a URL", "password: https://h.test/VALUE"],
+];
+const KEYS = [
+  joined("AK", "IA", "Q1W2E3R4T5Y6U7I8"),
+  joined("gl", "pat-", LETTERS),
+  joined("xo", "xb-", LETTERS),
+  joined("AI", "za", LETTERS, LETTERS).slice(0, 39),
+];
+
+let directory = "";
+
+beforeAll(async () => {
+  directory = await realpath(await mkdtemp(join(tmpdir(), "signal-urls-")));
+});
+
+afterAll(async () => {
+  await rm(directory, { recursive: true });
+});
+
+/** The evidence of a script that is redirected, piped and run here. */
+async function evidenceOf(content: string): Promise<string[]> {
+  await writeFile(join(directory, "u.sh"), content);
+  const of = (command: string): ReturnType<typeof request> =>
+    request({ patterns: [command], metadata: { command } });
+  const ssh = async (command: string, max = 24_000): Promise<string> =>
+    (await enrichSshEvidence(of(command), directory, directory, max)).text;
+  const local = await enrichLocalScriptEvidence(
+    of("bash u.sh"),
+    directory,
+    directory,
+    24_000,
+  );
+  return [
+    await ssh("ssh h bash < u.sh"),
+    await ssh("ssh h bash < u.sh", 1500),
+    await ssh("cat u.sh | ssh h bash"),
+    local.text,
+  ];
+}
+
+/** The runs of 6 characters of `value` that are in `text` and not in what the
+ *  evidence shows of `content`. */
+function runsShown(value: string, content: string, text: string): string[] {
+  const shown = evidenceJson(content);
+  return Array.from({ length: value.length - 5 }, (_, at) =>
+    value.slice(at, at + 6),
+  ).filter((run) => text.includes(run) && !shown.includes(run));
+}
+
+describe("the URLs in the signals of a script", () => {
+  test.each(FORMS)(
+    "%s keeps no part that the content redacts",
+    async (_name, form) => {
+      for (const { mark, value } of values) {
+        const content = `set -e\n${form.replace("VALUE", () => value)}\n${"echo hello world\n".repeat(100)}`;
+        for (const [at, text] of (await evidenceOf(content)).entries())
+          expect([mark, at, runsShown(value, content, text)]).toEqual([
+            mark,
+            at,
+            [],
+          ]);
+      }
+    },
+  );
+
+  test("nor does one with a key in it", async () => {
+    for (const key of KEYS) {
+      const content = `curl https://h.test/${key}/x\n`;
+      for (const text of await evidenceOf(content))
+        expect(text).not.toContain(key.slice(4, 12));
+    }
+  });
+
+  test("the host stays, with the mark of the redaction", () => {
+    const { outboundUrls } = analyzeScriptContent(
+      `curl https://ci:${LETTERS}^x@h.test/a\ncurl https://i.test/?token=${LETTERS}`,
+    );
+    expect(outboundUrls).toEqual([
+      "https://[REDACTED:userinfo]@h.test/a",
+      "https://i.test/?token=[REDACTED:credential]",
+    ]);
+  });
+
+  test("other URLs stay as they are written", () => {
+    const urls = [
+      "https://a.test",
+      "http://b.test:8080/x?q=1&r=[2]#top",
+      "https://c.test/(d)/e;f=$G",
+      "https://d.test/%7Eu/*",
+    ];
+    const content = `curl ${urls[0]}\n\tget("${urls[1]}")\\\n"${urls[2]}" \u00e9 <${urls[3]}>\n`;
+    expect(analyzeScriptContent(content).outboundUrls).toEqual(urls);
+  });
+});

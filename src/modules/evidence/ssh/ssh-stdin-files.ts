@@ -1,4 +1,4 @@
-// The files that may reach the stdin of the ssh calls of one request, each read once.
+// The files that may reach the stdin of the ssh calls of one request, each path read once: a relative one as resolved, an absolute one as written.
 
 import { isAbsolute, resolve } from "node:path";
 import {

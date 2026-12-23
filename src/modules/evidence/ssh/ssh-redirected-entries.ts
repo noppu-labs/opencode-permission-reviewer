@@ -1,12 +1,13 @@
 // How the evidence lists what is redirected into the ssh calls: marks in the records, a note, and one entry for each source.
 
+import type { ScriptHints } from "../files/evidence-signals.ts";
 import { recordOf, type SshCallEvidence } from "./ssh-call-evidence.ts";
 import type { StdinEvidence } from "./ssh-stdin-source.ts";
 
 export type RedirectedEntry = StdinEvidence & {
   kind: "ssh-redirected-stdin";
   call: number;
-  stdinSignals?: Record<string, unknown>;
+  stdinSignals?: ScriptHints & { outboundUrls?: string[] };
 };
 
 /** Stands between the records and the redirected sources. The redaction of a
@@ -37,8 +38,8 @@ export function noteFor(calls: readonly SshCallEvidence[]): {
   };
 }
 
-/** The record of a call, with its number and that of its redirections when it
- *  has any. */
+/** The record of a call, with its number and the number of its redirections
+ *  other than text, when it has any. */
 export function markedRecordOf(call: SshCallEvidence): Record<string, unknown> {
   const redirections = call.stdinFrom.filter(
     ({ kind }) => kind !== "text",

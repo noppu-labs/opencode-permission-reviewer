@@ -228,7 +228,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/shell/shell-pair-text.ts":
     "30c850d6ac27dea8955cb5ac31e1539fd32d1400",
   "src/modules/analysis/ssh/ssh-value-options.ts":
-    "3967b7647903a84ff5381f23dc8eaeffc3d3f4f1",
+    "3a0351e20646266283e13b3dbcb67203a0ecc7ea",
   "src/modules/analysis/walk/watch-command.ts":
     "5091cdd9eefd7b2a5a5256f74dcc1220ca7c0959",
   "src/modules/analysis/capability/heredoc/heredoc-extractor.ts":
@@ -342,7 +342,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/heredoc/heredoc-string-bodies.ts":
     "d9f59e88cb2e70259a7a819c603943c66dd190ab",
   "src/modules/analysis/walk/command-segments.ts":
-    "fbeb337100658bf24c7927152d57e3196e7c2064",
+    "7be01ae549c25be85d45e7fa85030ceb50d35b66",
   "src/modules/analysis/shell/shell-substitution-arithmetic.ts":
     "c999a306376d875de0baac214c79edcd844602de",
   "src/modules/analysis/shell/shell-substitution-expansion.ts":

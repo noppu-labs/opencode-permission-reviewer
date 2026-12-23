@@ -1,4 +1,4 @@
-// Which commands are lines of a heredoc that may run on another machine, in a container or in another directory.
+// Which commands of a text are known to run in the local shell. Others may run on another machine, in a container or in another directory.
 
 import { extractHeredocs } from "../capability/heredoc/heredoc-extractor.ts";
 import { withScanBudget } from "../capability/heredoc/heredoc-scan-budget.ts";
@@ -14,25 +14,30 @@ import {
   type DirectorySegment,
   directorySegment,
 } from "../walk/command-segments.ts";
+import { emptyQuotedSubstitutions } from "./quoted-substitutions.ts";
 
 /** The segments of one command, with those of the substitutions in it. */
 export type CommandLine = readonly (Pick<CommandSegment, "tokens"> &
   Pick<DirectorySegment, "stdinFrom">)[];
 
-/** Bodies inside one another that are looked into. */
+/** How many levels of heredoc bodies inside one another are followed. */
 const MAX_DEPTH = 8;
 const LOCAL_SHELL = /^(?:\/\S*\/)?(?:ba|z|da|k)?sh$/;
 /** Without `-c`, `-o` and `-O`, which take a value. */
 const PLAIN_OPTION = /^-(?:-[a-z-]+|(?![A-Za-z]*[Oco])[A-Za-z]+)$/;
 const HEREDOC_ON_STDIN = /^0*<<-?$/;
+/** A function with the name of a shell, or any alias. */
+const OTHER_SHELL =
+  /\balias\b|\bfunction\s+(?:\S*\/)?(?:ba|z|da|k)?sh\b|\b(?:ba|z|da|k)?sh\s*\(\s*\)/;
+const MARKER = "<HEREDOC:";
 
-/** Tells whether a command of `command` may run elsewhere: it is a line of a
- *  heredoc that no plain local shell reads. A line that is also written where
- *  it runs here is not one of them. */
+/** Tells whether a command of `command` may run elsewhere: it is not known to
+ *  run in the local shell or in a plain shell that reads it from a heredoc. A
+ *  line that is also written where it runs here is not one of them. */
 export function linesElsewhere(
   command: string,
 ): (line: CommandLine) => boolean {
-  if (!command.includes("<<")) return () => false;
+  if (command.includes(MARKER)) return () => true;
   const local = new Map<string, string>();
   withScanBudget(command.length, () => addLocal(command, local, 0));
   const keys = [...local.values()].join("");
@@ -49,16 +54,36 @@ function addLocal(
 ): void {
   if (local.has(text) || depth > MAX_DEPTH) return;
   const { sanitizedCommand, scripts, bodyCommands } = extractHeredocs(text);
-  const segments = lexSegments(separatePlaceholders(sanitizedCommand), {
+  const readable = emptyQuotedSubstitutions(
+    separatePlaceholders(sanitizedCommand),
+  );
+  const segments = lexSegments(readable, {
     tokensRemaining: Number.POSITIVE_INFINITY,
     substitutions: "skip",
   });
-  local.set(text, keyOf(segments.map(directorySegment)));
-  const read = segments
-    .flatMap(readByLocalShell)
-    .flatMap((body) => scripts.get(body) ?? []);
+  const line = segments.map(directorySegment);
+  const misread =
+    line.length > 1 &&
+    (holdsUnreadHeredoc(readable) ||
+      line.some(({ splitExpansion }) => splitExpansion));
+  local.set(text, misread ? "" : keyOf(line));
+  if (misread) return;
+  const read = OTHER_SHELL.test(text)
+    ? []
+    : segments
+        .flatMap(readByLocalShell)
+        .flatMap((body) => scripts.get(body) ?? []);
   for (const inner of [...bodyCommands, ...read])
     addLocal(inner, local, depth + 1);
+}
+
+/** Whether a `<<` in `readable` has lines after it and no marker, so that a
+ *  body may be among those lines. */
+function holdsUnreadHeredoc(readable: string): boolean {
+  if (!readable.includes("\n")) return false;
+  const joined = readable.replaceAll("\\\n", "");
+  const operators = joined.match(/(?<!<)<<(?!<)/g)?.length ?? 0;
+  return operators >= joined.split(MARKER).length;
 }
 
 /** The heredocs on the stdin of `segment` when it is a plain local shell. One
@@ -77,10 +102,13 @@ function readByLocalShell(segment: ShellSegment): string[] {
 }
 
 /** One line for each segment, so that the key of a command is found in the
- *  key of the text that holds it. */
+ *  key of the text that holds it. A word counts up to its `$(`, since those
+ *  in quotes are emptied in that text. */
 function keyOf(line: CommandLine): string {
   const keys = line.map(({ tokens, stdinFrom }) =>
-    JSON.stringify([tokens, stdinFrom]),
+    JSON.stringify([tokens, stdinFrom], (_key, value: unknown) =>
+      typeof value === "string" ? value.replace(/\$\([\s\S]*/, "$(") : value,
+    ),
   );
   return `\n${keys.join("\n")}\n`;
 }

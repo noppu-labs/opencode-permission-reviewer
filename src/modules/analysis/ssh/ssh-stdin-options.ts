@@ -13,7 +13,8 @@ import {
 /** `-n` and `-f` read nothing from stdin, `-N` runs nothing on the far side,
  *  and `-G` and `-V` print and exit. */
 const NO_STDIN_FLAGS = /[nfNGV]/;
-/** `-O` and `-Q` ask ssh itself. */
+/** `-O` talks to the control master and `-Q` lists algorithms: neither opens a
+ *  session. */
 const NO_SESSION_OPTIONS: ReadonlySet<string> = new Set(["-O", "-Q"]);
 
 /** Wrappers whose command may not get the stdin they were given. */

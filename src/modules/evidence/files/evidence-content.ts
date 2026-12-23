@@ -13,8 +13,6 @@ const OPEN_QUOTED_VALUE =
 
 const SENSITIVE_REASON = "possible literal credential or private key";
 
-/** Whether the file was blocked because its content may hold a credential or a
- *  private key. */
 export function isSensitiveContent({ status, reason }: FileEvidence): boolean {
   return status === "blocked" && reason === SENSITIVE_REASON;
 }

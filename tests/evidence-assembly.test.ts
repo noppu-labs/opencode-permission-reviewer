@@ -74,7 +74,7 @@ describe("assembleEvidence", () => {
           {
             kind: "ssh",
             text: "",
-            audit: [{ destination: "h", stdinStatus: "absent" }],
+            audit: [{ destination: "h", stdinStatus: "unavailable" }],
           },
         ],
         [
@@ -131,7 +131,7 @@ describe("assembleEvidence", () => {
     );
     expect(envelope.enrichment).toBe("GIT\n\nLOCAL");
     expect(envelope.sshAudit).toEqual([
-      { destination: "h", stdinStatus: "absent" },
+      { destination: "h", stdinStatus: "unavailable" },
     ]);
     expect(envelope.preflightDenial).toBe("first");
     expect(envelope.actionPurpose).toEqual({

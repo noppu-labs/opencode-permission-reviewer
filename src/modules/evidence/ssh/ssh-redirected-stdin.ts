@@ -20,8 +20,7 @@ import type { StdinEvidence, UnresolvedStdin } from "./ssh-stdin-source.ts";
 const MAX_SOURCES = 64;
 /** Less than any source takes: with no more room than this, none is read. */
 const MIN_SOURCE_CHARS = 100;
-const ELSEWHERE =
-  "the redirected file is on a heredoc line that may run elsewhere";
+const ELSEWHERE = "the line with this redirection may run elsewhere";
 const UNNAMED: UnresolvedStdin = {
   status: "unresolved",
   reason: "the redirection into ssh does not name a file",
@@ -68,7 +67,6 @@ export async function addRedirected(
   return recordNotShown(pending.slice(shown));
 }
 
-/** Notes the number on the first call that has one of `rest`. */
 function recordNotShown(rest: readonly CallSource[]): number {
   const [first] = rest;
   if (first === undefined) return 0;
