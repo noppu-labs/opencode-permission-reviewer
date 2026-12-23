@@ -93,6 +93,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   package script is left unresolved. So do npm's directory and workspace options written with one
   dash, such as `npm -prefix app`, and `-C` or `-w` run together with other flags, such as `-sC app`.
   Options after `npm run --` belong to the script and no longer count.
+- `git restore`, `git checkout`, `git rm`, `git mv` and `patch` commands that reach a protected config
+  file outside the project through a directory change, `git -C` or `patch -d`
+  (`cd ~ && git restore AGENTS.md`) now go to you, as `rm` and `cp` do. A command that names the file
+  by its own path, such as `git restore ~/AGENTS.md`, already did. A protected file name also goes to
+  you when the command does not show which directory it is in, or when it is written from the top of
+  the work tree (`:/AGENTS.md`), even inside a project.
 
 ## [3.11.0] - 2026-12-22
 

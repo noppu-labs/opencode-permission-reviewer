@@ -109,7 +109,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-entries.ts":
     "a0487917859573a190eddc001577d41bc45e9e60",
   "src/modules/review/services/protected-config-writes.ts":
-    "296db8bd99912c3c60f86e33b8f0f57bfd317bcb",
+    "93dcdaa5dd06302d8d6ed617943ff04a4f1bfea1",
   "src/modules/review/services/protected-config-plain-reach.ts":
     "fb226447fadcb2f2319df15eb7267f2628108d7a",
   "src/modules/analysis/brake/emergency-brake.ts":
@@ -165,7 +165,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/command-parser.ts":
     "c90adf9f69a01fdc3718f7bd4928698b6ed0a6a3",
   "src/modules/analysis/capability/bash-analyzer.ts":
-    "272d70b15e3c8ce98911bd8680aafadff9e35d2e",
+    "f54033b0e04e2acbdbac7c1b7000809807406dcf",
   "src/modules/analysis/capability/bash-command-tables.ts":
     "a3595f6467e299051ed9aa7bca26e3a19aee691a",
   "src/modules/analysis/capability/bash-facts.ts":
@@ -254,7 +254,7 @@ export const PINNED_BLOBS = {
   "src/modules/reviewer/services/system-one-results.ts":
     "5b83675ff9e26453bbd32633bb9c27b58e108315",
   "src/modules/analysis/capability/capability-facts.ts":
-    "b8ec6a414a9a18cbbc9babc674a414212d389cbd",
+    "9c6c75ee6bd37bfe90daa966b3b6c647bb118392",
   "src/modules/analysis/capability/capability-report.ts":
     "af5c6ddf1ee9e541ec9a83f60805f6d5514d4c81",
   "src/modules/analysis/capability/segment-heads.ts":
@@ -264,11 +264,11 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/sensitive-path-reads.ts":
     "ce931101b619252f9373ef1af89e0a00f1e51cdc",
   "src/modules/analysis/capability/effective-command-classifiers.ts":
-    "fb10e3a87aa44886be7dd595d8cea2db1156b559",
+    "533d3a894844fa98cccaf0ef718a63e275d64bc3",
   "src/modules/analysis/capability/executable-recognition.ts":
     "93424a543900b294eaa396430b200fd10661342b",
   "src/modules/analysis/capability/execution-classifiers.ts":
-    "a7f12f9e8b454e6160e4e2be178155ad33cb2d22",
+    "51b2ee3577124f4a2d10b4191086346f6b3a0cc2",
   "src/modules/analysis/capability/file-effect-classifiers.ts":
     "1dd870d27834f39c1375af51b70add602c438f22",
   "src/modules/analysis/capability/network-classifiers.ts":
