@@ -169,10 +169,10 @@ export function noModelReason(
   const entries = config.configDegraded ?? [];
   const unusable = entries.find(isUnusableFileEntry);
   if (unusable !== undefined)
-    return `${unusable}. Fix the global config file, and restart OpenCode if it started with a problem in it.`;
+    return `${unusable}. Fix the global config file; ${RESTART_IF_STILL_OFF}.`;
   const invalid = entries.find(isInvalidModelEntry);
   if (invalid !== undefined)
-    return `${invalid}. Set model to a provider/model ID in the trusted config, and restart OpenCode if it started with a problem in it.`;
+    return `${invalid}. Set model to a provider/model ID in the trusted config; ${RESTART_IF_STILL_OFF}.`;
   const restart = entries.find(isRestartWithoutModel);
   return restart === undefined
     ? undefined

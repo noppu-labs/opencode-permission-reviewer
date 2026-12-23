@@ -1,16 +1,18 @@
 import { isDeepStrictEqual } from "node:util";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { isLiveKey } from "../models/live-keys.ts";
-import type { ConfigLayer } from "./layer-read.ts";
 import type { StartupSubject } from "./startup-reasons.ts";
 import { type LayerRead, readOf, type WatchedLayer } from "./watched-layers.ts";
 
-/** The values that apply when OpenCode restarts: all but the live ones, the
- *  emergency brake, which has its own live source, and the derived warnings. */
-function startupValuesOf(config: ReviewerConfig): object {
-  const { emergencyBrake: _brake, configWarnings: _warnings, ...rest } = config;
+/** The values of a config or of a file's content that apply when OpenCode
+ *  restarts: all but the live ones, the emergency brake, which has its own live
+ *  source, and the derived warnings. */
+function startupValuesOf(values: object): object {
   return Object.fromEntries(
-    Object.entries(rest).filter(([key]) => !isLiveKey(key)),
+    Object.entries(values).filter(
+      ([key]) =>
+        !isLiveKey(key) && key !== "emergencyBrake" && key !== "configWarnings",
+    ),
   );
 }
 
@@ -43,27 +45,33 @@ type SettledSubjects = (
 ) => StartupSubject[];
 
 /** The subjects that need no restart after a reload; `loaded` is undefined when
- *  the load threw. While the project file is lost, what was settled with it
- *  stays settled for as long as the global file holds the same. */
+ *  the load threw. While the project file is lost, a subject that was settled
+ *  with it stays settled when the global file gives the same startup values. */
 export function createSettledSubjects(
   running: () => ReviewerConfig,
 ): SettledSubjects {
-  let project: ConfigLayer["raw"] | undefined;
-  let compared: { files: unknown[]; settled: StartupSubject[] } | undefined;
+  let project: object = {};
+  /** The startup values in both files when each subject was last settled. */
+  const settledWith = new Map<StartupSubject, object[]>();
   return (
     loaded: ReviewerConfig | undefined,
     reads: readonly LayerRead[],
     lost: readonly WatchedLayer[],
   ): StartupSubject[] => {
     const projectLost = lost.some(({ label }) => label === "project");
-    if (!projectLost) project = readOf("project", reads)?.raw;
+    if (!projectLost)
+      project = startupValuesOf(readOf("project", reads)?.raw ?? {});
     const global = readOf("global", reads);
     if (loaded === undefined || global?.status !== "ok") return [];
-    const files = [global.raw, project];
+    const files = [startupValuesOf(global.raw), project];
     const settled = alreadyLoaded(loaded, running());
-    if (!projectLost) compared = { files, settled };
-    else if (compared && isDeepStrictEqual(files, compared.files))
-      settled.push(...compared.settled);
-    return settled;
+    if (!projectLost) {
+      for (const name of settled) settledWith.set(name, files);
+      return settled;
+    }
+    const kept = [...settledWith.keys()].filter((name) =>
+      isDeepStrictEqual(settledWith.get(name), files),
+    );
+    return [...settled, ...kept];
   };
 }

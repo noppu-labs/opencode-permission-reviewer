@@ -399,8 +399,8 @@ own timeout. V1 loads everything at startup.
   startup, OpenCode runs on defaults: after you fix or delete it, no model reviews until you restart
   OpenCode. A readable file needs no restart while every startup value is the one OpenCode loaded.
   Startup values in the project file count as well. If the project file is then broken or deleted,
-  that alone does not bring the restart back: reviews go on, without automatic approval, for as long as
-  the global file holds the same.
+  that alone does not bring the restart back: reviews go on, without automatic approval, as long as the
+  startup values in the global file stay the same.
 - After a startup with one of these problems, a later edit can bring the restart back: one that gives
   the setting a value that is not loaded, or, if the file was unusable, one that changes any startup
   value in the global or project file.
@@ -433,9 +433,10 @@ marks the run as degraded:
 
 - A malformed or unreadable global config. No model reviews a request then, as with an invalid `model`
   below. If the file was already broken at startup, an `escalationMode: "deny"` in it is not in force,
-  so requests go to you. A running V2 session that meets this after an edit keeps its last good live
-  settings (see [Live reload](#live-reload-v2)) and stays degraded until the file is fixed. V1 reads
-  the file at startup only, so a later edit has no effect until you restart OpenCode.
+  so requests go to you unless another source sets it. A running V2 session that meets this after an
+  edit keeps its last good live settings (see [Live reload](#live-reload-v2)) and stays degraded until
+  the file is fixed. V1 reads the file at startup only, so a later edit has no effect until you restart
+  OpenCode.
 - Trusted `policyRules` dropped by validation, or with an
   [unrecognised key](#declarative-policy-rules).
 - An invalid `model` in the global config or trusted inline options: a value that is not text in

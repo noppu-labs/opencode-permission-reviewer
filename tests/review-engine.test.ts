@@ -290,7 +290,7 @@ describe("evaluateReview", () => {
       loggedPorts([]),
     );
     expect(result.reason).toBe(
-      `No model reviewed this request: ${file}. Fix the global config file, and restart OpenCode if it started with a problem in it.`,
+      `No model reviewed this request: ${file}. Fix the global config file; restart OpenCode if approval stays off after the fix.`,
     );
   });
 
@@ -319,7 +319,7 @@ describe("evaluateReview", () => {
         expect(result).toEqual({
           kind,
           reason:
-            "No model reviewed this request: global config model is invalid and was ignored. Set model to a provider/model ID in the trusted config, and restart OpenCode if it started with a problem in it.",
+            "No model reviewed this request: global config model is invalid and was ignored. Set model to a provider/model ID in the trusted config; restart OpenCode if approval stays off after the fix.",
           decisionSource: "deterministic-policy",
           escalationDisposition: escalationMode,
         });

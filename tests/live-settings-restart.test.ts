@@ -611,6 +611,34 @@ describe.each([
     expect(live.current().configDegraded).toEqual([PROJECT_LOST]);
   });
 
+  test("keeps the model reviewing once a change from before the loss is undone", () => {
+    const live = settledWithProjectRule();
+    write(files.globalPath, '{ "variant": "high" }');
+    expect(live.current().configDegraded).toEqual([FILE_RESTART]);
+    lose();
+    expect(live.current().configDegraded).toEqual([PROJECT_LOST, FILE_RESTART]);
+    write(files.globalPath, "{}");
+    expect(live.current().configDegraded).toEqual([PROJECT_LOST]);
+  });
+
+  test("asks for the restart after an edit of a startup value, not of a live one", () => {
+    const live = settledWithProjectRule();
+    lose();
+    const liveOnly = { debug: true, emergencyBrake: { enabled: false } };
+    write(files.globalPath, JSON.stringify(liveOnly));
+    expect(live.current().configDegraded).toEqual([PROJECT_LOST]);
+    write(files.globalPath, JSON.stringify({ ...liveOnly, audit: true }));
+    expect(live.current().configDegraded).toEqual([PROJECT_LOST, FILE_RESTART]);
+  });
+
+  test("asks for the restart once the global file is deleted as well", () => {
+    const live = settledWithProjectRule();
+    lose();
+    live.current();
+    rmSync(files.globalPath);
+    expect(noModelIn(live)).toContain(FILE_RESTART);
+  });
+
   test("clears once it is back as it was", () => {
     const live = settledWithProjectRule();
     lose();
@@ -628,6 +656,60 @@ describe.each([
     expect(live.current().configDegraded).toEqual([PROJECT_LOST]);
   });
 });
+
+test("a setting changed and settled apart from the others keeps its own contents", () => {
+  write(
+    files.globalPath,
+    JSON.stringify({ policyRules: [{ id: "" }], systemOneProvider: null }),
+  );
+  write(files.projectPath, JSON.stringify({ policyRules: [RULE] }));
+  const live = source();
+  write(files.globalPath, "{}");
+  expect(live.current().configDegraded).toBeUndefined();
+  const provider = { systemOneProvider: { providerID: "gw" } };
+  write(files.globalPath, JSON.stringify(provider));
+  expect(live.current().configDegraded).toEqual([
+    restartFor("systemOneProvider"),
+  ]);
+  rmSync(files.projectPath);
+  expect(live.current().configDegraded).toEqual([
+    PROJECT_LOST,
+    restartFor("systemOneProvider"),
+  ]);
+});
+
+test("a live setting edited in the project file before it was lost changes nothing", () => {
+  const live = settledWithProjectRule();
+  loseGlobal();
+  live.current();
+  write(
+    files.projectPath,
+    JSON.stringify({ policyRules: [RULE], escalationMode: "deny" }),
+  );
+  live.current();
+  rmSync(files.projectPath);
+  live.current();
+  write(files.globalPath, "{}");
+  expect(live.current().configDegraded).toEqual([PROJECT_LOST]);
+});
+
+test.each([
+  ["cannot be loaded", "{}", true],
+  ["is deleted", undefined, false],
+])(
+  "a settled global file that then %s asks for the restart",
+  (_name, text, fails) => {
+    loseGlobal();
+    const { live, failing } = failingSource();
+    write(files.globalPath, "{}");
+    expect(live.current().configDegraded).toBeUndefined();
+    failing.now = fails;
+    if (text === undefined) rmSync(files.globalPath);
+    else write(files.globalPath, text);
+    expect(live.current().configDegraded).toHaveLength(2);
+    expect(live.current().configDegraded).toContain(FILE_RESTART);
+  },
+);
 
 test("a project file edited before it was lost is the one that counts", () => {
   const live = settledWithProjectRule();
