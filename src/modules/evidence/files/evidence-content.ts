@@ -19,7 +19,7 @@ export function isSensitiveContent({ status, reason }: FileEvidence): boolean {
 
 /** `text`, which was cut at its end, without what may be the start of a
  *  credential there: its last word, since no value that is redacted holds a
- *  space, and a quoted value that is still open. */
+ *  space, and an `OPEN_QUOTED_VALUE`, which would block the file if closed. */
 export function withoutOpenEnd(text: string): string {
   let end = text.length;
   while (end > 0 && !/\s/.test(text.charAt(end - 1))) end -= 1;
