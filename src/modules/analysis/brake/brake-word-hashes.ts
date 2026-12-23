@@ -81,18 +81,15 @@ function replaceWordHashes(command: string, signs: string): string {
  *  `)` in a comment counts as one, as the comment's `#` may be quoted text. */
 function takeMark(scan: MarkScan, mark: RegExpExecArray): boolean {
   const { open, close, hash, comment } = mark.groups ?? {};
-  const end = mark.index + mark[0].length;
-  const inComment = mark.index < scan.commentEnd;
-  if (inComment && end <= scan.commentEnd) return close !== undefined;
-  if (!inComment) readCase(scan, mark);
+  if (mark.index < scan.commentEnd) return close !== undefined;
+  readCase(scan, mark);
   if (open !== undefined) scan.inWord.push(goesOnAfter(scan, mark.index));
   const goesOn =
-    !inComment &&
     close !== undefined &&
     mark.index !== scan.patternEnd &&
     (scan.inWord.pop() ?? true);
   if (!goesOn && (hash ?? comment) !== undefined)
-    scan.commentEnd = lineEnd(scan.command, end);
+    scan.commentEnd = lineEnd(scan.command, mark.index + mark[0].length);
   return goesOn;
 }
 

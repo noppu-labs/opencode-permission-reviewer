@@ -53,6 +53,7 @@ const AFTER_SUBSTITUTION = [
   "echo $( (a\\\n#b)\n)#c; CMD",
   "x=$(echo \"$(a)#b$( (echo 'a'))\"b)#; CMD",
   'echo $(a)#"\nb"; CMD',
+  'echo "fix #1" $(true)\\\n#b; CMD',
   "echo $(echo ')')#b; CMD",
   'nix build $(grep -c "foo(" f)#pkg; CMD',
   'nix build $(grep "foo(x)" f)#pkg; CMD',
@@ -115,8 +116,6 @@ const NOT_RUN = [
   "((1))#b; CMD",
   "f()#b; CMD",
   "echo $(f()#b; CMD\n{ a; })",
-  "# see f(x)\\\n#b; CMD",
-  "echo a # see f(x)\\\n# don't\necho 'b; CMD'",
   "f() { a; }\n(f)#b; CMD",
   "case x in x)#b; CMD\nesac",
   "case $x in (a)#b; CMD\nesac",
@@ -204,10 +203,21 @@ const NEAR_QUOTES_OTHER: [row: string, reason: string, actionClass: string][] =
     ],
   ];
 
+/** Rows that are stopped although no shell runs their `CMD`: a comment's `#`
+ *  may be quoted text, so its `)` counts as the end of a substitution. */
+const STOPPED_COMMENTS = [
+  "# see f(x)\\\n#b; CMD",
+  "echo a # see f(x)\\\n# don't\necho 'b; CMD'",
+];
+
 describe("the emergency brake at a # that touches a parenthesis", () => {
   test.each([...AFTER_SUBSTITUTION, ...AFTER_ARRAY])("judges %j", (row) => {
     expect(reasonFor(row)).toContain(DESTROYS);
     expect(reasonFor(row, "echo ran")).toBeUndefined();
+  });
+
+  test.each(STOPPED_COMMENTS)("stops %j too", (row) => {
+    expect(reasonFor(row)).toContain(DESTROYS);
   });
 
   test.each(NOT_RUN)("reads the end of %j as a comment or text", (row) => {

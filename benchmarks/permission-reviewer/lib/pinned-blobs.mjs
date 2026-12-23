@@ -121,7 +121,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/brake/brake-readings.ts":
     "ea05af19aa41cf211278dd8328d74d49aa66d601",
   "src/modules/analysis/brake/brake-word-hashes.ts":
-    "43a39c1409addef14ba81bfeb16afb84c9e83649",
+    "d692e69582bce2cc12c7b627cb4f70457940acf5",
   "src/modules/analysis/brake/brake-logical-lines.ts":
     "bede2fb62d66aca29e4d712c73e72ddb3fb424ae",
   "src/modules/analysis/reviewed-command.ts":
