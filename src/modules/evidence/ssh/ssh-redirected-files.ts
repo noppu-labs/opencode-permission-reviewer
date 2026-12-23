@@ -1,16 +1,21 @@
 // The files redirected into the ssh calls of a command (`ssh h bash < p.sh`): what is found at each path on this machine. No file is opened.
 
 import { realpath, stat } from "node:fs/promises";
-import { isAbsolute, resolve } from "node:path";
+import { dirname, isAbsolute, resolve } from "node:path";
 import { evidenceJson } from "../../../utils/evidence-json.ts";
-import { redactSecrets } from "../../../utils/redact.ts";
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import {
   approvedEvidenceRoots,
   resolvedPathBlock,
   SENSITIVE_PATH,
 } from "../files/evidence-path-policy.ts";
+import {
+  type EvidenceSourcePath,
+  evidenceSourcePath,
+} from "../files/evidence-source-path.ts";
+import { isMissingFile } from "../files/file-evidence.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
+import { addedFolders, PLAIN_PATH, shownPath } from "./ssh-shown-path.ts";
 
 /** The room of the list in the evidence, on top of all other limits. */
 export const REDIRECTED_FILES_CHARS = 2_000;
@@ -22,24 +27,18 @@ const KEY_MARKER = /-----(?:BEGIN|END) [A-Z ]*PRIVATE KEY/;
 const NOTE =
   "Files that the command redirects into the ssh calls above. call: the place of the ssh in that list, from 1. status: what is at the path on this machine now. The content is not shown. Which file an ssh gets, if any, depends on the shell and on the machine where it runs.";
 
-const PLAIN: string = String.raw`\p{L}\p{M}\p{N} ._\-/+=@%,:`;
-/** A path that every shell takes as it is written. zsh reads a `=` at the
- *  start as the name of a command. */
-const PLAIN_PATH = new RegExp(`^(?!=)[${PLAIN}]+$`, "u");
 /** The shell opens these itself, or they belong to the process that asks. */
-const DEVICE_PATH = /^\/+(?:dev|proc)\//i;
-/** Text that is shown as written: a path that may hold globs, a `~` and
- *  variables by their name. */
-const SHOWN_PATH = new RegExp(`^(?:[${PLAIN}~*?[\\]]|\\$\\w)+$`, "u");
-/** A URL or an option: the text of a command, not of a path. */
-const COMMAND_TEXT = /:\/|(?:^|[\s/])--?\w/;
-const NOT_SHOWN = "<not shown>";
+const DEVICE_PATH = /^\/+(?:dev|proc)(?:\/|$)/i;
+const NOT_PLAIN = "not one plain path";
+const DEVICE: PathState = { status: "unresolved", reason: NOT_PLAIN };
 
 export interface RedirectedFile {
   path: string;
   status: "present" | "missing" | "blocked" | "unavailable" | "unresolved";
   reason?: string;
 }
+
+type PathState = Omit<RedirectedFile, "path">;
 
 export interface RedirectedPath {
   /** The place of the ssh among the records, from 1. */
@@ -114,47 +113,35 @@ async function lookUpAll(
 
 async function lookUp(
   path: string,
-  { directory, directoryReason }: ShellCommandSegmentWithDirectory,
+  { directory = "/", directoryReason }: ShellCommandSegmentWithDirectory,
   roots: string[],
 ): Promise<RedirectedFile> {
-  const full =
-    directory === undefined || isAbsolute(path) ? path : `${directory}/${path}`;
-  const unresolved = (reason: string): RedirectedFile => ({
-    path: shownPath(path, path),
-    status: "unresolved",
-    reason,
-  });
-  if (
-    !PLAIN_PATH.test(path) ||
-    DEVICE_PATH.test(path) ||
-    DEVICE_PATH.test(resolve("/", full))
-  )
-    return unresolved("not one plain path");
-  if (directoryReason !== undefined && !isAbsolute(path))
-    return unresolved(directoryReason);
-  return { path: shownPath(path, full), ...(await statusOf(full, roots)) };
+  const written = `${addedFolders(directory, roots[0])}/${path}`;
+  const reason =
+    !PLAIN_PATH.test(path) || DEVICE_PATH.test(path)
+      ? NOT_PLAIN
+      : !isAbsolute(path) && directoryReason;
+  if (reason)
+    return { path: shownPath(written, path), status: "unresolved", reason };
+  const source = await evidenceSourcePath(directory, path);
+  const state = await statusOf(source, resolve(directory, path), roots);
+  return { path: shownPath(written, source.name), ...state };
 }
 
-/** `full` where it and the path as written hold nothing to redact. */
-function shownPath(path: string, full: string): string {
-  if (!SHOWN_PATH.test(path) || COMMAND_TEXT.test(path)) return NOT_SHOWN;
-  const written = redactSecrets(path);
-  return written === path &&
-    !COMMAND_TEXT.test(full) &&
-    redactSecrets(full) === full
-    ? full
-    : written;
-}
-
-/** `path` is not normalized: the system follows a link before a `..`. */
 async function statusOf(
-  path: string,
+  { opened = "", problem }: EvidenceSourcePath,
+  asText: string,
   roots: string[],
-): Promise<Omit<RedirectedFile, "path">> {
-  if (SENSITIVE_PATH.test(resolve(path)))
+): Promise<PathState> {
+  if ([asText, opened].some((path) => SENSITIVE_PATH.test(path)))
     return { status: "blocked", reason: "sensitive path" };
+  if (DEVICE_PATH.test(asText)) return DEVICE;
+  if (problem !== undefined) return notFound(problem);
   try {
-    const actual = await realpath(path);
+    // The folder alone tells for a descriptor that is not open here.
+    if (DEVICE_PATH.test(await realpath(dirname(opened)))) return DEVICE;
+    const actual = await realpath(opened);
+    if (DEVICE_PATH.test(actual)) return DEVICE;
     const reason = resolvedPathBlock(
       actual,
       roots,
@@ -165,9 +152,16 @@ async function statusOf(
       ? { status: "present" }
       : { status: "unavailable", reason: "not a regular file" };
   } catch (error) {
-    const code = error instanceof Error && "code" in error ? error.code : "";
-    return code === "ENOENT"
-      ? { status: "missing" }
-      : { status: "unavailable", reason: `lookup failed: ${String(code)}` };
+    return notFound(error instanceof Error ? error.message : "");
   }
+}
+
+/** Only the code of the error is kept: its text names the path. */
+function notFound(problem: string): PathState {
+  const code = /^E[A-Z0-9]+/.exec(problem)?.[0] ?? "";
+  const reason = `lookup failed: ${code}`;
+  const file = { source: "file", path: "", status: "unavailable" } as const;
+  return isMissingFile({ ...file, reason })
+    ? { status: "missing" }
+    : { status: "unavailable", reason };
 }

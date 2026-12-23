@@ -24,12 +24,14 @@ let directory = "";
 
 beforeAll(async () => {
   directory = await realpath(await mkdtemp(join(tmpdir(), "ssh-redirected-")));
-  await mkdir(join(directory, "sub"));
-  for (const path of ["p.sh", "p2.sh", "sub/q.sh", ".env"])
+  await mkdir(join(directory, "sub/deep"), { recursive: true });
+  for (const path of ["p.sh", "p2.sh", "sub/q.sh", "a=b.sh", ".env"])
     await writeFile(join(directory, path), CONTENT);
   await symlink(join(directory, ".env"), join(directory, "link"));
   await symlink("/etc/hosts", join(directory, "outside"));
-  await symlink(join(directory, "sub"), join(directory, "to-sub"));
+  await symlink(join(directory, "sub/deep"), join(directory, "to-deep"));
+  await symlink("/dev", join(directory, "to-dev"));
+  await symlink("to-dev/null", join(directory, "to-null"));
 });
 
 afterAll(async () => {
@@ -90,7 +92,7 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
     ["ssh h bash < outside", ["1 outside blocked"]],
     ["ssh h bash < /etc/hosts", ["1 /etc/hosts blocked"]],
     ["ssh h bash < sub", ["1 sub unavailable"]],
-    ["ssh h bash < p.sh/x", ["1 p.sh/x unavailable"]],
+    ["ssh h bash < p.sh/x", ["1 p.sh/x missing"]],
     ["ssh h bash < $FILE", ["1 $FILE unresolved"]],
     ["ssh h bash < ~/p.sh", ["1 ~/p.sh unresolved"]],
     ["cd a b && ssh h bash < p.sh", ["1 p.sh unresolved"]],
@@ -104,14 +106,19 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
     ["ssh h bash > log<$(pwd)/p.sh", ["1 <not shown> unresolved"]],
     ["ssh h bash < p.sh > >(tee log)", ["1 p.sh present"]],
     ["ssh h bash < p.sh > $(pwd)/log", ["1 p.sh present"]],
-    // The path is looked up as the system reads it.
-    ["ssh h bash < ./p.sh", ["1 ./p.sh present"]],
-    ["ssh h bash < sub/../p.sh", ["1 sub/../p.sh present"]],
-    ["ssh h bash < to-sub/../p2.sh", ["1 to-sub/../p2.sh present"]],
+    ["ssh h bash < ./p.sh", ["1 p.sh present"]],
+    ["ssh h bash < sub/../p.sh", ["1 p.sh present"]],
+    // A `..` after a link leaves the folder the link leads to.
+    ["ssh h bash < to-deep/../q.sh", ["1 to-deep/../q.sh present"]],
+    ["ssh h bash < to-deep/../p.sh", ["1 to-deep/../p.sh missing"]],
+    ["cd to-deep && ssh h bash < ../q.sh", ["1 to-deep/../q.sh present"]],
+    ["cd to-deep && ssh h bash < ../p.sh", ["1 to-deep/../p.sh missing"]],
     ["ssh h bash < none/../p.sh", ["1 none/../p.sh missing"]],
-    ["ssh h bash < p.sh/", ["1 p.sh/ unavailable"]],
-    ["ssh h bash < 'a b, (c).sh'", ["1 <not shown> unresolved"]],
-    ["ssh h bash < 'a b, c@1=2%+:.sh'", ["1 a b, c@1=2%+:.sh missing"]],
+    ["ssh h bash < p.sh/", ["1 p.sh/ missing"]],
+    ["ssh h bash < p.sh/.", ["1 p.sh/ missing"]],
+    // Looked up, but not written out.
+    ["ssh h bash < a=b.sh", ["1 <not shown> present"]],
+    ["ssh h bash < 'a b, c@1=2%+:.sh'", ["1 <not shown> missing"]],
     // After a `case` in a substitution.
     ["ssh h bash -s $(case $e in p) a;; esac) < p.sh", ["1 p.sh present"]],
     [
@@ -135,7 +142,6 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
   test.each([
     "p[1].sh",
     "*.sh",
-    "p?.sh",
     "$DIR/p.sh",
     "$1",
     "~/p.sh",
@@ -146,9 +152,7 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
     "/DEV/fd/3",
     "/dev/../etc/hosts",
     "//dev/fd/3",
-    "../../../../../../../../../../../../dev/fd/3",
     "/proc/self/fd/3",
-    "=p.sh",
   ])("%s is not one plain path", async (target) => {
     const { files } = await listedIn(`ssh h bash < ${target}`);
     expect(files).toEqual([`1 ${target} unresolved`]);
@@ -156,6 +160,11 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
 
   test.each([
     ['"p[1].sh"', "p[1].sh"],
+    ["../../../../../../../../../../../../dev/fd/3", "/dev/fd/3"],
+    ["to-dev/fd/9", "to-dev/fd/9"],
+    ["to-null", "to-null"],
+    ["p?.sh", "<not shown>"],
+    ["=p.sh", "<not shown>"],
     ["p(1|2).sh", "<not shown>"],
     ["p.sh(N)", "<not shown>"],
     ["{p,q}.sh", "<not shown>"],
@@ -163,7 +172,7 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
     ["`pwd`/p.sh", "<not shown>"],
     ["${DIR}/p.sh", "<not shown>"],
     ['"p\nq.sh"', "<not shown>"],
-    ["''", "<not shown>"],
+    ["''", ""],
   ])("%s is not one plain path, shown as %s", async (target, shown) => {
     const { files } = await listedIn(`ssh h bash < ${target}`);
     expect(files).toEqual([`1 ${shown} unresolved`]);
@@ -286,6 +295,43 @@ describe("the redirected files and the rest of the evidence", () => {
     }
   });
 
+  test.each([
+    ["token=", VALUE],
+    ["token=", `/${VALUE}`],
+    ["token=", `*/${VALUE}`],
+    ["Authorization: Bearer ", VALUE],
+    ["Bearer ", VALUE],
+    ["Bearer ", `/${VALUE}`],
+    [`Bearer ${VALUE}`, "p.sh"],
+    [`curl -u admin:${VALUE} h.test`, "p.sh"],
+    [`a;echo ${VALUE}`, "p.sh"],
+    [`bob:${VALUE}@h.test`, "p.sh"],
+    ["sub", `bob:${VALUE}@h.test/x.sh`],
+    ["sub", `h.test/x?sig=${VALUE}`],
+  ])("a directory %p and a path %p are judged together", async (to, path) => {
+    const { files } = await listedIn(`cd "${to}" && ssh h bash < "${path}"`);
+    expect(files).toEqual([expect.stringMatching(/^1 <not shown> \w+$/)]);
+  });
+
+  test("the session's own directory is not judged", async () => {
+    const own = join(directory, "it's (a=b): -c?");
+    await mkdir(join(own, "in"), { recursive: true });
+    for (const [command, listed] of [
+      ["ssh h bash < p.sh", join(own, "p.sh")],
+      ["cd in && ssh h bash < p.sh", join(own, "in/p.sh")],
+      ["cd ../sub && ssh h bash < q.sh", join(directory, "sub/q.sh")],
+      ["cd 'a=b' && ssh h bash < p.sh", "<not shown>"],
+    ] as const) {
+      const { audit } = await enrichSshEvidence(
+        request({ patterns: [command], metadata: { command } }),
+        own,
+        own,
+        24_000,
+      );
+      expect(audit[0]?.redirectedFiles?.[0]?.path).toBe(listed);
+    }
+  });
+
   test("a key written as the target of a redirection is not shown", async () => {
     const body = "aB3dE5gH7jK9mN1pQ3sT5vW7yZ".repeat(2);
     const header = ["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ");
@@ -305,7 +351,7 @@ test("no file is opened, and the paths looked up are limited", async () => {
     const { audit, text } = await enrich(`ssh h bash${paths}`, 1_000_000);
     const listed = audit[0]?.redirectedFiles?.length ?? 0;
     expect(text).toEndWith(`_not_listed count="${3000 - listed}" />`);
-    expect(lookup.mock.calls.length).toBeLessThan(40);
+    expect(lookup.mock.calls.length).toBeLessThan(70);
     await enrich("ssh h bash < p.sh");
     expect(open).not.toHaveBeenCalled();
   } finally {

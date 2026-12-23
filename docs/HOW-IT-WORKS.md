@@ -210,19 +210,19 @@ pattern. Sensitive paths, credential-like literal content, binary files, unresol
 expressions, and symlinks escaping approved roots are excluded.
 
 Files that a redirection gives to ssh (`ssh host bash < deploy.sh`) are listed after the records of the
-ssh calls, by path and without their content. No file is opened. The status says what is at that path on
-this machine at review time: `present`, `missing`, `blocked` (a sensitive path, or an existing one
-outside the approved roots), `unavailable` (not a regular file, or the lookup failed) or `unresolved`. A
-path is unresolved when the working directory is not known, when it holds anything but letters, digits,
-spaces and `._-/+=@%,:`, or when it is under `/dev` or `/proc`. The reviewer cannot tell which of
-several files ssh gets, or whether this ssh runs on another machine (as in a heredoc for a remote
-shell), and the evidence says so. A redirection is also listed where ssh may be an operand
-(`grep ssh hosts < hosts`), but not when ssh does not use its stdin (`-n`).
+ssh calls, by path and without their content. No file is opened. The status is what this machine has at
+that path at review time: `present`, `missing`, `blocked` (a sensitive path, or an existing one outside
+the approved roots), `unavailable` (not a regular file, or the lookup failed) or `unresolved`. The last
+one means that the working directory is not known, or that the path leads into `/dev` or `/proc`, starts
+with `=`, or holds anything but letters, digits, spaces and `._-/+@%,=:`. The evidence says that the
+file an ssh gets depends on the shell and on the machine. A redirection is also listed where ssh may be
+an operand (`grep ssh hosts < hosts`), but not when ssh does not use its stdin (`-n`).
 
-The list and the audit show no command text. A path that holds a substitution, a `${...}` or other shell
-syntax than a glob, `~` or `$NAME`, a URL or an option is given as `<not shown>`. Credentials are
-redacted. The list has at most 2,000 characters, on top of the other evidence limits, and ends with the
-number of files that do not fit. With a private key marker in the command the files are only counted.
+A path is written out only when it and the folders that a `cd` adds hold nothing but letters, digits,
+spaces, `._-/+@%,~*[]` and `$NAME`, and neither an option nor a credential that the redaction knows. Any
+other is `<not shown>`, in the audit too. The list has at most 2,000 characters, on top of the other
+evidence limits. Files that do not fit are counted, and so are all files when the command holds a private
+key marker.
 
 The `executesStdin` signal says that the remote side runs what may arrive on ssh's stdin. It needs
 something that may supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a
@@ -238,8 +238,9 @@ here-string, a process substitution or a copied descriptor (`<&3`). It is set fo
 It is not set when another command or a redirection inside the remote command supplies the
 interpreter's stdin (`cat x | bash`, but `cat x | python3 -` does set it), or when ssh does not pass its
 stdin on: with `-n`, `-f`, `-N`, `-G`, `-V`, `-O` or `-Q`, or the `-o` settings `StdinNull`,
-`ForkAfterAuthentication` and `SessionType=none`. When the analysis cannot tell, it looks at the end of the remote command only: an
-interpreter and `-` set the signal (`docker exec $OPTS app python -`), and anything else does not.
+`ForkAfterAuthentication` and `SessionType=none`. When the analysis cannot tell, it looks at the end of
+the remote command only: an interpreter and `-` set the signal (`docker exec $OPTS app python -`), and
+anything else does not.
 
 What a variable or a substitution holds is not known. In the place of the host it may hold options, so
 in `ssh $OPTS $KEY h bash` the signal is set when it would be for any reading, and only an option that is
