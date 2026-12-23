@@ -6,7 +6,7 @@ import {
 } from "../../analysis/ssh/ssh-remote-stdin.ts";
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import { type FileEvidence, sha256 } from "../files/file-evidence.ts";
-import type { SshCall } from "./ssh-call.ts";
+import { MANY_READINGS, type SshCall } from "./ssh-call.ts";
 import { findSshIndex, type SshInvocation } from "./ssh-command-segments.ts";
 import { type SshStdin, sshRecord } from "./ssh-record.ts";
 import type { RedirectedEntry } from "./ssh-redirected-entries.ts";
@@ -24,7 +24,7 @@ export interface SshCallEvidence {
   /** ssh is known to be the command and to get its stdin. Otherwise the
    *  redirections are not read. */
   isCommand: boolean;
-  /** What the evidence shows of them. */
+  /** The entries shown for `stdinFrom`, added by `addRedirected`. */
   redirected: RedirectedEntry[];
   /** On the first call that has redirections the evidence leaves out: how
    *  many it leaves out of this call and the ones after it. */
@@ -58,11 +58,15 @@ export function callEvidence(
 }
 
 function stdinUse(call: SshCall | undefined): SshStdinUse {
-  if (call === undefined) return { reaches: undefined, runs: undefined };
-  const use = sshStdinUse(call.tokens, call.sshIndex);
-  if (use.runs || call.fewerTokens === undefined) return use;
-  const other = sshStdinUse(call.fewerTokens, findSshIndex(call.fewerTokens));
-  return other.runs ? other : use;
+  const [use, ...others] = (call?.readings ?? []).map((words) =>
+    sshStdinUse(words, findSshIndex(words)),
+  );
+  if (use === undefined) return { reaches: undefined, runs: undefined };
+  if (use.reaches !== true) return use;
+  const many = others.length >= MANY_READINGS;
+  return many || others.some(({ runs }) => runs)
+    ? { reaches: true, runs: true }
+    : use;
 }
 
 export function recordOf({

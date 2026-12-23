@@ -78,7 +78,7 @@ describe("a file redirected into ssh", () => {
     ["cd a b && ssh h bash < p.sh", "unavailable", /absent or ambiguous/],
   ])("%s is reported and never denied", async (command, status, reason) => {
     const result = await enrich(command);
-    expect(result.audit[0]?.stdinStatus).toBe(status);
+    expect(String(result.audit[0]?.stdinStatus)).toBe(status);
     expect(result.audit[0]?.stdinReason).toMatch(reason);
     expect(result.preflightDenial).toBeUndefined();
   });
@@ -261,8 +261,7 @@ describe("input redirected where ssh is not known to be the command", () => {
   });
 });
 
-const ELSEWHERE =
-  "the redirected file is on a heredoc line that may run elsewhere";
+const ELSEWHERE = "the line with this redirection may run elsewhere";
 
 /** The audit entry of the ssh to h2 on a line of the heredoc of `reader`. */
 async function onLineOf(reader: string, end = ""): Promise<unknown> {

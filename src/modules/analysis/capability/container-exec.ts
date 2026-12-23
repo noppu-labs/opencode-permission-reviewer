@@ -50,7 +50,6 @@ function execOptions(
 }
 
 interface OptionState {
-  /** An option takes the place of the container's name. */
   namesContainer: boolean;
 }
 

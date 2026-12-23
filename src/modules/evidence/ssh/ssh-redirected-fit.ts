@@ -2,14 +2,11 @@
 
 import { evidenceJson } from "../../../utils/evidence-json.ts";
 import { withoutOpenEnd } from "../files/evidence-content.ts";
-import {
-  analyzeScriptContent,
-  outboundUrls,
-} from "../files/evidence-signals.ts";
+import { outboundUrls, scriptHints } from "../files/evidence-signals.ts";
 import {
   headWithin,
   omittedOnly,
-  shortenedMetadata,
+  SHORTENED_REASON,
 } from "../files/shortened-content.ts";
 import type { RedirectedEntry } from "./ssh-redirected-entries.ts";
 import type { StdinEvidence } from "./ssh-stdin-source.ts";
@@ -20,11 +17,12 @@ interface Fitted {
   left: number;
 }
 
-type Signals = Record<string, unknown>;
+type Signals = RedirectedEntry["stdinSignals"];
 
 /** The entry of `source`, cut where it takes more than `room` characters.
- *  `undefined` when it does not fit. The signals cover all that was read, also
- *  what the cut leaves out. */
+ *  `undefined` when it does not fit. The hints cover all that was read, also
+ *  what the cut leaves out. `outboundUrls` skips an end that may be cut, and is
+ *  left out when room is short. The hints are left out last. */
 export function fittedEntry(
   call: number,
   source: StdinEvidence,
@@ -36,14 +34,22 @@ export function fittedEntry(
   // Where the reader stopped, a credential may be cut already.
   const text =
     source.status === "truncated" ? withoutOpenEnd(content) : content;
-  const { outboundUrls: _urls, ...hints } = analyzeScriptContent(content);
+  const hints = scriptHints(content);
   const signals = { ...hints, outboundUrls: outboundUrls(text) };
-  const metadata = shortenedMetadata(source);
+  const { path, size, times } = source;
+  const shortened = {
+    source: "file",
+    path,
+    status: "truncated",
+    reason: SHORTENED_REASON,
+    ...(size === undefined ? {} : { size }),
+    ...(times === undefined ? {} : { times }),
+  } as const;
   const entryWith = (some?: Signals, shown?: string): RedirectedEntry => ({
     kind: "ssh-redirected-stdin",
     call,
     ...(some === undefined ? {} : { stdinSignals: some }),
-    ...(shown === undefined ? source : { ...metadata, content: shown }),
+    ...(shown === undefined ? source : { ...shortened, content: shown }),
   });
   const omitted = omittedOnly(content);
   const whole = text === content ? undefined : text || omitted;

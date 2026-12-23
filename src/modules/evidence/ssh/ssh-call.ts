@@ -1,21 +1,22 @@
 // The words and redirections of each ssh a command runs, also where the lexer ended its segment at the parenthesis of a substitution.
 
 import { COMPOUND_STARTS } from "../../analysis/shell/command-header.ts";
+import { SHELL_KEYWORDS } from "../../analysis/shell/shell-lexer-tables.ts";
 import type { CommandLine } from "../../analysis/ssh/ssh-heredoc-lines.ts";
 import type { LocatedFields } from "../../analysis/walk/working-directory-segments.ts";
 import { findSshIndex } from "./ssh-command-segments.ts";
 
 export interface SshCall {
   /** The words of the whole command. In `ssh $(cat host) bash` a `$` stands
-   *  for the substitution. */
-  tokens: readonly string[];
-  sshIndex: number;
-  /** The words without those that may be the rest of a redirection target
-   *  (`> out-$(date).log`), when there are any. */
-  fewerTokens?: readonly string[];
+   *  for the substitution. A word after one in a redirection target may be the
+   *  rest of that target (`> out-$(date).log`), so there is a reading with each
+   *  such word and one without, until there are more than `MANY_READINGS`. */
+  readings: readonly (readonly string[])[];
   stdinFrom: NonNullable<LocatedFields["stdinFrom"]>;
   line: () => CommandLine;
 }
+
+export const MANY_READINGS = 8;
 
 /** The calls by the index of the segment that holds their `ssh`. A command
  *  has one call at most: a later `ssh` among its words is an operand. Each
@@ -40,35 +41,31 @@ export function sshCalls(
 }
 
 function joinedCall(parts: readonly LocatedFields[]): Omit<SshCall, "line"> {
-  const tokens: string[] = [];
-  const fewer: string[] = [];
-  let dropped = false;
-  for (const [at, part] of parts.entries()) {
-    appendWords(tokens, part.tokens);
-    const inTarget = at > 0 && endsInTarget(parts[at - 1]);
-    appendWords(fewer, inTarget ? part.tokens.slice(1) : part.tokens);
-    dropped ||= inTarget && part.tokens.length > 0;
+  const readings: string[][] = [[]];
+  let inTarget = false;
+  for (const { tokens, words = tokens } of parts) {
+    const both =
+      inTarget && words.length > 0 && readings.length <= MANY_READINGS;
+    const without = both ? readings.map((reading) => [...reading]) : [];
+    for (const reading of readings) appendWords(reading, words);
+    for (const reading of without) appendWords(reading, words.slice(1));
+    readings.push(...without);
+    // In a word of the command, the substitution after it leaves a `$`.
+    const restOnly: boolean = inTarget && words.length <= 1;
+    inTarget = restOnly || words.at(-1)?.endsWith("$") !== true;
   }
   return {
-    tokens,
-    sshIndex: findSshIndex(tokens),
-    ...(dropped ? { fewerTokens: fewer } : {}),
+    readings,
     stdinFrom: parts.flatMap(({ stdinFrom }) => stdinFrom ?? []),
   };
 }
 
-/** Whether the substitution after `part` is in the target of a redirection: in
- *  a word of the command it leaves a `$` at the end. */
-function endsInTarget(part: LocatedFields | undefined): boolean {
-  return part?.tokens.at(-1)?.endsWith("$") !== true;
-}
-
 /** `$(user)@h` is one word. */
-function appendWords(tokens: string[], words: readonly string[]): void {
+function appendWords(before: string[], words: readonly string[]): void {
   for (const [index, word] of words.entries()) {
-    if (index === 0 && word.startsWith("@") && tokens.length > 0)
-      tokens.push(`${tokens.pop()}${word}`);
-    else tokens.push(word);
+    if (index === 0 && word.startsWith("@") && before.length > 0)
+      before.push(`${before.pop()}${word}`);
+    else before.push(word);
   }
 }
 
@@ -90,21 +87,31 @@ function commandParts(
   return commands;
 }
 
+/** The index of a segment that ended at a `(`, or a `case` without its `esac`. */
+type OpenPart = number | "case";
+
+function noteCase(open: OpenPart[], tokens: readonly string[]): void {
+  const head = tokens.find((word) => !SHELL_KEYWORDS.has(word));
+  if (head === "case") open.push("case");
+  if (head === "esac" && open.at(-1) === "case") open.pop();
+}
+
 /** For each segment that ends in a substitution, the segment after it that
  *  goes on with the same command. In `f() { ssh h; }` and `case x in (a) ssh h`
- *  a new command starts there. */
+ *  a new command starts there. The `)` of a pattern in a `case` closes nothing. */
 function continuations(
   segments: readonly LocatedFields[],
 ): Map<number, number> {
   const next = new Map<number, number>();
-  const open: number[] = [];
-  for (const [index, { endedBy }] of segments.entries()) {
+  const open: OpenPart[] = [];
+  for (const [index, { tokens, endedBy }] of segments.entries()) {
+    noteCase(open, tokens);
     if (endedBy === "(") open.push(index);
-    if (endedBy !== ")") continue;
+    if (endedBy !== ")" || open.at(-1) === "case") continue;
     const start = open.pop();
     const after = segments[index + 1];
     if (
-      start !== undefined &&
+      typeof start === "number" &&
       after?.preceding === ")" &&
       !COMPOUND_STARTS.has(after.tokens[0] ?? "") &&
       segments[start]?.tokens[0] !== "case"

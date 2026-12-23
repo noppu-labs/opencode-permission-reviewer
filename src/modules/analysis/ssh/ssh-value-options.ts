@@ -35,7 +35,6 @@ export const PREVIOUS_SSH_READING: SshReading = {
   valueEnds: false,
 };
 
-/** `word` up to its first `$` or backtick. */
 export function beforeExpansion(word: string): string {
   return word.split(/[$`]/, 1)[0] ?? "";
 }

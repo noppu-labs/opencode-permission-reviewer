@@ -1,5 +1,6 @@
 // Heuristic hint flags for evidence: a remote ssh command, and script content sent to an interpreter.
 
+import { evidenceJson } from "../../../utils/evidence-json.ts";
 import type { FileEvidence } from "./file-evidence.ts";
 
 const INTERPRETER_WITH_DASH =
@@ -28,7 +29,10 @@ export function commandSignals(
   };
 }
 
-export function analyzeScriptContent(content: string): Record<string, unknown> {
+export type ScriptHints = ReturnType<typeof scriptHints>;
+
+// biome-ignore lint/nursery/useExplicitType: the type is taken from the fields
+export function scriptHints(content: string) {
   return {
     credentialPathReadHint:
       /(?:read_text|read_bytes|open)\s*\([^)]*(?:\.ssh\/id_|\.aws\/credentials|\.env\b|credential|private[_-]?key)/i.test(
@@ -57,13 +61,22 @@ export function analyzeScriptContent(content: string): Record<string, unknown> {
       /\b(?:alter|drop|truncate|delete\s+from|update|insert\s+into|create\s+(?:table|index)|grant|revoke)\b/i.test(
         content,
       ),
-    outboundUrls: outboundUrls(content),
   };
 }
 
+export function analyzeScriptContent(
+  content: string,
+): ScriptHints & { outboundUrls: string[] } {
+  return { ...scriptHints(content), outboundUrls: outboundUrls(content) };
+}
+
+/** The first URLs of `content` as the evidence shows it: a URL that is taken
+ *  out before the redaction may lose what the redaction knows a value by. */
 export function outboundUrls(content: string): string[] {
   return [
-    ...content.matchAll(/https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/g),
+    ...evidenceJson(content).matchAll(
+      /https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/g,
+    ),
   ]
     .map((match) => match[0])
     .slice(0, 8);
@@ -71,7 +84,7 @@ export function outboundUrls(content: string): string[] {
 
 export function stdinSignals(
   stdin: FileEvidence | undefined,
-): Record<string, unknown> | undefined {
+): ReturnType<typeof analyzeScriptContent> | undefined {
   if (!stdin?.content) return;
   return analyzeScriptContent(stdin.content);
 }

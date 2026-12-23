@@ -4,6 +4,7 @@
 import { COMPOUND_STARTS } from "../shell/command-header.ts";
 import {
   type StdinRedirection,
+  separateRedirections,
   stdinRedirections,
 } from "../shell/shell-input-redirection.ts";
 import { SHELL_KEYWORDS } from "../shell/shell-lexer-tables.ts";
@@ -28,6 +29,9 @@ export interface CommandSegment {
 export interface DirectorySegment extends CommandSegment {
   /** What the segment's own redirections may put on its stdin, in order. Unset when nothing. */
   stdinFrom?: readonly StdinRedirection[];
+  /** The words of the command, where `tokens` also has the target of a redirection: of the
+   *  second one in `> log< file`. */
+  words?: string[];
   /** The segment has a here-document or here-string, so its body lines may follow as segments
    *  (the lexing is not sanitised). A producer that lexed text with the bodies already taken
    *  out may set it false. */
@@ -81,7 +85,10 @@ export function directorySegments(command: string): DirectorySegment[] {
 export function directorySegment(segment: ShellSegment): DirectorySegment {
   const normalized = normalizeShellRedirections(segment.tokens);
   const { redirections } = normalized;
-  const stdinFrom = stdinRedirections(segment, redirections);
+  const separated = normalizeShellRedirections(
+    separateRedirections(segment.tokens),
+  );
+  const stdinFrom = stdinRedirections(segment, separated.redirections);
   return {
     tokens: normalized.tokens.map((token) => token.value),
     ...(segment.precededBy === undefined
@@ -89,6 +96,9 @@ export function directorySegment(segment: ShellSegment): DirectorySegment {
       : { preceding: segment.precededBy }),
     ...(segment.endedBy === undefined ? {} : { endedBy: segment.endedBy }),
     ...(stdinFrom.length === 0 ? {} : { stdinFrom }),
+    ...(separated.tokens.length === normalized.tokens.length
+      ? {}
+      : { words: separated.tokens.map((token) => token.value) }),
     heredoc: redirections.some((redirection) =>
       HEREDOC_OPERATOR.test(redirection.operator),
     ),

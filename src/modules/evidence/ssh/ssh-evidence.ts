@@ -24,6 +24,7 @@ import {
   pipelineProducer,
   stdinEvidence,
 } from "./ssh-stdin-source.ts";
+import type { VerifiedScriptEvidence } from "./verified-ssh-script.ts";
 
 /** One file that may reach ssh's stdin or, without a source, the number of
  *  redirections that the evidence does not show. */
@@ -40,7 +41,7 @@ export interface SshAuditSummary {
   port?: string;
   remoteCommandSha256?: string;
   stdinSource?: string;
-  stdinStatus?: string;
+  stdinStatus?: FileEvidence["status"] | VerifiedScriptEvidence["status"];
   stdinReason?: string;
   /** The files after the first, then the number of those not shown, if any. */
   otherStdin?: SshStdinAudit[];
