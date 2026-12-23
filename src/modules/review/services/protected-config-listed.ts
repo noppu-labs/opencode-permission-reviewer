@@ -54,6 +54,15 @@ const isUnclearPlugin = (entry: string): boolean =>
 const isUnclearInstruction = (entry: string): boolean =>
   entry.includes(FROM_VARIABLE) || !FULL_PATH.test(entry);
 
+/** What plugin entries give their plugins: `["name", options]` in V1 and
+ *  `{ "package": "name", "options": … }` in V2. */
+function optionsOf(entries: unknown): unknown[] {
+  if (!Array.isArray(entries)) return [];
+  return entries.map((entry) =>
+    Array.isArray(entry) ? entry.slice(1) : asObjectLike(entry)?.options,
+  );
+}
+
 /** The places that the config `text`, a file in `directory`, names. Throws
  *  when they cannot be told. A program that it starts finds a relative path
  *  from the folder of a session. */
@@ -82,7 +91,10 @@ function placesIn(
     ...[...rules, ...rest.filter((entry) => WRITTEN_PATH.test(entry))].map(
       (entry) => pathOf(entry, directory),
     ),
-    ...mentionedFiles(rest, [directory, ...sessions]),
+    ...mentionedFiles(
+      [...rest, ...textsIn([plugin, plugins].map(optionsOf))],
+      [directory, ...sessions],
+    ),
   ];
 }
 

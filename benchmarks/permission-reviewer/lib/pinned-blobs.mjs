@@ -153,7 +153,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-mentions.ts":
     "a2d004e953363a5355a9c9a1cda416f329760ffd",
   "src/modules/review/services/protected-config-listed.ts":
-    "e89c45e3fa4809a46e0a49b0bd81d7b31834999b",
+    "0e2e7f5bdce8c1779b1ce4a7e6ddaa757172a751",
   "src/modules/review/services/shell-written-paths.ts":
     "947a48f3615d3e1eb60437486ec3c898ad386396",
   "src/modules/review/services/shell-lead-reach.ts":

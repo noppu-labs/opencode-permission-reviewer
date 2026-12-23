@@ -109,6 +109,16 @@ describe("a path under another key of the global config", () => {
     expect(asks("tools/a.js")).toBe(false);
   });
 
+  test("in the options of a plugin counts the same way", () => {
+    const options = { run: `node ./${PLUGIN}` };
+    for (const plugin of [["a", options], { package: "a", options }]) {
+      listed({ plugin: [plugin] });
+      expect(asks(PLUGIN)).toBe(true);
+    }
+    listed({ plugin: [["a", { mode: "fast" }]] });
+    expect(asks(PLUGIN)).toBe(false);
+  });
+
   test("in full keeps the question for that file only", () => {
     process.env.DOT_DIR = join(project, PLUGIN);
     for (const text of [
