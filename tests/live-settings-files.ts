@@ -22,10 +22,13 @@ import {
   setGlobalConfigPathForTests,
 } from "../src/modules/config/services/loader.ts";
 
-export let directory: string;
-export let globalPath: string;
-export let projectPath: string;
-export let loads: number;
+/** The paths of the running test, and how often `load` was called in it. */
+export const files = {
+  directory: "",
+  globalPath: "",
+  projectPath: "",
+  loads: 0,
+};
 let tick: number;
 
 export function write(path: string, text: string): void {
@@ -35,13 +38,13 @@ export function write(path: string, text: string): void {
 }
 
 export function loadStartup(): ReviewerConfig {
-  return loadResolvedConfig({}, directory, "unknown", {
+  return loadResolvedConfig({}, files.directory, "unknown", {
     printConfigWarnings: false,
   });
 }
 
 export function load(): ReviewerConfig {
-  loads++;
+  files.loads++;
   return loadStartup();
 }
 
@@ -52,7 +55,7 @@ export function source(): LiveSettingsSource {
     load,
     [
       { label: "global", path: globalConfigPath() },
-      { label: "project", path: projectConfigPath(directory) },
+      { label: "project", path: projectConfigPath(files.directory) },
     ],
     () => startup ?? loadStartup(),
   );
@@ -65,16 +68,17 @@ export const DEGRADED_FILE = [
 ];
 
 /** Gives each test of the calling file fresh, absent files and a quiet console. */
-export function liveSettingsFiles(): void {
+export function useLiveSettingsFiles(): void {
   let previousWarn: typeof console.warn;
 
   beforeEach(() => {
-    directory = mkdtempSync(join(tmpdir(), "live-settings-"));
+    const directory = mkdtempSync(join(tmpdir(), "live-settings-"));
     mkdirSync(join(directory, ".opencode"));
-    globalPath = join(directory, "global.jsonc");
-    projectPath = projectConfigPath(directory);
-    setGlobalConfigPathForTests(globalPath);
-    loads = 0;
+    files.directory = directory;
+    files.globalPath = join(directory, "global.jsonc");
+    files.projectPath = projectConfigPath(directory);
+    files.loads = 0;
+    setGlobalConfigPathForTests(files.globalPath);
     tick = 0;
     previousWarn = console.warn;
     console.warn = (): void => {};
@@ -83,6 +87,6 @@ export function liveSettingsFiles(): void {
   afterEach(() => {
     console.warn = previousWarn;
     setGlobalConfigPathForTests(undefined);
-    rmSync(directory, { recursive: true, force: true });
+    rmSync(files.directory, { recursive: true, force: true });
   });
 }

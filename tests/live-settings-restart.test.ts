@@ -8,37 +8,35 @@ import {
 import { loadResolvedConfig } from "../src/modules/config/services/loader.ts";
 import {
   DEGRADED_FILE,
-  directory,
-  globalPath,
-  liveSettingsFiles,
+  files,
   load,
   loadStartup,
-  projectPath,
   source,
+  useLiveSettingsFiles,
   write,
 } from "./live-settings-files.ts";
 
-liveSettingsFiles();
+useLiveSettingsFiles();
 
 const INVALID_MODEL = "global config model is invalid and was ignored";
 const RESTART =
   "the model was invalid when OpenCode started; restart OpenCode to load the current config";
 
 test("a model invalid at startup keeps the run degraded after the file is fixed, across later reloads", () => {
-  write(globalPath, '{ "model": "a/" }');
+  write(files.globalPath, '{ "model": "a/" }');
   const live = source();
   expect(live.current().configDegraded).toEqual([INVALID_MODEL]);
-  write(globalPath, '{ "model": "nope" }');
+  write(files.globalPath, '{ "model": "nope" }');
   expect(live.current().configDegraded).toEqual([INVALID_MODEL]);
-  write(globalPath, '{ "model": "a/b" }');
+  write(files.globalPath, '{ "model": "a/b" }');
   expect(live.current().configDegraded).toEqual([RESTART]);
   expect(live.lastPublished?.().configDegraded).toEqual([RESTART]);
-  write(globalPath, '{ "model": "a/b", "debug": true }');
+  write(files.globalPath, '{ "model": "a/b", "debug": true }');
   expect(live.current()).toMatchObject({
     debug: true,
     configDegraded: [RESTART],
   });
-  write(globalPath, '{ "model": "a/" }');
+  write(files.globalPath, '{ "model": "a/" }');
   expect(live.current().configDegraded).toEqual([INVALID_MODEL]);
 });
 
@@ -46,40 +44,40 @@ test.each([
   ["removed", "{}"],
   ["set to the default", JSON.stringify({ model: DEFAULT_CONFIG.model })],
 ])("a model invalid at startup and then %s needs no restart", (_name, text) => {
-  write(globalPath, '{ "model": "a/" }');
+  write(files.globalPath, '{ "model": "a/" }');
   const live = source();
-  write(globalPath, text);
+  write(files.globalPath, text);
   expect(live.current().configDegraded).toBeUndefined();
-  write(globalPath, '{ "model": "a/b" }');
+  write(files.globalPath, '{ "model": "a/b" }');
   expect(live.current().configDegraded).toEqual([RESTART]);
 });
 
 test("a deleted file does not count as a removed model", () => {
-  write(globalPath, '{ "model": "a/" }');
+  write(files.globalPath, '{ "model": "a/" }');
   const live = source();
-  rmSync(globalPath);
+  rmSync(files.globalPath);
   expect(live.current().configDegraded).toContain(INVALID_MODEL);
 });
 
 test("the restart entry joins the lost-file and other degraded entries", () => {
-  write(globalPath, '{ "model": "a/" }');
+  write(files.globalPath, '{ "model": "a/" }');
   const live = source();
-  write(globalPath, '{ "model": "a/b" }');
+  write(files.globalPath, '{ "model": "a/b" }');
   expect(live.current().configDegraded).toEqual([RESTART]);
-  write(globalPath, "{ nope");
+  write(files.globalPath, "{ nope");
   const broken = live.current().configDegraded ?? [];
   expect(broken).toHaveLength(3);
   expect(broken).toEqual(expect.arrayContaining([...DEGRADED_FILE, RESTART]));
-  rmSync(globalPath);
+  rmSync(files.globalPath);
   const gone = live.current().configDegraded ?? [];
   expect(gone).toHaveLength(2);
   expect(gone).toContain(RESTART);
-  write(globalPath, '{ "model": "a/b", "escalationMode": "DENY" }');
+  write(files.globalPath, '{ "model": "a/b", "escalationMode": "DENY" }');
   expect(live.current().configDegraded).toEqual([
     "global config escalationMode is invalid and was ignored",
     RESTART,
   ]);
-  write(globalPath, '{ "model": "a/b" }');
+  write(files.globalPath, '{ "model": "a/b" }');
   expect(live.current().configDegraded).toEqual([RESTART]);
 });
 
@@ -95,19 +93,19 @@ function failingSource(): {
       if (failing.now) throw new Error("no");
       return load();
     },
-    [{ label: "global", path: globalPath }],
+    [{ label: "global", path: files.globalPath }],
     () => startup,
   );
   return { live, failing };
 }
 
 test("the restart entry survives a reload that throws", () => {
-  write(globalPath, '{ "model": "a/" }');
+  write(files.globalPath, '{ "model": "a/" }');
   const { live, failing } = failingSource();
-  write(globalPath, '{ "model": "a/b" }');
+  write(files.globalPath, '{ "model": "a/b" }');
   expect(live.current().configDegraded).toEqual([RESTART]);
   failing.now = true;
-  write(globalPath, '{ "model": "a/b", "debug": true }');
+  write(files.globalPath, '{ "model": "a/b", "debug": true }');
   expect(live.current().configDegraded).toEqual([
     "config could not be reloaded",
     RESTART,
@@ -122,36 +120,36 @@ const invalidModelIn = (live: LiveSettingsSource): number =>
 for (const startupModel of ["a/b", "a/"]) {
   describe(`an invalid model, OpenCode started with ${startupModel}`, () => {
     beforeEach(() => {
-      write(globalPath, JSON.stringify({ model: startupModel }));
+      write(files.globalPath, JSON.stringify({ model: startupModel }));
     });
 
     test.each([
-      ["malformed", (): void => write(globalPath, "{ nope")],
-      ["deleted", (): void => rmSync(globalPath)],
+      ["malformed", (): void => write(files.globalPath, "{ nope")],
+      ["deleted", (): void => rmSync(files.globalPath)],
       [
         "unreadable",
         (): void => {
-          rmSync(globalPath);
-          mkdirSync(globalPath);
+          rmSync(files.globalPath);
+          mkdirSync(files.globalPath);
         },
       ],
     ])("stays reported once the file is %s", (_name, lose) => {
       const live = source();
-      write(globalPath, '{ "model": "b/" }');
+      write(files.globalPath, '{ "model": "b/" }');
       expect(live.current().configDegraded).toEqual([INVALID_MODEL]);
       lose();
       expect(invalidModelIn(live)).toBe(1);
       expect(live.current().configDegraded?.length).toBeGreaterThan(1);
-      write(projectPath, "{}");
+      write(files.projectPath, "{}");
       expect(invalidModelIn(live)).toBe(1);
     });
 
     test("stays reported when the next load throws", () => {
       const { live, failing } = failingSource();
-      write(globalPath, '{ "model": "b/" }');
+      write(files.globalPath, '{ "model": "b/" }');
       expect(invalidModelIn(live)).toBe(1);
       failing.now = true;
-      write(globalPath, '{ "model": "a/b" }');
+      write(files.globalPath, '{ "model": "a/b" }');
       expect(live.current().configDegraded).toEqual([
         "config could not be reloaded",
         INVALID_MODEL,
@@ -161,52 +159,52 @@ for (const startupModel of ["a/b", "a/"]) {
 }
 
 test("a valid model clears the entry after the file was lost", () => {
-  write(globalPath, '{ "model": "a/b" }');
+  write(files.globalPath, '{ "model": "a/b" }');
   const live = source();
-  write(globalPath, '{ "model": "a/" }');
+  write(files.globalPath, '{ "model": "a/" }');
   live.current();
-  write(globalPath, "{ nope");
+  write(files.globalPath, "{ nope");
   live.current();
-  write(globalPath, '{ "model": "a/b" }');
+  write(files.globalPath, '{ "model": "a/b" }');
   expect(live.current().configDegraded).toBeUndefined();
 });
 
 test("while the project file is lost, the model follows the global file", () => {
-  write(globalPath, '{ "model": "a/b" }');
-  write(projectPath, "{}");
+  write(files.globalPath, '{ "model": "a/b" }');
+  write(files.projectPath, "{}");
   const live = source();
-  rmSync(projectPath);
+  rmSync(files.projectPath);
   expect(invalidModelIn(live)).toBe(0);
-  write(globalPath, '{ "model": "a/" }');
+  write(files.globalPath, '{ "model": "a/" }');
   expect(invalidModelIn(live)).toBe(1);
-  write(globalPath, "{ nope");
+  write(files.globalPath, "{ nope");
   expect(invalidModelIn(live)).toBe(1);
-  write(globalPath, '{ "model": "a/b" }');
+  write(files.globalPath, '{ "model": "a/b" }');
   expect(invalidModelIn(live)).toBe(0);
-  write(globalPath, "{ nope");
+  write(files.globalPath, "{ nope");
   expect(invalidModelIn(live)).toBe(0);
 });
 
 test("a lost project file needs no restart when the global file gives the running model", () => {
-  write(globalPath, '{ "model": "a/" }');
-  write(projectPath, "{}");
+  write(files.globalPath, '{ "model": "a/" }');
+  write(files.projectPath, "{}");
   const live = source();
-  rmSync(projectPath);
-  write(globalPath, "{}");
+  rmSync(files.projectPath);
+  write(files.globalPath, "{}");
   const entries = live.current().configDegraded ?? [];
   expect(entries).toHaveLength(1);
   expect(entries[0]).toContain("project config file");
-  write(globalPath, '{ "model": "a/b" }');
+  write(files.globalPath, '{ "model": "a/b" }');
   expect(live.current().configDegraded).toContain(RESTART);
 });
 
 test("a global file that turned up while the project file was lost degrades when it is deleted", () => {
-  write(projectPath, "{}");
+  write(files.projectPath, "{}");
   const live = source();
-  rmSync(projectPath);
-  write(globalPath, '{ "model": "a/" }');
+  rmSync(files.projectPath);
+  write(files.globalPath, '{ "model": "a/" }');
   live.current();
-  rmSync(globalPath);
+  rmSync(files.globalPath);
   expect(live.current().configDegraded?.join(" ")).toContain(
     "global config file",
   );
@@ -214,23 +212,27 @@ test("a global file that turned up while the project file was lost degrades when
 });
 
 test("an invalid trusted inline model at startup is kept as well", () => {
-  write(globalPath, "{}");
-  const startup = loadResolvedConfig({ model: "a/" }, directory, "trusted");
+  write(files.globalPath, "{}");
+  const startup = loadResolvedConfig(
+    { model: "a/" },
+    files.directory,
+    "trusted",
+  );
   const live = createLiveSettingsSource(
     load,
-    [{ label: "global", path: globalPath }],
+    [{ label: "global", path: files.globalPath }],
     () => startup,
   );
-  write(globalPath, '{ "model": "a/b" }');
+  write(files.globalPath, '{ "model": "a/b" }');
   expect(live.current().configDegraded).toEqual([RESTART]);
 });
 
 test("a model broken and fixed after a valid startup clears", () => {
-  write(globalPath, '{ "model": "a/b" }');
+  write(files.globalPath, '{ "model": "a/b" }');
   const live = source();
-  write(globalPath, '{ "model": "a/" }');
+  write(files.globalPath, '{ "model": "a/" }');
   expect(live.current().configDegraded).toEqual([INVALID_MODEL]);
-  write(globalPath, '{ "model": "a/b" }');
+  write(files.globalPath, '{ "model": "a/b" }');
   expect(live.current().configDegraded).toBeUndefined();
 });
 
@@ -241,10 +243,10 @@ test.each([
   { escalationReviewer: { model: "a/" } },
   { systemOneProvider: null },
 ])("%j at startup clears once fixed", (raw) => {
-  write(globalPath, JSON.stringify(raw));
+  write(files.globalPath, JSON.stringify(raw));
   const live = source();
   expect(live.current().configDegraded).toHaveLength(1);
-  write(globalPath, "{}");
+  write(files.globalPath, "{}");
   expect(live.current().configDegraded).toBeUndefined();
 });
 
@@ -259,9 +261,9 @@ const restartFor = (what: string): string =>
   `${what} was invalid when OpenCode started; restart OpenCode to load the current config`;
 const FILE_RESTART =
   "the global config file was unusable when OpenCode started; restart OpenCode to load the current config";
-const unreadable = (): void => {
-  rmSync(globalPath, { force: true });
-  mkdirSync(globalPath);
+const makeUnreadable = (): void => {
+  rmSync(files.globalPath, { force: true });
+  mkdirSync(files.globalPath);
 };
 
 /** An invalid value of each setting read at startup only, and a valid one. */
@@ -297,63 +299,63 @@ const STARTUP_ONLY: [name: string, bad: object, good: object][] = [
 
 describe.each(STARTUP_ONLY)("an invalid %s, %j", (name, bad, good) => {
   test("at startup and then corrected asks for one restart, across later reloads", () => {
-    write(globalPath, JSON.stringify(bad));
+    write(files.globalPath, JSON.stringify(bad));
     const live = source();
     const atStartup = live.current().configDegraded ?? [];
     expect(atStartup).toHaveLength(1);
-    write(globalPath, JSON.stringify(good));
+    write(files.globalPath, JSON.stringify(good));
     expect(live.current().configDegraded).toEqual([restartFor(name)]);
     expect(live.lastPublished?.().configDegraded).toEqual([restartFor(name)]);
-    write(globalPath, JSON.stringify({ ...good, debug: true }));
+    write(files.globalPath, JSON.stringify({ ...good, debug: true }));
     expect(live.current()).toMatchObject({
       debug: true,
       configDegraded: [restartFor(name)],
     });
-    write(globalPath, JSON.stringify(bad));
+    write(files.globalPath, JSON.stringify(bad));
     expect(live.current().configDegraded).toEqual(atStartup);
   });
 
   test("at startup and then removed needs none, until another value waits", () => {
-    write(globalPath, JSON.stringify(bad));
+    write(files.globalPath, JSON.stringify(bad));
     const live = source();
-    write(globalPath, JSON.stringify({ model: "a/b" }));
+    write(files.globalPath, JSON.stringify({ model: "a/b" }));
     expect(live.current().configDegraded).toBeUndefined();
-    write(globalPath, JSON.stringify(good));
+    write(files.globalPath, JSON.stringify(good));
     expect(live.current().configDegraded).toEqual([restartFor(name)]);
-    write(globalPath, "{ nope");
+    write(files.globalPath, "{ nope");
     live.current();
-    write(globalPath, "{}");
+    write(files.globalPath, "{}");
     expect(live.current().configDegraded).toBeUndefined();
   });
 
   test("that appears while running clears once fixed", () => {
-    write(globalPath, "{}");
+    write(files.globalPath, "{}");
     const live = source();
-    write(globalPath, JSON.stringify(bad));
+    write(files.globalPath, JSON.stringify(bad));
     expect(live.current().configDegraded).toHaveLength(1);
-    write(globalPath, JSON.stringify(good));
+    write(files.globalPath, JSON.stringify(good));
     expect(live.current().configDegraded).toBeUndefined();
   });
 
   test("at startup still counts while the file is lost", () => {
-    write(globalPath, JSON.stringify(bad));
+    write(files.globalPath, JSON.stringify(bad));
     const live = source();
     const [reason] = live.current().configDegraded ?? [];
-    write(globalPath, "{ nope");
+    write(files.globalPath, "{ nope");
     expect(live.current().configDegraded).toContain(reason ?? "");
-    rmSync(globalPath);
+    rmSync(files.globalPath);
     expect(live.current().configDegraded).toContain(reason ?? "");
-    write(globalPath, JSON.stringify(good));
+    write(files.globalPath, JSON.stringify(good));
     expect(live.current().configDegraded).toEqual([restartFor(name)]);
   });
 });
 
 test("only the bad rule removed needs no restart", () => {
-  write(globalPath, JSON.stringify({ policyRules: [RULE, { id: "" }] }));
+  write(files.globalPath, JSON.stringify({ policyRules: [RULE, { id: "" }] }));
   const live = source();
-  write(globalPath, JSON.stringify({ policyRules: [RULE] }));
+  write(files.globalPath, JSON.stringify({ policyRules: [RULE] }));
   expect(live.current().configDegraded).toBeUndefined();
-  write(globalPath, JSON.stringify({ policyRules: [RULE, RULE] }));
+  write(files.globalPath, JSON.stringify({ policyRules: [RULE, RULE] }));
   expect(live.current().configDegraded).toEqual([restartFor("policyRules")]);
 });
 
@@ -370,11 +372,11 @@ test.each([
   ["unchanged", [RULE_A, RULE_B], undefined],
 ])("rules kept from a bad startup and then %s", (_name, rules, expected) => {
   write(
-    globalPath,
+    files.globalPath,
     JSON.stringify({ policyRules: [RULE_A, { id: "" }, RULE_B] }),
   );
   const live = source();
-  write(globalPath, JSON.stringify({ policyRules: rules }));
+  write(files.globalPath, JSON.stringify({ policyRules: rules }));
   expect(live.current().configDegraded).toEqual(expected);
 });
 
@@ -402,21 +404,21 @@ test.each([
 ])(
   "a deny rule that started with an unrecognised key: %s",
   (_name, bad, fixed, expected) => {
-    write(globalPath, JSON.stringify({ policyRules: [bad] }));
+    write(files.globalPath, JSON.stringify({ policyRules: [bad] }));
     const live = source();
     expect(live.current().configDegraded).toHaveLength(1);
-    write(globalPath, JSON.stringify({ policyRules: fixed && [fixed] }));
+    write(files.globalPath, JSON.stringify({ policyRules: fixed && [fixed] }));
     expect(live.current().configDegraded).toEqual(expected);
   },
 );
 
 test("a removed value waits when it cannot be compared", () => {
-  write(globalPath, '{ "systemOneProvider": null }');
+  write(files.globalPath, '{ "systemOneProvider": null }');
   const { live, failing } = failingSource();
-  write(globalPath, '{ "systemOneProvider": { "providerID": "gw" } }');
+  write(files.globalPath, '{ "systemOneProvider": { "providerID": "gw" } }');
   live.current();
   failing.now = true;
-  write(globalPath, "{}");
+  write(files.globalPath, "{}");
   expect(live.current().configDegraded).toEqual([
     "config could not be reloaded",
     restartFor("systemOneProvider"),
@@ -424,27 +426,27 @@ test("a removed value waits when it cannot be compared", () => {
 });
 
 test("a project rule added after a bad startup waits for the restart as well", () => {
-  write(globalPath, "{ nope");
+  write(files.globalPath, "{ nope");
   const live = source();
-  write(globalPath, "{}");
+  write(files.globalPath, "{}");
   expect(live.current().configDegraded).toBeUndefined();
-  write(projectPath, JSON.stringify({ policyRules: [RULE] }));
+  write(files.projectPath, JSON.stringify({ policyRules: [RULE] }));
   expect(live.current().configDegraded).toEqual([FILE_RESTART]);
 });
 
 test("a trusted inline value invalid at startup joins the unusable file in one entry", () => {
-  write(globalPath, "{ nope");
+  write(files.globalPath, "{ nope");
   const startup = loadResolvedConfig(
     { policyRules: [{}] },
-    directory,
+    files.directory,
     "trusted",
   );
   const live = createLiveSettingsSource(
     load,
-    [{ label: "global", path: globalPath }],
+    [{ label: "global", path: files.globalPath }],
     () => startup,
   );
-  write(globalPath, JSON.stringify({ policyRules: [RULE] }));
+  write(files.globalPath, JSON.stringify({ policyRules: [RULE] }));
   expect(live.current().configDegraded).toEqual([
     "the global config file was unusable and policyRules was invalid when OpenCode started; restart OpenCode to load the current config",
   ]);
@@ -456,10 +458,10 @@ test("several settings share one restart entry that names those still waiting", 
     policyRules: [{ id: "" }],
     systemOneProvider: null,
   };
-  write(globalPath, JSON.stringify(bad));
+  write(files.globalPath, JSON.stringify(bad));
   const live = source();
   write(
-    globalPath,
+    files.globalPath,
     JSON.stringify({ ...bad, model: "a/b", policyRules: [RULE] }),
   );
   expect(live.current().configDegraded).toEqual([
@@ -467,7 +469,7 @@ test("several settings share one restart entry that names those still waiting", 
     "the model and policyRules were invalid when OpenCode started; restart OpenCode to load the current config",
   ]);
   write(
-    globalPath,
+    files.globalPath,
     JSON.stringify({
       policyRules: [RULE],
       systemOneProvider: { providerID: "gw" },
@@ -479,12 +481,12 @@ test("several settings share one restart entry that names those still waiting", 
 });
 
 describe.each([
-  ["malformed", (): void => write(globalPath, "{ nope")],
-  ["unreadable", unreadable],
+  ["malformed", (): void => write(files.globalPath, "{ nope")],
+  ["unreadable", makeUnreadable],
 ])("a global file %s at startup", (_name, breakFile) => {
   const fix = (raw: object): void => {
-    rmSync(globalPath, { recursive: true, force: true });
-    write(globalPath, JSON.stringify(raw));
+    rmSync(files.globalPath, { recursive: true, force: true });
+    write(files.globalPath, JSON.stringify(raw));
   };
 
   test.each([
@@ -536,32 +538,32 @@ describe.each([
   test("a deleted file does not count as a corrected one", () => {
     breakFile();
     const live = source();
-    rmSync(globalPath, { recursive: true });
+    rmSync(files.globalPath, { recursive: true });
     expect(live.current().configDegraded).toEqual([FILE_RESTART]);
-    write(globalPath, "{}");
+    write(files.globalPath, "{}");
     expect(live.current().configDegraded).toBeUndefined();
   });
 });
 
 test("an unusable global file is reported when the reload throws as well", () => {
-  write(globalPath, "{}");
+  write(files.globalPath, "{}");
   const { live, failing } = failingSource();
   failing.now = true;
-  write(globalPath, "{ nope");
+  write(files.globalPath, "{ nope");
   expect(live.current().configDegraded).toEqual([
     "config could not be reloaded",
     ...DEGRADED_FILE,
   ]);
   failing.now = false;
-  write(globalPath, "{}");
+  write(files.globalPath, "{}");
   expect(live.current().configDegraded).toBeUndefined();
 });
 
 test("a file that was malformed at startup is not called malformed once it is readable but cannot be loaded", () => {
-  write(globalPath, "{ nope");
+  write(files.globalPath, "{ nope");
   const { live, failing } = failingSource();
   failing.now = true;
-  write(globalPath, "{}");
+  write(files.globalPath, "{}");
   expect(live.current().configDegraded).toEqual([
     "config could not be reloaded",
     FILE_RESTART,
