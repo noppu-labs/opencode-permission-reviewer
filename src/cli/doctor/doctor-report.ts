@@ -41,8 +41,8 @@ export function doctorSystemOneProvider(
   };
 }
 
-/** The status a running host reports, with its provider settings in the report's
- *  own shape: the host sends the stored values. */
+/** The status a running host reports. The host sends `baseURL` and `apiKeyEnv`
+ *  whole, so its provider settings are given in the report's own shape. */
 export function doctorRuntime(status: unknown): unknown {
   if (!isRecord(status) || !isRecord(status.settings)) return status ?? null;
   const { systemOneProvider } = status.settings;
