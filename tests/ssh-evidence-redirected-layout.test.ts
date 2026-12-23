@@ -25,6 +25,8 @@ const HELD_BACK = {
     "the content is not shown because a private key or credential may be involved",
 };
 
+const FAR_SIDE = "the redirected file is on the far side of another ssh";
+
 /** Text with the characters of a key body, the same in every run. */
 const BASE64 = Array.from({ length: 40 }, (_, at) =>
   createHash("sha512").update(`body ${at}`).digest("base64").slice(0, 80),
@@ -422,6 +424,58 @@ describe("a file that is blocked for its content", () => {
       "private key marker",
       HELD_BACK.reason,
     ]);
+  });
+
+  test.each([
+    "ssh h bash <<E",
+    "ssh $(cat h) bash <<E",
+    "autossh h bash <<E",
+    "{ ssh h bash; } <<E",
+    "(cat <<E; ls) | ssh h bash",
+  ])("%s: a file on the far side counts too and is not shown", async (line) => {
+    await write("header", `${header("RSA ")}\n`);
+    const reasonsWith = async (file: string): Promise<unknown[]> => {
+      const inside = `${line}\nssh h2 bash < ${file}\nE`;
+      const all = [
+        `ssh h1 bash < p.sh\n${inside}`,
+        `${inside}\nssh h1 bash < p.sh`,
+      ];
+      const texts = await Promise.all(all.map((command) => enrich(command)));
+      return texts.map(({ text }) =>
+        Object.fromEntries(
+          split(text).redirected.map(({ path, reason, content }) => [
+            path?.split("/").at(-1),
+            reason ?? content,
+          ]),
+        ),
+      );
+    };
+    const both = (entry: object): object[] => [entry, entry];
+    expect(await reasonsWith("header")).toEqual(
+      both({ header: FAR_SIDE, "p.sh": HELD_BACK.reason }),
+    );
+    expect(await reasonsWith("PGP.sh")).toEqual(
+      both({ "PGP.sh": FAR_SIDE, "p.sh": HELD_BACK.reason }),
+    );
+    expect(await reasonsWith("z.sh")).toEqual(
+      both({ "z.sh": FAR_SIDE, "p.sh": "echo from-p\n" }),
+    );
+  });
+
+  test("it counts also where a far-side file leaves it no room", async () => {
+    await write("header", `${header("RSA ")}\n`);
+    const command =
+      "ssh h1 bash < p.sh\nautossh h bash <<E\nssh h2 bash < /etc/hosts < header\nE";
+    const shown: number[] = [];
+    let counted = 0;
+    for (let max = 1000; max < 2600; max += 5) {
+      const { text } = await enrich(command, max);
+      if (!text.includes("/etc/hosts")) continue;
+      if (text.includes("echo from-p")) shown.push(max);
+      if (text.includes("ssh_redirections_not_shown")) counted += 1;
+    }
+    expect(shown).toEqual([]);
+    expect(counted).toBeGreaterThan(0);
   });
 
   test("it counts also where its own entry does not fit", async () => {

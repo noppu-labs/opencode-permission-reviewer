@@ -227,7 +227,7 @@ for one request, in the order of the command. A file that does not fit is cut af
 number of characters left out, and has the status `truncated`. A file longer than the evidence limit is
 read up to that limit, and the last word that was read, or a quoted value that is not closed there, is
 left out, since it may be part of a longer one. Once a source is cut to fit or does not fit, no more
-files are opened, and a last line, `ssh_redirections_not_shown`, gives the number of redirections left
+files are shown, and a last line, `ssh_redirections_not_shown`, gives the number of redirections left
 out. So the last redirection of an ssh, the one bash uses, may be among those that are only counted.
 When none fits, that line is all that is added. The audit holds that number too. Each file is read once
 for a request.
@@ -237,12 +237,14 @@ read, no redirected file of the request is shown with its content, size, hash or
 key may be in one of them, and in a separate file it is not always recognised as part of a key. The same
 goes for a piped or redirected file that is blocked as a possible literal credential or private key, since
 the evidence does not tell the two apart. A file blocked for its path or location, or as binary, does not
-count. A file that would have been shown has the status `blocked` with that reason, and any other keeps its
-own. When a record holds a header and a part of the key, the redaction runs to the end of the evidence, so
-the redirections are only counted.
+count. A file on the far side of another ssh is opened only for this check, and counts when the local
+file of that name does. After such a file, those that do not fit are checked too. A file that would have
+been shown has the status `blocked` with that reason, and any other keeps its own. When a record holds a
+header and a part of the key, the redaction runs to the end of the evidence, so the redirections are only
+counted.
 
-A redirection is read only when ssh is the command and uses its stdin. It is not read when it is a line
-of a heredoc that goes to another ssh, where the file is remote. Where it is not clear who reads a
+A redirection is read only when ssh is the command and uses its stdin. Its file is not shown when it is
+on a line of a heredoc that goes to another ssh, where the file is remote. Where it is not clear who reads a
 heredoc, it counts as one for another ssh: after a program that is not known
 (`flock lock ssh h bash <<E`, `autossh h bash <<E`), after a script that may start its arguments
 (`bash retry.sh ssh h bash <<E`), into a group or loop (`{ ssh h bash; } <<E`), or where a group that
