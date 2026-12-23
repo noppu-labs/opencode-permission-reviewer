@@ -1,9 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
+import * as fsPromises from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { includeEvidenceFile } from "../src/modules/evidence/files/evidence-file-reader.ts";
 import type { FileEvidence } from "../src/modules/evidence/files/file-evidence.ts";
 import { enrichLocalScriptEvidence } from "../src/modules/evidence/local-script/local-script-evidence.ts";
+import { enrichPackageScriptEvidence } from "../src/modules/evidence/package-script/package-script-evidence.ts";
 import { enrichSshEvidence } from "../src/modules/evidence/ssh/ssh-evidence.ts";
 import { collectVerifiedSshScript } from "../src/modules/evidence/ssh/verified-script-evidence.ts";
 import { ScriptAnalysisRegistry } from "../src/modules/evidence/ssh/verified-ssh-script.ts";
@@ -111,6 +113,95 @@ describe("evidence file reads through links", () => {
       expect(result.status).toBe("unavailable");
       expect(result.content).toBeUndefined();
     }
+  });
+
+  test("no path with .. reaches the file system", async () => {
+    // Bun before 1.4 removes `link/..` as text inside these calls.
+    const spies = [
+      spyOn(fsPromises, "realpath"),
+      spyOn(fsPromises, "lstat"),
+      spyOn(fsPromises, "stat"),
+      spyOn(fsPromises, "open"),
+      spyOn(fsPromises, "readlink"),
+    ];
+    try {
+      for (const source of [
+        "link/../p.sh",
+        "chain/.././../p.sh",
+        "sibling/../p.sh",
+        "plain/../p.sh",
+        "missing/../p.sh",
+        "p.sh/../p.sh",
+        "link/../p.sh/",
+      ])
+        await read(source);
+      await read("../../p.sh", join(tree.root, "link/new"));
+      await scriptRecords("cd link && node .././link/../p.js");
+      await piped("cat link/../p.sh | ssh h.invalid 'bash -'");
+      await collectVerifiedSshScript(
+        {
+          path: "link/../p.sh",
+          destination: "h",
+          sha256: "0".repeat(64),
+          shell: "bash",
+        },
+        tree.root,
+        tree.root,
+        "s",
+        "c",
+        new ScriptAnalysisRegistry(),
+      );
+      for (const command of [
+        "cd link && npm run x",
+        "cd link/.. && npm run x",
+        "cd link && cd ../plain && npm run x",
+        "mkdir -p new && cd new && npm run x",
+        "npm --prefix link/.. run x",
+      ])
+        await enrichPackageScriptEvidence(
+          request({ patterns: [command], metadata: { command } }),
+          tree.root,
+          tree.root,
+          12_000,
+        );
+      const given = spies.flatMap((spy) =>
+        (spy.mock.calls as unknown[][]).map(([path]) => String(path)),
+      );
+      expect(given.length).toBeGreaterThan(20);
+      expect(given.filter((path) => path.split("/").includes(".."))).toEqual(
+        [],
+      );
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
+  test("a path the system finds too long is not read through a link", async () => {
+    // The system's limit is 1024 bytes on macOS and 4096 on Linux.
+    const steps = "er/../".repeat(process.platform === "darwin" ? 200 : 700);
+    const result = await read(`link/../${steps}p.sh`);
+    expect(result.status).toBe("unavailable");
+    expect(result.reason).toContain("ENAMETOOLONG");
+  });
+
+  test.each([
+    "p.sh/",
+    "p.sh//",
+    "p.sh/.",
+    "p.sh//.",
+    "p.sh/./",
+    "link/../p.sh//",
+  ])("%s asks for a folder, so the file is not read", async (source) => {
+    const result = await read(source);
+    expect(result.status).toBe("unavailable");
+    expect(result.reason).toContain("ENOTDIR");
+  });
+
+  test("a missing file behind a link is reported under the path as given", async () => {
+    const result = await read("out/../gone.sh");
+    expect(result.reason).toContain("ENOENT");
+    expect(JSON.stringify(result)).toContain("/out/../gone.sh");
+    expect(JSON.stringify(result)).not.toContain(tree.outside);
   });
 
   test.each([

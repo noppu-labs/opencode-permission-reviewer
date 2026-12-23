@@ -49,9 +49,16 @@ async function includeFileOnce(
   // mint approved read roots. Containment is judged against `rootDirectory`
   // (the session's initial directory), the worktree, and /tmp/opencode: a
   // `cd /outside && python x.py` resolves in /outside but stays blocked.
-  const { opened, name } = await evidenceSourcePath(directory, source);
+  const { opened, name, problem } = await evidenceSourcePath(directory, source);
   const resolved = resolve(directory, source);
   if (SENSITIVE_PATH.test(resolved)) return blocked(name, "sensitive path");
+  const unavailable = (reason: string): FileEvidence => ({
+    source: "file",
+    path: isAbsolute(source) ? source : name,
+    status: "unavailable",
+    reason,
+  });
+  if (problem !== undefined) return unavailable(problem);
 
   try {
     // Resolve the source independently so ENOENT can only mean that this
@@ -82,12 +89,9 @@ async function includeFileOnce(
       await handle.close();
     }
   } catch (error) {
-    return {
-      source: "file",
-      path: isAbsolute(source) ? source : name,
-      status: "unavailable",
-      reason: error instanceof Error ? error.message : String(error),
-    };
+    const reason = error instanceof Error ? error.message : String(error);
+    // The place behind a link is not named for a file that was not read.
+    return unavailable(reason.replace(opened, () => name));
   }
 }
 

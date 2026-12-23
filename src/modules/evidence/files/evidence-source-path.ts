@@ -1,20 +1,26 @@
 // The path of an evidence file as the system opens it. The system follows a link before it takes
 // the `..` after it, while path resolution as text drops both, so the two can name different files.
 
-import { lstat, realpath } from "node:fs/promises";
+import { lstat, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { hasErrorCode } from "../../../utils/errno.ts";
 
-/** Longer paths are refused by the system, so their steps are not looked up. */
+/** The longest path whose steps are looked up. */
 const MAX_PATH_LENGTH = 4096;
+/** The path length from which the system refuses to open a path. */
+const SYSTEM_PATH_LIMIT = process.platform === "darwin" ? 1024 : 4096;
 
-export interface EvidenceSourcePath {
-  /** What to open. Never normalised where that could change the file. */
-  opened: string;
-  /** What to call it: the path resolved as text when that is the same file, otherwise `opened`
-   *  without its `.` and empty steps. */
+const TOO_LONG = "ENAMETOOLONG: name too long";
+
+interface SourceName {
+  /** What to call the file: the path resolved as text when that is the same file, otherwise the
+   *  path as given without its `.` and empty steps. */
   name: string;
 }
+
+/** A path to open, which holds no `..`, or why there is none. */
+export type EvidenceSourcePath = SourceName &
+  ({ opened: string; problem?: never } | { opened?: never; problem: string });
 
 /**
  * `source` is opened from `directory`, whose names below its nearest existing folder count as
@@ -29,16 +35,28 @@ export async function evidenceSourcePath(
     workingDirectory,
     workingSource,
   );
-  const opened = isAbsolute(source) ? source : `${directory}/${source}`;
-  if (!(await climbsAsText(opened)))
-    return { opened, name: opened.replaceAll(/\/(?:\.?\/)+/g, "/") };
-  const name = resolve(directory, source);
-  // A trailing slash asks for a folder, and `resolve` drops it.
-  return { opened: /[^/]\/\.?$/.test(opened) ? `${name}/` : name, name };
+  const path = isAbsolute(source) ? source : `${directory}/${source}`;
+  let name = path.replaceAll(/\/(?:\.?\/)+/g, "/");
+  let shown = path;
+  try {
+    const { opened, asText } = await followed(path);
+    // A trailing slash asks for a folder.
+    const folder = /\/\.?$/.test(path);
+    if (asText) {
+      name = opened;
+      shown = folder ? `${opened}/` : opened;
+    }
+    if (folder) await requireFolder(opened);
+    return { opened, name };
+  } catch (error) {
+    return { name, problem: problemAt(shown, error) };
+  }
 }
 
-/** The nearest folder at or above `directory` that exists. A link counts, wherever it leads. */
+/** The nearest folder at or above `directory` that exists. A link counts, wherever it leads. A
+ *  directory given with a `..` is returned as it is. */
 export async function nearestFolder(directory: string): Promise<string> {
+  if (directory.split("/").includes("..")) return directory;
   let folder = directory;
   // biome-ignore lint/performance/noAwaitInLoops: one parent per step, and the first folder found ends the walk
   while (folder !== dirname(folder) && !(await isFolderOrLink(folder)))
@@ -76,32 +94,57 @@ async function fromExisting(
   return { directory: base, source: `./${steps.slice(taken).join("/")}` };
 }
 
-/** Whether every `..` in `path` leads where removing the name before it does. */
-async function climbsAsText(path: string): Promise<boolean> {
-  const parts = path.split("/");
-  if (!parts.includes("..")) return true;
-  if (path.length > MAX_PATH_LENGTH) return false;
-  let directory = "/";
-  for (const part of parts) {
-    if (part !== "..") directory = resolve(directory, part);
-    // biome-ignore lint/performance/noAwaitInLoops: each step starts from the directory the step before it reached, and the first one that differs ends the walk
-    else if (await parentIsAsText(directory)) directory = dirname(directory);
-    else return false;
-  }
-  return true;
+interface Reached {
+  /** The place `path` leads to, without a `..`. */
+  opened: string;
+  /** Whether every `..` led where removing the name before it does. */
+  asText: boolean;
 }
 
-/** False too for a missing folder or a file, which the system cannot climb out of. */
-async function parentIsAsText(directory: string): Promise<boolean> {
-  try {
-    const info = await lstat(directory);
-    if (!info.isSymbolicLink()) return info.isDirectory();
-    const [parent, asText] = await Promise.all([
-      realpath(`${directory}/..`),
-      realpath(dirname(directory)),
-    ]);
-    return parent === asText;
-  } catch {
-    return false;
+/** Follows `path` step by step. A `..` is never handed to the file system: some runtimes remove it
+ *  as text, with the link before it, inside `realpath` and `lstat`. */
+async function followed(path: string): Promise<Reached> {
+  const steps = path.split("/");
+  const length = Buffer.byteLength(path);
+  if (steps.includes("..") && length > MAX_PATH_LENGTH)
+    throw new Error(TOO_LONG);
+  let opened = isAbsolute(path) ? "/" : process.cwd();
+  let asText = true;
+  for (const step of steps) {
+    if (step !== "..") {
+      opened = resolve(opened, step);
+      continue;
+    }
+    // biome-ignore lint/performance/noAwaitInLoops: each step starts from the folder the step before it reached
+    const above = await parentOf(opened);
+    asText &&= above === dirname(opened);
+    opened = above;
   }
+  // The place reached can have a shorter path than the one the system is given.
+  if (!asText && length >= SYSTEM_PATH_LIMIT) throw new Error(TOO_LONG);
+  return { opened, asText };
+}
+
+/** The folder above the one `folder` is or links to, under its path as text when that is the same. */
+async function parentOf(folder: string): Promise<string> {
+  const asText = dirname(folder);
+  if ((await lstat(folder)).isDirectory()) return asText;
+  const real = await realpath(folder);
+  await requireFolder(real);
+  const parent = dirname(real);
+  return (await realpath(asText)) === parent ? asText : parent;
+}
+
+async function requireFolder(path: string): Promise<void> {
+  if (!(await stat(path)).isDirectory())
+    throw Object.assign(new Error("not a directory"), { code: "ENOTDIR" });
+}
+
+/** Why `path` cannot be opened, in the words of a failed read of it. */
+function problemAt(path: string, error: unknown): string {
+  if (hasErrorCode(error, "ENOENT"))
+    return `ENOENT: no such file or directory, realpath '${path}'`;
+  if (hasErrorCode(error, "ENOTDIR"))
+    return `ENOTDIR: not a directory, realpath '${path}'`;
+  return error instanceof Error ? error.message : String(error);
 }
