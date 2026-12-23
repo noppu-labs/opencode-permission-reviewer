@@ -214,15 +214,16 @@ ssh calls, by path and without their content. No file is opened. The status is w
 that path at review time: `present`, `missing`, `blocked` (a sensitive path, or an existing one outside
 the approved roots), `unavailable` (not a regular file, or the lookup failed) or `unresolved`. The last
 one means that the working directory is not known, or that the path leads into `/dev` or `/proc`, starts
-with `=`, or holds anything but letters, digits, spaces and `._-/+@%,=:`. The evidence says that the
-file an ssh gets depends on the shell and on the machine. A redirection is also listed where ssh may be
-an operand (`grep ssh hosts < hosts`), but not when ssh does not use its stdin (`-n`).
+with `=`, has more than 1,024 characters, or holds anything but letters, digits, spaces and
+`._-/+@%,=:`. A link to an open descriptor may also be `unavailable` or `missing`. The evidence says
+that the file an ssh gets depends on the shell and on the machine. A redirection is also listed where
+ssh may be an operand (`grep ssh hosts < hosts`), but not when ssh does not use its stdin (`-n`).
 
-A path is written out only when it and the folders that a `cd` names hold nothing but letters, digits,
-spaces, `._-/+@%,~*[]` and `$NAME`, and neither an option nor a credential that the redaction knows. Any
-other is `<not shown>`, in the audit too. The list has at most 2,000 characters, on top of the other
-evidence limits. Files that do not fit are counted, and so are all files when the command holds a private
-key marker.
+The path is given as the command writes it, relative to the directory of that ssh. It is `<not shown>`,
+in the audit too, when the redacted command does not hold the same text (a credential, or a name in
+several quoted parts), and when it holds an option or anything but letters, digits, spaces,
+`._-/+@%,~*[]` and `$NAME`. The list has at most 2,000 characters, on top of the other evidence limits.
+Files that do not fit are counted, and so are all files when the command holds a private key marker.
 
 The `executesStdin` signal says that the remote side runs what may arrive on ssh's stdin. It needs
 something that may supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a

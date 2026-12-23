@@ -107,7 +107,7 @@ export async function enrichSshEvidence(
   }
 
   if (records.length === 0) return { text: "", audit: [] };
-  const section = await redirectedSection(redirected, segments, command, scope);
+  const section = await redirectedSection(redirected, command, scope);
   return {
     text: `SSH_ANALYSIS\n${boundedRecords(records, maxChars)}${section.text}`,
     audit: audit.map((entry, index) => ({

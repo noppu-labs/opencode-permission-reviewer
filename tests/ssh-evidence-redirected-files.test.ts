@@ -59,17 +59,13 @@ async function listedIn(
   const [, section = ""] = text.split("\nSSH_REDIRECTED_FILES\n");
   const files = [...section.matchAll(/^\{\n[\s\S]*?^\}$/gm)]
     .map(([entry]) => JSON.parse(entry))
-    .map(({ call, path, status }) => `${call} ${short(path)} ${status}`);
+    .map(({ call, path, status }) => `${call} ${path} ${status}`);
   const audited = audit.flatMap(({ redirectedFiles = [] }, index) =>
-    redirectedFiles.map(
-      ({ path, status }) => `${index + 1} ${short(path)} ${status}`,
-    ),
+    redirectedFiles.map(({ path, status }) => `${index + 1} ${path} ${status}`),
   );
   expect(audited).toEqual(files);
   return { runs: /"executesStdin": (\w+)/.exec(text)?.[1] === "true", files };
 }
-
-const short = (path: string): string => path.replace(`${directory}/`, "");
 
 describe("a file redirected into ssh is listed with what is at its path", () => {
   test.each([
@@ -77,7 +73,7 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
     ["ssh h bash 0<p.sh", ["1 p.sh present"]],
     ["< p.sh ssh h bash", ["1 p.sh present"]],
     ["ssh h < p.sh > out", ["1 p.sh present"]],
-    ["cd sub && ssh h bash < q.sh", ["1 sub/q.sh present"]],
+    ["cd sub && ssh h bash < q.sh", ["1 q.sh present"]],
     ["ssh h bash < p.sh <<< ls", ["1 p.sh present"]],
     ["ssh h bash < p.sh < /dev/null", ["1 p.sh present"]],
     ["ssh h bash < p.sh < p2.sh < p.sh", ["1 p.sh present", "1 p2.sh present"]],
@@ -107,19 +103,25 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
     ["ssh h bash > log<$(pwd)/p.sh", ["1 <not shown> unresolved"]],
     ["ssh h bash < p.sh > >(tee log)", ["1 p.sh present"]],
     ["ssh h bash < p.sh > $(pwd)/log", ["1 p.sh present"]],
-    ["ssh h bash < ./p.sh", ["1 p.sh present"]],
-    ["ssh h bash < sub/../p.sh", ["1 p.sh present"]],
+    ["ssh h bash < ./p.sh", ["1 ./p.sh present"]],
+    ["ssh h bash < sub/../p.sh", ["1 sub/../p.sh present"]],
     // A `..` after a link leaves the folder the link leads to.
     ["ssh h bash < to-deep/../q.sh", ["1 to-deep/../q.sh present"]],
     ["ssh h bash < to-deep/../p.sh", ["1 to-deep/../p.sh missing"]],
-    ["cd to-deep && ssh h bash < ../q.sh", ["1 to-deep/../q.sh present"]],
-    ["cd to-deep && ssh h bash < ../p.sh", ["1 to-deep/../p.sh missing"]],
+    ["cd to-deep && ssh h bash < ../q.sh", ["1 ../q.sh present"]],
+    ["cd to-deep && ssh h bash < ../p.sh", ["1 ../p.sh missing"]],
     ["ssh h bash < none/../p.sh", ["1 none/../p.sh missing"]],
     ["ssh h bash < p.sh/", ["1 p.sh/ missing"]],
-    ["ssh h bash < p.sh/.", ["1 p.sh/ missing"]],
-    // Looked up, but not written out.
+    ["ssh h bash < p.sh/.", ["1 p.sh/. missing"]],
+    ["ssh h bash < 'a b, c@1-2%+.sh'", ["1 a b, c@1-2%+.sh missing"]],
+    ["cd 'a=b' && ssh h bash < p.sh", ["1 p.sh missing"]],
+    ['cd "$(git root)" && ssh h bash < p.sh', ["1 p.sh unresolved"]],
+    // Looked up, but not written out: it holds another character, or the
+    // command writes it in another way.
     ["ssh h bash < a=b.sh", ["1 <not shown> present"]],
     ["ssh h bash < 'a b, c@1=2%+:.sh'", ["1 <not shown> missing"]],
+    ["ssh h bash < p\\.sh", ["1 <not shown> present"]],
+    ["ssh h bash < p'.sh'", ["1 <not shown> present"]],
     // After a `case` in a substitution.
     ["ssh h bash -s $(case $e in p) a;; esac) < p.sh", ["1 p.sh present"]],
     [
@@ -161,7 +163,7 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
 
   test.each([
     ['"p[1].sh"', "p[1].sh"],
-    ["../../../../../../../../../../../../dev/fd/3", "/dev/fd/3"],
+    [`${"../".repeat(12)}dev/fd/3`, `${"../".repeat(12)}dev/fd/3`],
     ["to-dev/fd/9", "to-dev/fd/9"],
     ["to-null", "to-null"],
     ["p?.sh", "<not shown>"],
@@ -173,7 +175,7 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
     ["`pwd`/p.sh", "<not shown>"],
     ["${DIR}/p.sh", "<not shown>"],
     ['"p\nq.sh"', "<not shown>"],
-    ["''", ""],
+    ["''", "<not shown>"],
   ])("%s is not one plain path, shown as %s", async (target, shown) => {
     const { files } = await listedIn(`ssh h bash < ${target}`);
     expect(files).toEqual([`1 ${shown} unresolved`]);
@@ -229,7 +231,7 @@ describe("the redirected files and the rest of the evidence", () => {
     expect(plain.text).toContain("CONTENT");
     expect(both.text).toStartWith(`${plain.text}\nSSH_REDIRECTED_FILES\n`);
     const redirectedFiles: RedirectedFile[] = [
-      { path: join(directory, "p2.sh"), status: "present" },
+      { path: "p2.sh", status: "present" },
     ];
     const [first, second] = plain.audit;
     if (first === undefined || second === undefined)
@@ -264,6 +266,7 @@ describe("the redirected files and the rest of the evidence", () => {
   });
 
   const VALUE = ["abcdef", "1234567890", "XYZ"].join("");
+  const KEY = ["AKIA", "ABCDEFGHIJ234567"].join("");
   test.each([
     `https://bob:${VALUE}@h.test/x.sh`,
     `s3://${VALUE}@bucket/x.sh`,
@@ -278,7 +281,7 @@ describe("the redirected files and the rest of the evidence", () => {
     `$(ssh db 'cat ${VALUE}')`,
     `DB_PASSWORD=${VALUE} psql`,
     `token=${VALUE}/x`,
-    ["AKIA", "ABCDEFGHIJ234567"].join(""),
+    KEY,
     ["ghp_", VALUE, VALUE].join(""),
   ])("%s is shown neither in a path nor in its directory", async (secret) => {
     const value = secret.includes(VALUE) ? VALUE : secret;
@@ -297,49 +300,37 @@ describe("the redirected files and the rest of the evidence", () => {
   });
 
   test.each([
-    ["token=", VALUE],
-    ["token=", `/${VALUE}`],
-    ["token=", `*/${VALUE}`],
-    ["Authorization: Bearer ", VALUE],
-    ["Bearer ", VALUE],
-    ["Bearer ", `/${VALUE}`],
-    [`Bearer ${VALUE}`, "p.sh"],
-    [`curl -u admin:${VALUE} h.test`, "p.sh"],
-    [`a;echo ${VALUE}`, "p.sh"],
-    [`bob:${VALUE}@h.test`, "p.sh"],
-    // Where the directory is not known.
-    ["-u admin:", VALUE],
-    ["--password ", VALUE],
-    ["$X/token=", VALUE],
-    ["$(cat token=)", VALUE],
-    [`$X/h.test/x?sig=${VALUE}`, "p.sh"],
-    ["sub", `bob:${VALUE}@h.test/x.sh`],
-    ["sub", `h.test/x?sig=${VALUE}`],
-  ])("a directory %p and a path %p are judged together", async (to, path) => {
-    const { files } = await listedIn(`cd "${to}" && ssh h bash < "${path}"`);
-    expect(files).toEqual([expect.stringMatching(/^1 <not shown> \w+$/)]);
+    `ssh h bash < x"${KEY}"`,
+    `ssh h bash < "${KEY}"_prod.sh`,
+    `ssh h bash < "$DIR"${KEY}`,
+    `ssh h bash < my"Bearer ${VALUE}"`,
+    `ssh h bash < "bob:${VALUE}@h.test/x.sh"`,
+    `ssh h bash < "//bob:${VALUE}@h.test/x"`,
+    `ssh h bash < "h.test/x?sig=${VALUE}"`,
+    `ssh h bash < "PGPASSWORD=${VALUE} psql"`,
+    `echo "token=${VALUE}" && ssh h bash < "token=${VALUE}"`,
+  ])("%s: the list does not show what the command hides", async (command) => {
+    expect((await listedIn(command)).files).toEqual([
+      expect.stringMatching(/^1 <not shown> \w+$/),
+    ]);
   });
 
-  test("the session's own directory is not judged", async () => {
-    const own = join(directory, "it's (a=b): -c?");
-    await mkdir(join(own, "in"), { recursive: true });
-    const linked = join(directory, "linked (a=b)");
-    await symlink(own, linked);
-    for (const [session, command, listed] of [
-      [own, "ssh h bash < p.sh", join(own, "p.sh")],
-      [own, "cd in && ssh h bash < p.sh", join(own, "in/p.sh")],
-      [own, "cd ../sub && ssh h bash < q.sh", join(directory, "sub/q.sh")],
-      [own, "cd 'a=b' && ssh h bash < p.sh", "<not shown>"],
-      [linked, "ssh h bash < p.sh", join(linked, "p.sh")],
-    ] as const) {
-      const { audit } = await enrichSshEvidence(
-        request({ patterns: [command], metadata: { command } }),
-        session,
-        session,
-        24_000,
-      );
-      expect(audit[0]?.redirectedFiles?.[0]?.path).toBe(listed);
+  test("a directory is not written out, and a path as in the command", async () => {
+    for (const name of [
+      "token=",
+      "Bearer ",
+      `x"${KEY}"`,
+      `$X/a;echo ${VALUE}`,
+    ]) {
+      const { files } = await listedIn(`cd "${name}"; ssh h bash < ${VALUE}`);
+      expect(files.join()).toStartWith(`1 ${VALUE} `);
     }
+  });
+
+  test("a path too long to open is not looked up", async () => {
+    const longest = `${"./".repeat(510)}p.sh`;
+    const { files } = await listedIn(`ssh h bash < ${longest} < ./${longest}`);
+    expect(files).toEqual([`1 ${longest} present`, "1 <not shown> unresolved"]);
   });
 
   test("a key written as the target of a redirection is not shown", async () => {
