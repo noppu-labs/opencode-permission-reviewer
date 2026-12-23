@@ -10,6 +10,7 @@ import {
   resolvedPathBlock,
   SENSITIVE_PATH,
 } from "./evidence-path-policy.ts";
+import { evidenceSourcePath } from "./evidence-source-path.ts";
 import { type FileEvidence, isMissingFile } from "./file-evidence.ts";
 
 const O_RDONLY: number =
@@ -48,20 +49,21 @@ async function includeFileOnce(
   // mint approved read roots. Containment is judged against `rootDirectory`
   // (the session's initial directory), the worktree, and /tmp/opencode: a
   // `cd /outside && python x.py` resolves in /outside but stays blocked.
+  const { opened, name } = await evidenceSourcePath(directory, source);
   const resolved = resolve(directory, source);
-  if (SENSITIVE_PATH.test(resolved)) return blocked(resolved, "sensitive path");
+  if (SENSITIVE_PATH.test(resolved)) return blocked(name, "sensitive path");
 
   try {
     // Resolve the source independently so ENOENT can only mean that this
     // specific stdin file is missing, never that an auxiliary root vanished.
-    const actual = await realpath(resolved);
+    const actual = await realpath(opened);
     const roots = await approvedEvidenceRoots(rootDirectory, worktree);
     const actualBlock = resolvedPathBlock(
       actual,
       roots,
       "outside approved enrichment roots",
     );
-    if (actualBlock !== undefined) return blocked(resolved, actualBlock);
+    if (actualBlock !== undefined) return blocked(name, actualBlock);
 
     // Open first, then verify through the open descriptor (fstat): the checks
     // above judged a path, and the descriptor is the only thing guaranteed to
@@ -73,14 +75,16 @@ async function includeFileOnce(
     const limit = Math.max(1, maxChars);
     const handle = await open(actual, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     try {
-      return await readOpenedFile(handle, resolved, roots, limit);
+      // An approved file that its path as text does not name goes by its real path.
+      const path = name === resolved ? name : actual;
+      return await readOpenedFile(handle, path, roots, limit);
     } finally {
       await handle.close();
     }
   } catch (error) {
     return {
       source: "file",
-      path: isAbsolute(source) ? source : resolved,
+      path: isAbsolute(source) ? source : name,
       status: "unavailable",
       reason: error instanceof Error ? error.message : String(error),
     };
@@ -89,7 +93,7 @@ async function includeFileOnce(
 
 async function readOpenedFile(
   handle: FileHandle,
-  resolved: string,
+  path: string,
   roots: string[],
   limit: number,
 ): Promise<FileEvidence> {
@@ -97,7 +101,7 @@ async function readOpenedFile(
   if (!info.isFile()) {
     return {
       source: "file",
-      path: resolved,
+      path,
       status: "unavailable",
       reason: "not a regular file",
     };
@@ -115,11 +119,11 @@ async function readOpenedFile(
       roots,
       `open descriptor resolves outside approved enrichment roots (${fdPath})`,
     );
-    if (fdBlock !== undefined) return blocked(resolved, fdBlock);
+    if (fdBlock !== undefined) return blocked(path, fdBlock);
   }
   const buffer = Buffer.alloc(Math.min(info.size, limit + 1));
   const bytesRead = await fillBuffer(handle, buffer);
-  return contentEvidence(resolved, buffer, bytesRead, info.size, limit);
+  return contentEvidence(path, buffer, bytesRead, info.size, limit);
 }
 
 export async function includeEvidenceFile(

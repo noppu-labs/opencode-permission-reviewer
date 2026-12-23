@@ -2,9 +2,10 @@
 // evidence file reader and memoised per request, and the scripts table it
 // defines.
 
-import { lstat } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { includeEvidenceFile } from "../files/evidence-file-reader.ts";
+import { isWithinRoot } from "../files/evidence-path-policy.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
 
@@ -73,11 +74,42 @@ async function manifestEvidence(
   return parsedManifest(path, file.content);
 }
 
+/**
+ * Where the search climbs from. A package manager climbs from its real directory, so a `cwd` below
+ * a link is followed; one without a link keeps its path. The session directory and the ones above
+ * it are taken as given. Undefined when `cwd` is missing.
+ */
+async function climbStart(
+  cwd: string,
+  session: string,
+): Promise<string | undefined> {
+  try {
+    let cursor = cwd;
+    while (cursor !== dirname(cursor) && !isWithinRoot(session, cursor)) {
+      // biome-ignore lint/performance/noAwaitInLoops: one lookup per path component, and the first link ends the walk
+      if ((await lstat(cursor)).isSymbolicLink()) return await realpath(cwd);
+      cursor = dirname(cursor);
+    }
+    return cwd;
+  } catch {
+    return undefined;
+  }
+}
+
 async function nearestManifest(
   cwd: string,
   scope: EvidenceScope,
 ): Promise<ManifestEvidence> {
-  let cursor = cwd;
+  // A manifest in `cwd` itself keeps the path the shell gave the directory.
+  let cursor = (await pathExists(join(cwd, "package.json")))
+    ? cwd
+    : await climbStart(cwd, scope.directory);
+  if (cursor === undefined)
+    return {
+      path: join(cwd, "package.json"),
+      status: "unavailable" as const,
+      reason: "the real path of the working directory is not known",
+    };
   for (let depth = 0; depth < MAX_MANIFEST_DEPTH; depth++) {
     const path = join(cursor, "package.json");
     // biome-ignore lint/performance/noAwaitInLoops: walks up one parent directory per step and returns at the nearest package.json, so a farther manifest must not be read before a closer one is ruled out

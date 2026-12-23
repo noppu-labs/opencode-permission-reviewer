@@ -329,6 +329,12 @@ The directory follows `cd` and `pushd` through conditions, loops, braces and pip
 command text cannot tell which directory a later command runs in (a function, `eval` or `source`,
 a here-document after a `cd`), its relative paths are reported as unresolved instead of being read
 from a guessed directory.
+A `..` after a symbolic link leaves the folder the link points to, as it does when the shell opens
+the file: with `link -> deep/er`, `bash link/../p.sh` shows `deep/p.sh`, and the root checks apply to
+that file. A `cd link/..` is different, because `cd` works on the text of the path. A `..` after a
+missing folder makes the file unavailable. `node`, `bun`, `deno` and `tsx` may resolve the path as text
+instead, so when that leads to another file, neither is shown. The search for the nearest
+`package.json` goes up from the real directory.
 When the shell request states a `workdir`, that directory (followed to its real path) is where the
 command starts, and relative paths in script, ssh, package-script and Git evidence resolve from it.
 A `workdir` that is not an existing directory leaves relative paths unresolved (an absolute path is

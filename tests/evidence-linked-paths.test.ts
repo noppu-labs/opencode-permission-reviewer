@@ -1,0 +1,259 @@
+import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { join, resolve } from "node:path";
+import { includeEvidenceFile } from "../src/modules/evidence/files/evidence-file-reader.ts";
+import type { FileEvidence } from "../src/modules/evidence/files/file-evidence.ts";
+import { enrichLocalScriptEvidence } from "../src/modules/evidence/local-script/local-script-evidence.ts";
+import { enrichSshEvidence } from "../src/modules/evidence/ssh/ssh-evidence.ts";
+import { collectVerifiedSshScript } from "../src/modules/evidence/ssh/verified-script-evidence.ts";
+import { ScriptAnalysisRegistry } from "../src/modules/evidence/ssh/verified-ssh-script.ts";
+import { request } from "./helpers.ts";
+import { useLinkedTree } from "./linked-path-fixtures.ts";
+
+const tree = useLinkedTree();
+const CLI = resolve(import.meta.dir, "../src/cli/explain.ts");
+const OUTSIDE_ROOTS = "outside approved enrichment roots";
+
+function read(source: string, directory = tree.root): Promise<FileEvidence> {
+  return includeEvidenceFile(source, directory, tree.root, tree.root, 1_000);
+}
+
+interface ScriptRecord {
+  path: string;
+  status: string;
+  reason?: string;
+  content?: string;
+}
+
+async function scriptRecords(command: string): Promise<ScriptRecord[]> {
+  const { text } = await enrichLocalScriptEvidence(
+    request({ patterns: [command], metadata: { command } }),
+    tree.root,
+    tree.root,
+    12_000,
+  );
+  return JSON.parse(text.slice(text.indexOf("\n") + 1)) as ScriptRecord[];
+}
+
+function piped(command: string): ReturnType<typeof enrichSshEvidence> {
+  return enrichSshEvidence(
+    request({ patterns: [command], metadata: { command } }),
+    tree.root,
+    tree.root,
+    12_000,
+  );
+}
+
+describe("evidence file reads through links", () => {
+  test.each([
+    ["link/../p.sh", "deep/p.sh", "DEEP"],
+    ["./link/.././p.sh", "deep/p.sh", "DEEP"],
+    ["chain/../p.sh", "deep/p.sh", "DEEP"],
+    ["link/../er/../p.sh", "deep/p.sh", "DEEP"],
+    ["link/../../p.sh", "p.sh", "TOP"],
+  ])("%s reads %s and names it", async (source, path, mark) => {
+    const expected = { path: join(tree.root, path), status: "included" };
+    const content = `echo ${mark}\n`;
+    expect(await read(source)).toMatchObject({ ...expected, content });
+    expect(await read(`${tree.root}/${source}`)).toMatchObject({
+      ...expected,
+      content,
+    });
+  });
+
+  test("a climb from a directory entered through a link leaves the real directory", async () => {
+    expect(await read("../p.sh", join(tree.root, "link"))).toMatchObject({
+      path: join(tree.root, "deep/p.sh"),
+      content: "echo DEEP\n",
+    });
+  });
+
+  test("a link out of the roots is blocked under the path as given", async () => {
+    expect(await read("out/../p.sh")).toStrictEqual({
+      source: "file",
+      path: `${tree.root}/out/../p.sh`,
+      status: "blocked",
+      reason: OUTSIDE_ROOTS,
+    });
+  });
+
+  test("a link into a sensitive folder is blocked", async () => {
+    expect(await read("private/../p.sh")).toStrictEqual({
+      source: "file",
+      path: `${tree.root}/private/../p.sh`,
+      status: "blocked",
+      reason: "sensitive resolved path",
+    });
+  });
+
+  test("a path that is sensitive as text stays blocked, whatever it leads to", async () => {
+    expect(await read("link/../.ssh/p.sh")).toStrictEqual({
+      source: "file",
+      path: `${tree.root}/link/../.ssh/p.sh`,
+      status: "blocked",
+      reason: "sensitive path",
+    });
+  });
+
+  test("a missing folder before .. makes the file unavailable", async () => {
+    const result = await read("missing/../p.sh");
+    expect(result).toMatchObject({
+      path: `${tree.root}/missing/../p.sh`,
+      status: "unavailable",
+    });
+    expect(result.reason).toContain("ENOENT");
+    expect(result.content).toBeUndefined();
+  });
+
+  test("a file used as a folder makes the file unavailable", async () => {
+    for (const source of ["p.sh/../deep/p.sh", "p.sh/", "p.sh/."]) {
+      const result = await read(source);
+      expect(result.status).toBe("unavailable");
+      expect(result.content).toBeUndefined();
+    }
+  });
+
+  test.each([
+    "p.sh",
+    "./p.sh",
+    "deep//p.sh",
+    "plain/../p.sh",
+    "deep/er/../../p.sh",
+    "sibling/../p.sh",
+    "link/p.sh",
+    "../p.sh",
+    "gone.sh",
+    "./gone.sh",
+    "plain/../gone.sh",
+    "plain/../gone/p.sh",
+    "deep/",
+  ])("%s keeps the path resolved as text", async (source) => {
+    const path = resolve(tree.root, source);
+    expect(await read(source)).toStrictEqual(await read(path));
+    expect((await read(source)).path).toBe(path);
+  });
+});
+
+describe("local script evidence through links", () => {
+  test.each([
+    ["bash link/../p.sh", "deep/p.sh", "DEEP"],
+    ["python3 link/../p.py", "deep/p.py", "DEEP"],
+    ["cd link && bash ../p.sh", "deep/p.sh", "DEEP"],
+    ["cd link && node ../p.js", "deep/p.js", "DEEP"],
+    ["cd link/.. && bash p.sh", "p.sh", "TOP"],
+    ["cd link && cd .. && bash p.sh", "p.sh", "TOP"],
+    ["cd link && node .././p.js", "deep/p.js", "DEEP"],
+    ["node plain/../p.js", "p.js", "TOP"],
+    ["node sibling/../p.js", "p.js", "TOP"],
+  ])("%s shows %s", async (command, path, mark) => {
+    const [record, ...rest] = await scriptRecords(command);
+    expect(rest).toEqual([]);
+    expect(record?.path).toBe(join(tree.root, path));
+    expect(record?.content).toContain(mark);
+  });
+
+  test("the two files behind one path text are two records", async () => {
+    const records = await scriptRecords("bash p.sh && bash link/../p.sh");
+    expect(records.map(({ path, content }) => [path, content])).toEqual([
+      [join(tree.root, "p.sh"), "echo TOP\n"],
+      [join(tree.root, "deep/p.sh"), "echo DEEP\n"],
+    ]);
+  });
+
+  test("one file named twice through ordinary folders is one record", async () => {
+    expect(
+      await scriptRecords("bash p.sh; bash ./p.sh; bash plain/../p.sh"),
+    ).toHaveLength(1);
+  });
+
+  test.each([
+    "node link/../p.js",
+    "node missing/../p.js",
+    "node --require ./link/../p.js -e 0",
+    "bun link/../p.js",
+    "bun run link/../p.js",
+    "deno run link/../p.js",
+    "tsx link/../p.js",
+  ])("%s shows neither of the files it may run", async (command) => {
+    const [record] = await scriptRecords(command);
+    expect(record?.status).toBe("unavailable");
+    expect(record?.path).toMatch(/\/(?:link|missing)\/\.\.\/p\.js$/);
+    expect(record?.reason).toContain("symbolic link or a missing folder");
+    expect(record?.content).toBeUndefined();
+  });
+});
+
+describe("piped ssh file evidence through links", () => {
+  test.each(["cat link/../p.sh", "cd link && cat ../p.sh"])(
+    "%s sends the file behind the link",
+    async (producer) => {
+      const result = await piped(`${producer} | ssh host.invalid 'bash -'`);
+      expect(result.preflightDenial).toBeUndefined();
+      expect(result.audit).toMatchObject([
+        { stdinSource: join(tree.root, "deep/p.sh"), stdinStatus: "included" },
+      ]);
+      expect(result.text).toContain("echo DEEP");
+      expect(result.text).not.toContain("echo TOP");
+    },
+  );
+
+  test("a link out of the roots is blocked without its content", async () => {
+    const result = await piped("cat out/../p.sh | ssh host.invalid 'bash -'");
+    expect(result.audit).toMatchObject([
+      { stdinStatus: "blocked", stdinReason: OUTSIDE_ROOTS },
+    ]);
+    expect(result.text).not.toMatch(/echo (?:TOP|OUTSIDE)/);
+  });
+
+  test("a missing folder is denied, unless an earlier command may create it", async () => {
+    const send = "cat missing/../p.sh | ssh host.invalid 'bash -'";
+    const denied = await piped(send);
+    expect(denied.preflightDenial).toContain(
+      `does not exist after a second check: ${tree.root}/missing/../p.sh.`,
+    );
+    expect(denied.text).not.toContain("echo TOP");
+
+    const created = await piped(`mkdir missing && ${send}`);
+    expect(created.preflightDenial).toBeUndefined();
+    expect(created.audit).toMatchObject([{ stdinStatus: "unavailable" }]);
+    expect(created.text).not.toContain("echo TOP");
+  });
+});
+
+describe("verified ssh scripts through links", () => {
+  const sha256 = createHash("sha256").update("echo DEEP\n").digest("hex");
+
+  test("the file behind the link is the one checked against the hash", async () => {
+    const collect = (
+      path: string,
+    ): ReturnType<typeof collectVerifiedSshScript> =>
+      collectVerifiedSshScript(
+        { path, destination: "host.invalid", sha256, shell: "bash" },
+        tree.root,
+        tree.root,
+        "scope",
+        "config",
+        new ScriptAnalysisRegistry(),
+      );
+    expect(await collect("link/../p.sh")).toMatchObject({ status: "full" });
+    expect(await collect("p.sh")).toMatchObject({ status: "unavailable" });
+    expect((await collect("out/../p.sh")).text).toContain("reason: blocked");
+  });
+
+  test("the script command prints the hash of the file behind the link", async () => {
+    const run = (file: string): ReturnType<typeof Bun.spawnSync> =>
+      Bun.spawnSync(
+        [process.execPath, CLI, "script", "command"].concat(
+          ["--file", file],
+          ["--host", "host.invalid"],
+        ),
+        { cwd: tree.root },
+      );
+    const printed = run("link/../p.sh");
+    expect(printed.exitCode).toBe(0);
+    expect(String(printed.stdout)).toContain(sha256);
+    expect(String(printed.stdout)).toContain("cat -- link/../p.sh |");
+    expect(run("out/../p.sh").exitCode).toBe(1);
+    expect(run("missing/../p.sh").exitCode).toBe(1);
+  });
+});

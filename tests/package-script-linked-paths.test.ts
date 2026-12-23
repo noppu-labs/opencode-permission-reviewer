@@ -1,0 +1,107 @@
+import { describe, expect, test } from "bun:test";
+import { rm, symlink } from "node:fs/promises";
+import { join } from "node:path";
+import { useLinkedTree } from "./linked-path-fixtures.ts";
+import { PREFIX, packageEvidence } from "./package-script-fixtures.ts";
+
+const tree = useLinkedTree();
+
+interface PackageRecord {
+  directory?: string;
+  manifest?: string;
+  command?: string;
+  status: string;
+  reason?: string;
+  referencedCode?: string;
+}
+
+function manifest(folder: string, run: string): Promise<number> {
+  return Bun.write(
+    join(folder, "package.json"),
+    JSON.stringify({ scripts: { run } }),
+  );
+}
+
+async function record(command: string): Promise<PackageRecord | undefined> {
+  const text = await packageEvidence(tree.root, command);
+  const { records } = JSON.parse(text.slice(PREFIX.length)) as {
+    records: PackageRecord[];
+  };
+  return records[0];
+}
+
+describe("package manifests through links", () => {
+  test("the search climbs from the real directory", async () => {
+    await manifest(tree.root, "bash p.sh");
+    await manifest(join(tree.root, "deep"), "bash p.sh");
+    const found = await record("cd link && npm run run");
+    expect(found).toMatchObject({
+      directory: join(tree.root, "deep"),
+      manifest: join(tree.root, "deep/package.json"),
+      status: "included",
+    });
+    expect(found?.referencedCode).toContain("echo DEEP");
+  });
+
+  test("a manifest above a folder below a link names its real directory", async () => {
+    await manifest(join(tree.root, "deep"), "cd .. && bash p.sh");
+    await symlink("deep", join(tree.root, "alias"));
+    const found = await record("cd alias/er && npm run run");
+    expect(found?.manifest).toBe(join(tree.root, "deep/package.json"));
+    expect(found?.referencedCode).toContain("echo TOP");
+  });
+
+  test("a manifest in the linked folder keeps the folder's name", async () => {
+    await manifest(join(tree.root, "deep/er"), "bash ../p.sh");
+    const found = await record("cd link && npm run run");
+    expect(found?.manifest).toBe(join(tree.root, "link/package.json"));
+    expect(found?.referencedCode).toContain("echo DEEP");
+  });
+
+  test("a search that leaves the roots through a link is blocked", async () => {
+    await manifest(tree.root, "bash p.sh");
+    await manifest(tree.outside, "echo OUTSIDE_COMMAND");
+    const found = await record("cd out && npm run run");
+    expect(found).toMatchObject({
+      manifest: join(tree.outside, "package.json"),
+      status: "blocked",
+      reason: "outside approved enrichment roots",
+    });
+    expect(JSON.stringify(found)).not.toMatch(/OUTSIDE_COMMAND|echo TOP/);
+  });
+
+  test("a missing directory has no manifest", async () => {
+    await manifest(tree.root, "bash p.sh");
+    const found = await record("cd missing && npm run run");
+    expect(found).toMatchObject({
+      manifest: join(tree.root, "missing/package.json"),
+      status: "unavailable",
+      reason: "the real path of the working directory is not known",
+    });
+    expect(found?.command).toBeUndefined();
+  });
+
+  test("cd works on the text of the path, and an ordinary search is unchanged", async () => {
+    await manifest(tree.root, "bash p.sh");
+    for (const command of [
+      "cd link/.. && npm run run",
+      "cd link && cd .. && npm run run",
+      "cd plain && npm run run",
+    ])
+      expect(await record(command)).toMatchObject({
+        directory: tree.root,
+        manifest: join(tree.root, "package.json"),
+        command: "bash p.sh",
+      });
+  });
+
+  test("a session directory reached through a link keeps the path as given", async () => {
+    const alias = `${tree.outside}/session`;
+    await symlink(tree.root, alias);
+    await manifest(tree.root, "bash p.sh");
+    const text = await packageEvidence(alias, "cd plain && npm run run");
+    expect(text).toContain(`"manifest": "${alias}/package.json"`);
+    expect(text).toContain("echo TOP");
+    await rm(alias);
+  });
+});
