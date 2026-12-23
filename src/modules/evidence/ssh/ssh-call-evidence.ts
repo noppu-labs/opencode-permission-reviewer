@@ -1,9 +1,14 @@
 // What the evidence gathers for one ssh of a command: the parsed call and the sources of its stdin.
 
 import {
+  allowOneRead,
+  type RemoteReads,
+} from "../../analysis/ssh/ssh-remote-reads.ts";
+import { sshStdinUse } from "../../analysis/ssh/ssh-remote-stdin.ts";
+import {
   type SshStdinUse,
-  sshStdinUse,
-} from "../../analysis/ssh/ssh-remote-stdin.ts";
+  stdinReach,
+} from "../../analysis/ssh/ssh-stdin-reach.ts";
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import { type FileEvidence, sha256 } from "../files/file-evidence.ts";
 import { MANY_READINGS, type SshCall } from "./ssh-call.ts";
@@ -36,8 +41,9 @@ export function callEvidence(
   parsed: SshInvocation,
   piped: FileEvidence | undefined,
   call: SshCall | undefined,
+  reads: RemoteReads,
 ): SshCallEvidence {
-  const { reaches, runs } = stdinUse(call);
+  const { reaches, runs } = stdinUse(call, reads);
   const stdinFrom = reaches === false ? [] : (call?.stdinFrom ?? []);
   return {
     number,
@@ -54,13 +60,20 @@ export function callEvidence(
   };
 }
 
-function stdinUse(call: SshCall | undefined): SshStdinUse {
-  const uses = (call?.readings ?? []).map((words) =>
-    sshStdinUse(words, findSshIndex(words)),
+/** With many readings, one that reaches ssh is enough, and no remote command
+ *  is read. */
+function stdinUse(call: SshCall | undefined, reads: RemoteReads): SshStdinUse {
+  const readings = call?.readings ?? [];
+  if (
+    readings.length > MANY_READINGS &&
+    readings.some((words) => stdinReach(words, findSshIndex(words)).use.reaches)
+  )
+    return { reaches: true, runs: true };
+  allowOneRead(reads, readings[0] ?? []);
+  const uses = readings.map((words) =>
+    sshStdinUse(words, findSshIndex(words), reads),
   );
   const reaching = uses.filter(({ reaches }) => reaches);
-  if (reaching.length > 0 && uses.length > MANY_READINGS)
-    return { reaches: true, runs: true };
   return (
     reaching.find(({ runs }) => runs) ??
     reaching[0] ??

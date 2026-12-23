@@ -2,10 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type SshStdinUse,
-  sshStdinUse,
-} from "../src/modules/analysis/ssh/ssh-remote-stdin.ts";
+import { sshStdinUse } from "../src/modules/analysis/ssh/ssh-remote-stdin.ts";
+import type { SshStdinUse } from "../src/modules/analysis/ssh/ssh-stdin-reach.ts";
 import { commandSignals } from "../src/modules/evidence/files/evidence-signals.ts";
 import { enrichSshEvidence } from "../src/modules/evidence/ssh/ssh-evidence.ts";
 import { request } from "./helpers.ts";
