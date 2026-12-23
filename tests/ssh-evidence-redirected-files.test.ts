@@ -327,10 +327,23 @@ describe("the redirected files and the rest of the evidence", () => {
     }
   });
 
+  test("a command with a very long word is not redacted and shows no path", async () => {
+    const word = "token".repeat(80_000);
+    const started = performance.now();
+    const { files } = await listedIn(`cd $X/${word} && ssh h bash < p.sh`);
+    expect(files).toEqual(["1 <not shown> unresolved"]);
+    expect(performance.now() - started).toBeLessThan(3_000);
+  });
+
   test("a path too long to open is not looked up", async () => {
     const longest = `${"./".repeat(510)}p.sh`;
-    const { files } = await listedIn(`ssh h bash < ${longest} < ./${longest}`);
-    expect(files).toEqual([`1 ${longest} present`, "1 <not shown> unresolved"]);
+    for (const [path, listed] of [
+      [longest, `1 ${longest} present`],
+      [`./${longest}`, "1 <not shown> unresolved"],
+    ] as const) {
+      const { files } = await listedIn(`ssh h bash < ${path}`);
+      expect(files).toEqual([listed]);
+    }
   });
 
   test("a key written as the target of a redirection is not shown", async () => {

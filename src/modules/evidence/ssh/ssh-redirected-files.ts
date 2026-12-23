@@ -3,7 +3,6 @@
 import { realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { evidenceJson } from "../../../utils/evidence-json.ts";
-import { redactSecrets } from "../../../utils/redact.ts";
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
 import {
   approvedEvidenceRoots,
@@ -16,6 +15,7 @@ import {
 } from "../files/evidence-source-path.ts";
 import { isMissingFile } from "../files/file-evidence.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
+import { PLAIN_PATH, shownIn } from "./ssh-shown-path.ts";
 
 /** The room of the list in the evidence, on top of all other limits. */
 export const REDIRECTED_FILES_CHARS = 2_000;
@@ -29,16 +29,6 @@ const NOTE =
 
 /** The shell opens these itself, or they belong to the process that asks. */
 const DEVICE_PATH = /^\/+(?:dev|proc)(?:\/|$)/i;
-const PLAIN: string = String.raw`\p{L}\p{M}\p{N} ._\-/+@%,`;
-/** A path that every shell takes as it is written, and that is not too long
- *  to open. zsh reads a `=` at the start as the name of a command. */
-const PLAIN_PATH = new RegExp(`^(?!=)[${PLAIN}=:]{1,1024}$`, "u");
-/** What is written out: a path that may hold globs, a `~` and variables by
- *  their name, and no word that looks like an option. */
-const SHOWN_PATH = new RegExp(
-  `^(?!(?:.*[ /])?--?\\w)(?:[${PLAIN}~*[\\]]|\\$\\w){1,1024}$`,
-  "u",
-);
 
 export interface RedirectedFile {
   path: string;
@@ -114,24 +104,15 @@ async function lookUpAll(
 ): Promise<ListedFile[]> {
   if (paths.length === 0) return [];
   const roots = await approvedEvidenceRoots(directory, worktree);
-  const redacted = redactSecrets(command);
+  const shown = shownIn(command);
   return Promise.all(
     paths.slice(0, MAX_FILES).map(async ({ call, path, segment }) => ({
       call,
       file: {
-        path: isShown(path, redacted) ? path : "<not shown>",
+        path: shown(path),
         ...(await lookUp(path, segment, roots)),
       },
     })),
-  );
-}
-
-/** Nothing is written out that the redacted command does not hold too. */
-function isShown(path: string, redacted: string): boolean {
-  return (
-    SHOWN_PATH.test(path) &&
-    redacted.includes(path) &&
-    redactSecrets(path) === path
   );
 }
 
@@ -182,9 +163,11 @@ async function statusOf(
 /** Only the code of the error is kept: its text names the path. */
 function notFound(problem: string): PathState {
   const code = /^E[A-Z0-9]+/.exec(problem)?.[0] ?? "";
-  const reason = `lookup failed: ${code}`;
-  const file = { source: "file", path: "", status: "unavailable" } as const;
-  return isMissingFile({ ...file, reason })
+  const state = {
+    status: "unavailable",
+    reason: `lookup failed: ${code}`,
+  } as const;
+  return isMissingFile({ source: "file", path: "", ...state })
     ? { status: "missing" }
-    : { status: "unavailable", reason };
+    : state;
 }

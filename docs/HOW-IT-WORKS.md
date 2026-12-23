@@ -221,9 +221,10 @@ ssh may be an operand (`grep ssh hosts < hosts`), but not when ssh does not use 
 
 The path is given as the command writes it, relative to the directory of that ssh. It is `<not shown>`,
 in the audit too, when the redacted command does not hold the same text (a credential, or a name in
-several quoted parts), and when it holds an option or anything but letters, digits, spaces,
-`._-/+@%,~*[]` and `$NAME`. The list has at most 2,000 characters, on top of the other evidence limits.
-Files that do not fit are counted, and so are all files when the command holds a private key marker.
+several quoted parts), when it holds an option or anything but letters, digits, spaces,
+`._-/+@%,~*[]` and `$NAME`, and when the command has a word of more than 1,024 characters. The list has
+at most 2,000 characters, on top of the other evidence limits. Files that do not fit are counted, and so
+are all files when the command holds a private key marker.
 
 The `executesStdin` signal says that the remote side runs what may arrive on ssh's stdin. It needs
 something that may supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a
