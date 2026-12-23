@@ -156,6 +156,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The emergency brake also reads `&>` as `&` and `>`, because dash and other POSIX shells have no `&>`. In
   `echo a &>log ls` they run `ls`. This includes a `&>` that a command string gets from quotes, or from
   an escape as newer bash, bash 3.2 or zsh reads it.
+- V2: the reviewer's `status` call no longer fails with HTTP 500 when no `escalationReviewer` is set. The
+  TUI reads the settings in force and the config warnings from it, and `doctor --endpoint` its report.
 
 ## [3.11.0] - 2026-12-22
 
