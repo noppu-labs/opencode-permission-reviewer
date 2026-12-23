@@ -23,8 +23,7 @@ const ZSH_NAMES = new Set([
 /** Upper-case names that no program reads. */
 const PLAIN_UPPER = /^(?:[A-Z]|DIR|FILES?|ROOT|REPO|SRC|VERSION|VER|NAMES?)$/;
 /** Settings that only change how a program prints or sorts. */
-const OUTPUT_SETTING =
-  /^(?:LANG|LC_[A-Z]+|TZ|NO_COLOR|CLICOLOR|FORCE_COLOR|COLUMNS)$/;
+const OUTPUT_SETTING = /^(?:LANG|LC_[A-Z]+|TZ|NO_COLOR|CLICOLOR|FORCE_COLOR)$/;
 /** Variables that hold a full path in every session. */
 const HOLDS_A_PATH = new Set(["HOME", "PWD"]);
 const ASSIGNMENT = /^([A-Za-z_]\w*)\+?=/;
@@ -69,10 +68,9 @@ export class Variables {
   /** Whether the command gets `word` as one word, or as several words, that
    *  cannot start with `-`. */
   isOperand(word: ReadWord, depth = 0): boolean {
-    if (word.literal) return word.text !== "" && !word.text.startsWith("-");
     if (word.splits || depth > MAX_DEPTH) return false;
     if (word.lead !== undefined) return word.lead !== "-";
-    if (word.variable === undefined) return false;
+    if (word.literal || word.variable === undefined) return false;
     const values = this.#values.get(word.variable);
     if (values === undefined) return HOLDS_A_PATH.has(word.variable);
     return values.every(

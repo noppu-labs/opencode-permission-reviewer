@@ -119,25 +119,27 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/reads/command-lines.ts":
     "10026768f9e2e481d65720a00adba53197bbd366",
   "src/modules/analysis/reads/find-reads.ts":
-    "fe5ce22a355269c2b4438a833bc5eb06c3277cf7",
+    "19e86832612cf51165405e0b2585269387e1251c",
   "src/modules/analysis/reads/git-reads.ts":
-    "623046b8292328be0804763d2442906d4243f5e5",
+    "e6d52854e66f28a5592f757190db4e7ceebc3313",
   "src/modules/analysis/reads/outputs.ts":
-    "a84b341fd6a81bbd785e5d7b1f6692810834f4d5",
+    "719691612d70ddbb60ed4f738e5be0cd41c3c893",
   "src/modules/analysis/reads/read-only-command.ts":
-    "94687f4d681d0a24948abf3e844dff5657cac8a0",
+    "b5bdfad64101a95f41742c14ffeed4e19db7fe85",
   "src/modules/analysis/reads/text-filters.ts":
-    "68c61b57721487c13de397d92d30176d2d2607b5",
+    "1e5b1e22f9aaa7355918bc12bfe5529cb304ae53",
   "src/modules/analysis/reads/tool-rules.ts":
-    "48ff81ab114617f846cb8964470c8a85054e634b",
+    "abbe03088ab5076cce7a88db2d40069f374389b0",
   "src/modules/analysis/reads/tools.ts":
-    "275fe2adea880d74fd1cf9a5a2de696f7ef2d6f8",
+    "e67e52b954153691186184c40f1aecb755409a87",
   "src/modules/analysis/reads/variables.ts":
-    "570b7bde4bc96b958a542fe42a4130eb90b156fe",
+    "33c364d99628ccff7623f74d048aea0f9e337299",
   "src/modules/analysis/reads/word-reading.ts":
-    "4034a5c5c564f1724e652840f979b5480008897b",
+    "51c3b3ac2d42636cf6167aae44b6f1f388e64924",
   "src/modules/review/services/protected-config-reads.ts":
-    "3ae40020a1c4fac2ff4835170d3206dd88b6180f",
+    "2daa81620bb607d394bb9cfe230c07037432f69c",
+  "src/modules/analysis/reads/text-forms.ts":
+    "96e14fb9fbbbcabad215f49240ad24279d544003",
   "src/modules/review/services/protected-config-plain-reach.ts":
     "fb226447fadcb2f2319df15eb7267f2628108d7a",
   "src/modules/analysis/brake/emergency-brake.ts":

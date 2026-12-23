@@ -23,8 +23,8 @@ const PARAMETER =
   /^\$\{#?[A-Za-z_]\w*(?:(?::?[-+]|%%?|\/\/?|##?)(?:[^$`{}'"\\()[\]@]|\$[A-Za-z_]\w*)*)?\}/;
 const WHOLE_VARIABLE = /^\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})/;
 const SPECIAL = /^\$[?#0-9@*!$-]/;
-/** Forms in the text of a substitution that this reader does not model. */
-const UNREAD_FORM = /\$['"[]/;
+/** A `$` that stands for itself. */
+const PLAIN_DOLLAR = /^\$(?:$|[\s"/|.,:;)%&])/;
 
 interface Scan {
   raw: string;
@@ -46,33 +46,42 @@ function expand(scan: Scan, length: number, quoted: boolean): void {
   scan.index += length;
 }
 
+/** The length of the parameter at the start of `rest`, or 0. In zsh a `[`
+ *  after one is a subscript, which it evaluates, and `$#x` is a length. */
+function parameterLength(rest: string): number {
+  const found =
+    WHOLE_VARIABLE.exec(rest) ?? PARAMETER.exec(rest) ?? SPECIAL.exec(rest);
+  if (found === null) return 0;
+  const next = rest.charAt(found[0].length);
+  if (next === "[" || (found[0] === "$#" && /[\w{]/.test(next))) return 0;
+  return found[0].length;
+}
+
+/** `$(…)` but not `$((…))`, a parameter, or a plain `$`. */
+function isModelledDollar(rest: string): boolean {
+  if (rest.startsWith("$(")) return !rest.startsWith("$((");
+  if (rest.startsWith('$"')) return false;
+  return parameterLength(rest) > 0 || PLAIN_DOLLAR.test(rest);
+}
+
 /** The rest of a word from a substitution on is not read: its commands are
  *  lines of their own. False when it holds a form that is not modelled. */
 function substitution(scan: Scan): boolean {
   const rest = scan.raw.slice(scan.index);
   expand(scan, rest.length, false);
-  if (UNREAD_FORM.test(rest)) return false;
-  for (let at = rest.indexOf("${"); at !== -1; at = rest.indexOf("${", at + 2))
-    if (!PARAMETER.test(rest.slice(at, at + 256))) return false;
+  for (let at = rest.indexOf("$"); at !== -1; at = rest.indexOf("$", at + 1))
+    if (!isModelledDollar(rest.slice(at, at + 256))) return false;
   return true;
 }
 
-/** `$name` or `${name}`. False for `$name[…]`, a subscript that zsh
- *  evaluates. */
-function wholeVariable(
-  scan: Scan,
-  rest: string,
-  found: RegExpExecArray,
-  quoted: boolean,
-): boolean {
+/** Notes the variable of `$name` or `${name}` at the start of a word. */
+function noteVariable(scan: Scan, rest: string): void {
+  const found = WHOLE_VARIABLE.exec(rest);
+  if (found === null || scan.started) return;
   const [text, bare, braced] = found;
-  const next = rest[text.length];
-  if (next === "[") return false;
   // In zsh `$name:t` is the last part of the value.
-  const modified = bare !== undefined && next === ":";
-  if (!scan.started && !modified) scan.word.variable = bare ?? braced ?? "";
-  expand(scan, text.length, quoted);
-  return true;
+  const modified = bare !== undefined && rest[text.length] === ":";
+  if (!modified) scan.word.variable = bare ?? braced ?? "";
 }
 
 function dollar(scan: Scan, quoted: boolean): boolean {
@@ -80,14 +89,14 @@ function dollar(scan: Scan, quoted: boolean): boolean {
   // The lexer ends the word at the parenthesis of an unquoted `$(`.
   if (rest.startsWith("$(") || (rest === "$" && !quoted))
     return substitution(scan);
-  const whole = WHOLE_VARIABLE.exec(rest);
-  if (whole !== null) return wholeVariable(scan, rest, whole, quoted);
-  const other = PARAMETER.exec(rest) ?? SPECIAL.exec(rest);
-  if (other !== null) {
-    expand(scan, other[0].length, quoted);
+  const length = parameterLength(rest);
+  if (length > 0) {
+    noteVariable(scan, rest);
+    expand(scan, length, quoted);
     return true;
   }
-  if ((quoted ? /^\$[{[]/ : /^\$['"{[(]/).test(rest)) return false;
+  if (!PLAIN_DOLLAR.test(rest) || (!quoted && rest.startsWith('$"')))
+    return false;
   put(scan, "$");
   return true;
 }
@@ -138,6 +147,9 @@ function pattern(scan: Scan): void {
   scan.index += 1;
 }
 
+/** `{}` stands for itself unless a brace group goes on after it. */
+const EMPTY_BRACES = /^\{\}[^},]*$/;
+
 function step(scan: Scan): boolean {
   const char = scan.raw.charAt(scan.index);
   if (char === "'") return singleQuoted(scan);
@@ -145,7 +157,7 @@ function step(scan: Scan): boolean {
   if (char === "`") return substitution(scan);
   if (char === "$") return dollar(scan, false);
   if (char === "\\") escaped(scan);
-  else if (scan.raw.startsWith("{}", scan.index)) {
+  else if (EMPTY_BRACES.test(scan.raw.slice(scan.index))) {
     put(scan, char);
     scan.index += 1;
   } else if (/[*?[{]/.test(char)) pattern(scan);

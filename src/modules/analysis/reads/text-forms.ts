@@ -1,0 +1,25 @@
+// Finds text that shells read in different ways, or in another way than the project's lexer does.
+
+/** Any here-document or here-string, and the lexer's own mark for one. */
+const HERE_TEXT = /<<|HEREDOC:/;
+/** Control characters and blanks other than space, tab and line break. */
+const ODD_BLANK = /[^\S \t\n]|\p{Cc}(?<![\t\n])/u;
+/** A joined line in the middle of a word or an expansion. */
+const JOIN_IN_WORD = /(?:^|[^ \t])\\\n/;
+/** `#` that is part of a word in one reading and a comment in the other. */
+const UNCLEAR_COMMENT = /[)`}(&|<>;\\]#/;
+/** A comment with a character that bash 3.2 counts inside `$(…)`. */
+const COMMENT_WITH_QUOTE = /(?:^|\s)#[^\n]*['"`()\\]/;
+/** `{name}>` puts the number of a new descriptor in a variable. */
+const DESCRIPTOR_VARIABLE = /\{[^\s{}]*\}[<>]/;
+
+/** Whether `text` has none of the forms above. Quotes are not looked at, so
+ *  such a form inside quotes counts as well. */
+export function hasPlainForms(text: string): boolean {
+  if (HERE_TEXT.test(text) || ODD_BLANK.test(text)) return false;
+  if (JOIN_IN_WORD.test(text) || UNCLEAR_COMMENT.test(text)) return false;
+  if (DESCRIPTOR_VARIABLE.test(text)) return false;
+  // A backslash between backticks is read twice.
+  if (text.includes("`") && text.includes("\\")) return false;
+  return !(text.includes("(") && COMMENT_WITH_QUOTE.test(text));
+}

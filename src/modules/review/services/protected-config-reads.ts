@@ -2,11 +2,10 @@
 
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
-import { parseCommand } from "../../analysis/capability/command-parser.ts";
 import type { ParsedCommand } from "../../analysis/capability/models/capability-types.ts";
 import { readOnlyCommand } from "../../analysis/reads/read-only-command.ts";
 import { outsideOf, type ProtectedPlaces } from "./protected-config-edits.ts";
-import { expandStart, reachesTarget } from "./protected-config-reach.ts";
+import { reachesTarget } from "./protected-config-reach.ts";
 
 const READING_TOOLS: ReadonlySet<string> = new Set([
   "read",
@@ -85,7 +84,7 @@ export function isReadingCommand(
   if (command === undefined || process.platform === "win32") return false;
   if (command.trim() === "" || command.length > MAX_COMMAND) return false;
   const isParsed = parsed !== undefined && request.permission === "bash";
-  const found = readOnlyCommand(isParsed ? parsed : parseCommand(command));
+  const found = readOnlyCommand(command, isParsed ? parsed : undefined);
   if (found === undefined) return false;
   if (
     found.readsRepository &&
@@ -93,5 +92,5 @@ export function isReadingCommand(
   )
     return false;
   const outside = outsideOf(places);
-  return found.outputs.every((path) => outside(expandStart(path)));
+  return found.outputs.every(outside);
 }

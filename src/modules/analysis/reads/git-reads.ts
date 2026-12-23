@@ -33,7 +33,7 @@ const LISTINGS: ReadonlyMap<string, RegExp> = new Map([
 const NEEDS_WORD = new Set(["stash", "worktree"]);
 /** Options that name an output file or a program. Git also takes a long
  *  option cut short, so every long one that starts like them is left out. */
-const WRITES_OR_RUNS = /^(?:-O|--(?:ou|op|ext|tex|fil))/;
+const WRITES_OR_RUNS = /^(?:-O|--(?:o=|ou|op|ext|tex|fil))/;
 /** `git grep -O`, also behind other letters, opens a pager. */
 const GREP_PAGER = /^-[A-Za-z]*O/;
 

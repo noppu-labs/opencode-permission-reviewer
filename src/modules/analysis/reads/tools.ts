@@ -12,8 +12,8 @@ const READERS = new Set(
     "cat head tail wc ls stat du df cut tr nl rev tac paste comm cmp diff",
     "column fold fmt expand unexpand seq basename dirname realpath readlink",
     "md5 md5sum sha1sum sha256sum sha512sum shasum cksum od hexdump strings",
-    "grep egrep fgrep jq echo true false : pwd date whoami id uname arch nproc",
-    "uptime sw_vers which type printenv sleep wait cd pushd popd",
+    "grep egrep fgrep jq echo true false : pwd date whoami id uname nproc",
+    "uptime sw_vers which type printenv sleep cd pushd popd",
   ].flatMap((names) => names.split(" ")),
 );
 /** Tools that change the shell's directory. */
@@ -76,16 +76,26 @@ function readsAnything(command: readonly ReadWord[]): boolean {
   );
 }
 
-const XARGS_FLAG = /^(?:-[0rt]+|-[InLP].+)$/;
-const XARGS_VALUE = /^-[0rt]*[InLPd]$/;
+/** The text for `-I` is a sign, as a name could stand for the program. */
+const XARGS_FLAG = /^(?:-[0rt]+|-[nLP]\d+|-I(?:\{\}|[%@]))$/;
+const XARGS_NUMBER = /^-[0rt]*[nLP]$/;
+const XARGS_SIGN = /^-[0rt]*I$/;
+
+function xargsWidth(text: string, value: ReadWord | undefined): number {
+  if (XARGS_FLAG.test(text)) return 1;
+  if (value?.literal !== true) return 0;
+  const isKnown =
+    (XARGS_NUMBER.test(text) && /^\d+$/.test(value.text)) ||
+    (XARGS_SIGN.test(text) && /^(?:\{\}|[%@])$/.test(value.text));
+  return isKnown ? 2 : 0;
+}
 
 const xargsReads: ReadsOnly = (args: readonly ReadWord[]): boolean => {
   let index = 0;
   while (args[index]?.literal && args[index]?.text.startsWith("-")) {
-    const { text } = args[index] as ReadWord;
-    if (XARGS_VALUE.test(text)) index += 1;
-    else if (!XARGS_FLAG.test(text)) return false;
-    index += 1;
+    const width = xargsWidth((args[index] as ReadWord).text, args[index + 1]);
+    if (width === 0) return false;
+    index += width;
   }
   return readsAnything(args.slice(index));
 };
@@ -96,9 +106,16 @@ const commandReads: ReadsOnly = ([
 ]: readonly ReadWord[]): boolean =>
   option?.literal === true && /^-[vV]$/.test(option.text) && names.length > 0;
 
+/** A test whose last word is `end`. Without it, `&&` in `[[ … ]]` would make
+ *  its second half look like a command. */
+const closedBy =
+  (end: string): ReadsOnly =>
+  (args: readonly ReadWord[]): boolean =>
+    args.at(-1)?.text === end && testReads(args.slice(0, -1));
+
 const TOOLS: ReadonlyMap<string, ReadsOnly> = new Map<string, ReadsOnly>([
-  ["[", testReads],
-  ["[[", testReads],
+  ["[", closedBy("]")],
+  ["[[", closedBy("]]")],
   ["awk", awkReads],
   ["break", LITERAL_FLAGS(/^\d+$/)],
   ["command", commandReads],
@@ -116,6 +133,7 @@ const TOOLS: ReadonlyMap<string, ReadsOnly> = new Map<string, ReadsOnly>([
   ["test", testReads],
   ["tree", TREE],
   ["uniq", UNIQ],
+  ["wait", LITERAL_FLAGS(/^\d+$/)],
   ["xargs", xargsReads],
 ]);
 

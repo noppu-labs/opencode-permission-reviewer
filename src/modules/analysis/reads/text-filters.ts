@@ -1,15 +1,15 @@
 // The programs of sed and awk, and the arguments of test and printf, that write nothing.
 
-import { operandsOf } from "./tool-rules.ts";
 import type { Variables } from "./variables.ts";
 import type { ReadWord } from "./word-reading.ts";
 
 const SED_FLAG = /^(?:-[nErsuz]+|--(?:quiet|silent|regexp-extended|separate))$/;
 const SED_SCRIPT = /^(?:-[nErsuz]*e|--expression)$/;
-/** Text up to a delimiter. A bracket expression that holds the delimiter or a
- *  backslash is left out, because GNU and BSD sed end it in other places. */
+/** Text up to a delimiter. A bracket expression that holds the delimiter, a
+ *  backslash or a loose `[` is left out, because GNU and BSD sed end it in
+ *  other places. */
 const upTo = (mark: string): string =>
-  String.raw`(?:[^${mark}\\\n[]|\\[^\n]|\[\^?\]?[^\]${mark}\\\n]*\])*${mark}`;
+  String.raw`(?:[^${mark}\\\n[]|\\[^\n]|\[\^?\]?(?:\[:[a-z]+:\]|[^\][${mark}\\\n])*\])*${mark}`;
 const replacementUpTo = (mark: string): string =>
   String.raw`(?:[^${mark}\\\n]|\\[^\n])*${mark}`;
 /** A line number, `$` or `/pattern/`. */
@@ -52,23 +52,24 @@ function printsOnly(script: string): boolean {
 }
 
 /** Whether every script given to sed only prints: those of `-e`, or else the
- *  first operand. */
+ *  first operand. BSD sed reads no option after the first operand, so there
+ *  must be none. */
 export function sedReads(
   args: readonly ReadWord[],
   variables: Variables,
 ): boolean {
-  const isScript = (word: ReadWord | undefined): boolean =>
-    word?.literal === true && SED_SCRIPT.test(word.text);
-  const scripts = args.filter((_, index) => isScript(args[index - 1]));
-  const others = args.filter(
-    (word, index) => !isScript(word) && !isScript(args[index - 1]),
-  );
-  const operands = operandsOf(others, variables, { flags: SED_FLAG });
-  if (operands === undefined) return false;
-  const program = scripts.length > 0 ? scripts : operands.slice(0, 1);
+  const scripts: (ReadWord | undefined)[] = [];
+  let index = 0;
+  while (args[index]?.literal && args[index]?.text.startsWith("-")) {
+    const { text } = args[index] as ReadWord;
+    if (SED_SCRIPT.test(text)) scripts.push(args[++index]);
+    else if (!SED_FLAG.test(text)) return false;
+    index += 1;
+  }
+  if (scripts.length === 0) scripts.push(args[index++]);
   return (
-    program.length > 0 &&
-    program.every((word) => word.literal && printsOnly(word.text))
+    scripts.every((word) => word?.literal === true && printsOnly(word.text)) &&
+    args.slice(index).every((word) => variables.isOperand(word))
   );
 }
 
@@ -114,9 +115,8 @@ function comparesOnly([first, operator, last]: readonly ReadWord[]): boolean {
 /** Reads the simple forms of `test`: one word, one test of a file or text, or
  *  one comparison, each also after `!`. */
 export function testReads(args: readonly ReadWord[]): boolean {
-  const words = args.filter(({ text }) => !/^\]\]?$/.test(text));
-  const negated = words[0]?.literal === true && words[0].text === "!";
-  const test = negated ? words.slice(1) : words;
+  const negated = args[0]?.literal === true && args[0].text === "!";
+  const test = negated ? args.slice(1) : args;
   if (test.some(({ splits, many }) => splits || many)) return false;
   if (test.length < 2) return true;
   if (test.length > 2) return test.length === 3 && comparesOnly(test);

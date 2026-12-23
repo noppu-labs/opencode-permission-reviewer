@@ -8,7 +8,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   protectedConfigMatch,
@@ -46,7 +46,7 @@ describe("a command that only reads is not routed", () => {
     "echo $XDG_CONFIG_HOME",
     "x=$(cat a/b); echo $x",
     "git log --oneline -- modules/opencode/permission-reviewer.jsonc",
-    "jq . ~/.config/opencode/opencode.json > /srv/copy.json",
+    "jq . ~/.config/opencode/opencode.json > /tmp/copy.json",
   ])("%s", (command) => expect(asks(bash(command))).toBe(false));
 });
 
@@ -100,7 +100,7 @@ describe("an output file is looked up on disk", () => {
   let file: string;
 
   beforeEach(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), "reads-")));
+    root = realpathSync(mkdtempSync("/tmp/reads-"));
     mkdirSync(join(root, "conf"));
     file = join(root, "conf", "permission-reviewer.jsonc");
     writeFileSync(file, "{}");

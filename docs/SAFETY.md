@@ -509,12 +509,13 @@ model still reviews them like any other request.
 For a command, anything the check does not know keeps the question: another program (`python3`,
 `node`, `npm`, a script), an unknown option, a function, an alias, `eval`, a `case`, arithmetic, an
 assignment to a name such as `PATH`, or a variable that could hold an option. `sed -n 1p "$f"` counts
-as a read only when the command shows every value of `f` and none starts with `-`. Output may go to
-`/dev/null` or to a file written as a full path, which is looked up on disk as below. A `git` command
-counts only in the session's own repository, without `cd`, `git -C` or a stated `workdir`, and not
-for `external_directory`. The tools
-are taken to be the system's own, and your shell, git and tool settings are trusted. This does not
-apply on Windows.
+as a read only when the command shows every value of `f` and none starts with `-`. Forms that bash
+and zsh, or GNU and BSD tools, read in different ways keep it too: here-documents and here-strings, a
+line joined in the middle of a word, a `#` right after a `)`, and a backslash in a command with
+backticks. Output may go to `/dev/null` or to a file under `/tmp`, which is looked up on disk as
+below. A `git` command counts only in the session's own repository, without `cd`, `git -C` or a stated
+`workdir`, and not for `external_directory`. The tools are taken to be the system's own, and your
+shell, git and tool settings are trusted. This does not apply on Windows.
 
 A file tool (`edit`) names plain files, so its request is judged by where the file is and not by its
 name. An edit of `modules/opencode/permission-reviewer.jsonc` in a repository does not go to you, unless:

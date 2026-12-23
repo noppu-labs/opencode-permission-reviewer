@@ -1,5 +1,6 @@
 // Shows, where it can, that a bash command only reads: every command in it is a known tool in a form that writes nothing.
 
+import { parseCommand } from "../capability/command-parser.ts";
 import type {
   ParsedCommand,
   Redirection,
@@ -9,6 +10,7 @@ import { normalizeShellRedirections } from "../shell/shell-redirections.ts";
 import type { ShellToken } from "../shell/shell-token.ts";
 import { commandLines, LEADING_WORD } from "./command-lines.ts";
 import { outputsOf } from "./outputs.ts";
+import { hasPlainForms } from "./text-forms.ts";
 import { MOVES, toolReads } from "./tools.ts";
 import {
   assignmentIn,
@@ -55,9 +57,7 @@ function readAll(tokens: readonly ShellToken[]): ReadWord[] | undefined {
 function readLine(tokens: ShellToken[]): Line | undefined {
   if (readAll(tokens) === undefined) return undefined;
   const split = normalizeShellRedirections(tokens);
-  const operators = tokens.flatMap((token) =>
-    token.value.startsWith("<HEREDOC:") ? [] : redirectionsIn(token),
-  );
+  const operators = tokens.flatMap(redirectionsIn);
   // One without a target is left out of the list, so the counts differ.
   if (operators.length !== split.redirections.length) return undefined;
   const words = readAll(split.tokens);
@@ -106,6 +106,10 @@ function lineReads(line: Line, variables: Variables, moved: boolean): boolean {
   const name = line.words[start];
   if (name === undefined) return true;
   if (start === 0 && CLOSING_WORD.has(name.text)) return raws.length === 1;
+  // zsh ends or starts a block at a bare brace anywhere in a command.
+  if (raws.includes("{") || raws.includes("}")) return false;
+  // The words may be glued to the substitution that ends the assignment.
+  if (raws.slice(0, start).some((raw) => raw.endsWith("$"))) return false;
   return toolReads(name, line.words.slice(start + 1), { variables, moved });
 }
 
@@ -118,7 +122,7 @@ function isModelled(parsed: ParsedCommand): boolean {
     !parsed.shellDependentQuoting &&
     parsed.stdinCode !== true &&
     parsed.remoteCommands === undefined &&
-    parsed.heredocs.every(({ expansionDisabled }) => expansionDisabled)
+    parsed.heredocs.length === 0
   );
 }
 
@@ -137,10 +141,13 @@ function readLines(parsed: ParsedCommand): Line[] | undefined {
 }
 
 /** What a command that only reads does besides, or undefined when the text
- *  does not show that it only reads. */
+ *  does not show that it only reads. `known` is the parsed `text`. */
 export function readOnlyCommand(
-  parsed: ParsedCommand,
+  text: string,
+  known?: ParsedCommand,
 ): ReadOnlyCommand | undefined {
+  if (!hasPlainForms(text)) return undefined;
+  const parsed = known ?? parseCommand(text);
   if (!isModelled(parsed)) return undefined;
   const lines = readLines(parsed);
   if (lines === undefined || lines.length === 0) return undefined;

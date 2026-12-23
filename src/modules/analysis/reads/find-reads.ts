@@ -24,6 +24,19 @@ const isOneWord = (word: ReadWord | undefined): boolean =>
 /** Whether a command, whatever file names it is given, only reads. */
 type RunsReader = (command: readonly ReadWord[]) => boolean;
 
+/** The index after the command of an `-exec`, or -1. A word that is expanded
+ *  could hold the `;` and more of the expression, so there must be none. */
+function afterCommand(
+  args: readonly ReadWord[],
+  from: number,
+  runs: RunsReader,
+): number {
+  const end = commandEnd(args, from);
+  const command = args.slice(from, end);
+  const isKnown = end !== -1 && command.every(({ literal }) => literal);
+  return isKnown && runs(command) ? end + 1 : -1;
+}
+
 /** The index after the part of the expression that starts at `index`, or -1
  *  when that part can change something. */
 function afterPart(
@@ -35,10 +48,7 @@ function afterPart(
   const word = args[index] as ReadWord;
   if (!word.literal || !/^[-!(),]/.test(word.text))
     return variables.isOperand(word) ? index + 1 : -1;
-  if (word.text === "-exec") {
-    const end = commandEnd(args, index + 1);
-    return end !== -1 && runs(args.slice(index + 1, end)) ? end + 1 : -1;
-  }
+  if (word.text === "-exec") return afterCommand(args, index + 1, runs);
   if (VALUE_TEST.test(word.text))
     return isOneWord(args[index + 1]) ? index + 2 : -1;
   return PLAIN_TEST.test(word.text) ? index + 1 : -1;

@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { parseCommand } from "../src/modules/analysis/capability/command-parser.ts";
 import { readOnlyCommand } from "../src/modules/analysis/reads/read-only-command.ts";
 
 const reads = (command: string): boolean =>
-  readOnlyCommand(parseCommand(command)) !== undefined;
+  readOnlyCommand(command) !== undefined;
 
 describe("readOnlyCommand accepts", () => {
   test.each([
@@ -19,6 +18,7 @@ describe("readOnlyCommand accepts", () => {
     "if [ -f a ]; then cat a; else echo none; fi",
     'for f in ~/a b; do [ -f "$f" ] && echo "= $f" && sed -n \'1,160p\' "$f"; done',
     'for f in a/*.md; do sed -n 5p "$f"; done',
+    "x='a b'; sed -n 5p \"$x\"",
     'for d in a/*; do (cd "$d" && ls); done',
     'while read -r f; do cat "$f"; done < <(find a -name b)',
     'find a -type f | while read -r f; do head -3 "$f"; done',
@@ -45,7 +45,6 @@ describe("readOnlyCommand accepts", () => {
     "command -v opencode",
     "env | grep -i x",
     "printf '%s\\n' \"$x\"",
-    "cat <<'X'\n$(rm y)\nX",
     "LC_ALL=C sort f",
     "time cat a",
     "set -euo pipefail; cat a",
@@ -125,6 +124,10 @@ describe("readOnlyCommand gives no answer for", () => {
     "sed -n 1p $f",
     'sed -n 1p "$f"',
     'for f in -i a; do sed -n 1p "$f"; done',
+    "x='-i'; sed -n 1p \"$x\"",
+    'x="-i"; sed -n 1p "$x"',
+    'x=\\-i; sed -n 1p "$x"',
+    "x=''; sed -n 1p \"$x\"",
     'for f in *; do sed -n 1p "$f"; done',
     'for f in $(ls); do sed -n 1p "$f"; done',
     'f=a; for f in -i; do sed -n 1p "$f"; done',
@@ -214,12 +217,11 @@ describe("readOnlyCommand gives no answer for", () => {
 });
 
 describe("readOnlyCommand reports", () => {
-  const read = (command: string): unknown =>
-    readOnlyCommand(parseCommand(command));
+  const read = (command: string): unknown => readOnlyCommand(command);
 
-  test("the full paths that output redirections name", () => {
-    expect(read("cat a > /tmp/x; ls b >> ~/y 2>/dev/null")).toEqual({
-      outputs: ["/tmp/x", "~/y"],
+  test("the temporary files that output redirections name", () => {
+    expect(read("cat a > /tmp/x; ls b >> /tmp/y/z 2>/dev/null")).toEqual({
+      outputs: ["/tmp/x", "/tmp/y/z"],
       readsRepository: false,
     });
   });
