@@ -105,6 +105,9 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
     ["ssh h bash < p.sh > $(pwd)/log", ["1 p.sh present"]],
     ["ssh h bash < ./p.sh", ["1 ./p.sh present"]],
     ["ssh h bash < sub/../p.sh", ["1 sub/../p.sh present"]],
+    // The shell opens the file before `env` changes the directory.
+    ["env -C sub ssh h bash < p.sh", ["1 p.sh present"]],
+    ["env -C sub ssh h bash < q.sh", ["1 q.sh missing"]],
     // A `..` after a link leaves the folder the link leads to.
     ["ssh h bash < to-deep/../q.sh", ["1 to-deep/../q.sh present"]],
     ["ssh h bash < to-deep/../p.sh", ["1 to-deep/../p.sh missing"]],
@@ -309,10 +312,40 @@ describe("the redirected files and the rest of the evidence", () => {
     `ssh h bash < "h.test/x?sig=${VALUE}"`,
     `ssh h bash < "PGPASSWORD=${VALUE} psql"`,
     `echo "token=${VALUE}" && ssh h bash < "token=${VALUE}"`,
+    // A value that goes on after a tab or a line break.
+    `PASSWORD=hunter2hunter2<\tAbcdef1234567890XYZ ssh h bash`,
+    "ssh h bash token=ab<\\\nAbcdef1234567890XYZ",
+    "TOKEN=x\n<deploy.sh ssh h bash",
   ])("%s: the list does not show what the command hides", async (command) => {
     expect((await listedIn(command)).files).toEqual([
       expect.stringMatching(/^1 <not shown> \w+$/),
     ]);
+  });
+
+  test("an ordinary name is shown next to a credential", async () => {
+    const command = `PASSWORD=${VALUE}\nTOKEN=${KEY} ssh h bash <\tp.sh`;
+    expect((await listedIn(command)).files).toEqual(["1 p.sh present"]);
+  });
+
+  test("the session directory may hold any character", async () => {
+    const own = join(directory, "it's (a=b): -c?");
+    const linked = join(directory, "linked (a=b)");
+    await mkdir(join(own, "in"), { recursive: true });
+    await writeFile(join(own, "in/p.sh"), CONTENT);
+    await symlink(own, linked);
+    const command = "cd in && ssh h bash < p.sh < p2.sh";
+    for (const session of [own, linked]) {
+      const { audit } = await enrichSshEvidence(
+        request({ patterns: [command], metadata: { command } }),
+        session,
+        session,
+        24_000,
+      );
+      expect(audit[0]?.redirectedFiles).toEqual([
+        { path: "p.sh", status: "present" },
+        { path: "p2.sh", status: "missing" },
+      ]);
+    }
   });
 
   test("a directory is not written out, and a path as in the command", async () => {
@@ -336,10 +369,14 @@ describe("the redirected files and the rest of the evidence", () => {
   });
 
   test("a path too long to open is not looked up", async () => {
-    const longest = `${"./".repeat(510)}p.sh`;
+    const longest = `${"./".repeat(509)}/p.sh`;
+    const wide = `${"é/../".repeat(180)}p.sh`;
+    expect(Buffer.byteLength(longest)).toBe(1_023);
     for (const [path, listed] of [
       [longest, `1 ${longest} present`],
+      [`/${longest}`, `1 /${longest} unresolved`],
       [`./${longest}`, "1 <not shown> unresolved"],
+      [wide, `1 ${wide} unresolved`],
     ] as const) {
       const { files } = await listedIn(`ssh h bash < ${path}`);
       expect(files).toEqual([listed]);

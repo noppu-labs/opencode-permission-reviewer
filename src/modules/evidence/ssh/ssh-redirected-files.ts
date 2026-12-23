@@ -15,7 +15,7 @@ import {
 } from "../files/evidence-source-path.ts";
 import { isMissingFile } from "../files/file-evidence.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
-import { PLAIN_PATH, shownIn } from "./ssh-shown-path.ts";
+import { isPlainPath, shownIn } from "./ssh-shown-path.ts";
 
 /** The room of the list in the evidence, on top of all other limits. */
 export const REDIRECTED_FILES_CHARS = 2_000;
@@ -25,7 +25,7 @@ const MAX_FILES = 32;
  *  in the command no path is listed. */
 const KEY_MARKER = /-----(?:BEGIN|END) [A-Z ]*PRIVATE KEY/;
 const NOTE =
-  "Files that the command redirects into the ssh calls above. call: the place of the ssh in that list, from 1. path: as the command writes it, relative to the directory of that ssh. status: what is at the path on this machine now. The content is not shown. Which file an ssh gets, if any, depends on the shell and on the machine where it runs.";
+  "Files that the command redirects into the ssh calls above. call: the place of the ssh in that list, from 1. path: as the command writes it, relative to the directory of the shell at that redirection. status: what is at the path on this machine now. The content is not shown. Which file an ssh gets, if any, depends on the shell and on the machine where it runs.";
 
 /** The shell opens these itself, or they belong to the process that asks. */
 const DEVICE_PATH = /^\/+(?:dev|proc)(?:\/|$)/i;
@@ -121,7 +121,7 @@ async function lookUp(
   { directory = "/", directoryReason }: ShellCommandSegmentWithDirectory,
   roots: string[],
 ): Promise<PathState> {
-  if (!PLAIN_PATH.test(path) || DEVICE_PATH.test(path)) return unresolved();
+  if (!isPlainPath(path) || DEVICE_PATH.test(path)) return unresolved();
   if (directoryReason !== undefined && !isAbsolute(path))
     return unresolved(directoryReason);
   const source = await evidenceSourcePath(directory, path);
