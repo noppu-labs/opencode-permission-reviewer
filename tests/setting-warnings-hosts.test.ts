@@ -1,5 +1,3 @@
-// The settings check where users meet it: the V1 and V2 servers, `doctor`,
-// `config print-effective` and the settings menu.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   existsSync,

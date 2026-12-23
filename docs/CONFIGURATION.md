@@ -22,8 +22,8 @@ Add a `$schema` line and your editor can complete and check the settings:
 ```
 
 The plugin ignores the line. VS Code may ask before it downloads the schema. The link serves the
-newest 3.x schema, so an older install can report a setting your editor offers as unknown. The same
-file ships in the package as `dist/config.schema.json`.
+newest 3.x schema. If your install is older, your editor can offer a setting that the plugin then
+reports as unknown. The same file ships in the package as `dist/config.schema.json`.
 
 ## OpenCode V1
 
@@ -133,9 +133,11 @@ raise `confidenceThreshold`.
 ## All configuration options
 
 Every option is optional. Numbers are clamped to the bounds below. A value of the wrong type falls
-back to the default with a [warning](#config-warnings), with two exceptions:
+back to the default with a [warning](#config-warnings), with three exceptions:
 
 - An invalid `reviewBudgetMs` becomes `180000`, not the default in the table.
+- A wrong entry in a `riskPolicy.allow` list, in `actorProfiles` or in `emergencyBrake.trustedHosts`
+  is dropped and the other entries stay.
 - An invalid `model`, `escalationReviewer`, `systemOneProvider`, `enforcementMode`, `escalationMode`
   or `policyRules` entry in the global file [degrades the run](#degraded-config) instead.
 
@@ -369,9 +371,13 @@ long a review runs and how much conversation reaches the provider. Raising them 
 provider and lowering them hides evidence, so only global configuration may change them.
 
 Project and inline values of the wrong type, including `null`, do not reset a trusted value to its
-default. They are ignored, except in two cases, both stricter. When a project sets
-`riskPolicy.allow`, each cell that is missing or not a list becomes empty. An `audit` value that is
-not a boolean turns the audit on.
+default. They are ignored, except in these cases, all stricter:
+
+- When a project file or the plugin options set `riskPolicy.allow`, each cell that is missing or not a
+  list becomes empty.
+- When the global file sets `riskPolicy` but leaves out `allow` or some of its cells, a `riskPolicy`
+  object in one of them, whatever it holds, empties the cells left out.
+- An `audit` value that is not a boolean turns the audit on.
 
 ## Live reload (V2)
 
@@ -533,17 +539,20 @@ which one. They follow these rules:
 - The global file gives at most 8 of these warnings, and the project file and inline options 3 each.
   When there are more, the last one is a count.
 - The text never holds the value. A name with a digit, a space or another unusual character, or over
-  40 characters, shows as `(name not shown)`.
+  50 characters, shows as `(name not shown)`. In a project file or inline options, so does a name that
+  is not all letters.
 - A setting that already has its own warning or degrades the run is not reported twice. One that a
   project file or inline options can never set, such as `model` or `enforcementMode`, is not reported
-  there, and an unknown name close to one of those gets no suggestion.
+  there, and an unknown name close to one of those gets no suggestion. The text gives only the values
+  that the file can set, for example `project config: repositoryTrust is not valid; expected
+  "untrusted"`.
 - `policyRules` entries in inline options that are not valid give one line with their count, for
   example `inline options: 2 policyRules entries are not valid and were ignored`.
 - A file or inline options with more than 65,536 characters of JSON, not counting comments and
   spacing, is not checked: `project config: too large to check for unknown or mistyped settings`. The
   line about invalid inline `policyRules` still appears. If the check fails for another reason, such
-  as over 1,000 levels of nesting, the only new line is `project config: settings could not be
-  checked`. The settings apply in both cases.
+  as over 1,000 levels of nesting, it gives one line: `project config: settings could not be checked`.
+  The settings apply in both cases.
 
 ## Declarative policy rules
 
@@ -584,8 +593,8 @@ read, but the rules in force stay those of startup until you restart OpenCode; s
 [Live reload](#live-reload-v2).
 
 `source` says where the rule is written: `"global"` in the global file, `"project"` in a project file
-and `"inline"` in plugin options. A global or trusted inline rule without it is dropped and degrades
-the run. In a project file and in the plugin options of `opencode.json` the plugin sets it to
+and `"inline"` in plugin options. A rule in the global file without it is dropped and degrades the
+run. In a project file and in the plugin options of `opencode.json` the plugin sets it to
 `"project"` itself, but the JSON Schema asks for it everywhere. A global `allow` rule that sets
 `source: "project"` never applies.
 

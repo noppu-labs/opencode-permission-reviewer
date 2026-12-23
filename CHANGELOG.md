@@ -13,10 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   requests touching the reviewer's global config or `~/.config/opencode`. Set it to `false` in
   trusted global config to send those requests through the normal reviewer. Project config and
   untrusted inline options cannot disable it.
-- A config warning names each unknown setting, with the closest known name, and each setting whose value
-  has the wrong type or is not one of its options. Before, these had no effect and nothing said so, so
-  old mistakes in a config file may now show warnings after you upgrade. The warnings change no
-  setting and no decision. On V1, the config hash in the audit changes for a config with such a mistake.
+- A config warning reports unknown settings, with a known name when one is close, and settings whose
+  value has the wrong type or is not one of their options: at most 8 for the global file, and 3 each for
+  the project file and the plugin options. Before, most of these gave no message, so old mistakes in a
+  config file may now show warnings after you upgrade. The warnings change no setting and no decision.
+  On V1, the config hash in the audit changes for a config with such a mistake.
   Invalid `policyRules` in inline options, which were dropped without a word, are counted too. A file
   with more than 65,536 characters of JSON is not checked, and a warning says so.
 - The package ships a JSON Schema for the config file, `dist/config.schema.json`. Point `$schema` at it
@@ -38,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A project rule with an unrecognised key is handled as before. A warning on stderr now says how many
   `deny`, `manual` and `review` rules in the project config have one. Rules in the plugin options in
   `opencode.json` are also handled as before. For both, a config warning names the key.
+- TUI: config warnings that arrive together share one toast, with the reasons that keep automatic
+  approval off first. It names up to three entries and counts the rest. Before, each had its own toast
+  and only the last one stayed on screen. On V1, the toast for a request that needs you now comes after
+  it, and a review status that leaves out config warnings says how many.
 - Messages about an invalid setting name the setting and no longer print its value:
   `emergencyBrake.trustedHosts` entries (now given by position), `enforcementMode`, `escalationMode`,
   `systemOneEscalation`, `systemOneDenialReview` and `auditPath`. A message about a malformed config
