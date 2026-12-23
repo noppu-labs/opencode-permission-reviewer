@@ -16,7 +16,6 @@ import type {
   SystemOneScores,
 } from "../../../kernel/review-result.ts";
 import type { ActorProfile } from "../../../kernel/reviewer-config.ts";
-import type { SshAuditSummary } from "../../evidence/ssh/ssh-evidence.ts";
 
 export interface ReviewAuditRecord {
   /**
@@ -127,7 +126,17 @@ export interface ReviewAuditRecord {
     confidence?: EvidenceConfidence;
     delegationDepth?: number;
   };
-  ssh?: SshAuditSummary[];
+  ssh?: Array<{
+    destination: string;
+    port?: string;
+    remoteCommandSha256?: string;
+    stdinSource?: string;
+    stdinStatus?: string;
+    stdinReason?: string;
+    /** Set with a redirected file: whether the far side may run it. */
+    executesStdin?: boolean;
+    redirectedFiles?: Array<{ path: string; status: string; reason?: string }>;
+  }>;
   /** Additive capability snapshot for audit (observe-only). */
   capability?: {
     actionClass: string;

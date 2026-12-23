@@ -74,7 +74,7 @@ describe("assembleEvidence", () => {
           {
             kind: "ssh",
             text: "",
-            audit: [{ destination: "h", stdinStatus: "unavailable" }],
+            audit: [{ destination: "h", stdinStatus: "absent" }],
           },
         ],
         [
@@ -131,7 +131,7 @@ describe("assembleEvidence", () => {
     );
     expect(envelope.enrichment).toBe("GIT\n\nLOCAL");
     expect(envelope.sshAudit).toEqual([
-      { destination: "h", stdinStatus: "unavailable" },
+      { destination: "h", stdinStatus: "absent" },
     ]);
     expect(envelope.preflightDenial).toBe("first");
     expect(envelope.actionPurpose).toEqual({
@@ -413,23 +413,4 @@ describe("pending permission redaction", () => {
       pendingPermissionSection(split.request, DEFAULT_CONFIG).text,
     ).not.toContain(KEY_BODY);
   });
-});
-
-test("two large scripts leave the newest message in the prompt", () => {
-  const { maxContextChars, maxEnrichmentChars } = DEFAULT_CONFIG;
-  const promptWith = (sections: number): string =>
-    buildEvidenceResult(
-      {
-        request: request(),
-        directory: "/repo",
-        worktree: "/repo",
-        enrichment: "x ".repeat((sections * maxEnrichmentChars) / 2),
-        intentHistory: "i ".repeat(DEFAULT_CONFIG.maxIntentChars / 2),
-        transcript: `${"t ".repeat(maxContextChars / 2 - 10)}NEWEST`,
-        sshAudit: [],
-      },
-      DEFAULT_CONFIG,
-    ).text;
-  for (const sections of [1, 2, 4])
-    expect(promptWith(sections)).toEndWith("NEWEST");
 });

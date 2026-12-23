@@ -8,13 +8,11 @@ import {
   sliceToken,
 } from "./shell-token.ts";
 
-export type StdinRedirection =
-  /** A file, as the command names it. */
-  | { kind: "file"; path: string }
-  /** A heredoc or here-string. */
-  | { kind: "text" }
-  /** A process substitution or a copied descriptor. */
-  | { kind: "unnamed" };
+export interface StdinRedirection {
+  /** The file, as the command names it. Unset for a heredoc, a here-string, a
+   *  process substitution and a copied descriptor. */
+  path?: string;
+}
 
 const STDIN_OPERATOR = /^0*</;
 const FILE_OPERATOR = /^0*<>?$/;
@@ -31,7 +29,7 @@ export function stdinRedirections(
   const sources = redirections.flatMap(sourceOf);
   // In `< <(cmd)` the second `<` belongs to the substitution.
   if (opensInputSubstitution(segment) && isOpenInput(segment.tokens.at(-2)))
-    sources.push({ kind: "unnamed" });
+    sources.push({});
   return sources;
 }
 
@@ -82,8 +80,7 @@ function isOpenInput(token: ShellToken | undefined): boolean {
 function sourceOf(redirection: ShellRedirection): StdinRedirection[] {
   const { operator, target } = redirection;
   if (!STDIN_OPERATOR.test(operator) || keepsOwnStdin(redirection)) return [];
-  if (operator.endsWith("<&"))
-    return target === "-" ? [] : [{ kind: "unnamed" }];
-  if (!FILE_OPERATOR.test(operator)) return [{ kind: "text" }];
-  return target === "/dev/null" ? [] : [{ kind: "file", path: target }];
+  if (operator.endsWith("<&")) return target === "-" ? [] : [{}];
+  if (!FILE_OPERATOR.test(operator)) return [{}];
+  return target === "/dev/null" ? [] : [{ path: target }];
 }

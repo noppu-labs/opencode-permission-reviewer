@@ -36,7 +36,7 @@ export function quoteSubstitutions(command: string): string {
 
 /** The index after the `$(…)` at `index`, past the end when it is not closed.
  *  The calls for one text share `probes`: what it holds covers all of it. */
-export function substitutionEnd(
+function substitutionEnd(
   text: string,
   index: number,
   probes: ProbeCache,
@@ -55,11 +55,7 @@ export function substitutionEnd(
   );
 }
 
-export function literalAt(
-  command: string,
-  index: number,
-  inDouble: boolean,
-): string {
+function literalAt(command: string, index: number, inDouble: boolean): string {
   const literal = inDouble ? QUOTED_LITERAL : LITERAL;
   literal.lastIndex = index;
   return literal.exec(command)?.[0] ?? command.charAt(index);

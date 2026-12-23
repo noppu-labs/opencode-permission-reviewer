@@ -4,7 +4,7 @@
 export type EvidenceRecord = Record<string, unknown>;
 export type Serialize = (value: unknown) => string;
 
-export const SHORTENED_REASON = "shortened to fit the evidence limit";
+const SHORTENED_REASON = "shortened to fit the evidence limit";
 const MINIMUM_HEAD = 200;
 const DROPPED_WHEN_SHORTENED: ReadonlySet<string> = new Set([
   "includedBytes",

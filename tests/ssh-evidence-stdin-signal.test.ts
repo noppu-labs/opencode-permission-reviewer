@@ -2,9 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { newRemoteReads } from "../src/modules/analysis/ssh/ssh-remote-reads.ts";
 import { sshStdinUse } from "../src/modules/analysis/ssh/ssh-remote-stdin.ts";
 import type { SshStdinUse } from "../src/modules/analysis/ssh/ssh-stdin-reach.ts";
-import { commandSignals } from "../src/modules/evidence/files/evidence-signals.ts";
+import { callStdin } from "../src/modules/evidence/ssh/ssh-call-stdin.ts";
 import { enrichSshEvidence } from "../src/modules/evidence/ssh/ssh-evidence.ts";
 import { request } from "./helpers.ts";
 
@@ -30,8 +31,10 @@ async function firstRecord(
     directory,
     24_000,
   );
-  const [record] = JSON.parse(text.slice("SSH_ANALYSIS\n".length));
-  return record;
+  const [records = ""] = text
+    .slice("SSH_ANALYSIS\n".length)
+    .split("\nSSH_REDIRECTED_FILES\n");
+  return JSON.parse(records)[0];
 }
 
 async function executesStdin(command: string): Promise<boolean> {
@@ -658,9 +661,10 @@ describe("where the stdin of ssh comes from", () => {
 
   test("a remote command past the analysis limits keeps the pattern alone", () => {
     const long = "true; ".repeat(30_000);
-    const signal = (remote: string): boolean | undefined =>
-      commandSignals(remote, true, sshStdinUse(["ssh", "h", remote], 0).runs)
-        .executesStdin;
+    const signal = (remote: string): boolean => {
+      const call = { readings: [["ssh", "h", remote]], stdinFrom: [{}] };
+      return callStdin(call, remote, undefined, newRemoteReads()).executes;
+    };
     expect(signal(`${long}bash`)).toBe(false);
     expect(signal(`${long}bash -`)).toBe(true);
     expect(signal("true; bash")).toBe(true);

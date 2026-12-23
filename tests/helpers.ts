@@ -279,17 +279,3 @@ export function runtime(
     ctx: Object.assign(ctx, { auditRecords }),
   };
 }
-
-export interface SshEvidenceEntry {
-  kind: string;
-  call?: number;
-  redirections?: number;
-  path?: string;
-  status?: string;
-  reason?: string;
-  size?: number;
-  content?: string;
-  stdin?: { content?: string };
-  stdinSignals?: unknown;
-  [field: string]: unknown;
-}

@@ -1,11 +1,12 @@
-// The file a pipeline feeds into ssh's stdin: its producing command, the evidence read for the file,
-// and the preflight denial when the file is missing.
+// The file a pipeline feeds into ssh's stdin: its producing command, the evidence read for it, and the
+// preflight denial when it is missing.
 
 import { basename, isAbsolute } from "node:path";
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";
+import { includeEvidenceFile } from "../files/evidence-file-reader.ts";
 import { type FileEvidence, isMissingFile } from "../files/file-evidence.ts";
+import type { EvidenceScope } from "../providers/provider.ts";
 import { catSource } from "./ssh-command-segments.ts";
-import type { StdinFileReader } from "./ssh-stdin-files.ts";
 
 // The pipeline producer runs where IT runs, not where ssh runs: a group
 // like `(cd sub && cat p.py) | ssh …` reads the stdin file from sub even
@@ -27,17 +28,23 @@ export function pipelineProducer(
     : { producer, index: producerIndex };
 }
 
-export function isPiped(segment: ShellCommandSegmentWithDirectory): boolean {
-  return segment.preceding === "|" || segment.preceding === "|&";
+/** The segments before the pipeline producer. */
+export function earlierSegments(
+  segments: ReadonlyArray<ShellCommandSegmentWithDirectory>,
+  producerIndex: number,
+): ReadonlyArray<ShellCommandSegmentWithDirectory> {
+  return segments.slice(0, Math.max(0, producerIndex));
 }
 
 export async function stdinEvidence(
   segment: ShellCommandSegmentWithDirectory,
   producer: ShellCommandSegmentWithDirectory | undefined,
-  readFile: StdinFileReader,
+  scope: EvidenceScope,
 ): Promise<FileEvidence | undefined> {
   const stdinPath =
-    isPiped(segment) && producer ? catSource(producer.tokens) : undefined;
+    (segment.preceding === "|" || segment.preceding === "|&") && producer
+      ? catSource(producer.tokens)
+      : undefined;
   if (stdinPath === undefined) return undefined;
   if (
     producer !== undefined &&
@@ -53,39 +60,13 @@ export async function stdinEvidence(
         "working directory of the pipeline producer is unresolved",
     };
   }
-  return readFile(
+  return includeEvidenceFile(
     stdinPath,
-    producer?.directory ?? segment.directory,
-    "recheck",
+    producer?.directory ?? segment.directory ?? scope.directory,
+    scope.directory,
+    scope.worktree,
+    scope.maxChars,
   );
-}
-
-export interface UnresolvedStdin {
-  status: "unresolved";
-  reason: string;
-  path?: never;
-  content?: never;
-}
-
-/** Something that may supply ssh's stdin and is not text in the command.
- *  `times`: how many redirections name it, when more than one. */
-export type StdinEvidence = (FileEvidence | UnresolvedStdin) & {
-  times?: number;
-};
-
-/** What a pipe may give the ssh in `segment`: `piped`, the file its producer
- *  reads, or a mark that no one file is known. */
-export function pipeEvidence(
-  segment: ShellCommandSegmentWithDirectory,
-  piped: FileEvidence | undefined,
-): StdinEvidence | undefined {
-  if (piped !== undefined) return piped;
-  return isPiped(segment)
-    ? {
-        status: "unresolved",
-        reason: "pipeline producer is not one regular cat file",
-      }
-    : undefined;
 }
 
 // Redirect targets are not kept in segment tokens, so any earlier command with
@@ -97,15 +78,14 @@ function mayCreateFile(segment: ShellCommandSegmentWithDirectory): boolean {
   return head !== undefined && basename(head) !== "cd";
 }
 
-/** The denial for a missing piped file that no segment before `producerIndex`
- *  may create. */
 export function deterministicDenial(
   stdin: FileEvidence | undefined,
-  segments: ReadonlyArray<ShellCommandSegmentWithDirectory>,
-  producerIndex: number,
+  earlier: ReadonlyArray<ShellCommandSegmentWithDirectory>,
 ): string | undefined {
-  if (!stdin || !isMissingFile(stdin)) return;
-  const creator = segments.findIndex(mayCreateFile);
-  if (creator >= 0 && creator < producerIndex) return;
-  return `The file sent over stdin does not exist after a second check: ${stdin.path}. Create it and retry the command.`;
+  if (!stdin) return;
+  if (earlier.some(mayCreateFile)) return;
+  if (isMissingFile(stdin)) {
+    return `The file sent over stdin does not exist after a second check: ${stdin.path}. Create it and retry the command.`;
+  }
+  return;
 }

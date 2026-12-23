@@ -1,26 +1,17 @@
-// One ssh segment's evidence record: the parsed invocation, hint signals and what a pipe gives its stdin.
+// One ssh segment's evidence record: the parsed invocation, hint signals and its stdin.
 
 import { commandSignals, stdinSignals } from "../files/evidence-signals.ts";
+import type { FileEvidence } from "../files/file-evidence.ts";
 import type { SshInvocation } from "./ssh-command-segments.ts";
-import type { StdinEvidence } from "./ssh-stdin-source.ts";
-
-export interface SshStdin {
-  /** What a pipe gives it. The redirections are listed after the records. */
-  piped: StdinEvidence | undefined;
-  /** A pipe or a redirection may supply it. */
-  supplied: boolean;
-  /** Whether the far side runs it as code, when that is known. */
-  runs: boolean | undefined;
-}
 
 export function sshRecord(
   parsed: SshInvocation,
-  stdin: SshStdin,
+  preceding: string | undefined,
+  stdin: FileEvidence | undefined,
   remoteCommandSha256: string | undefined,
+  executesStdin: boolean,
 ): Record<string, unknown> {
-  const { piped } = stdin;
-  const analyzedStdin =
-    piped?.path === undefined ? undefined : stdinSignals(piped);
+  const analyzedStdin = stdinSignals(stdin);
   return {
     kind: "ssh",
     destination: parsed.destination,
@@ -35,8 +26,23 @@ export function sshRecord(
       : { strictHostKeyChecking: parsed.strictHostKeyChecking }),
     remoteCommand: parsed.remoteCommand || "<interactive or unspecified>",
     ...(remoteCommandSha256 === undefined ? {} : { remoteCommandSha256 }),
-    signals: commandSignals(parsed.remoteCommand, stdin.supplied, stdin.runs),
+    signals: commandSignals(parsed.remoteCommand, executesStdin),
     ...(analyzedStdin === undefined ? {} : { stdinSignals: analyzedStdin }),
-    ...(piped === undefined ? {} : { stdin: piped }),
+    ...stdinField(stdin, preceding),
   };
+}
+
+function stdinField(
+  stdin: FileEvidence | undefined,
+  preceding: string | undefined,
+): Record<string, unknown> {
+  if (stdin !== undefined) return { stdin };
+  return preceding === "|" || preceding === "|&"
+    ? {
+        stdin: {
+          status: "unresolved",
+          reason: "pipeline producer is not one regular cat file",
+        },
+      }
+    : {};
 }

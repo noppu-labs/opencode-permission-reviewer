@@ -206,58 +206,19 @@ approval decision; the one deterministic exception is the
 
 SSH commands are parsed into the destination, options, remote command, environment, mutation,
 secret, and stdin signals, plus bounded stdin content for the common `cat script | ssh ... python -`
-and `ssh ... python - < script` patterns. Sensitive paths, credential-like literal content, binary
-files, unresolved shell expressions, and symlinks escaping approved roots are excluded.
+pattern. Sensitive paths, credential-like literal content, binary files, unresolved shell
+expressions, and symlinks escaping approved roots are excluded.
 
-When ssh has both a pipe and a redirection, or several redirections, which of them it gets depends on the
-shell: bash and sh use the last redirection, and zsh sends the pipe and then every redirected file. The
-reviewer does not know the shell, so the evidence shows every file that may reach ssh: `stdin` in the
-record of an ssh holds what the pipe gives it, and the redirected files follow after the last record and
-a short note, each in an entry with its own signals. They cover all the text that was read, except that
-the list of URLs, and then the other signals, are left out when space is short. A URL in the signals is
-as redacted as in the content, but one that is redacted in full leaves its scheme and host there, when it
-is certain where the host ends: a path or the end of the word follows it, and no `@` comes before the
-next space or line break. A name without a dot, other than `localhost`, is not certain. The `call` of an
-entry is the `call` in the record of its ssh, which also gives the number of its `redirections`, not
-counting heredocs and here-strings. A source with no file to read (`< <(cmd)`, another producer than one
-`cat`) is listed as unresolved. `< /dev/null` and `<&-` add nothing and remove nothing. A source that
-several redirections of one ssh write in the same way is listed once, at the last place, with their
-number in `times`. When text (a heredoc or here-string) is the last redirection of an ssh, the note says
-so. The audit keeps the files of a call together: the first in the entry of the call, the rest in
-`otherStdin`. The content shown is what is on disk at review time, and a part of the command that runs
-before ssh may change it.
-
-The note, the entries and the two fields in the records get only the space that the records leave without
-them, so they never displace or shorten a piped file or a record. At most 64 redirected sources are shown
-for one request, in the order of the command. A file that does not fit is cut after redaction, with the
-number of characters left out, and has the status `truncated`. That number counts only the part that was
-read, and `size` gives the full length. A file longer than the evidence limit is read up to that limit.
-The last word that was read is left out, since it may be part of a longer one, and so is a quoted value
-of `password`, `api_key` or `access_token` that is not closed there. Once a source is cut to fit or does
-not fit, no more are shown, and a last line, `ssh_redirections_not_shown`, gives the number of
-redirections left out. So the last redirection of an ssh, the one bash uses, may be among those that are
-only counted. When none fits, that line is all that is added. The audit holds that number too. Each path
-is read once for a request.
-
-When a private key header or end marker is in the command, in a record or in one of the first 64
-redirected files, no redirected file of the request is shown with its content, size, hash or signals: the
-rest of the key may be in one of them, and in a separate file it is not always recognised as part of a
-key. This check comes before anything is shown, so it covers the files that do not fit. The same goes for
-a piped or redirected file that is blocked as a possible literal credential or private key, since the
-evidence does not tell the two apart. A file blocked for its path or location, or as binary, does not
-count. A file that would have been shown has the status `blocked`, with the reason that a private key or
-credential may be involved, and any other keeps its own. When a record holds a header and a part of the
-key, the redaction runs to the end of the evidence, so the redirections are only counted.
-
-The content of redirected files is shown for commands on one or more lines without a heredoc, a
-definition or quoted text that may be read as commands. In any other command a line may run elsewhere or
-not at all, so every redirected file is listed by name, with that reason and without its content. This is
-decided once for the whole command, by a wide test on its text.
-
-A redirection is read only when ssh is the command and uses its stdin. When ssh may be an operand
-(`grep ssh hosts < hosts`), or follows a wrapper that the analysis does not know
-(`flock lock ssh h bash < p.sh`) or that may keep stdin for itself (`xargs`, `watch`), the evidence has
-one unresolved source and the file is not read.
+Files that a redirection gives to ssh (`ssh host bash < deploy.sh`) are listed after the records of the
+ssh calls, by path and without their content. The status says what was found at that path on this
+machine at review time: `present`, `missing`, `blocked` (a sensitive path, or one outside the approved
+roots), `unavailable` (not a regular file, or the lookup failed) or `unresolved` (the path or the working
+directory is not known). No file is opened. The reviewer cannot tell which of several files ssh gets, or
+whether this ssh runs on another machine (as in a heredoc for a remote shell), and the evidence says so.
+A redirection is also listed where ssh may be an operand (`grep ssh hosts < hosts`), but not when ssh does
+not use its stdin (`-n`). The list only gets the space that the records leave, for at most 64 files, and
+the number of the others is given at the end. With a private key marker in the command they are only
+counted. The audit keeps the listed files, with credentials in the paths redacted.
 
 The `executesStdin` signal says that the remote side runs what may arrive on ssh's stdin. It needs
 something that may supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a
@@ -296,14 +257,17 @@ get records as if they ran. The general rule: when the analysis cannot tell whet
 its stdin, it counts only if it ends in an interpreter and `-`. An unquoted backtick substitution or
 `${...}` with a space in it is the exception: the signal is always set, also when the expansion stands in
 the remote command or in the target of a redirection, and also with `-n`
-(``ssh -n h tee /b/`date +%F` ``).
+(``ssh -n h tee /b/`date +%F` ``). This may not hold for an expansion after the host with a `|`, `;` or
+`&` in it: the command is read only up to that character, so the signal is not set in
+``ssh h bash 2> `mktemp -t x | head -1` ``.
 
 An unquoted `$(...)` in the local command is not always read. Before ssh it loses the pipe
 (`cat p.sh | env X=$(y) ssh h bash`). In the host, the record shows no remote command, so one that counts
 only because it ends in an interpreter and `-` is not marked (`ssh $(cat host) 'cat x | python3 -'`). In
 the value of an option it leaves no record (`ssh -i $(pwd)/key h bash`). In the target of a redirection,
 the word after it may belong to the target or to the remote command, and the signal is set when it would
-be for any reading. With more than three such words it is always set.
+be for any reading. With more than three such words it is always set. The work for one command is limited too: when
+variables leave many readings of a very long ssh command, the signal is set without reading them all.
 
 ### Verified remote shell scripts
 
@@ -473,6 +437,6 @@ The only deterministic SSH preflight rejection is an executable stdin file that 
 exist after a 100 ms recheck, when no earlier command in the line other than `cd` could have created
 it. A command that is only a redirection does not count. When one could, the stdin record still reports the file as missing and the reviewer decides. A
 `~` source or a `cat -` input is reported as unresolved, not looked up under the working directory.
-A missing file that is redirected into ssh (`ssh host bash < script`) is reported and not rejected.
+A missing file that is redirected into ssh (`ssh host bash < script`) is listed and not rejected.
 The primary agent gets an actionable instruction to create the file and retry. Every other SSH
 case (sensitive, binary, blocked, or truncated evidence) remains a reviewer decision.

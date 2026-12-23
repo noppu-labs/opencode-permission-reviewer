@@ -220,7 +220,9 @@ describe("ssh", () => {
       );
       expect(redirected.text).toContain('"executesStdin": true');
       expect(redirected.text).not.toContain("ROOT_P");
-      expect(redirected.audit[0]?.stdinStatus).toBe("unavailable");
+      expect(redirected.audit[0]?.redirectedFiles).toMatchObject([
+        { path: "p.py", status: "unresolved" },
+      ]);
     },
   );
 });

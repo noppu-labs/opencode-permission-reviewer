@@ -5,13 +5,8 @@ import {
 } from "../src/modules/analysis/ssh/ssh-remote-reads.ts";
 import { sshStdinUse } from "../src/modules/analysis/ssh/ssh-remote-stdin.ts";
 import { directorySegments } from "../src/modules/analysis/walk/command-segments.ts";
-import { startSegments } from "../src/modules/evidence/files/start-segments.ts";
 import { sshCalls } from "../src/modules/evidence/ssh/ssh-call.ts";
-import { callEvidence } from "../src/modules/evidence/ssh/ssh-call-evidence.ts";
-import {
-  findSshIndex,
-  parseSsh,
-} from "../src/modules/evidence/ssh/ssh-command-segments.ts";
+import { callStdin } from "../src/modules/evidence/ssh/ssh-call-stdin.ts";
 
 test.each([
   ["ssh $(cat host) bash", ["ssh $ bash"]],
@@ -82,33 +77,16 @@ test("the characters read for all readings of a command are limited", () => {
   expect(read).toBeLessThanOrEqual(left + 2 * remotes.known.size);
 });
 
-/** What the evidence finds for the ssh of `command`, and what it read. */
-function useOf(command: string): [boolean | undefined, number] {
-  const segments = startSegments(command, { directory: "/w" });
+/** Whether the far side runs the stdin of `command`, and how much was read. */
+function useOf(command: string): [boolean, number] {
   const remotes = newRemoteReads();
-  for (const [at, call] of sshCalls(segments)) {
-    const segment = segments[at];
-    const parsed = parseSsh(
-      segment?.tokens ?? [],
-      findSshIndex(segment?.tokens ?? []),
-    );
-    if (segment === undefined || parsed === undefined) continue;
-    const { stdin } = callEvidence(
-      1,
-      segment,
-      parsed,
-      undefined,
-      call,
-      remotes,
-    );
-    return [stdin.runs, remotes.known.size];
-  }
-  throw new Error("no ssh");
+  const [call] = [...sshCalls(directorySegments(command)).values()];
+  return [callStdin(call, "", "|", remotes).executes, remotes.known.size];
 }
 
 test("no remote command is read when an ssh has many readings", () => {
   const targets = (count: number): string => " > o$(x) a".repeat(count);
-  expect(useOf(`ssh h wc${targets(1)}`)).toEqual([undefined, 2]);
+  expect(useOf(`ssh h wc${targets(1)}`)).toEqual([false, 2]);
   expect(useOf(`ssh h wc${targets(4)}`)).toEqual([true, 0]);
   expect(useOf(`${HOPS} wc${targets(4)}`)).toEqual([true, 0]);
   expect(useOf(`ssh -n h wc${targets(4)}`)).toEqual([false, 0]);
