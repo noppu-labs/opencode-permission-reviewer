@@ -172,7 +172,7 @@ back to the default with a [warning](#config-warnings), with three exceptions:
 | `debug`                                          | `false`                                                            | boolean                             | Verbose logs to stderr                                                                                                          |
 | `enforcementMode`                                | `observe`                                                          | `observe` / `enforce`               | `enforce` applies declarative policy routes; `observe` audits them only                                                         |
 | `escalationMode`                                 | `manual`                                                           | `manual` / `deny`                   | How final escalations are disposed (`manual` = human; `deny` = fail-closed reject)                                              |
-| `protectedConfigEscalation`                      | `true`                                                             | boolean                             | Force human escalation for requests touching global config; `false` uses the normal reviewer                                    |
+| `protectedConfigEscalation`                      | `true`                                                             | boolean                             | Send requests that could change the global config to you; `false` uses the normal reviewer                                      |
 | `maxSessionDepth`                                | `8`                                                                | `1` to `32`                         | Parent-session lineage walk depth                                                                                               |
 | `maxParentSessions`                              | `8`                                                                | `0` to `32`                         | Max parent sessions resolved for actor context                                                                                  |
 | `actorProfiles`                                  | `{}`                                                               | name → profile map                  | Trusted agent name → profile (`read-only`, `validation`, `workspace`, …)                                                        |
@@ -316,7 +316,7 @@ defaults too (everything on).
 - **Editing.** Edit the file by hand, or use [`/permission-reviewer`](TUI.md#permissions-menu-v2) on V2.
   The menu writes only the global file, keeps its comments and other keys, and says on saving
   whether a setting applies at the next review or when OpenCode restarts.
-  With `protectedConfigEscalation: true` (the default), an agent request that touches the global
+  With `protectedConfigEscalation: true` (the default), an agent request that could change the global
   config goes to you; see [Safety](SAFETY.md#protected-global-config).
 
 ### Trusted hosts

@@ -83,19 +83,19 @@ export const PINNED_BLOBS = {
   "src/modules/decision/escalation.ts":
     "e9a41ff84b4127a30e08d4582a57a4b2531c4dcd",
   "src/modules/review/services/review-engine.ts":
-    "a4c0cfef4dcf387b93e819759e855660bfe441e3",
+    "d985b035bbb304bd7349b438f6c5f30c5ecaf97c",
   "src/modules/review/services/review-result-gates.ts":
     "5684d5a04c7107ddf9f943689647a7c89712cf12",
   "src/modules/review/services/protected-config.ts":
-    "8087a02cee71741f40e1274008f0b81a06a23b2b",
+    "d9c7f3c5e73e71e87b27a89f97fb2b56ce149013",
   "src/modules/review/services/protected-config-reach.ts":
-    "4b33b3393b7624a9a3a6caa584a128dfc478958d",
+    "17490867bce001eb16e5ac05a13d6f8aee0b4b02",
   "src/modules/review/services/protected-config-text.ts":
-    "5a372356a7cecc8bc68b483f02eff5b81d5969c6",
+    "6f97c6767ab2629930a727b6dc90b25b1a87fe2f",
   "src/modules/review/services/shell-path-words.ts":
     "f55100bc4274bc4e70fec8b29770ea12f05ce716",
   "src/modules/review/services/shell-pattern-segments.ts":
-    "a6e6013ebfc25993f6810164ca4148ea01f57b50",
+    "e22d5b275f9201260134bd1a131361ebd44d8fcb",
   "src/modules/review/services/shell-quoted-words.ts":
     "17fb5849ff89331c6d1c14b13bb95435d1d0022f",
   "src/modules/review/services/reviewer-location-targets.ts":
@@ -110,8 +110,56 @@ export const PINNED_BLOBS = {
     "a0487917859573a190eddc001577d41bc45e9e60",
   "src/modules/review/services/protected-config-writes.ts":
     "93dcdaa5dd06302d8d6ed617943ff04a4f1bfea1",
+  "src/modules/review/services/protected-config-edits.ts":
+    "826d4b61d155a0bda449e973afb28982a816a08a",
+  "src/modules/review/services/protected-config-links.ts":
+    "f595f18f13c183a9c0fd2936c1eea6e245175aca",
+  "src/modules/review/services/protected-config-targets.ts":
+    "210af89623c68415af8d0d8a8d22a0658c2edb73",
+  "src/modules/analysis/reads/command-lines.ts":
+    "55ae24e2e4533c75981be300b0a885fb3a4de50a",
+  "src/modules/analysis/reads/find-reads.ts":
+    "19e86832612cf51165405e0b2585269387e1251c",
+  "src/modules/analysis/reads/git-reads.ts":
+    "eb43f3a1c9e181391459e4ed86ebadba7acd5c94",
+  "src/modules/analysis/reads/outputs.ts":
+    "cbe1a3e4c06d9799cfb56956e868f2dd7773ca1e",
+  "src/modules/analysis/reads/read-only-command.ts":
+    "df37724bb3363ad42c852faac9687ad5fc24d32c",
+  "src/modules/analysis/reads/text-filters.ts":
+    "d581e60682cf855db484222e8f55263b05158807",
+  "src/modules/analysis/reads/tool-rules.ts":
+    "abbe03088ab5076cce7a88db2d40069f374389b0",
+  "src/modules/analysis/reads/tools.ts":
+    "e5f38466d8b62dd93f0628b613b4c0d0bc873068",
+  "src/modules/analysis/reads/variables.ts":
+    "f526172fca1edf12ef957f063403031fac66f231",
+  "src/modules/analysis/reads/word-reading.ts":
+    "45a3d5a62617317a280f46ddeb3ceb63db1cd53b",
+  "src/modules/review/services/protected-config-reads.ts":
+    "e216df9ee28a636a8e1c6c7bb3579b0c42ed42e0",
+  "src/modules/analysis/reads/text-forms.ts":
+    "d6d0bcb0752dd59fb944933c2d22cc136485e643",
+  "src/modules/analysis/reads/git-option-rules.ts":
+    "b8ede70cc293f719e4f313f642ef7aea111e9bf5",
+  "src/modules/analysis/reads/git-history.ts":
+    "43e97e7275b78fff76c707595e48693190a448e1",
+  "src/modules/analysis/reads/git-options.ts":
+    "497479aa48d9cdae52e342a9a110868b7aab1291",
+  "src/modules/analysis/reads/shell-names.ts":
+    "406ac0288441ede803750cd2b815057a3fa98318",
+  "src/modules/review/services/protected-config-names.ts":
+    "630d5beeee6532c378ada3a452192721f49e4bac",
+  "src/modules/review/services/protected-config-mentions.ts":
+    "6abc4a576e292811f10f605291916ff9c4c96ad1",
+  "src/modules/review/services/protected-config-listed.ts":
+    "0e2e7f5bdce8c1779b1ce4a7e6ddaa757172a751",
+  "src/modules/review/services/shell-written-paths.ts":
+    "0415e43ba7c731874d76e6dd70c359d39dde2c4f",
+  "src/modules/review/services/shell-lead-reach.ts":
+    "d84db6f0ac53590b8239288229a068f3628c125c",
   "src/modules/review/services/protected-config-plain-reach.ts":
-    "fb226447fadcb2f2319df15eb7267f2628108d7a",
+    "50f63818307c21f73474815e03d8ced1e1c06eaf",
   "src/modules/analysis/brake/emergency-brake.ts":
     "cbd98de06f3cce8ac2071214071cee483b49f1c0",
   "src/modules/analysis/brake/brake-body-commands.ts":

@@ -1,8 +1,9 @@
 // Reach of a write target from the directories its command may run in: a plain name is resolved lexically, anything else takes the full check, within a budget.
 
-import { lstatSync, readdirSync, realpathSync } from "node:fs";
+import { lstatSync, readdirSync } from "node:fs";
 import { posix } from "node:path";
-import { reachesTarget } from "./protected-config-reach.ts";
+import { hasErrorCode } from "../../../utils/errno.ts";
+import { nameOnDisk, reachesTarget } from "./protected-config-reach.ts";
 import { within } from "./shell-pattern-segments.ts";
 
 /** A name with no glob, brace, variable or `..` step: where it lands follows from the directory. */
@@ -27,7 +28,7 @@ export function realOf(directory: string, work: Work): string {
   if (known !== undefined) return known;
   let real = directory;
   try {
-    real = realpathSync(directory);
+    real = nameOnDisk(directory);
   } catch {
     // A directory that does not exist stands as stated.
   }
@@ -76,8 +77,9 @@ function entriesOf(
       ]),
     );
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    found = code === "ENOENT" || code === "ENOTDIR" ? new Map() : undefined;
+    const isMissing =
+      hasErrorCode(error, "ENOENT") || hasErrorCode(error, "ENOTDIR");
+    found = isMissing ? new Map() : undefined;
   }
   work.entries.set(directory, found);
   return found;

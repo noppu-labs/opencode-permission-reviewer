@@ -246,7 +246,7 @@ describe("touchesProtectedConfig", () => {
     "p=permission; sed -i '' s/true/false/ ~/.config/opencode/$p-reviewer.jsonc",
     "cd ~/.config/opencode && sed -i '' s/true/false/ *reviewer*",
     "cd $HOME/.config/opencode && sed -i '' s/true/false/ *reviewer*",
-    `cd "$\{HOME}/.config/opencode" && ls`,
+    `cd "$\{HOME}/.config/opencode" && touch x`,
     "mv ~/.config/opencode ~/x",
     "cd ~/.config && mv opencode x",
     "cd ~/.config; sed -i '' s/true/false/ op*/perm*",
@@ -424,7 +424,7 @@ describe("shell patterns, against the real-home GLOBAL", () => {
     "cp x ~/.config/opencode/plugins/",
     "echo x > ~/.CONFIG/OpenCode/a",
     "echo x > ~/.config/../.config/opencode/a",
-    "cat ~/.config/opencode/opencode.json",
+    "cp ~/.config/opencode/opencode.json /tmp/x",
   ])("%s stays routed", (command) => {
     expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
   });
@@ -494,11 +494,11 @@ describe("substitutions and leading variables, against the real-home GLOBAL", ()
 
   test("substitutions nested deeper than three levels are routed", () => {
     expect(
-      touchesProtectedConfig(bashRequest(": $(: $(: $(echo hi)))"), GLOBAL),
+      touchesProtectedConfig(bashRequest(": $(: $(: $(mytool hi)))"), GLOBAL),
     ).toBe(false);
     expect(
       touchesProtectedConfig(
-        bashRequest(": $(: $(: $(: $(echo hi))))"),
+        bashRequest(": $(: $(: $(: $(mytool hi))))"),
         GLOBAL,
       ),
     ).toBe(true);
