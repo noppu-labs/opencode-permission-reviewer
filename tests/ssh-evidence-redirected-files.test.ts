@@ -316,6 +316,10 @@ describe("the redirected files and the rest of the evidence", () => {
     `PASSWORD=hunter2hunter2<\tAbcdef1234567890XYZ ssh h bash`,
     "ssh h bash token=ab<\\\nAbcdef1234567890XYZ",
     "TOKEN=x\n<deploy.sh ssh h bash",
+    // The letters of an escape in the serialised command are no name.
+    'ssh h bash < n"foo"\nfoo',
+    'ssh h bash < t"foo"\tfoo',
+    'ssh h bash < u001b"foo"; echo \u001bfoo',
   ])("%s: the list does not show what the command hides", async (command) => {
     expect((await listedIn(command)).files).toEqual([
       expect.stringMatching(/^1 <not shown> \w+$/),
@@ -360,12 +364,29 @@ describe("the redirected files and the rest of the evidence", () => {
     }
   });
 
-  test("a command with a very long word is not redacted and shows no path", async () => {
-    const word = "token".repeat(80_000);
-    const started = performance.now();
-    const { files } = await listedIn(`cd $X/${word} && ssh h bash < p.sh`);
-    expect(files).toEqual(["1 <not shown> unresolved"]);
-    expect(performance.now() - started).toBeLessThan(3_000);
+  test.each([
+    [
+      "a very long word",
+      `cd $X/${"token".repeat(80_000)} && ssh h bash < p.sh`,
+    ],
+    [
+      "short lines, one word when they are serialised",
+      `cd $X && ssh h bash < p.sh <<E\nx://a\n${"a:b:c:d:e\n".repeat(8_000)}E`,
+    ],
+  ])(
+    "%s: the command is not redacted and shows no path",
+    async (_, command) => {
+      const started = performance.now();
+      const { files } = await listedIn(command);
+      expect(files).toEqual(["1 <not shown> unresolved"]);
+      expect(performance.now() - started).toBeLessThan(3_000);
+    },
+  );
+
+  test("a long script with spaces in its lines keeps the names", async () => {
+    const lines = "x://a:b echo one two\n\tcp a b\n".repeat(3_000);
+    const { files } = await listedIn(`ssh h bash < p.sh <<E\n${lines}E`);
+    expect(files).toEqual(["1 p.sh present"]);
   });
 
   test("a path too long to open is not looked up", async () => {

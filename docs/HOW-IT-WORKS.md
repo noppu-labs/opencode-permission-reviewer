@@ -223,9 +223,10 @@ The path is given as the command writes it, relative to the directory of the she
 (`env -C sub ssh host bash < p.sh` opens `p.sh`, not `sub/p.sh`). It is `<not shown>`, in the audit too,
 when the redacted command does not hold the same text (a credential, or a name in several quoted parts),
 when it holds an option or anything but letters, digits, spaces, `._-/+@%,~*[]` and `$NAME`, and when the
-command has a word of more than 1,024 characters. The list has at most 2,000 characters, on top of the
-other evidence limits. Files that do not fit are counted, and so are all files when the command holds a
-private key marker.
+command has more than 1,024 characters without a space (a line break or a tab does not count as one, so
+a long base64 block hides the names). The list has at most 2,000 characters, on top of the other
+evidence limits. Files that do not fit are counted, and so are all files when the command holds a private
+key marker.
 
 The `executesStdin` signal says that the remote side runs what may arrive on ssh's stdin. It needs
 something that may supply that stdin: a pipe, or a redirection into ssh from a file, a heredoc, a

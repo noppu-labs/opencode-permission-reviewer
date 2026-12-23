@@ -23,9 +23,14 @@ export function isPlainPath(path: string): boolean {
  *  gets, so that nothing is written out that the command does not show. */
 export function shownIn(command: string): (path: string) => string {
   // The time of the redaction grows with the square of the longest word. With
-  // a very long one no path is written out.
-  const slow = command.split(/\s/).some(({ length }) => length > 1_024);
-  const redacted = slow ? "" : evidenceJson(command);
+  // a very long one no path is written out. The escaped text is measured, as it
+  // is redacted too and a line break or a tab is no space there.
+  const words = JSON.stringify(command).slice(1, -1).split(/\s/);
+  const slow = words.some(({ length }) => length > 1_024);
+  // An escape counts as a gap, not as letters of a name.
+  const redacted = slow
+    ? ""
+    : evidenceJson(command).replaceAll(/\\(?:u[\da-f]{4}|.)/g, "\n");
   return (path: string): string =>
     SHOWN_PATH.test(path) &&
     redacted.includes(path) &&
