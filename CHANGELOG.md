@@ -129,6 +129,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When a degraded config blocks an approval, the request reason and the warning on stderr now say when
   OpenCode has to be restarted. The warning for an unusable global config file says that no model
   reviews.
+- A redirection operator right after a quoted or escaped character is now read where the shell reads
+  it. In `cat "notes">>log` the word is `notes` and the operator is `>>`, as with a space before the
+  operator. Before, a two- or three-character operator there took the last character of the word.
+  `>"a">b` now keeps both of its targets. The emergency brake, the capability facts and the SSH, Git
+  and script evidence all read commands this way.
+- A redirection target with a space before it now ends at the next operator, with or without quotes.
+  `> a>>b` has the targets `a` and `b`, as in the shell. Before, it was one target, `a>>b`.
+- A quoted or escaped number, or an empty quoted word, right before a redirection operator is now a
+  word of the command. In `echo "2">log` the word is `2`. Only a bare number, as in `echo 2>log`, is a
+  descriptor.
+- `ssh host ""` is now read as an ssh with no remote command, and `node ""`, `perl ""` and `ruby ""` as an
+  interpreter with no script file. All of them read their script from stdin.
+  A shell with an empty script name, as in `bash ""`, also counts as reading stdin.
+- `sudo` with `-i` or `-s`, and `run0` with `-i` or `--via-shell`, join their words into one command
+  line. An empty word is gone there, so `sudo -i "" ls` is now read as `ls`.
+- An empty word after a shell's `-s` now ends its options, and a `cat` with `-` among its files now
+  counts as passing its stdin on, whatever the other files are.
+- Every heredoc, here-string and piped `cat` written on a shell or interpreter now counts as a script it
+  may run, also when another input follows, as in `bash <<E <file`. zsh reads all of them, bash and dash
+  only the last one, so some commands are judged more strictly than those two need. An input that a
+  command only inherits does not count when it has its own, as in `sh -c 'bash <file' <<E`. For
+  this rule a file `/dev/stdin` or `/dev/fd/3` counts as the descriptor it stands for.
+- A quoted word right before an operator keeps its source text. `touch "$HOME/x">log` is now an external
+  write, as it is with a space before the `>`.
+- The emergency brake also reads `&>` as `&` and `>`, because dash and other POSIX shells have no `&>`. In
+  `echo a &>log ls` they run `ls`. This includes a `&>` that a command string gets from quotes, or from
+  an escape as newer bash, bash 3.2 or zsh reads it.
 
 ## [3.11.0] - 2026-12-22
 

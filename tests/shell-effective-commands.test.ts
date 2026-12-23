@@ -86,7 +86,7 @@ describe("effective-command walk: ssh, chroot and timeout operands", () => {
     expect(analyzeEffectiveCommands(segment).redirections).toEqual([
       [
         { operator: ">", target: "b", quoted: false },
-        { operator: ">", target: "a", quoted: false },
+        { operator: ">", target: "a", quoted: false, depth: 1 },
       ],
     ]);
   });

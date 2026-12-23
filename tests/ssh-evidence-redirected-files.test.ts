@@ -100,6 +100,8 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
     ['ssh h bash > "$LOG"<p.sh', ["1 p.sh present"]],
     ["ssh h bash < p.sh>/dev/null", ["1 p.sh present"]],
     ["ssh h bash < p.sh<p2.sh>log", ["1 p.sh present", "1 p2.sh present"]],
+    // The digit at the end of a quoted name is no descriptor.
+    ['ssh h bash < "run.sh2">>log', ["1 run.sh2 missing"]],
     ["ssh h bash > log<$(pwd)/p.sh", ["1 <not shown> unresolved"]],
     ["ssh h bash < p.sh > >(tee log)", ["1 p.sh present"]],
     ["ssh h bash < p.sh > $(pwd)/log", ["1 p.sh present"]],

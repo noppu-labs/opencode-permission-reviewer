@@ -24,6 +24,7 @@ import {
   lastCharIsQuoted,
   lastValueChar,
   MAX_SUBSTITUTION_CHARS,
+  type ShellQuoting,
 } from "./shell-lex-state.ts";
 import {
   lexDoubleQuoted,
@@ -38,10 +39,17 @@ const SEPARATORS = new Set([";", "|", "&", "\n", "(", ")"]);
 const WHITESPACE = new Set([" ", "\t"]);
 
 function appendUnquoted(lex: LexState, c: string): void {
+  if (lex.raw !== "" && (c === "<" || c === ">" || c === "&"))
+    lex.operatorAt ??= { value: lex.value.length, raw: lex.raw.length };
   appendValue(lex, c, false);
   lex.raw += c;
   lex.hasToken = true;
   lex.index += 1;
+}
+
+/** Whether `&>` ends the command at its `&`. */
+function splitsAmpersand(quoting: ShellQuoting = "bash"): boolean {
+  return quoting === "dash" || quoting.startsWith("posix");
 }
 
 // Redirection operators may contain characters that are command separators
@@ -49,7 +57,12 @@ function appendUnquoted(lex: LexState, c: string): void {
 // redirection normalizer (shell-redirections.ts) can interpret them as one
 // shell construct instead of inventing extra commands.
 function gluesToRedirection(lex: LexState, c: string): boolean {
-  if (c === "&" && lex.command[lex.index + 1] === ">") return true;
+  if (
+    c === "&" &&
+    lex.command[lex.index + 1] === ">" &&
+    !splitsAmpersand(lex.budget.quoting)
+  )
+    return true;
   if (c !== "&" && c !== "|") return false;
   const last = lastValueChar(lex);
   // `&` continues an output or input duplication operator (`>&`, `<&`);
@@ -172,6 +185,7 @@ export function lexSegments(
     raw: "",
     hasToken: false,
     spans: [],
+    operatorAt: undefined,
     inSingle: false,
     ansiC: false,
     ansiCText: "",

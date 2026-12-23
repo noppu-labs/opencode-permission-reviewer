@@ -152,7 +152,7 @@ describe("scripts that a shell or ssh reads from a heredoc or here-string", () =
         completeness: "complete-for-supported-form",
         truncated: false,
       });
-      expect(verdict(row.command)).toBeUndefined();
+      expect(verdict(row.command)).toBe(row.reason && REASONS[row.reason]);
     },
   );
 });
@@ -372,6 +372,7 @@ describe("what the analysis records of a script", () => {
       "node - <<<'console.log(1)'",
       "ruby - <<<'puts 1'",
       "perl - <<<'print 1'",
+      "sh <<EOF <file\nx\nEOF",
     ]) {
       expect(parseCommand(command).stdinCode).toBe(true);
       expect(assess(command).facts.createsAdHocCode.value).toBe(true);
@@ -384,7 +385,6 @@ describe("what the analysis records of a script", () => {
       "sh -c 'cat' <<EOF\nx\nEOF",
       "cat <<'EOF'\nx\nEOF",
       "sh < file",
-      "sh <<EOF <file\nx\nEOF",
       "sh 3<<EOF\nx\nEOF",
       "python3 run.py <<EOF\nx\nEOF",
       "node app.js <<EOF\nx\nEOF",

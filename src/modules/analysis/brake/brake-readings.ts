@@ -62,7 +62,7 @@ function isObviousSecretExport(
   return analyzed.some(({ effective, redirections, heads }) => {
     const segmentChecks = plainlyRun(heads)
       ? checks
-      : { ...checks, trustedHosts: [] };
+      : { ...checks, trustedHosts: [], cutTransfers: false };
     return effective.some((command, commandIndex) =>
       commandExportsSecret(
         command,

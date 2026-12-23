@@ -12,6 +12,7 @@ import { shellReadsStdin } from "../shell/shell-script-readers.ts";
 import type { ShellToken } from "../shell/shell-token.ts";
 import {
   commandStart,
+  joinsWords,
   skipWrapperArguments,
   timeoutCommandIndex,
 } from "../shell/shell-wrapper-options.ts";
@@ -50,6 +51,7 @@ export function walk(
     return;
   }
   const normalized = normalizeShellRedirections(tokens);
+  if (depth > 0) for (const own of normalized.redirections) own.depth = depth;
   sink.segmentRedirections.push(...normalized.redirections);
   const words = normalized.tokens;
   const level: WalkLevel = {
@@ -90,9 +92,26 @@ function peel(
   if (base === "time")
     return commandStart(words, skipWrapperArguments(words, i, base));
   if (TRANSPARENT_WRAPPERS.has(base))
-    return skipWrapperArguments(words, i, base);
+    return peelTransparent(words, i, base, level);
   peelCommand(words, i, base, level);
   return undefined;
+}
+
+/** The index of the command after the transparent wrapper at `i`. The first
+ *  wrapper of a level that joins its words takes the empty ones out of
+ *  `words`, the level's own list. */
+function peelTransparent(
+  words: ShellToken[],
+  i: number,
+  base: string,
+  level: WalkLevel,
+): number {
+  const start = skipWrapperArguments(words, i, base);
+  if (level.joined === true || !joinsWords(words, i, start, base)) return start;
+  level.joined = true;
+  const rest = words.splice(start);
+  for (const word of rest) if (word.value !== "") words.push(word);
+  return start;
 }
 
 /** The checks after the transparent wrappers, in order: a command string,

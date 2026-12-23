@@ -55,7 +55,7 @@ import { wordHashTexts } from "./brake-word-hashes.ts";
  * only unanalyzable within bounds, and downstream gates must not confuse the
  * two.
  *
- * The checks in brake-readings.ts run under six quote readings. The first
+ * The checks in brake-readings.ts run under ten readings. The first
  * is the lexer's own bash reading in its finder form: it decodes `$'…'` and
  * `$"…"` words to the values the shell gives them, and steps over a
  * substitution body as one unit, keeping the end the end-finder gives even
@@ -65,14 +65,17 @@ import { wordHashTexts } from "./brake-word-hashes.ts";
  * body's text in place, as the release before that step did. The undecoded
  * reading keeps those words as written, as the default reading did before
  * this change. The previous release's quote reading ends a `$'…'` string at
- * its first `'`. The brake runs each heredoc reading under all six (the
- * last two only when the text has a backslash), so a command any of them
- * blocks stays blocked. The last two read as the first does but decode
- * `$'…'` words the way zsh and bash 3.2 do.
+ * its first `'`. The brake runs each heredoc reading under all ten, so a
+ * command any of them blocks stays blocked. The zsh and bash32 readings, run
+ * only when the text has a backslash, read as the first does but decode `$'…'`
+ * words the way zsh and bash 3.2 do. The last four, run only when the text can
+ * give a `&>`, end the command at that `&`, as a shell without the operator
+ * does. posix, posixZsh and posixBash32 read the rest as newer bash, zsh or
+ * bash 3.2 hands it on, and dash as dash itself does.
  *
- * In all six a `#` right after a `)` starts a comment, as after a subshell.
+ * In all ten a `#` right after a `)` starts a comment, as after a subshell.
  * The shells read it as part of the word after a substitution, and bash also
- * after an array. So when the six give no reason, they run again on the texts
+ * after an array. So when the ten give no reason, they run again on the texts
  * of brake-word-hashes.ts, which have a plain character in place of that `#`.
  */
 
@@ -187,6 +190,16 @@ function commandReason(
   );
 }
 
+/** Whether a `&>` can come up in `command` or in a command string it holds.
+ *  Each of the two characters is written as itself, or comes from an escape
+ *  (`\x26`), which needs a backslash. Reading quotes only takes characters
+ *  away, so no other text gets one. */
+function mayJoinAmpersand(command: string): boolean {
+  return (
+    command.includes("\\") || (command.includes("&") && command.includes(">"))
+  );
+}
+
 /** Every check also runs under the rescan, undecoded and previous quote
  *  readings, even without a `$'` in the text: a command string the wrappers
  *  re-lex can get one from escapes. The rescan reading keeps the brake at
@@ -202,10 +215,32 @@ function readingsReason(
     brakeReadingsReason(command, "rescan", bodies, checks) ??
     brakeReadingsReason(command, "undecoded", bodies, checks) ??
     brakeReadingsReason(command, "previous", bodies, checks) ??
+    (mayJoinAmpersand(command)
+      ? splitAmpersandReason(command, bodies, { ...checks, cutTransfers: true })
+      : undefined) ??
     // Every shell-dependent escape needs a backslash in the source text.
     (command.includes("\\")
       ? (brakeReadingsReason(command, "zsh", bodies, checks) ??
         brakeReadingsReason(command, "bash32", bodies, checks))
+      : undefined)
+  );
+}
+
+/** The checks on the readings that split a `&>`. The others add something to
+ *  the first only when a `$` can open a quote, and those of zsh and bash 3.2
+ *  only when that word also has an escape. */
+function splitAmpersandReason(
+  command: string,
+  bodies: BodyCommands,
+  checks: BrakeChecks,
+): string | undefined {
+  const reason = brakeReadingsReason(command, "posix", bodies, checks);
+  if (reason !== undefined || !/[$\\]/.test(command)) return reason;
+  return (
+    brakeReadingsReason(command, "dash", bodies, checks) ??
+    (["\\", "$", "'"].every((mark) => command.includes(mark))
+      ? (brakeReadingsReason(command, "posixZsh", bodies, checks) ??
+        brakeReadingsReason(command, "posixBash32", bodies, checks))
       : undefined)
   );
 }
