@@ -8,13 +8,13 @@ const CLOSE: string = String.raw`(?:\)|\\(?:x29|0?51|[uU]0{0,6}29))`;
 const HASH: string = String.raw`(?:#|\\(?:x23|0?43|[uU]0{0,6}23))`;
 
 /** The parentheses of a command and what starts a comment. Quoted ones that
- *  stand alone (`')'`) and the `)` of a `case` pattern after `in`, `;;` or
- *  `;;&` pair with nothing. A pattern in quotes with a blank is not found. */
+ *  stand alone (`')'`) and the `)` of a one-word `case` pattern after `in`,
+ *  `;;` or `;;&` pair with nothing. The `)` of any other pattern is counted. */
 const MARKS = new RegExp(
   [
     String.raw`(?<![^\s=(])(?<quote>\\?["'])[()]+\k<quote>(?!${HASH})`,
     String.raw`\b(?<caseWord>case)(?=\s)`,
-    String.raw`(?:\b(?<caseIn>in)|(?<caseNext>;;&?))\s+(?!esac\b)[^\s()|]+(?:\s*\|\s*[^\s()|]+){0,50}(?=\))`,
+    String.raw`(?:\b(?<caseIn>in)|(?<caseNext>;;&?))\s+(?!esac\b)[^\s()]+(?=\))`,
     String.raw`(?<comment>(?<![^\s;&|(](?:\\\n)?)#)`,
     String.raw`(?<open>\()`,
     `(?<close>${CLOSE})(?:${JOINS}(?<hash>${HASH}))?`,
@@ -105,8 +105,8 @@ function readCase(scan: MarkScan, mark: RegExpExecArray): void {
 
 /** Whether the word goes on after the `)` of the `(` at `index`: when one of
  *  `signs` comes before it, past quotes, backslashes and line continuations.
- *  A `(` that is only text, as in `"foo("`, keeps the state around it. The
- *  `()` of a function header does not. */
+ *  A `(` that is only text, as in `"foo("`, keeps the state around it, unless
+ *  a blank or an operator is before it. The `()` of a function header does not. */
 function goesOnAfter(scan: MarkScan, index: number): boolean {
   const { command, signs, inWord } = scan;
   let at = index - 1;

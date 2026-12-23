@@ -119,8 +119,6 @@ const NOT_RUN = [
   "f() { a; }\n(f)#b; CMD",
   "case x in x)#b; CMD\nesac",
   "case $x in (a)#b; CMD\nesac",
-  "case $x in a | b)#c; CMD\nesac",
-  "(case x in y | x) a;; esac)#b; CMD",
   "x=(a) #b; CMD",
   "x= (a)#b; CMD",
   "x=1; (a)#b; CMD",
@@ -203,9 +201,12 @@ const NEAR_QUOTES_OTHER: [row: string, reason: string, actionClass: string][] =
     ],
   ];
 
-/** Rows that are stopped although no shell runs their `CMD`: a comment's `#`
- *  may be quoted text, so its `)` counts as the end of a substitution. */
+/** Rows that are stopped although no shell runs their `CMD`. A `case` pattern
+ *  with blanks is not told from a pipeline, and a comment's `#` may be quoted
+ *  text, so the `)` of both counts as the end of a substitution. */
 const STOPPED_COMMENTS = [
+  "case $x in a | b)#c; CMD\nesac",
+  "(case x in y | x) a;; esac)#b; CMD",
   "# see f(x)\\\n#b; CMD",
   "echo a # see f(x)\\\n# don't\necho 'b; CMD'",
 ];
@@ -214,6 +215,15 @@ describe("the emergency brake at a # that touches a parenthesis", () => {
   test.each([...AFTER_SUBSTITUTION, ...AFTER_ARRAY])("judges %j", (row) => {
     expect(reasonFor(row)).toContain(DESTROYS);
     expect(reasonFor(row, "echo ran")).toBeUndefined();
+  });
+
+  test.each([
+    "echo $(grep -rl case in src | sort)#b; CMD",
+    "case $(look in here | cat)#b in x) a;; esac; CMD",
+    "(echo $(case $c in \\|) :;; esac)#b; CMD)",
+    "(echo $(case $c in '||') :;; esac)#b; CMD)",
+  ])("tells a pipeline from a pattern in %j", (row) => {
+    expect(reasonFor(row)).toContain(DESTROYS);
   });
 
   test.each(STOPPED_COMMENTS)("stops %j too", (row) => {
