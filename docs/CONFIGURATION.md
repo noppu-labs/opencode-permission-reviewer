@@ -495,10 +495,13 @@ can only add restrictions, so losing it never loosens the trusted config.
 ## Config warnings
 
 A config warning reports a setting that cannot do what it says. Warnings never change a decision
-and never degrade the run. The plugin writes each one to stderr when it loads the config, `doctor`
-lists them under `warning:`, and `config print-effective` shows them as `configWarnings`. A message
-about an invalid value names the setting and leaves the value out, because audit records copy these
-messages.
+and never degrade the run. The plugin writes each one to stderr when it loads the config. `doctor`
+lists those of the global and the project file under `warning:`, and `config print-effective` shows
+them as `configWarnings`. Neither command reads the inline options that OpenCode passes to the plugin,
+so for warnings about those, look at stderr from when OpenCode started. On V2,
+`doctor --endpoint <url> --json` also gives the running server's list, inline options included, under
+`host.runtime`. A message about an invalid value names the setting and leaves the value out, because
+audit records copy these messages.
 
 You get a warning when:
 
@@ -534,18 +537,18 @@ You get a warning when:
 The first two cases cover the global file, the project file and inline options, and the text names
 which one. They follow these rules:
 
-- The check runs when OpenCode starts and in `doctor` and `config print-effective`. A
-  [live reload](#live-reload-v2) does not repeat it.
+- The check runs when OpenCode starts and, for the two files, in `doctor` and
+  `config print-effective`. A [live reload](#live-reload-v2) does not repeat it.
 - The global file gives at most 8 of these warnings, and the project file and inline options 3 each.
   When there are more, the last one is a count.
 - The text never holds the value. A name with a digit, a space or another unusual character, or over
-  50 characters, shows as `(name not shown)`. In a project file or inline options, so does a name that
-  is not all letters.
-- A setting that already has its own warning or degrades the run is not reported twice. One that a
-  project file or inline options can never set, such as `model` or `enforcementMode`, is not reported
-  there, and an unknown name close to one of those gets no suggestion. The text gives only the values
-  that the file can set, for example `project config: repositoryTrust is not valid; expected
-  "untrusted"`.
+  50 characters, shows as `(name not shown)`, also in the message about an unknown key in
+  `systemOneProvider`. In a project file or inline options, so does a name that is not all letters.
+- The value of a setting that already has its own warning or degrades the run is not reported twice. An
+  unknown name inside `escalationReviewer` has its own line even so. A setting that a project file or
+  inline options can never set, such as `model` or `enforcementMode`, is not reported there, and an
+  unknown name close to one of those gets no suggestion. The text gives only the values that the file
+  can set, for example `project config: repositoryTrust is not valid; expected "untrusted"`.
 - `policyRules` entries in inline options that are not valid give one line with their count, for
   example `inline options: 2 policyRules entries are not valid and were ignored`.
 - A file or inline options with more than 65,536 characters of JSON, not counting comments and

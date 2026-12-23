@@ -90,8 +90,9 @@ carries up to five warnings and five reasons for a degraded config; when there a
 entry of each says how many.
 
 The sidebar keeps a line for as long as a warning applies. With several warnings it shows the
-count and the first one; `opencode-permission-reviewer doctor` lists them all. A healthy config
-shows no toast and no sidebar line.
+count and the first one. `opencode-permission-reviewer doctor` lists those of the global and the
+project file; warnings about inline plugin options are on stderr from when OpenCode started. A healthy
+config shows no toast and no sidebar line.
 
 ![Config warnings. A warning toast titled "Permission reviewer config": systemOneEscalation "reasoning-first" is inactive because no escalationReviewer is configured, and System One escalations still go to you. An error toast titled "Permission reviewer config degraded": automatic approval is disabled because the global config file is malformed and was ignored. Three sidebar lines: one warning, several warnings, and a degraded config. A healthy config, which shows nothing.](images/config-warnings.svg)
 

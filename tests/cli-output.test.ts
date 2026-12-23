@@ -339,6 +339,7 @@ version
 config
   global:     <TMP>/home/.config/opencode/permission-reviewer.jsonc  exists=no  sha256=-
   project:    <TMP>/proj/.opencode/permission-reviewer.jsonc  exists=no  sha256=-
+  options:    inline plugin options are not read here; OpenCode prints warnings about them on stderr at startup
   model:      openai/gpt-6-luna
   mode:       observe (declarative rules audited only; reviewer auto-allow/deny remains active)
   trust:      unknown
