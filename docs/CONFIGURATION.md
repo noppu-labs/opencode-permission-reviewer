@@ -435,7 +435,9 @@ can only add restrictions, so losing it never loosens the trusted config.
 
 A config warning reports a setting that cannot do what it says. Warnings never change a decision
 and never degrade the run. The plugin writes each one to stderr when it loads the config, `doctor`
-lists them under `warning:`, and `config print-effective` shows them as `configWarnings`.
+lists them under `warning:`, and `config print-effective` shows them as `configWarnings`. A message
+about an invalid value names the setting and leaves the value out, because audit records copy these
+messages. `emergencyBrake.trustedHosts[0]` is the first entry of the list.
 
 You get a warning when:
 

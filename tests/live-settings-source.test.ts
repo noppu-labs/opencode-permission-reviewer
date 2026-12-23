@@ -351,7 +351,7 @@ test("the restart entry joins the lost-file and other degraded entries", () => {
   expect(gone).toContain(RESTART);
   write(globalPath, '{ "model": "a/b", "escalationMode": "DENY" }');
   expect(live.current().configDegraded).toEqual([
-    'global config escalationMode "DENY" is invalid and was ignored',
+    "global config escalationMode is invalid and was ignored",
     RESTART,
   ]);
   write(globalPath, '{ "model": "a/b" }');

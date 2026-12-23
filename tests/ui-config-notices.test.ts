@@ -17,7 +17,7 @@ const DENIAL_NO_REVIEWER =
   "systemOneDenialReview is inactive: no escalationReviewer is configured; System One denials stay final";
 const DENIAL_NOT_JEV =
   "systemOneDenialReview is inactive: the reviewer model is not a System One model";
-const INVALID = 'systemOneDenialReview "yes" is not a boolean; using false';
+const INVALID = "systemOneDenialReview is not a boolean; using false";
 const DEGRADED = "global config escalationReviewer is invalid and was ignored";
 const LUNA = "openai/gpt-6-luna";
 

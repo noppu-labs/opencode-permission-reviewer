@@ -317,8 +317,7 @@ describe("audit report output", () => {
 
 const NOT_JEV =
   'systemOneEscalation "reasoning-first" is inactive: the reviewer model is not a System One model';
-const DEGRADED =
-  'global config escalationMode "DENY" is invalid and was ignored';
+const DEGRADED = "global config escalationMode is invalid and was ignored";
 
 describe("doctor output", () => {
   test("the human report lists versions, config and audit lines", async () => {

@@ -22,19 +22,20 @@ function resolveRules(raw: unknown): EmergencyBrakeSettings["rules"] {
 }
 
 /** Normalized hosts in first-seen order; each entry that is not a host
- *  pattern is dropped with a warning. */
+ *  pattern is dropped with a warning that gives its position. */
 function resolveTrustedHosts(raw: unknown): {
   hosts: string[];
   warnings: string[];
 } {
   const hosts = new Set<string>();
   const warnings: string[] = [];
-  for (const entry of Array.isArray(raw) ? (raw as unknown[]) : []) {
+  const entries = Array.isArray(raw) ? (raw as unknown[]) : [];
+  for (const [index, entry] of entries.entries()) {
     const host =
       typeof entry === "string" ? normalizeHostPattern(entry) : undefined;
     if (host === undefined) {
       warnings.push(
-        `emergencyBrake.trustedHosts: "${String(entry)}" is not a host pattern and was ignored`,
+        `emergencyBrake.trustedHosts[${index}] is not a host pattern and was ignored`,
       );
     } else {
       hosts.add(host);

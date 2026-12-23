@@ -153,7 +153,7 @@ describe("auditPath", () => {
       const config = resolveConfig({ auditPath });
       expect("auditPath" in config).toBe(false);
       expect(config.configWarnings).toEqual([
-        `auditPath ${JSON.stringify(auditPath)} does not name a file by an absolute path or one under ~/; using the default path`,
+        "auditPath does not name a file by an absolute path or one under ~/; using the default path",
       ]);
       expect(config.configDegraded).toBeUndefined();
     },

@@ -108,18 +108,9 @@ function systemOneProviderConfigWarnings(
   ];
 }
 
-const PREVIEW_CHARS = 80;
-
-/** A warning names the value; it does not reproduce it. */
-export function preview(value: unknown): string {
-  const json = JSON.stringify(value) ?? String(value);
-  return json.length > PREVIEW_CHARS
-    ? `${json.slice(0, PREVIEW_CHARS)}…`
-    : json;
-}
-
 /** A present source value the resolver did not keep was invalid. A blank or
- *  non-text `auditPath` counts as absent. */
+ *  non-text `auditPath` counts as absent. The warning names the setting and
+ *  leaves its value out, because warnings are copied into audit records. */
 function invalidValueWarnings(
   config: ReviewerConfig,
   source: Record<string, unknown>,
@@ -129,20 +120,18 @@ function invalidValueWarnings(
     source;
   if (escalation !== undefined && escalation !== config.systemOneEscalation) {
     warnings.push(
-      `systemOneEscalation ${preview(escalation)} is not "standard" or "reasoning-first"; using "standard"`,
+      'systemOneEscalation is not "standard" or "reasoning-first"; using "standard"',
     );
   }
   if (denial !== undefined && denial !== config.systemOneDenialReview) {
-    warnings.push(
-      `systemOneDenialReview ${preview(denial)} is not a boolean; using false`,
-    );
+    warnings.push("systemOneDenialReview is not a boolean; using false");
   }
   if (
     trimmedText(source.auditPath) !== undefined &&
     config.auditPath === undefined
   ) {
     warnings.push(
-      `auditPath ${preview(source.auditPath)} does not name a file by an absolute path or one under ~/; using the default path`,
+      "auditPath does not name a file by an absolute path or one under ~/; using the default path",
     );
   }
   return warnings;

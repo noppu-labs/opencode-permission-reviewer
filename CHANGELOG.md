@@ -39,6 +39,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It was never dropped: project rules get `source: "project"` when the config is loaded. An `allow` rule
   from a project still has no effect.
 
+### Changed
+
+- Messages about an invalid setting name the setting and no longer print its value:
+  `emergencyBrake.trustedHosts` entries (now given by position), `enforcementMode`, `escalationMode`,
+  `systemOneEscalation`, `systemOneDenialReview` and `auditPath`. The message about a malformed config
+  file no longer quotes text from the file.
+
 ## [3.11.0] - 2026-12-22
 
 ### Added
