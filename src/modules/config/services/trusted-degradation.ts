@@ -121,9 +121,7 @@ function invalidModes(
   for (const [key, valid] of MODE_FIELDS) {
     const value = raw[key];
     if (value !== undefined && !(valid as readonly unknown[]).includes(value)) {
-      invalid.push(
-        `${layer} config ${key} ${JSON.stringify(value)} is invalid and was ignored`,
-      );
+      invalid.push(`${layer} config ${key} is invalid and was ignored`);
     }
   }
   return invalid;

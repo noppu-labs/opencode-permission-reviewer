@@ -2,6 +2,9 @@
 import { BRAKE_RULES } from "../../kernel/emergency-brake-settings.ts";
 import type { ReviewerConfig } from "../../kernel/reviewer-config.ts";
 import type { SourceInfo } from "../../modules/config/controllers/config-sources.ts";
+import { resolveSystemOneProvider } from "../../modules/config/models/system-one-provider-config.ts";
+import { shownKeyVariable } from "../../modules/config/services/provider-loosening.ts";
+import { isRecord } from "../../utils/is-record.ts";
 
 /** The base URL's origin only, never its path; never a key. */
 export interface DoctorSystemOneProvider {
@@ -11,6 +14,7 @@ export interface DoctorSystemOneProvider {
   baseURLSource:
     | "systemOneProvider.baseURL"
     | "host provider config (read at review time)";
+  /** Masked unless it is plainly a name: people paste this report into issues. */
   apiKeyEnv: string | null;
   /** Where the key comes from, as a fixed phrase; neither the key nor the
    *  variable's name is part of it. */
@@ -29,11 +33,28 @@ export function doctorSystemOneProvider(
     baseURLSource: provider.baseURL
       ? "systemOneProvider.baseURL"
       : "host provider config (read at review time)",
-    apiKeyEnv: provider.apiKeyEnv ?? null,
+    apiKeyEnv: provider.apiKeyEnv ? shownKeyVariable(provider.apiKeyEnv) : null,
     keySource: provider.apiKeyEnv
       ? "apiKeyEnv"
       : "host provider settings (read at review time)",
     allowInsecureHTTP: provider.allowInsecureHTTP ?? false,
+  };
+}
+
+/** The status a running host reports. The host sends `baseURL` and `apiKeyEnv`
+ *  whole, so its provider settings are given in the report's own shape. */
+export function doctorRuntime(status: unknown): unknown {
+  if (!isRecord(status) || !isRecord(status.settings)) return status ?? null;
+  const { systemOneProvider } = status.settings;
+  if (systemOneProvider === undefined) return status;
+  return {
+    ...status,
+    settings: {
+      ...status.settings,
+      systemOneProvider:
+        doctorSystemOneProvider(resolveSystemOneProvider(systemOneProvider)) ??
+        "not shown: not a valid provider",
+    },
   };
 }
 

@@ -202,8 +202,10 @@ missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
   your global OpenCode provider config. The key comes from the environment variable `apiKeyEnv`
   names, read in the OpenCode server's environment; when `apiKeyEnv` is unset, from the provider's
   key in the same host config. When `apiKeyEnv` is set it is the only source: an empty or missing
-  variable fails with "Missing credentials" and nothing else is tried. A built-in provider's key
-  variable is never sent to a generic endpoint unless `apiKeyEnv` names it.
+  variable fails with "Missing credentials" and nothing else is tried. That message shows the
+  variable whole only when it is plainly a name, such as `OPENAI_API_KEY`, in case a key was pasted
+  there. A built-in provider's key variable is never sent to a generic endpoint unless `apiKeyEnv`
+  names it.
 - The host lookup runs at the reviewer's own isolated location, which sees your global OpenCode
   config and nothing from the repository. A repository's own `opencode.json` is never used, even
   when it defines the same provider. If that location cannot be set up, the review fails as a
@@ -238,8 +240,11 @@ missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
   until it is fixed (see [Degraded config](#degraded-config)).
 - `doctor` prints one `system one:` line with the provider ID, the model IDs (or `all`), the base
   URL's origin only, and the name of the key variable, then a `system one: key from ...` line that
-  says `apiKeyEnv` or `host provider settings (read at review time)`. It never prints a key or
-  the URL's path, and it does not query the host.
+  says `apiKeyEnv` or `host provider settings (read at review time)`. When the key variable
+  is not plainly a name, `doctor` shows its first four characters, or `name not shown` when it has
+  fewer than 16, as in the "Missing credentials" message. `doctor` never prints the variable's
+  value or the URL's path. The settings that `--endpoint` adds to the JSON output follow the same
+  rules. Without `--endpoint` it does not query the host.
 
 ## Emergency brake
 
@@ -435,12 +440,15 @@ can only add restrictions, so losing it never loosens the trusted config.
 
 A config warning reports a setting that cannot do what it says. Warnings never change a decision
 and never degrade the run. The plugin writes each one to stderr when it loads the config, `doctor`
-lists them under `warning:`, and `config print-effective` shows them as `configWarnings`.
+lists them under `warning:`, and `config print-effective` shows them as `configWarnings`. A message
+about an invalid value names the setting and leaves the value out, because audit records copy these
+messages.
 
 You get a warning when:
 
 - An `emergencyBrake.trustedHosts` entry in the global config is not a valid
   [host pattern](#trusted-hosts). The entry is ignored.
+  The warning gives its position: `emergencyBrake.trustedHosts[0]` is the first entry.
 - `systemOneProvider` has no `modelIDs` (every model on the provider is then a System One model),
   its `apiKeyEnv` names the key variable of a built-in provider, or `model` is not a System One
   model on the provider (another provider, a model `modelIDs` leaves out, or one a built-in provider

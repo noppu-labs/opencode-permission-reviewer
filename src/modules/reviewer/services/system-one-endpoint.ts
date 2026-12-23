@@ -5,6 +5,7 @@ import type { TypeSafeClient } from "@typesafe-ai/sdk";
 import packageInfo from "../../../../package.json";
 import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
 import { normalizeSystemOneBaseURL } from "../../config/models/system-one-provider-config.ts";
+import { shownKeyVariable } from "../../config/services/provider-loosening.ts";
 import type { ProviderCredentials } from "../ports.ts";
 
 const ENV_REFERENCE = /^\{env:([A-Za-z_][A-Za-z0-9_]*)\}$/;
@@ -61,7 +62,7 @@ const missingKey = (
   hostLookup: boolean,
 ): string => {
   if (generic.apiKeyEnv !== undefined)
-    return `Missing credentials for ${label}: the variable named by systemOneProvider.apiKeyEnv (${generic.apiKeyEnv}) is not set in the OpenCode server's environment`;
+    return `Missing credentials for ${label}: the variable named by systemOneProvider.apiKeyEnv (${shownKeyVariable(generic.apiKeyEnv)}) is not set in the OpenCode server's environment`;
   if (hostLookup)
     return `Missing credentials for ${label}: systemOneProvider "${generic.providerID}" has no API key the reviewer can read; set systemOneProvider.apiKeyEnv, because keys added with /connect may not be visible to plugins`;
   return `Missing credentials for ${label}: set systemOneProvider.apiKeyEnv to the name of an environment variable that holds the key`;

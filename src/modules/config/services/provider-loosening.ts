@@ -17,6 +17,33 @@ export function keyShapedName(name: string): boolean {
   );
 }
 
+const KEY_WORD = /^(?:API)?(?:KEY|TOKEN|SECRET|PAT)S?\d{0,2}$/;
+const WORD_BEFORE = /^(?:[A-Z]{1,14}\d{0,2}|[A-Z\d]{1,3})$/;
+const WORD_AFTER =
+  /^(?:[A-Z]{1,6}\d{0,2}|\d{1,4}|DEFAULT|DEVELOPMENT|PERSONAL|PRIMARY|PRODUCTION|SECONDARY|STAGING|TESTING)$/;
+
+/** Capitals with a word such as KEY or TOKEN: at most five words before it and
+ *  two after it. Longer or mixed parts may be a key. */
+function isPlainName(name: string): boolean {
+  const words = name.split("_");
+  const key = words.map((word) => KEY_WORD.test(word)).lastIndexOf(true);
+  return (
+    key > 0 &&
+    key <= 5 &&
+    words.length - key <= 3 &&
+    words.slice(0, key).every((word) => WORD_BEFORE.test(word)) &&
+    words.slice(key + 1).every((word) => WORD_AFTER.test(word)) &&
+    !keyShapedName(name)
+  );
+}
+
+/** `apiKeyEnv` may hold a pasted key, so this returns it whole only when it is
+ *  plainly a name. */
+export function shownKeyVariable(name: string): string {
+  if (isPlainName(name)) return name;
+  return name.length < 16 ? "name not shown" : `${name.slice(0, 4)}…`;
+}
+
 const COPY = {
   http: "Requests to this endpoint may travel over plain HTTP, which can expose prompts and the API key on the network.",
   remove:
@@ -24,7 +51,7 @@ const COPY = {
   allModels:
     "Every model on this provider will be treated as a System One model.",
   keyShaped:
-    "This looks like a key, not a variable name. The panel stores the name of an environment variable, never the key. The name will be shown in the menu and in `doctor` output.",
+    "This looks like a key, not a variable name. The panel stores the name of an environment variable, never the key. The name will be shown in the menu and in `config print-effective` output.",
   shadows:
     "This is a built-in System One provider ID. Setting it here changes how that provider's models are routed.",
   activates:

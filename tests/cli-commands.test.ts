@@ -117,6 +117,32 @@ describe("doctor", () => {
       }
     }, 20_000);
 
+    test("masks a key pasted in place of the key variable's name", async () => {
+      const pasted = "PASTED_1f9c2b7d4ft8";
+      const { home } = withGlobalConfig({
+        systemOneProvider: { providerID: "omniroute", apiKeyEnv: pasted },
+      });
+      try {
+        const [json, human] = await Promise.all([
+          run(["doctor", "--json"], { HOME: home }),
+          run(["doctor"], { HOME: home }),
+        ]);
+        expect(JSON.parse(json.stdout).config.systemOneProvider.apiKeyEnv).toBe(
+          "PAST…",
+        );
+        expect(human.stderr).toContain("  key env: PAST…");
+        for (const out of [
+          json.stdout,
+          json.stderr,
+          human.stdout,
+          human.stderr,
+        ])
+          expect(out).not.toContain(pasted);
+      } finally {
+        rmSync(home, { recursive: true });
+      }
+    }, 20_000);
+
     test("names the host provider config when no baseURL or key variable is set", async () => {
       const { home } = withGlobalConfig({
         systemOneProvider: { providerID: "omniroute" },

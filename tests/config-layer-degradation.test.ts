@@ -21,19 +21,19 @@ describe("trusted layers that cannot be honored degrade the config", () => {
     expect(config.configDegraded).toEqual([
       "global config escalationReviewer is invalid and was ignored",
       "2 policy rule(s) from the global config were dropped by validation",
-      'global config enforcementMode "ENFORCE" is invalid and was ignored',
-      'global config escalationMode "DENY" is invalid and was ignored',
+      "global config enforcementMode is invalid and was ignored",
+      "global config escalationMode is invalid and was ignored",
       "1 policy rule(s) from inline config were dropped by validation",
       "inline config escalationReviewer is invalid and was ignored",
-      'inline config enforcementMode "ENFORCE" is invalid and was ignored',
-      'inline config escalationMode "DENY" is invalid and was ignored',
+      "inline config enforcementMode is invalid and was ignored",
+      "inline config escalationMode is invalid and was ignored",
     ]);
     // Only the global file is warned about; inline input is recorded only.
     expect(warnings).toEqual([
       `permission-reviewer: global config escalationReviewer is invalid and was ignored; ${UNTIL_FIXED}`,
       "permission-reviewer: 2 policy rule(s) in the global config are invalid and were dropped; automatic approval stays disabled until they are fixed",
-      `permission-reviewer: global config enforcementMode "ENFORCE" is invalid and was ignored; ${UNTIL_FIXED}`,
-      `permission-reviewer: global config escalationMode "DENY" is invalid and was ignored; ${UNTIL_FIXED}`,
+      `permission-reviewer: global config enforcementMode is invalid and was ignored; ${UNTIL_FIXED}`,
+      `permission-reviewer: global config escalationMode is invalid and was ignored; ${UNTIL_FIXED}`,
     ]);
   });
 
@@ -92,7 +92,7 @@ describe("trusted layers that cannot be honored degrade the config", () => {
     expect(
       loadLayers({ inline: { configDegraded: ["x"], escalationMode: "?" } })
         .config.configDegraded,
-    ).toEqual(['inline config escalationMode "?" is invalid and was ignored']);
+    ).toEqual(["inline config escalationMode is invalid and was ignored"]);
   });
 
   test("an invalid project layer warns about dropped rules but never degrades", () => {
@@ -282,11 +282,75 @@ describe("an invalid systemOneProvider degrades the config", () => {
   });
 });
 
+describe("a message about an invalid setting does not repeat its value", () => {
+  const VALUE = "PASTED-BY-MISTAKE";
+  const SETTINGS: Record<string, unknown> = {
+    model: VALUE,
+    escalationReviewer: { model: VALUE },
+    systemOneProvider: VALUE,
+    enforcementMode: VALUE,
+    escalationMode: VALUE,
+    systemOneEscalation: VALUE,
+    systemOneDenialReview: VALUE,
+    auditPath: VALUE,
+    emergencyBrake: { trustedHosts: [VALUE] },
+    policyRules: [{ id: VALUE, reason: VALUE }],
+  };
+
+  test.each([{ global: SETTINGS }, { inline: SETTINGS }])("%#", (layers) => {
+    const { config, warnings } = loadLayers(layers);
+    expect(config.configWarnings).toHaveLength(4);
+    expect(config.configDegraded).toHaveLength(6);
+    expect(
+      [
+        ...warnings,
+        ...(config.configWarnings ?? []),
+        ...(config.configDegraded ?? []),
+      ].filter((text) => text.includes(VALUE)),
+    ).toEqual([]);
+  });
+
+  // The provider's check stops at its first problem.
+  test.each([
+    { providerID: `${VALUE}/` },
+    { modelIDs: `${VALUE}` },
+    { modelIDs: [`${VALUE} `, 1] },
+    { baseURL: VALUE },
+    { baseURL: `ftp://${VALUE}.test` },
+    { baseURL: `https://user:${VALUE}@acme.test` },
+    { apiKeyEnv: VALUE },
+    { allowInsecureHTTP: VALUE },
+  ])("systemOneProvider %j", (field) => {
+    const systemOneProvider = {
+      providerID: "acme",
+      modelIDs: ["m"],
+      baseURL: "https://acme.test",
+      ...field,
+    };
+    const { config, warnings } = loadLayers({ global: { systemOneProvider } });
+    const [name = ""] = Object.keys(field);
+    const [reason = ""] = config.configDegraded ?? [];
+    expect(reason).toContain(`systemOneProvider.${name}`);
+    expect([reason, ...warnings].join("\n")).not.toContain(VALUE);
+  });
+
+  test("the syntax error of a malformed file is named without the file's text", () => {
+    const { warnings } = loadLayers({
+      global: `{"model": ${VALUE.replaceAll("-", "_")}}`,
+      project: "[]",
+    });
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toEndWith(
+      "global.jsonc is malformed and was ignored (JSON Parse error: Unexpected identifier …)",
+    );
+    expect(warnings[1]).toEndWith("(top-level value is not a JSON object)");
+  });
+});
+
 describe("config warnings reach stderr without degrading", () => {
   const INVALID_ESCALATION =
-    'systemOneEscalation "on" is not "standard" or "reasoning-first"; using "standard"';
-  const INVALID_DENIAL =
-    'systemOneDenialReview "yes" is not a boolean; using false';
+    'systemOneEscalation is not "standard" or "reasoning-first"; using "standard"';
+  const INVALID_DENIAL = "systemOneDenialReview is not a boolean; using false";
   const NOT_JEV =
     'systemOneEscalation "reasoning-first" is inactive: the reviewer model is not a System One model';
 
@@ -306,7 +370,7 @@ describe("config warnings reach stderr without degrading", () => {
 
   test("a relative auditPath is ignored and warned about, from either trusted layer", () => {
     const warning =
-      'auditPath "logs/a.jsonl" does not name a file by an absolute path or one under ~/; using the default path';
+      "auditPath does not name a file by an absolute path or one under ~/; using the default path";
     const raw = { auditPath: "logs/a.jsonl" };
     for (const layers of [{ global: raw }, { inline: raw }]) {
       const { config, warnings } = loadLayers(layers);
@@ -403,10 +467,10 @@ describe("config warnings reach stderr without degrading", () => {
       global: { escalationMode: "DENY", systemOneEscalation: "on" },
     });
     expect(config.configDegraded).toEqual([
-      'global config escalationMode "DENY" is invalid and was ignored',
+      "global config escalationMode is invalid and was ignored",
     ]);
     expect(warnings).toEqual([
-      `permission-reviewer: global config escalationMode "DENY" is invalid and was ignored; ${UNTIL_FIXED}`,
+      `permission-reviewer: global config escalationMode is invalid and was ignored; ${UNTIL_FIXED}`,
       `permission-reviewer: ${INVALID_ESCALATION}`,
     ]);
   });

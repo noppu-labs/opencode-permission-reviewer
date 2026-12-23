@@ -40,12 +40,11 @@ describe("resolveEmergencyBrake", () => {
       },
       trustedHosts: ["omniroute.linksy.au", "*.example.com"],
     });
-    expect(warnings).toHaveLength(5);
-    expect(warnings[0]).toBe(
-      'emergencyBrake.trustedHosts: "*" is not a host pattern and was ignored',
-    );
-    expect(warnings[4]).toBe(
-      'emergencyBrake.trustedHosts: "7" is not a host pattern and was ignored',
+    expect(warnings).toEqual(
+      [3, 4, 5, 6, 7].map(
+        (index) =>
+          `emergencyBrake.trustedHosts[${index}] is not a host pattern and was ignored`,
+      ),
     );
   });
 
@@ -133,7 +132,7 @@ describe("resolveConfig", () => {
     expect(
       resolveConfig({ emergencyBrake: { trustedHosts: ["*"] } }).configWarnings,
     ).toContain(
-      'emergencyBrake.trustedHosts: "*" is not a host pattern and was ignored',
+      "emergencyBrake.trustedHosts[0] is not a host pattern and was ignored",
     );
   });
 

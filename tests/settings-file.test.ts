@@ -556,6 +556,7 @@ describe("the timing and audit settings in the file", () => {
 const INVALID_STORED = [
   ["model", { model: "a/" }, '"a/"', DEFAULTS.model],
   ["model", { model: null }, "null", DEFAULTS.model],
+  ["model", { model: "x".repeat(200) }, `"${"x".repeat(79)}…`, DEFAULTS.model],
   ["auditPath", { auditPath: "logs/a.jsonl" }, '"logs/a.jsonl"', undefined],
   ["auditPath", { auditPath: "~/" }, '"~/"', undefined],
   [
