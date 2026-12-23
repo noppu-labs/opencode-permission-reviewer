@@ -7,6 +7,7 @@ import {
   type SegmentFeedParts,
 } from "../shell/shell-script-feed-input.ts";
 import {
+  newSeenInputs,
   type ScriptFeed,
   scriptFeeds,
   stdinScripts,
@@ -49,8 +50,10 @@ export function analyzeFeeds(
 ): FeedAnalysis {
   if (!mayFeed(parts)) return NO_FEEDS;
   const input = buildFeedInput(parts, scripts);
+  const seen = newSeenInputs();
   const stdinCode = input.effective.some(
-    (words, index) => runsStdinCode(words) && stdinScripts(input, index).fed,
+    (words, index) =>
+      runsStdinCode(words) && stdinScripts(input, index, seen).fed,
   );
   return { ...scriptFeeds(input), stdinCode };
 }

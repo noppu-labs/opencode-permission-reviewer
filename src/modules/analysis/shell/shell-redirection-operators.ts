@@ -1,9 +1,9 @@
 // Recognizes the redirection operator, if any, that starts at a position in a token.
 
-import { opaqueChars, operatorChars, type ShellToken } from "./shell-token.ts";
+import { operatorChars, type ShellToken } from "./shell-token.ts";
 
-/** Multi-character operators in match order: the three-character forms
- *  first, so `&>>` is never read as `&>`. */
+/** The operators in match order, longest first, so `&>>` is never read as
+ *  `&>`. */
 const REDIRECTION_OPERATORS = [
   "&>>",
   "<<<",
@@ -15,50 +15,51 @@ const REDIRECTION_OPERATORS = [
   "<<",
   "<&",
   "<>",
+  ">",
+  "<",
 ] as const;
 
-/** The character at `offset` when it can act as an operator, else "". The
- *  text a substitution holds never starts an operator: the characters after
- *  it are not read as part of one that begins inside it. */
-function liveChar(
-  token: ShellToken,
-  quoted: boolean[],
-  offset: number,
-): string {
-  return offset < token.value.length && !quoted[offset]
-    ? token.value.charAt(offset)
-    : "";
+const MAX_OPERATOR_LENGTH = Math.max(
+  ...REDIRECTION_OPERATORS.map((operator) => operator.length),
+);
+
+/** A quoted character or a substitution's text ends the run: an operator is
+ *  never read across it. The cap keeps the scan of a long word linear. */
+function liveRun(token: ShellToken, inert: boolean[], index: number): string {
+  let end = index;
+  while (
+    end < token.value.length &&
+    end < index + MAX_OPERATOR_LENGTH &&
+    !inert[end]
+  )
+    end += 1;
+  return token.value.slice(index, end);
 }
 
 function redirectionOperatorAt(
   token: ShellToken,
-  quoted: boolean[],
-  jumped: boolean[],
+  inert: boolean[],
   index: number,
 ): string | undefined {
-  const first = liveChar(token, quoted, index);
-  if (first === "" && jumped[index]) return undefined;
-  const tail = `${first}${liveChar(token, quoted, index + 1)}${liveChar(token, quoted, index + 2)}`;
-  const operator = REDIRECTION_OPERATORS.find((candidate) =>
-    tail.startsWith(candidate),
-  );
-  if (operator !== undefined) return operator;
-  if (first === ">" || first === "<") return first;
-  return undefined;
+  const run = liveRun(token, inert, index);
+  return REDIRECTION_OPERATORS.find((operator) => run.startsWith(operator));
+}
+
+/** An operator and where it starts in the token's value. */
+export interface FoundOperator {
+  index: number;
+  operator: string;
 }
 
 /** Every redirection operator of the token, left to right. After an operator
  *  the scan resumes past it, so the list is the one a search from each
  *  operator's end would find. */
-export function redirectionsIn(
-  token: ShellToken,
-): { index: number; operator: string }[] {
-  const quoted = operatorChars(token);
-  const jumped = opaqueChars(token);
-  const found: { index: number; operator: string }[] = [];
+export function redirectionsIn(token: ShellToken): FoundOperator[] {
+  const inert = operatorChars(token);
+  const found: FoundOperator[] = [];
   let index = 0;
   while (index < token.value.length) {
-    const operator = redirectionOperatorAt(token, quoted, jumped, index);
+    const operator = redirectionOperatorAt(token, inert, index);
     if (operator === undefined) {
       index += 1;
     } else {

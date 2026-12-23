@@ -12,7 +12,7 @@ import {
 import type { ShellRedirection } from "../shell/shell-redirections.ts";
 import type { SegmentFeedParts } from "../shell/shell-script-feed-input.ts";
 import { catPassesStdin } from "../shell/shell-script-readers.ts";
-import { stdinSource } from "../shell/shell-stdin-source.ts";
+import { keepsInheritedStdin } from "../shell/shell-stdin-source.ts";
 import type { ShellToken } from "../shell/shell-token.ts";
 import type { PeeledHead } from "../walk/walk-sink.ts";
 import { EXPANSION } from "./ssh-expansions.ts";
@@ -94,8 +94,7 @@ function nestedSshPassesStdin({ head, tokens, index }: PeeledHead): boolean {
 }
 
 export function keepsStdin(redirections: readonly ShellRedirection[]): boolean {
-  const own = redirections.filter((one) => !keepsOwnStdin(one));
-  return stdinSource(own).kind === "pipe";
+  return keepsInheritedStdin(redirections.filter((one) => !keepsOwnStdin(one)));
 }
 
 export function runsStdin(reader: StdinReader | undefined): boolean {

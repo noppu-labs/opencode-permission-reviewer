@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { emergencyBrakeReason } from "../src/modules/analysis/brake/emergency-brake.ts";
+import { analyzeCapability } from "../src/modules/analysis/capability/bash-analyzer.ts";
+import { parseCommand } from "../src/modules/analysis/capability/command-parser.ts";
 import { extractHeredocs } from "../src/modules/analysis/capability/heredoc/heredoc-extractor.ts";
 import { separatePlaceholders } from "../src/modules/analysis/capability/heredoc/heredoc-scripts.ts";
 import { analyzeSegmentRedirections } from "../src/modules/analysis/shell/shell-effective-commands.ts";
@@ -21,13 +24,17 @@ import {
   stdinScripts,
 } from "../src/modules/analysis/shell/shell-script-feeds.ts";
 import {
+  keepsInheritedStdin,
   type ScriptRedirection,
-  stdinSource,
+  type SeenRedirections,
+  type StdinSource,
+  stdinSources,
 } from "../src/modules/analysis/shell/shell-stdin-source.ts";
 import type {
   ShellSegment,
   ShellToken,
 } from "../src/modules/analysis/shell/shell-token.ts";
+import { request } from "./helpers.ts";
 
 interface FeedRow {
   id: string;
@@ -165,14 +172,14 @@ describe("placeholders of a segment's heredoc redirections", () => {
       { operator: "<", target: "f", quoted: false },
     ];
     const placeholders = ["<HEREDOC:sha256:abc>", undefined];
-    expect(stdinSource(redirections, placeholders)).toEqual({ kind: "other" });
-    expect(stdinSource(redirections.slice(0, 1), placeholders)).toEqual({
-      kind: "script",
-      placeholder: "<HEREDOC:sha256:abc>",
-    });
-    expect(stdinSource(redirections.slice(0, 1))).toEqual({
-      kind: "unrecorded",
-    });
+    expect(stdinSources(redirections, placeholders)).toEqual([
+      { kind: "script", placeholder: "<HEREDOC:sha256:abc>" },
+      { kind: "pipe" },
+    ]);
+    expect(stdinSources(redirections)).toEqual([
+      { kind: "unrecorded" },
+      { kind: "pipe" },
+    ]);
   });
 });
 
@@ -226,7 +233,7 @@ describe("the pipe producer of each effective command", () => {
   });
 });
 
-describe("the stdin source of a redirection list", () => {
+describe("the stdin sources of a redirection list", () => {
   const re = (
     operator: string,
     target: string,
@@ -238,48 +245,110 @@ describe("the stdin source of a redirection list", () => {
     ...(placeholder === undefined ? {} : { placeholder }),
   });
 
+  const PIPE: StdinSource = { kind: "pipe" };
+  const script = (placeholder: string): StdinSource => ({
+    kind: "script",
+    placeholder,
+  });
+  const text = (word: string): StdinSource => ({ kind: "text", text: word });
+
   test("no redirection leaves the inherited stdin", () => {
-    expect(stdinSource([])).toEqual({ kind: "pipe" });
-    expect(stdinSource([re(">", "o")])).toEqual({ kind: "pipe" });
+    expect(stdinSources([])).toEqual([PIPE]);
+    expect(stdinSources([re(">", "o")])).toEqual([PIPE]);
   });
 
   test("a heredoc without a placeholder is not a script", () => {
-    expect(stdinSource([re("<<", "A")])).toEqual({ kind: "unrecorded" });
+    expect(stdinSources([re("<<", "A")])).toEqual([
+      { kind: "unrecorded" },
+      PIPE,
+    ]);
   });
 
   test("a heredoc carries its placeholder and a here-string its word", () => {
-    expect(stdinSource([re("<<", "A", "<P>")])).toEqual({
-      kind: "script",
-      placeholder: "<P>",
-    });
-    expect(stdinSource([re("0<<-", "A", "<P>")])).toEqual({
-      kind: "script",
-      placeholder: "<P>",
-    });
-    expect(stdinSource([re("<<<", "hi")])).toEqual({
-      kind: "text",
-      text: "hi",
-    });
+    for (const operator of ["<<", "0<<-"])
+      expect(stdinSources([re(operator, "A", "<P>")])).toEqual([
+        script("<P>"),
+        PIPE,
+      ]);
+    expect(stdinSources([re("<<<", "hi")])).toEqual([text("hi"), PIPE]);
+  });
+
+  test("every input counts, the last one first", () => {
+    expect(
+      stdinSources([
+        re("<<<", "a"),
+        re("<", "f"),
+        re("<<", "A", "<P>"),
+        re("<>", "g"),
+      ]),
+    ).toEqual([script("<P>"), text("a"), PIPE]);
+  });
+
+  test("a closed stdin loses what came before", () => {
+    expect(stdinSources([re("<<<", "a"), re("<&", "-")])).toEqual([]);
+    expect(
+      stdinSources([re("<<<", "a"), re("0>&", "-"), re("<<<", "b")]),
+    ).toEqual([text("b")]);
   });
 
   test("a descriptor other than 0 is not stdin", () => {
-    expect(stdinSource([re("3<<<", "hi")])).toEqual({ kind: "pipe" });
+    expect(stdinSources([re("3<<<", "hi")])).toEqual([PIPE]);
   });
 
-  test("a duplicate takes what the descriptor holds, in order", () => {
-    expect(stdinSource([re("3<<", "A", "<P>"), re("<&", "3")])).toEqual({
-      kind: "script",
-      placeholder: "<P>",
-    });
+  test("a duplicate adds what the descriptor holds at that point", () => {
+    expect(stdinSources([re("3<<", "A", "<P>"), re("<&", "3")])).toEqual([
+      script("<P>"),
+      PIPE,
+    ]);
+    expect(stdinSources([re("<&", "3"), re("3<<", "A", "<P>")])).toEqual([
+      PIPE,
+    ]);
     expect(
-      stdinSource([re("3<", "f"), re("<<", "A", "<P>"), re("<&", "3")]),
-    ).toEqual({ kind: "other" });
+      stdinSources([re("3<<<", "a"), re("3<&", "-"), re("<&", "3")]),
+    ).toEqual([PIPE]);
+    expect(
+      stdinSources([re("3<", "f"), re("<<", "A", "<P>"), re("<&", "3-")]),
+    ).toEqual([script("<P>"), PIPE]);
   });
 
   test("a huge descriptor number is read as a number", () => {
-    expect(stdinSource([re("99999999999999999999<<<", "x")])).toEqual({
-      kind: "pipe",
-    });
+    expect(stdinSources([re("99999999999999999999<<<", "x")])).toEqual([PIPE]);
+  });
+
+  test("the last redirection decides whether the inherited stdin is read", () => {
+    const [file, close] = [re("<", "f"), re("<&", "-")];
+    const [save, restore] = [re("3<&", "0"), re("<&", "3")];
+    for (const kept of [
+      [],
+      [re(">", "o")],
+      [re("3<", "f")],
+      [re("0<&", "0")],
+      [save, file, restore],
+      [save, close, re("0<&", "3-")],
+    ])
+      expect(keepsInheritedStdin(kept)).toBe(true);
+    for (const replaced of [
+      [file],
+      [close],
+      [re("<<<", "a")],
+      [save, restore, file],
+      [file, save, restore],
+      [restore],
+      [re("<&", "$fd")],
+    ])
+      expect(keepsInheritedStdin(replaced)).toBe(false);
+  });
+
+  test("a redirection given before ends the list", () => {
+    const shared = re("<<<", "a");
+    const seen: SeenRedirections = new Map();
+    expect(stdinSources([shared, re("<", "f")], [], seen)).toEqual([
+      text("a"),
+      PIPE,
+    ]);
+    expect(stdinSources([shared, re("<<<", "b")], [], seen)).toEqual([
+      text("b"),
+    ]);
   });
 });
 
@@ -345,12 +414,133 @@ describe("work stays linear", () => {
     expect(feeds.length).toBeLessThanOrEqual(1);
   });
 
+  test("many commands that share many inputs", () => {
+    const shells = "sh;".repeat(4000);
+    for (const command of [
+      `sh -c '${shells}' ${"<<<x ".repeat(12000)}`,
+      `cat ${"<<<x ".repeat(12000)} | sh -c '${shells}'`,
+    ]) {
+      const { parts, scripts } = partsOf(command);
+      const started = performance.now();
+      const feeds = scriptFeedsOfSegments(parts, scripts).feeds;
+      expect(performance.now() - started).toBeLessThan(500);
+      expect(feeds).toEqual([{ script: "x", remote: false }]);
+    }
+  });
+
   test("many commands that inherit one long redirection list", () => {
     const command = `sh -c '${"sh;".repeat(4000)}' <<A ${"<A ".repeat(15000)}\nA\n`;
     const { parts, scripts } = partsOf(command);
     const started = performance.now();
     const feeds = scriptFeedsOfSegments(parts, scripts).feeds;
     expect(performance.now() - started).toBeLessThan(500);
-    expect(feeds).toEqual([]);
+    expect(feeds).toEqual([{ script: "", remote: false }]);
+  });
+
+  test("many commands that copy inherited descriptors", () => {
+    const each = (inner: (index: number) => string, input: string): string =>
+      `sh -c '${Array.from({ length: 4000 }, (_, index) => inner(index)).join("")}' ${input.repeat(4000)}`;
+    for (const command of [
+      each(() => "sh <&3;", "3<<<x "),
+      each(() => "sh <&0 <&3 <&4;", "3<<<x "),
+      each((index) => `sh <&0 <&${index + 3};`, "<<<x "),
+    ]) {
+      const { parts, scripts } = partsOf(command);
+      const started = performance.now();
+      const feeds = scriptFeedsOfSegments(parts, scripts).feeds;
+      expect(performance.now() - started).toBeLessThan(700);
+      expect(feeds).toEqual([{ script: "x", remote: false }]);
+    }
+  });
+});
+
+describe("a command with several inputs", () => {
+  const SCRIPT = "rm -rf /";
+  const brake = (command: string): string | undefined =>
+    emergencyBrakeReason(request({ metadata: { command } }));
+  const codeOf = (command: string): boolean | "unknown" =>
+    analyzeCapability(parseCommand(command), "/work", "/work").createsAdHocCode
+      .value;
+
+  test.each([
+    "bash <<'E' <i",
+    "bash <<'E' > o<i",
+    "bash <i <<'E'",
+    "bash <<'E' <<'F'",
+    "bash <<'E' <<<x",
+    "bash <<'E' 3<i <&3",
+    "bash 3<<'E' <&3 <i",
+    "bash <<'E' <\"i\"<&0",
+    "ssh h <<'E' <i",
+    "cat <<'E' | bash <i",
+    "cat <<'E' | bash > o<i",
+    "cat <<'E' | zsh <\"i\"<&0",
+    "cat <<'E' | bash <<<x",
+    "cat <<'E' <i | bash",
+    "cat - \"\">log <<'E' | bash",
+    "bash -c 'x <&3; sh <&3' 3<<'E'",
+    "bash -c 'sh; sh <&3' 3<<'E'",
+    "bash -c 'sh <&4; sh <&3' 3<<'E' 4<i",
+    "sh -c 'bash <&0' <<'E'",
+    "sh -c 'bash <&0 <i' <<'E'",
+    "sh -c 'bash <&3 <i' 3<<'E'",
+    "sh -c 'bash <i <&3' 3<<'E'",
+    "sh -c 'bash 3<&0 <i <&3' <<'E'",
+    "sh -c 'bash 3<i' <<'E'",
+    "sh -c 'bash <&4' 3<<'E' 4<&3",
+    "sh -c 'bash <i; bash' <<'E'",
+    "sh -c 'bash; bash <i' <<'E'",
+    "sh -c 'sh -c \"bash <&3\" 3<&0' <<'E'",
+    "cat <<'E' | sh -c 'bash <&0'",
+    "cat <<'E' | sh -c 'bash 3<&0 <i <&3'",
+    "cat <<'E' | sh -c 'bash <i; bash'",
+    "sh -c cat <<'E' | bash",
+    "sh -c 'bash </dev/stdin' <<'E'",
+    "sh -c 'bash </dev/fd/0' <<'E'",
+    "sh -c 'bash </dev/fd/3' 3<<'E'",
+    "cat <<'E' | sh -c 'bash </dev/stdin'",
+  ])("%s may run the script", (head) => {
+    expect(brake(`${head}\n${SCRIPT}\nE\nx\nF`)).toBeString();
+  });
+
+  test("a here-string before another input may run", () => {
+    expect(brake(`bash <<<'${SCRIPT}' > a<<<x`)).toBeString();
+    expect(brake(`bash <<<'${SCRIPT}' <i`)).toBeString();
+  });
+
+  test("the code an interpreter gets this way is seen", () => {
+    expect(codeOf("python3 <<'E' <i\nx\nE")).toBe(true);
+    expect(codeOf("cat <<'E' | node <i\nx\nE")).toBe(true);
+  });
+
+  test("an input after a pipe from another program keeps the action class", () => {
+    const classOf = (command: string): string =>
+      analyzeCapability(parseCommand(command), "/work", "/work").actionClass
+        .value;
+    for (const tail of ["bash", "bash <i", "bash -s <i", "bash > o<i"])
+      expect(classOf(`printf '%s' x | ${tail}`)).toBe("code-execution");
+  });
+
+  test.each([
+    "bash <<'E' <&-",
+    "cat <<'E' | bash <&-",
+    "bash 3<<'E' <i",
+    "bash 3<<'E' 3<&- <&3",
+    "bash f <<'E' <i",
+    "bash -c 'x; sh <i' <<'E'",
+    "sh -c 'bash <>i' <<'E'",
+    "sh -c 'bash 0>o' <<'E'",
+    "sh -c 'bash <i <&0' <<'E'",
+    "sh -c 'bash <&3' <<'E' 3<i",
+    "sh -c 'bash <&4' 4<&3 3<<'E'",
+    "sh -c 'sh -c bash <i' <<'E'",
+    "cat <<'E' | sh -c 'bash <i'",
+    "sh -c 'cat <i' <<'E' | bash",
+    "sh -c 'bash <i </dev/stdin' <<'E'",
+    "sh -c 'bash </dev/stdin.txt' <<'E'",
+    "sh -c 'bash <<</dev/stdin' <<'E'",
+    "sh -c 'bash </dev/fd/3' 3<i <<'E'",
+  ])("%s does not run it", (head) => {
+    expect(brake(`${head}\n${SCRIPT}\nE`)).toBeUndefined();
   });
 });

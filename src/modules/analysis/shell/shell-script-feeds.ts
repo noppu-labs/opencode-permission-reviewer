@@ -3,8 +3,9 @@
 import { catPassesStdin, shellReadsStdin } from "./shell-script-readers.ts";
 import {
   type ScriptRedirection,
+  type SeenRedirections,
   type StdinSource,
-  stdinSource,
+  stdinSources,
 } from "./shell-stdin-source.ts";
 import type { ShellToken } from "./shell-token.ts";
 
@@ -51,114 +52,112 @@ export interface ScriptFeedResult {
 }
 
 /** The script readings a command's stdin carries. */
-const OTHER: StdinSource = { kind: "other" };
-
 export interface StdinScripts {
   scripts: string[];
   unresolved: boolean;
-  /** The stdin is a heredoc or here-string, whatever its text. */
+  /** A heredoc or here-string is among the inputs, whatever its text. */
   fed: boolean;
 }
 
 /** The scripts that run, one feed per distinct reading. */
 export function scriptFeeds(input: ScriptFeedInput): ScriptFeedResult {
   const feeds: ScriptFeed[] = [];
-  const seen = { local: new Set<string>(), remote: new Set<string>() };
+  const known = { local: new Set<string>(), remote: new Set<string>() };
+  const seen = { local: newSeenInputs(), remote: newSeenInputs() };
   let unresolved = false;
   const take = (found: StdinScripts, remote: boolean): void => {
     unresolved = unresolved || found.unresolved;
-    const known = remote ? seen.remote : seen.local;
+    const taken = remote ? known.remote : known.local;
     for (const script of found.scripts) {
-      if (known.has(script)) continue;
-      known.add(script);
+      if (taken.has(script)) continue;
+      taken.add(script);
       feeds.push({ script, remote });
     }
   };
   input.effective.forEach((words, index) => {
-    if (shellReadsStdin(words)) take(stdinScripts(input, index), false);
+    if (shellReadsStdin(words))
+      take(stdinScripts(input, index, seen.local), false);
   });
   for (const reader of input.shells ?? [])
-    take(scriptsOf(input, reader), false);
-  for (const reader of input.remote ?? []) take(scriptsOf(input, reader), true);
+    take(scriptsOf(input, reader, seen.local), false);
+  for (const reader of input.remote ?? [])
+    take(scriptsOf(input, reader, seen.remote), true);
   return { feeds, unresolved: unresolved || input.glued === true };
 }
 
-/** The script readings the stdin of effective command `index` carries, the
- *  head not considered: its last stdin redirection decides, and with none, a
- *  plain `cat` before it in the pipeline that has a heredoc or here-string
- *  for its own. */
+/** The inputs that a group of readers was given so far. Readers can share a
+ *  redirection or a pipe, and each input is read once for the group. */
+export interface SeenInputs {
+  redirections: SeenRedirections;
+  producers: Set<number>;
+}
+
+export function newSeenInputs(): SeenInputs {
+  return { redirections: new Map(), producers: new Set() };
+}
+
+/** The script readings the stdin of effective command `index` may carry, the
+ *  head not considered: those of its own inputs, and those of a plain `cat`
+ *  before it in the pipeline. Inputs already in `seen` are left out. */
 export function stdinScripts(
   input: ScriptFeedInput,
   index: number,
+  seen = newSeenInputs(),
 ): StdinScripts {
-  return scriptsFrom(input, sourceAt(input, index), input.pipedFrom[index]);
+  const reader: StdinReader = {
+    redirections: input.redirections[index] ?? [],
+    pipedFrom: input.pipedFrom[index],
+    placeholders: input.placeholders?.[index] ?? [],
+  };
+  return scriptsOf(input, reader, seen);
 }
 
-function scriptsOf(input: ScriptFeedInput, reader: StdinReader): StdinScripts {
-  const source = stdinSource(reader.redirections, reader.placeholders);
-  return scriptsFrom(input, source, reader.pipedFrom);
-}
-
-function scriptsFrom(
+function scriptsOf(
   input: ScriptFeedInput,
-  source: StdinSource,
-  producer: number | undefined,
+  reader: StdinReader,
+  seen: SeenInputs,
 ): StdinScripts {
-  const read = source.kind === "pipe" ? pipedSource(input, producer) : source;
-  return readings(read, input.scripts);
+  const { redirections, placeholders, pipedFrom } = reader;
+  const found: StdinScripts = { scripts: [], unresolved: false, fed: false };
+  const add = (sources: readonly StdinSource[]): void => {
+    for (const source of sources) addReadings(source, input.scripts, found);
+  };
+  const own = stdinSources(redirections, placeholders, seen.redirections);
+  add(own);
+  if (pipedFrom === undefined || seen.producers.has(pipedFrom)) return found;
+  if (!own.some(({ kind }) => kind === "pipe")) return found;
+  seen.producers.add(pipedFrom);
+  add(pipedSources(input, pipedFrom));
+  return found;
 }
 
-/** What each input's commands read, by index, found once: the commands of a
- *  command string share the redirections of the text around it, and a pipe's
- *  producer feeds each of them. */
-interface KnownSources {
-  own: StdinSource[];
-  piped: StdinSource[];
-}
-
-const SOURCES = new WeakMap<ScriptFeedInput, KnownSources>();
-
-function knownSources(input: ScriptFeedInput): KnownSources {
-  const held = SOURCES.get(input);
-  if (held !== undefined) return held;
-  const known: KnownSources = { own: [], piped: [] };
-  SOURCES.set(input, known);
-  return known;
-}
-
-function sourceAt(input: ScriptFeedInput, index: number): StdinSource {
-  const { own } = knownSources(input);
-  own[index] ??= stdinSource(
-    input.redirections[index] ?? [],
-    input.placeholders?.[index],
-  );
-  return own[index];
-}
-
-/** What a pipe from effective command `producer` carries, when that is a
+/** What a pipe from effective command `producer` may carry, when that is a
  *  plain `cat`: what its own stdin reads. */
-function pipedSource(
+function pipedSources(
   input: ScriptFeedInput,
-  producer: number | undefined,
-): StdinSource {
-  const words = producer === undefined ? undefined : input.effective[producer];
-  if (producer === undefined || words === undefined) return OTHER;
-  const { piped } = knownSources(input);
-  piped[producer] ??= catPassesStdin(words) ? sourceAt(input, producer) : OTHER;
-  return piped[producer];
+  producer: number,
+): readonly StdinSource[] {
+  const words = input.effective[producer];
+  if (words === undefined) return [];
+  if (!catPassesStdin(words)) return [];
+  return stdinSources(
+    input.redirections[producer] ?? [],
+    input.placeholders?.[producer],
+  );
 }
 
-function readings(
+/** Adds the readings of `source` to `found`. A pipe adds none: only the
+ *  command right before a reader is looked at. */
+function addReadings(
   source: StdinSource,
   scripts: ReadonlyMap<string, readonly string[]>,
-): StdinScripts {
-  if (source.kind === "text")
-    return { scripts: [source.text], unresolved: false, fed: true };
-  if (source.kind === "unrecorded")
-    return { scripts: [], unresolved: false, fed: true };
-  if (source.kind !== "script")
-    return { scripts: [], unresolved: false, fed: false };
+  found: StdinScripts,
+): void {
+  if (source.kind === "pipe") return;
+  found.fed = true;
+  if (source.kind === "text") found.scripts.push(source.text);
+  if (source.kind !== "script") return;
   const held = scripts.get(source.placeholder);
-  if (held === undefined) return { scripts: [], unresolved: true, fed: true };
-  return { scripts: [...held], unresolved: false, fed: true };
+  if (held === undefined) found.unresolved = true;
+  else for (const script of held) found.scripts.push(script);
 }

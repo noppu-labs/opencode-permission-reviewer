@@ -29,18 +29,49 @@ export type HeredocReading = "default" | "legacy";
  *  parenthesis the previous way; the emergency brake checks it in place of
  *  `bash`. `zsh` and `bash32` read as `finder` does, except that a `$'…'`
  *  word has the value zsh or bash 3.2 gives it, which differs from bash's for
- *  some escapes. */
+ *  some escapes. In `posix`, `posixZsh`, `posixBash32` and `dash` a `&>` is a
+ *  `&` and a `>`: dash and other POSIX shells have no such operator. Else they
+ *  read as `finder`, `zsh`, `bash32` and `previous` do. The first three are for
+ *  a command string that another shell decoded; to dash itself, a `$'` or `$"`
+ *  is a `$` and a plain quote. */
 export type ShellQuoting =
-  "bash" | "rescan" | "undecoded" | "previous" | "finder" | "zsh" | "bash32";
+  | "bash"
+  | "rescan"
+  | "undecoded"
+  | "previous"
+  | "finder"
+  | "zsh"
+  | "bash32"
+  | "posix"
+  | "posixZsh"
+  | "posixBash32"
+  | "dash";
 
-/** Whether the reading is `finder` with only a `$'…'` word's value changed. */
+const FINDER_READINGS: ReadonlySet<ShellQuoting> = new Set([
+  "finder",
+  "zsh",
+  "bash32",
+  "posix",
+  "posixZsh",
+  "posixBash32",
+]);
+
+const DIALECTS: Partial<Record<ShellQuoting, AnsiCDialect>> = {
+  zsh: "zsh",
+  posixZsh: "zsh",
+  bash32: "bash32",
+  posixBash32: "bash32",
+};
+
+/** Whether the reading is `finder`, or differs from it only in a `$'…'` word's
+ *  value or in `&>`. */
 export function readsAsFinder(quoting: ShellQuoting = "bash"): boolean {
-  return quoting === "finder" || quoting === "zsh" || quoting === "bash32";
+  return FINDER_READINGS.has(quoting);
 }
 
 /** The dialect a reading decodes a `$'…'` word in. */
 function ansiCDialectOf(quoting: ShellQuoting = "bash"): AnsiCDialect {
-  return quoting === "zsh" || quoting === "bash32" ? quoting : "bash";
+  return DIALECTS[quoting] ?? "bash";
 }
 
 /** Which end the scan gives a command substitution's body: where the shell
@@ -126,6 +157,7 @@ export interface LexState {
   raw: string;
   hasToken: boolean;
   spans: ShellSpan[];
+  operatorAt: ShellToken["operatorAt"];
   inSingle: boolean;
   /** The open single quote is an ANSI-C `$'…'` string, where `\` escapes
    *  the next character. */
@@ -206,7 +238,9 @@ export function closeAnsiC(lex: LexState): void {
 export function flushToken(lex: LexState): void {
   if (!lex.hasToken) return;
   if (lex.ansiC) closeAnsiC(lex);
-  lex.tokens.push({ raw: lex.raw, value: lex.value, spans: lex.spans });
+  const { raw, value, spans, operatorAt } = lex;
+  lex.tokens.push({ raw, value, spans, ...(operatorAt && { operatorAt }) });
+  lex.operatorAt = undefined;
   lex.value = "";
   lex.raw = "";
   lex.spans = [];

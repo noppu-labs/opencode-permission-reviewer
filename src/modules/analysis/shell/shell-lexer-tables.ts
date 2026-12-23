@@ -57,6 +57,20 @@ export const PREVIOUS_ENV_VALUE_OPTIONS: ReadonlySet<string> = new Set([
  *  `-` means `-i`, and the command (after any assignments) follows it. */
 export const LONE_DASH_OPTION_WRAPPERS: ReadonlySet<string> = new Set(["env"]);
 
+/** Short letters and long names. */
+export interface JoiningOptions {
+  readonly letters: string;
+  readonly long: readonly string[];
+}
+
+/** The options with which a wrapper joins its words with spaces and gives them
+ *  to a shell: sudo's shell modes (`parse_args.c`) and run0's (systemd's
+ *  `exec-invoke.c`). */
+export const JOINING_OPTIONS: Readonly<Record<string, JoiningOptions>> = {
+  sudo: { letters: "is", long: ["--login", "--shell"] },
+  run0: { letters: "i", long: ["--login", "--via-shell"] },
+};
+
 /**
  * Wrapper short options that consume the next token as their value. Only flags
  * documented to take an argument are listed; pure flags (sudo -S/-A, unshare

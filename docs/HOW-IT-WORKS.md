@@ -93,6 +93,14 @@ A `#` right after `$(…)`, `$((…))`, `<(…)`, `>(…)` or an array (`x=(…)
 stops the command if either reading gives a reason. Parentheses are paired by counting them, so with
 unpaired ones in quotes or `case` patterns a `#` can be read the wrong way round.
 
+A script that a shell or `ssh` reads from a heredoc, a here-string or a `cat` before the pipe is judged
+line by line, like a command of its own. When more than one input is written on the command, as in
+`bash <<E <file`, zsh reads them all, and bash and dash read only the last one. The brake does not know
+which shell runs the command, so it judges every one of them.
+
+For the same reason it reads `&>` in two ways: as one operator, and as `&` followed by `>`, which is how
+dash and other POSIX shells read it.
+
 A live root glob (`rm -rf /*`) and redirections onto real block devices (`> /dev/sda`,
 `tee /dev/sda`) count as root destruction.
 
