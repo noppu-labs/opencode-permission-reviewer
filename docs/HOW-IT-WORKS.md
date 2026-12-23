@@ -144,13 +144,14 @@ shell are trusted by design.
 #### Protected global config
 
 After the brake, the preflight denial and any enforce-mode deny or manual route, and before the
-reviewer call, a request that touches the reviewer's global config file or its directory (any
-permission but `read`, `glob`, `grep` and `list`) is escalated, so it reaches you or, under
-`escalationMode: "deny"`, is denied. Set `protectedConfigEscalation: false` in the global config to
+reviewer call, a request that could change the reviewer's global config file or its directory is
+escalated, so it reaches you or, under `escalationMode: "deny"`, is denied. Requests that only read
+are left out: the read and web tools, and commands made only of known tools that write nothing. An
+edit is judged by where the file is. Set `protectedConfigEscalation: false` in the global config to
 send these requests through the normal reviewer instead. Only its patterns, the command and its
 path fields are read, not diffs or file content. It matches the text, expands shell patterns in
 path words, and resolves symlinks on disk. It has known false positives, such as `webpack.config`
-and `src/reviewer.js`, sends input too long or too deeply nested to check in full to you, and
+and `src/reviewer.js` in a command that may write, sends input too long or too deeply nested to check in full to you, and
 leaves forms it cannot see to the reviewer model. See [Safety](SAFETY.md#protected-global-config).
 
 ### 3. Evidence

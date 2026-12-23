@@ -115,6 +115,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   package script is left unresolved. So do npm's directory and workspace options written with one
   dash, such as `npm -prefix app`, and `-C` or `-w` run together with other flags, such as `-sC app`.
   Options after `npm run --` belong to the script and no longer count.
+- Requests that cannot change the reviewer's global config no longer go to you because they mention it
+  (`protectedConfigEscalation`). They go to the reviewer like any other request:
+  - commands that only read, such as `cat ~/.config/opencode/opencode.json`,
+    `find ~/.config -iname '*x*' | head` or a loop that prints files. A command with a part whose effect
+    the check does not know still goes to you;
+  - an edit of a repository file that only has a name like the config, such as
+    `modules/opencode/permission-reviewer.jsonc`. A file that a link in the config directory leads to
+    still goes to you, and so does an edit that V2 states with a relative path;
+  - `webfetch` and `websearch`, and the `external_directory` request of a `read`, `glob`, `grep` or `list`
+    call or of a command that only reads.
+- The question for a request that could change the global config says what matched, for example
+  `It names ".config/opencode".`, and no longer mentions the emergency brake.
 - `git restore`, `git checkout`, `git rm`, `git mv` and `patch` commands that reach a protected config
   file outside the project through a directory change, `git -C` or `patch -d`
   (`cd ~ && git restore AGENTS.md`) now go to you, as `rm` and `cp` do. A command that names the file
