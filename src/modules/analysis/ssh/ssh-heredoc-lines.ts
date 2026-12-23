@@ -26,9 +26,9 @@ const LOCAL_SHELL = /^(?:\/\S*\/)?(?:ba|z|da|k)?sh$/;
 /** Without `-c`, `-o` and `-O`, which take a value. */
 const PLAIN_OPTION = /^-(?:-[a-z-]+|(?![A-Za-z]*[Oco])[A-Za-z]+)$/;
 const HEREDOC_ON_STDIN = /^0*<<-?$/;
-/** A function with the name of a shell, or any alias. */
-const OTHER_SHELL =
-  /\balias\b|\bfunction\s+(?:\S*\/)?(?:ba|z|da|k)?sh\b|\b(?:ba|z|da|k)?sh\s*\(\s*\)/;
+/** A function or an alias, which may have the name of a shell. */
+const DEFINITION = /alias|function|\(\s*\)/;
+const QUOTING = /\\\n|["'\\]/g;
 const MARKER = "<HEREDOC:";
 
 /** Tells whether a command of `command` may run elsewhere: it is not known to
@@ -68,7 +68,7 @@ function addLocal(
       line.some(({ splitExpansion }) => splitExpansion));
   local.set(text, misread ? "" : keyOf(line));
   if (misread) return;
-  const read = OTHER_SHELL.test(text)
+  const read = DEFINITION.test(sanitizedCommand.replace(QUOTING, ""))
     ? []
     : segments
         .flatMap(readByLocalShell)

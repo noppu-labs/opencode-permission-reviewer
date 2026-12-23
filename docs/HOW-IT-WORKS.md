@@ -239,12 +239,12 @@ When a private key header or end marker is in the command, in a record or in one
 redirected files, no redirected file of the request is shown with its content, size, hash or signals: the
 rest of the key may be in one of them, and in a separate file it is not always recognised as part of a
 key. This check comes before anything is shown, so it covers the files that do not fit and those on a
-heredoc line that may run elsewhere. The same goes for a piped or redirected file that is blocked as a
-possible literal credential or private key, since the evidence does not tell the two apart. A file
-blocked for its path or location, or as binary, does not count. A file that would have been shown has the
-status `blocked`, with the reason that a private key or credential may be involved, and any other keeps
-its own. When a record holds a header and a part of the key, the redaction runs to the end of the
-evidence, so the redirections are only counted.
+line that may run elsewhere. The same goes for a piped or redirected file that is blocked as a possible
+literal credential or private key, since the evidence does not tell the two apart. A file blocked for its
+path or location, or as binary, does not count. A file that would have been shown has the status
+`blocked`, with the reason that a private key or credential may be involved, and any other keeps its own.
+When a record holds a header and a part of the key, the redaction runs to the end of the evidence, so the
+redirections are only counted.
 
 A redirected file is shown only when the line with the redirection is known to run in the local shell. In
 every other case the file is listed with the reason that the line may run elsewhere, and without its
@@ -257,10 +257,10 @@ shell's own command (`bash <<E > $(log)`). In a heredoc in another one, the oute
 `$(...)` that the local shell expands in an unquoted heredoc runs here, so an absolute path in it is
 read; a relative one is `unavailable`, because the working directory there is not known. A line that also
 stands where it runs here counts as such in both places. No heredoc is taken to run here in a command
-that has an `alias`, or a function with the name of a shell. Text inside a quoted `"$(...)"` that the
-analysis takes for a command is not known to run here. The same goes for all lines next to a `<<` that is
-not read as a heredoc, so in a command of several lines `echo "a << b"` has that effect, and for those
-next to a quoted backtick or `${...}` that is split at a space.
+that defines a function or an alias, since that may have the name of the shell. Text inside a quoted
+`"$(...)"` that the analysis takes for a command is not known to run here. The same goes for all lines
+next to a `<<` that is not read as a heredoc, so in a command of several lines `echo "a << b"` has that
+effect, and for those next to a quoted backtick or `${...}` that is split at a space.
 
 A redirection is read only when ssh is the command and uses its stdin. When ssh may be an operand
 (`grep ssh hosts < hosts`), or follows a wrapper that the analysis does not know

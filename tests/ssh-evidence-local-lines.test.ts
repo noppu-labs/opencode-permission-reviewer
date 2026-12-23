@@ -87,7 +87,7 @@ describe("a line that runs here beside such text", () => {
   });
 });
 
-describe("a shell whose name the command gives to something else", () => {
+describe("a heredoc where the command may give the name of the shell to something else", () => {
   test.each([
     ["bash() { ssh far bash; }", "bash"],
     ["bash () { ssh far bash; }", "bash -s"],
@@ -97,6 +97,20 @@ describe("a shell whose name the command gives to something else", () => {
     ["/bin/sh() { ssh far sh; }", "/bin/sh"],
     ["shopt -s expand_aliases; alias bash='ssh far bash'", "bash"],
     ["alias x=y 'sh=ssh far sh'", "sh"],
+    ["ba\\\nsh() { ssh far bash; }", "bash"],
+    ["function ba\\\nsh { ssh far bash; }", "bash"],
+    ["bash x() { ssh far bash; }", "bash"],
+    ["function x bash { ssh far bash; }", "bash"],
+    ["b'as'h() { ssh far bash; }", "bash"],
+    ['function "bash" { ssh far bash; }', "bash"],
+    ["f\\unction bash { ssh far bash; }", "bash"],
+    ["a'li'as bash='ssh far bash'", "bash"],
+    ["aliases[bash]='ssh far bash'", "bash"],
+    ["functions[bash]='ssh far bash'", "bash"],
+    ["eval \"alias bash='ssh far bash'\"", "bash"],
+    // Which name a function has is not looked at.
+    ["push() { ls; }", "bash"],
+    ["function deploy { ls; }", "bash"],
   ])("%s", async (definition, shell) => {
     const { text } = await enrich(`${definition}\n${shell} <<E\n${LINE}\nE`);
     expect(text).not.toContain("from-p");
@@ -110,7 +124,7 @@ describe("a shell whose name the command gives to something else", () => {
     expect(text).not.toContain("from-p");
   });
 
-  test.each(["push() { ls; }", "function deploy { ls; }", "f() { bash -s; }"])(
+  test.each(["x=$(date)", "export A=b", "(ls)", "python3 - <<P\nprint()\nP"])(
     "not with %s",
     async (definition) => {
       const { text } = await enrich(`${definition}\nbash <<E\n${LINE}\nE`);
