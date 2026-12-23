@@ -15,7 +15,12 @@ import {
 } from "../files/evidence-source-path.ts";
 import { isMissingFile } from "../files/file-evidence.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
-import { addedFolders, PLAIN_PATH, shownPath } from "./ssh-shown-path.ts";
+import {
+  addedFolders,
+  directoryWords,
+  PLAIN_PATH,
+  shownPath,
+} from "./ssh-shown-path.ts";
 
 /** The room of the list in the evidence, on top of all other limits. */
 export const REDIRECTED_FILES_CHARS = 2_000;
@@ -62,10 +67,13 @@ interface ListedFile {
 /** The files that fit, and the number of the others. */
 export async function redirectedSection(
   paths: readonly RedirectedPath[],
+  segments: readonly ShellCommandSegmentWithDirectory[],
   command: string,
   scope: EvidenceScope,
 ): Promise<RedirectedSection> {
-  const found = KEY_MARKER.test(command) ? [] : await lookUpAll(paths, scope);
+  const found = KEY_MARKER.test(command)
+    ? []
+    : await lookUpAll(paths, directoryWords(segments), scope);
   const room = REDIRECTED_FILES_CHARS - notListed(paths.length).length;
   let text = `\nSSH_REDIRECTED_FILES\n${NOTE}`;
   let shown = 0;
@@ -99,32 +107,39 @@ function auditOf(listed: readonly ListedFile[]): RedirectedSection["audit"] {
 
 async function lookUpAll(
   paths: readonly RedirectedPath[],
+  words: string,
   { directory, worktree }: EvidenceScope,
 ): Promise<ListedFile[]> {
   if (paths.length === 0) return [];
   const roots = await approvedEvidenceRoots(directory, worktree);
+  const foldersOf = (segment: ShellCommandSegmentWithDirectory): string =>
+    segment.directory === undefined
+      ? words
+      : addedFolders(segment.directory, directory);
   return Promise.all(
     paths.slice(0, MAX_FILES).map(async ({ call, path, segment }) => ({
       call,
-      file: await lookUp(path, segment, roots),
+      file: await lookUp(path, segment, foldersOf(segment), roots),
     })),
   );
 }
 
 async function lookUp(
   path: string,
-  { directory = "/", directoryReason }: ShellCommandSegmentWithDirectory,
+  { directory, directoryReason }: ShellCommandSegmentWithDirectory,
+  folders: string,
   roots: string[],
 ): Promise<RedirectedFile> {
-  const written = `${addedFolders(directory, roots[0])}/${path}`;
+  const written = `${folders}/${path}`;
   const reason =
     !PLAIN_PATH.test(path) || DEVICE_PATH.test(path)
       ? NOT_PLAIN
       : !isAbsolute(path) && directoryReason;
   if (reason)
     return { path: shownPath(written, path), status: "unresolved", reason };
-  const source = await evidenceSourcePath(directory, path);
-  const state = await statusOf(source, resolve(directory, path), roots);
+  const from = directory ?? "/";
+  const source = await evidenceSourcePath(from, path);
+  const state = await statusOf(source, resolve(from, path), roots);
   return { path: shownPath(written, source.name), ...state };
 }
 

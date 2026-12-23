@@ -218,7 +218,7 @@ with `=`, or holds anything but letters, digits, spaces and `._-/+@%,=:`. The ev
 file an ssh gets depends on the shell and on the machine. A redirection is also listed where ssh may be
 an operand (`grep ssh hosts < hosts`), but not when ssh does not use its stdin (`-n`).
 
-A path is written out only when it and the folders that a `cd` adds hold nothing but letters, digits,
+A path is written out only when it and the folders that a `cd` names hold nothing but letters, digits,
 spaces, `._-/+@%,~*[]` and `$NAME`, and neither an option nor a credential that the redaction knows. Any
 other is `<not shown>`, in the audit too. The list has at most 2,000 characters, on top of the other
 evidence limits. Files that do not fit are counted, and so are all files when the command holds a private

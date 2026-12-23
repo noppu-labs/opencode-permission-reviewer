@@ -96,6 +96,7 @@ describe("a file redirected into ssh is listed with what is at its path", () => 
     ["ssh h bash < $FILE", ["1 $FILE unresolved"]],
     ["ssh h bash < ~/p.sh", ["1 ~/p.sh unresolved"]],
     ["cd a b && ssh h bash < p.sh", ["1 p.sh unresolved"]],
+    ["cd $DIR && ssh h bash < p.sh", ["1 p.sh unresolved"]],
     // Written right after another redirection.
     ["ssh h bash > log<p.sh", ["1 p.sh present"]],
     ["ssh h bash 2> /dev/null<p.sh", ["1 p.sh present"]],
@@ -306,6 +307,12 @@ describe("the redirected files and the rest of the evidence", () => {
     [`curl -u admin:${VALUE} h.test`, "p.sh"],
     [`a;echo ${VALUE}`, "p.sh"],
     [`bob:${VALUE}@h.test`, "p.sh"],
+    // Where the directory is not known.
+    ["-u admin:", VALUE],
+    ["--password ", VALUE],
+    ["$X/token=", VALUE],
+    ["$(cat token=)", VALUE],
+    [`$X/h.test/x?sig=${VALUE}`, "p.sh"],
     ["sub", `bob:${VALUE}@h.test/x.sh`],
     ["sub", `h.test/x?sig=${VALUE}`],
   ])("a directory %p and a path %p are judged together", async (to, path) => {
@@ -316,16 +323,19 @@ describe("the redirected files and the rest of the evidence", () => {
   test("the session's own directory is not judged", async () => {
     const own = join(directory, "it's (a=b): -c?");
     await mkdir(join(own, "in"), { recursive: true });
-    for (const [command, listed] of [
-      ["ssh h bash < p.sh", join(own, "p.sh")],
-      ["cd in && ssh h bash < p.sh", join(own, "in/p.sh")],
-      ["cd ../sub && ssh h bash < q.sh", join(directory, "sub/q.sh")],
-      ["cd 'a=b' && ssh h bash < p.sh", "<not shown>"],
+    const linked = join(directory, "linked (a=b)");
+    await symlink(own, linked);
+    for (const [session, command, listed] of [
+      [own, "ssh h bash < p.sh", join(own, "p.sh")],
+      [own, "cd in && ssh h bash < p.sh", join(own, "in/p.sh")],
+      [own, "cd ../sub && ssh h bash < q.sh", join(directory, "sub/q.sh")],
+      [own, "cd 'a=b' && ssh h bash < p.sh", "<not shown>"],
+      [linked, "ssh h bash < p.sh", join(linked, "p.sh")],
     ] as const) {
       const { audit } = await enrichSshEvidence(
         request({ patterns: [command], metadata: { command } }),
-        own,
-        own,
+        session,
+        session,
         24_000,
       );
       expect(audit[0]?.redirectedFiles?.[0]?.path).toBe(listed);
