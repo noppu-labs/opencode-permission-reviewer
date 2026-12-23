@@ -23,7 +23,7 @@ export interface RequestContext {
   /** The session directory and the worktree. */
   directories: readonly string[];
   parsed?: ParsedCommand | undefined;
-  /** The tool whose call raised the request, when the transcript shows it. */
+  /** See `ReviewEnvelope.requestingTool`. */
   tool?: string | undefined;
 }
 

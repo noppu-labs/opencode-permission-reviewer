@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `protectedConfigEscalation` (default `true`) controls the deterministic human escalation for
-  requests touching the reviewer's global config or `~/.config/opencode`. Set it to `false` in
-  trusted global config to send those requests through the normal reviewer. Project config and
+  requests that could change the reviewer's global config or `~/.config/opencode`. Set it to `false`
+  in trusted global config to send those requests through the normal reviewer. Project config and
   untrusted inline options cannot disable it.
 - A config warning reports unknown settings, with a known name when one is close, and settings whose
   value has the wrong type or is not one of their options: at most 8 for the global file, and 3 each for
@@ -122,16 +122,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     the check does not know still goes to you;
   - an edit of a repository file that only has a name like the config, such as
     `modules/opencode/permission-reviewer.jsonc`. A file that a link in the config directory leads to
-    still goes to you, and so do a plugin or instruction file that the global `opencode.json` lists and
-    an edit that V2 states with a relative path;
+    still goes to you, and so do a file that the global `opencode.json` names, such as a local plugin,
+    and an edit that V2 states with a relative path;
   - `webfetch` and `websearch`, and the `external_directory` request of a `read`, `glob`, `grep` or `list`
     call or of a command that only reads.
-- A `/` inside `$(...)` or backticks no longer counts as part of a config path, so commands such as
-  `kill $(cat tmp/server.pid)` and `V=$(node -p "require('./package.json').version")` go to the reviewer
-  instead of to you. A config path written out inside the substitution still goes to you. A path that
-  only the substitution yields (`echo x > $(cat a/p)`) is not recognized and goes to the reviewer. A
-  command inside a substitution is judged like the same command outside it, so one that names only a
-  parent folder of the config goes to the reviewer in both places.
+- A `/` inside a `$(...)` or backtick substitution at the start of a word no longer counts as part of a
+  config path, so commands such as `kill $(cat tmp/server.pid)` and
+  `V=$(node -p "require('./package.json').version")` go to the reviewer instead of to you. After a
+  variable or another substitution in the same word (`"$IMAGE:$(cat a/tag)"`) it still counts. A config
+  path written out inside the substitution still goes to you, also when it goes on after the end
+  (`$(echo ~/)AGENTS.md`), and so does a relative path in it that ends like one. A path that only the
+  substitution yields (`echo x > $(cat a/p)`) is not recognized and goes to the reviewer. So does a
+  command in a substitution that names only a parent folder of the config, as it does outside one.
 - The question for a request that could change the global config says what matched, for example
   `It names ".config/opencode".`, and no longer mentions the emergency brake.
 - `git restore`, `git checkout`, `git rm`, `git mv` and `patch` commands that reach a protected config

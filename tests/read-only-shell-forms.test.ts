@@ -4,8 +4,7 @@ import { readOnlyCommand } from "../src/modules/analysis/reads/read-only-command
 const reads = (command: string): boolean =>
   readOnlyCommand(command) !== undefined;
 
-// Forms that bash, zsh or a tool's other versions read in another way than
-// the text suggests. Commands here are only read, never run.
+// The commands here are only read. Never run them.
 describe("a form that shells or tools read differently gives no answer", () => {
   test.each([
     "cat <<'X' $(\nrm a\nX\n)",

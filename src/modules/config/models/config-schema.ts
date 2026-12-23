@@ -182,7 +182,7 @@ const SETTINGS: ShapeOf<
     "Whether a final escalation goes to you or is denied",
   ),
   protectedConfigEscalation: flag(
-    "Send requests that touch the global config to you without a review",
+    "Send requests that could change the global config to you without a review",
   ),
   ...knobs(z.int, LINEAGE_LIMITS, {
     maxSessionDepth: "How far parent sessions are followed",

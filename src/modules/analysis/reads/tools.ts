@@ -6,7 +6,8 @@ import { awkReads, printfReads, sedReads, testReads } from "./text-filters.ts";
 import { type ReadsOnly, withOptions } from "./tool-rules.ts";
 import type { ReadWord } from "./word-reading.ts";
 
-/** Tools with no option that writes a file or runs a program. */
+/** Tools with no option that writes a file or runs a program that the command
+ *  chooses. `diff -l` hands its output to the system's `pr`. */
 const READERS = new Set(
   [
     "cat head tail wc ls stat du df cut tr nl rev tac paste comm cmp diff",
@@ -18,12 +19,10 @@ const READERS = new Set(
 );
 /** Tools that change the shell's directory. */
 export const MOVES = new Set(["cd", "pushd", "popd"]);
-/** Programs whose `--version` prints one line. Not among them: those that
- *  may start a copy the project names, such as yarn, pnpm and cargo. */
+/** Programs whose `--version` only prints. Left out are those that may start a
+ *  copy the project names, such as yarn, pnpm and cargo. */
 const PRINTS_VERSION = new Set(
-  "opencode node bun deno npm python3 python ruby java git gh docker jq rg".split(
-    " ",
-  ),
+  "opencode node bun npm python3 python git".split(" "),
 );
 /** Those that also take `-v` for it. */
 const SHORT_VERSION = new Set(["node", "bun", "npm"]);

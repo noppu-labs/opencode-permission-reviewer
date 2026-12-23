@@ -92,8 +92,8 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   credential-file export before any model call. See
   [Emergency brake](HOW-IT-WORKS.md#2-emergency-brake) for the forms it recognizes and its limits,
   and [Emergency brake settings](#emergency-brake-settings) for what you can switch off.
-- With `protectedConfigEscalation: true` (the default), an agent request that touches the reviewer's
-  global config goes to you, never to automatic approval. See
+- With `protectedConfigEscalation: true` (the default), an agent request that could change the
+  reviewer's global config goes to you, never to automatic approval. See
   [Protected global config](#protected-global-config).
 - A manual reply that arrives while a review is in flight supersedes it. The reviewer stops without
   replying or resurrecting a UI state.
@@ -322,10 +322,11 @@ wget options a trusted transfer may use:
 
 By default (`protectedConfigEscalation: true`), a request that could change the global config file
 `~/.config/opencode/permission-reviewer.jsonc`, or its directory, goes to you, never to automatic
-approval. The question says what matched, for example `It names ".config/opencode".` Without this rule, an agent could add a trusted host or switch a rule off, and live
-reload would apply it to the very next command. Set `protectedConfigEscalation: false` in trusted
-global config to disable this special escalation and send those requests through the normal
-reviewer instead; only trusted config can change it.
+approval. Without this rule, an agent could add a trusted host or switch a rule off, and live reload
+would apply it to the very next command. Set `protectedConfigEscalation: false` in trusted global
+config to disable this special escalation and send those requests through the normal reviewer
+instead; only trusted config can change it. The question says what matched, for example
+`It names ".config/opencode".`
 
 The rule runs after the emergency brake, the preflight denial and any enforce-mode deny or manual
 route, and before the reviewer call, so a deterministic denial still denies. It applies to every
@@ -498,55 +499,75 @@ model, which reviews the request like any other.
 
 The text of a `$(...)` or backtick substitution is checked for config paths like the rest of the
 command, in every spelling described above, and so is a relative path in it that ends like a config
-path (`$(cd ~; echo .c?nfig/opencode/x)`). A `/` inside it is not taken as part of the path around it,
-so `kill $(cat tmp/server.pid)` and `V=$(node -p "require('./package.json').version")` do not go to
-you.
+path (`$(cd ~; echo .c?nfig/opencode/x)`) and a path in it that goes on after its end
+(`$(echo ~/)AGENTS.md`). A `/` inside a substitution at the start of a word is not taken as part of the
+path around it, so `kill $(cat tmp/server.pid)` and `V=$(node -p "require('./package.json').version")`
+do not go to you. When a variable, a brace group or another substitution comes first in the word, as in
+`"$IMAGE:$(cat a/tag)"`, the `/` still counts.
 
 - A path that only a substitution yields is not recognized. The text of `echo x > $(cat a/p)` does not
   show which file is written, so the reviewer model decides.
-- A command inside a substitution is judged like the same command outside it. One that names only a
-  parent folder of the config goes to the reviewer model in both places.
+- A command inside a substitution that names only a parent folder of the config goes to the reviewer
+  model, as it does outside one.
 - A substitution with `$((` in it keeps the stricter reading, in which any `/` in it can match, because
   a shell may run it as a command.
 
 #### Requests that only read
 
 These requests cannot change the config, so they do not go to you, whatever they name. The reviewer
-model still reviews them like any other request.
+model still reviews them like any other request. A command longer than 16,384 characters or with more
+than 2,000 words is not checked for this and is judged by what it names.
 
 - `read`, `glob`, `grep`, `list` and `websearch`, and `webfetch` of an `http` or `https` address.
 - `external_directory`, the question whether a tool may leave the project, when the transcript shows
   that a `read`, `glob`, `grep` or `list` call raised it, or a shell call whose command only reads.
 - A `bash` command in which every part is a known tool in a form that writes nothing. Among them are
   `cat`, `ls`, `head`, `grep`, `rg`, `jq`, `stat`, `diff`, `find` without an action that deletes,
-  writes or runs another program than such a tool, `sed` with a script that only prints, `awk`
-  without output or `system`, `sort` without `-o`, `git log`, `git diff`, `git status` and similar,
-  and `--version` of a few programs, joined by pipes, `&&`, loops, conditions and substitutions.
+  writes or runs a program other than a plain reader such as `cat` or `grep`, `sed` with a script that
+  only prints, `awk` with no `>`, single `|`, `@`, `getline` or `system` in its program (a comparison
+  with `>` counts too), `sort` without `-o`, `git log`, `git diff`, `git status` and similar, and
+  `--version` of a few programs, joined by pipes, `&&`, loops, conditions and substitutions.
 
 For a command, anything the check does not know keeps the question: another program (`python3`,
-`node`, `npm`, a script), an unknown option, a function, an alias, `eval`, a `case`, arithmetic, an
-assignment to a name such as `PATH`, or a variable that could hold an option. `sed -n 1p "$f"` counts
-as a read only when the command shows every value of `f` and none starts with `-`. Forms that bash
-and zsh, or GNU and BSD tools, read in different ways keep it too: here-documents and here-strings, a
-line joined in the middle of a word, a `#` right after a `)`, and a backslash in a command with
-backticks. Output may go to `/dev/null` or to a file under `/tmp`, which is looked up on disk as
-below. A `git` command counts only in the session's own repository, without `cd`, `git -C` or a stated
-`workdir`, and not for `external_directory`. The tools are taken to be the system's own, and your
-shell, git and tool settings are trusted. This does not apply on Windows.
+`node`, `npm`, a script), a function, an alias, `eval`, a `case`, arithmetic or an assignment to a name
+that a shell uses itself, such as `PATH` or zsh's `path` and `histchars`. The arguments of plain
+readers such as `cat` are not looked at, because no option of theirs writes. For tools that can also
+write or run a program, such as `git`, `sed`, `sort` and `find`, an unknown or shortened option keeps
+the question, and so does a variable that could hold one. `sed -n 1p "$f"` counts as a read only when
+the command shows every value of `f` and none starts with `-`.
+
+Forms that bash and zsh, or GNU and BSD tools, read in different ways keep the question too:
+here-documents and here-strings, a line joined in the middle of a word, a `#` right after a `)`, text
+glued to `<&-`, a number of two digits before a redirection, a number pattern such as `<1-9>`, a
+backslash in a command with backticks, and a locale other than `C` or a UTF-8 one.
+
+Output may go to `/dev/null`, to the terminal, or to a file under `/tmp` with no name in its path that
+starts with a dot. The file is looked up on disk as below. A `git` command counts only in the
+session's own repository, without `git -C` or a stated `workdir`, and not for `external_directory`.
+After a `cd`, only `git rev-parse` counts, when it asks where the repository is or what `HEAD` is. The
+tools are taken to be the system's own, and your shell, git and tool settings are trusted. On Windows
+no command counts as a read.
 
 A file tool (`edit`) names plain files, so its request is judged by where the file is and not by its
 name. An edit of `modules/opencode/permission-reviewer.jsonc` in a repository does not go to you, unless:
 
 - a link in a protected directory leads to it. Links are followed at any depth, but inside an
-  installed package only in its own `node_modules`; with more than 20,000 entries the name decides;
+  installed package only in its own `node_modules`. With more than 20,000 entries the name decides; a
+  link and a directory count for ten;
 - it has a second name (a hard link);
 - it is a project's `.opencode/permission-reviewer.jsonc`, or in a place that `OPENCODE_CONFIG` or
   `OPENCODE_CONFIG_DIR` names;
-- the global `opencode.json` lists it under `instructions`, or lists a local plugin in the same
-  package, because reviewer sessions load those files. If that config cannot be read, or an entry has
-  `{env:…}` or `{file:…}` in it, the name decides;
+- the global `opencode.json` lists it under `instructions`, lists a local plugin in the same package,
+  or has its path under another key, because reviewer sessions may load those files;
+- that config does not show which files it names, so the name decides. This is so when it cannot be
+  read, has `{file:…}` anywhere, has a plugin or instruction with `{env:…}` in it, a relative
+  instruction, which OpenCode looks up from the session's directory, or a plugin such as
+  `name@file:../dir`;
+- its name, relative to the worktree, starts with a `$`, `{` or `~` and ends like a protected path, such
+  as `{{cookiecutter.name}}/AGENTS.md`, or has a comma and a space in it;
 - the request does not state its full path. On V2 a relative path starts at the session's working
-  directory, which the request does not state, and a patch states only such names;
+  directory, which the request does not state, and a patch gives only relative names for files in the
+  project;
 - the request has more than 100 files to look up.
 
 ### Reviewer isolation

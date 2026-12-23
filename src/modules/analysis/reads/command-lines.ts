@@ -60,7 +60,6 @@ function close(builder: Builder): boolean {
   return true;
 }
 
-/** Adds one segment. False for a form that is not modelled. */
 function add(builder: Builder, segment: ShellSegment): boolean {
   const { tokens, precededBy, endedBy } = segment;
   // A separator right after a `)` ends the command that holds it.
@@ -74,7 +73,6 @@ function add(builder: Builder, segment: ShellSegment): boolean {
   return true;
 }
 
-/** The commands of one text, or undefined for a form that is not modelled. */
 function linesOf(
   segments: readonly ShellSegment[],
 ): ShellToken[][] | undefined {

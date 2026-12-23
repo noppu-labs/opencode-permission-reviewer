@@ -17,10 +17,10 @@ import { assignmentIn, Variables } from "./variables.ts";
 import { type ReadWord, readWord } from "./word-reading.ts";
 
 /*
- * A command is taken to only read when every form in it is one that the
- * readers in this folder model. Anything else, such as an unknown program or
- * option, a function, an alias, `eval` or a variable that could hold an
- * option, gives no answer, so a caller must treat it as a possible write.
+ * No answer means a possible write, so a caller must treat it as one. The
+ * arguments of the tools in `READERS` are not looked at, as no option of theirs
+ * writes. Every other tool, git included, counts only with options that are
+ * known to print.
  */
 
 export interface ReadOnlyCommand {

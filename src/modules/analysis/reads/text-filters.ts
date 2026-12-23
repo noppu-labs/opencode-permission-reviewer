@@ -119,8 +119,8 @@ const NUMBER_TEST = /^-(?:eq|ne|lt|le|gt|ge)$/;
 const isNumber = (word: ReadWord | undefined): boolean =>
   word?.literal === true && /^\d+$/.test(word.text);
 
-/** `a OPERATOR b`. zsh evaluates the operands of a number test, so those must
- *  be plain numbers. */
+/** `a OPERATOR b`. zsh evaluates the operands of a number test in `[[ … ]]`, so
+ *  those must be plain numbers. */
 function comparesOnly([first, operator, last]: readonly ReadWord[]): boolean {
   if (operator?.literal !== true) return false;
   if (TEXT_TEST.test(operator.text)) return true;
