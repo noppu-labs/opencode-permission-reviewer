@@ -69,7 +69,7 @@ test("the characters read for all readings of a command are limited", () => {
   const words = `${HOPS} wc ${"x".repeat(30_000)}`.split(" ");
   const remotes = allowOneRead(newRemoteReads(), words);
   const { left } = remotes;
-  // Past the limit the answer is the one for a command that is not known.
+  // Past the limit the signal is set, as for a command that is a variable.
   expect(sshStdinUse(words, 0, remotes).runs).toBe(true);
   expect(remotes.left).toBeGreaterThanOrEqual(0);
   const read = [...remotes.known.keys()].join("").length;

@@ -19,8 +19,8 @@ import { EXPANSION } from "./ssh-expansions.ts";
 import { headsPassStdin, stdinRoute } from "./ssh-stdin-options.ts";
 
 /** What reads the stdin a segment was given: the words of one command, or a
- *  shell without a script: one that ssh or `sudo` starts without a command, or
- *  one with `-c` and `-s`, where `sh` may read stdin after its command string. */
+ *  shell without a script, started by `ssh` or `sudo` or given both `-c` and
+ *  `-s`. */
 export type StdinReader = readonly ShellToken[] | "shell";
 
 type CommandParts = Omit<SegmentFeedParts, "segment">;
@@ -28,7 +28,6 @@ type CommandParts = Omit<SegmentFeedParts, "segment">;
 /** How many levels of `docker exec`, `su` and the like are followed. */
 const MAX_INSIDE = 8;
 
-/** The command that `command` starts in a container or as another user. */
 function commandInside(
   command: readonly ShellToken[],
 ): readonly ShellToken[] | undefined {
@@ -39,7 +38,8 @@ export function segmentReader(
   part: SegmentFeedParts,
   heads: readonly PeeledHead[],
 ): StdinReader | undefined {
-  // A background command reads from /dev/null.
+  // In sh and bash a background command reads from /dev/null. zsh leaves it its
+  // stdin, which is not counted.
   if (part.segment.endedBy === "&") return;
   // `<(cmd)` is its script or its stdin.
   if (opensInputSubstitution(part.segment)) return;

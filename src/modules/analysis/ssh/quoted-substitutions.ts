@@ -6,10 +6,10 @@ import { substitutionBodyEnd } from "../shell/shell-substitution-end.ts";
 /** Text that is copied as it is: an escape, a single-quoted or `$'...'` string,
  *  a backtick substitution (to the end when it is not closed), and a comment. */
 const LITERAL =
-  /\\[\s\S]|\$'(?:\\[\s\S]|[^'\\])*'|'[^']*'|`(?:\\[\s\S]?|[^`\\])*(?:`|$)|(?<![^\s;|&()])#[^\n]*/y;
+  /\\[\s\S]|\$'(?:\\[\s\S]|[^'\\])*'|'[^']*'|`(?:\\(?:[\s\S]|$)|[^`\\])*(?:`|$)|(?<![^\s;|&()])#[^\n]*/y;
 /** The same inside double quotes, where only a backslash and a backtick
  *  differ from plain text. */
-const QUOTED_LITERAL = /\\[\s\S]|`(?:\\[\s\S]?|[^`\\])*(?:`|$)/y;
+const QUOTED_LITERAL = /\\[\s\S]|`(?:\\(?:[\s\S]|$)|[^`\\])*(?:`|$)/y;
 
 /** Nothing changes from a substitution that is not closed. */
 export function quoteSubstitutions(command: string): string {
