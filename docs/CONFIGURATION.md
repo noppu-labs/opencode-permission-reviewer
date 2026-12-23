@@ -202,8 +202,10 @@ missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
   your global OpenCode provider config. The key comes from the environment variable `apiKeyEnv`
   names, read in the OpenCode server's environment; when `apiKeyEnv` is unset, from the provider's
   key in the same host config. When `apiKeyEnv` is set it is the only source: an empty or missing
-  variable fails with "Missing credentials" and nothing else is tried. A built-in provider's key
-  variable is never sent to a generic endpoint unless `apiKeyEnv` names it.
+  variable fails with "Missing credentials" and nothing else is tried. That message shows the
+  variable whole only when it is plainly a name, such as `OPENAI_API_KEY`, in case a key was pasted
+  there. A built-in provider's key variable is never sent to a generic endpoint unless `apiKeyEnv`
+  names it.
 - The host lookup runs at the reviewer's own isolated location, which sees your global OpenCode
   config and nothing from the repository. A repository's own `opencode.json` is never used, even
   when it defines the same provider. If that location cannot be set up, the review fails as a

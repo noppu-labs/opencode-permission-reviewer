@@ -562,6 +562,34 @@ describe("generic System One endpoint and key choice", () => {
     expect(empty).not.toContain(HOST_KEY);
   });
 
+  test.each([
+    ["OMNIROUTE_API_KEY", "OMNIROUTE_API_KEY"],
+    ["GITHUB_TOKEN", "GITHUB_TOKEN"],
+    ["OPENAI_API_KEY_2", "OPENAI_API_KEY_2"],
+    ["OPENAI_APIKEY", "OPENAI_APIKEY"],
+    ["MY_KEY_PROD", "MY_KEY_PROD"],
+    ["awk_1f9c2b7d4ft8", "awk_…"],
+    ["openai_api_key_two", "open…"],
+    ["A1B2C3D4E5F60718293A4B5C6D7E8F90", "A1B2…"],
+    ["QWERTY_KEY_1234567890", "QWER…"],
+    ["short_pasted", "name not shown"],
+    ["GLM", "name not shown"],
+  ])("a missing apiKeyEnv %s is shown as %s", (apiKeyEnv, shown) => {
+    delete process.env[apiKeyEnv];
+    const message = messageOf(() =>
+      genericEndpoint({
+        generic: {
+          providerID: "o",
+          apiKeyEnv,
+          baseURL: "https://gw.example.com",
+        },
+        label,
+      }),
+    );
+    expect(message).toContain(`systemOneProvider.apiKeyEnv (${shown}) is`);
+    if (shown !== apiKeyEnv) expect(message).not.toContain(apiKeyEnv);
+  });
+
   test("the host key is used only when apiKeyEnv is unset", () => {
     expect(
       genericEndpoint({

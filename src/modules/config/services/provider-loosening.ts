@@ -17,6 +17,22 @@ export function keyShapedName(name: string): boolean {
   );
 }
 
+const NAME_IN_CAPITALS = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
+const KEY_WORD = /_(?:API)?(?:KEY|TOKEN|SECRET|PAT)(?:_|$)/;
+
+/** How a message names the variable in `apiKeyEnv`, where a key may have been
+ *  pasted: whole when it is plainly a name (`OPENAI_API_KEY`), otherwise its
+ *  first characters, or none of a short one. */
+export function shownKeyVariable(name: string): string {
+  if (
+    NAME_IN_CAPITALS.test(name) &&
+    KEY_WORD.test(name) &&
+    !keyShapedName(name)
+  )
+    return name;
+  return name.length < 16 ? "name not shown" : `${name.slice(0, 4)}…`;
+}
+
 const COPY = {
   http: "Requests to this endpoint may travel over plain HTTP, which can expose prompts and the API key on the network.",
   remove:
