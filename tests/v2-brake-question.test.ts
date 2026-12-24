@@ -21,6 +21,8 @@ const NOT_APPROVED =
   "This command was not approved. Do not try it in another form.";
 const CLOSED =
   "The question about this command was closed before anyone answered it.";
+const OTHER_QUESTION =
+  "This request carries the ID of another question of the emergency brake, so it was refused.";
 const UNANSWERED =
   "Nobody answered the question about this command within 30 minutes.";
 const REPLY_WAIT_MS = 2000;
@@ -472,7 +474,8 @@ describe("the plugin's hook on its own question", () => {
       metadata: { ...host.asserted[0]?.metadata, command: "printf safe" },
     };
     await harness.evaluate(other);
-    expect(harness.reviews()).toBe(1);
+    expect(other).toMatchObject({ effect: "deny", message: OTHER_QUESTION });
+    expect(harness.reviews()).toBe(0);
     await host.reply(answer(requestID, "once"));
     await work;
     for (const effect of ["ask", "allow"] as const) {
@@ -480,14 +483,14 @@ describe("the plugin's hook on its own question", () => {
       await harness.evaluate(late);
       expect(late.effect).toBe("deny");
     }
-    expect(harness.reviews()).toBe(1);
+    expect(harness.reviews()).toBe(0);
     const madeUp = harness.input();
     Reflect.set(madeUp, "metadata", {
       ...madeUp.metadata,
       brakeQuestion: "made-up",
     });
     await harness.evaluate(madeUp);
-    expect(harness.reviews()).toBe(2);
+    expect(harness.reviews()).toBe(1);
   });
 
   test("256 closed questions are remembered, and an open one always", async () => {

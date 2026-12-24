@@ -31,6 +31,8 @@ export interface BrakeQuestion {
 const CLOSED_QUESTIONS_KEPT = 256;
 export const CLOSED_MESSAGE =
   "The question about this command was closed before anyone answered it.";
+const OTHER_QUESTION_MESSAGE =
+  "This request carries the ID of another question of the emergency brake, so it was refused.";
 
 /** A hash, because closed questions keep theirs. */
 export function questionSubject({
@@ -67,9 +69,9 @@ export function endQuestion(
   question.answer(answer);
 }
 
-/** When `input` is the plugin's own question, open or closed: sets ask while
- *  it is open, deny otherwise. A saved "Always" can make it arrive as allow; a
- *  denial by another plugin stands. True when it was one. */
+/** When `input` carries the ID of a brake question, open or closed: sets ask
+ *  while it is that open question, deny otherwise. A saved "Always" can make it
+ *  arrive as allow; a denial by another plugin stands. True when it was one. */
 export function settleOwnQuestion(
   server: Pick<ServerState, "brakeQuestions" | "disposed">,
   input: PermissionEvaluation,
@@ -78,13 +80,18 @@ export function settleOwnQuestion(
   const question =
     typeof id === "string" ? server.brakeQuestions.get(id) : undefined;
   if (question === undefined) return false;
-  question.seen = true;
   if (question.state === "closed" || server.disposed) {
+    question.seen = true;
     input.effect = "deny";
     input.message = CLOSED_MESSAGE;
     return true;
   }
-  if (question.subject !== questionSubject(input)) return false;
+  if (question.subject !== questionSubject(input)) {
+    input.effect = "deny";
+    input.message = OTHER_QUESTION_MESSAGE;
+    return true;
+  }
+  question.seen = true;
   if (input.effect === "deny") return true;
   input.effect = "ask";
   input.message = question.reason;

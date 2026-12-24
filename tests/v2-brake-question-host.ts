@@ -137,6 +137,8 @@ export class QuestionHost {
   beforeHook: Promise<void> | undefined;
   /** Holds it back between the hook and its creation. */
   beforeCreate: Promise<void> | undefined;
+  /** A plugin whose hook runs before this one. */
+  earlierPlugin: (evaluation: Input) => void = () => {};
   /** A plugin whose hook runs after this one. */
   laterPlugin: (evaluation: Input) => void = () => {};
   announces = true;
@@ -257,6 +259,7 @@ export class QuestionHost {
     if (this.hostRulesDeny(input)) throw blockedByRules();
     await this.beforeHook;
     const evaluation: Input = { ...input, effect: this.hostEffect(input) };
+    this.earlierPlugin(evaluation);
     await defined(this.server, "server").evaluate(evaluation);
     this.evaluated.push({ ...evaluation });
     this.laterPlugin(evaluation);
