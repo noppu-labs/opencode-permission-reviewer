@@ -121,7 +121,7 @@ function textMatch(
   const bases = baseDirectories(request, directories);
   const command = request.permission === "bash";
   const shellText = shellTexts(request, parsed) ?? withJoinedLines(shell);
-  const folder = temporaryFolder(shellText, parsed);
+  const folder = temporaryFolder(request, parsed);
   return shellText.some((text) =>
     textReaches(text, bases, places.targets, command, folder),
   ) ||

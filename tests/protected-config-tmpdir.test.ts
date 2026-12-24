@@ -51,15 +51,19 @@ describe("a command that only uses $TMPDIR in a path is not routed", () => {
     expect(asks("cp a $TMPDIR///opencode/b")).toBe(false);
   });
 
-  test("an ordinary variable argument is not a command name", () => {
-    expect(asks("cp $A $TMPDIR/opencode/b")).toBe(false);
-  });
+  test.each([
+    "mytool src/*.ts $TMPDIR/opencode/a",
+    "mytool *.md $TMPDIR/opencode/a",
+    "{ mytool a; } > $TMPDIR/opencode/a",
+    "cat > a.md <<'E'\n$x\nE\ncat $TMPDIR/opencode/b",
+  ])("beside plain text: %s", (command) => expect(asks(command)).toBe(false));
 });
 
 describe("a command that may set TMPDIR or has another variable is routed", () => {
   test.each([
     "TMPDIR=$X; cp a $TMPDIR/opencode/b",
     "read TMPDIR < f; cp a $TMPDIR/opencode/b",
+    "read $'TMPDIR' < f; cp a $TMPDIR/opencode/b",
     // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
     "cp a ${TMPDIR:-$X}/opencode/b",
     "for TMPDIR in $X; do cp a $TMPDIR/opencode/b; done",
@@ -71,31 +75,53 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
   ])("%s", (command) => expect(asks(command)).toBe(true));
 
   test.each([
-    "$X $N=$V; cp a $TMPDIR/opencode/b",
-    '"$X" "$N=$V"; cp a $TMPDIR/opencode/b',
-    "command $X $N=$V; cp a $TMPDIR/opencode/b",
-    "$X; cp a $TMPDIR/opencode/b",
-    "A=1 $X $N=$V; cp a $TMPDIR/opencode/b",
-    "`echo yes` $N=$V; cp a $TMPDIR/opencode/b",
-  ])("a command name the text does not show is routed: %s", (command) =>
-    expect(asks(command)).toBe(true),
+    "$X $N=$V",
+    '"$X" "$N=$V"',
+    "command $X $N=$V",
+    "$X",
+    "A=1 $X $N=$V",
+    "`echo yes` $N=$V",
+    "builtin $X $N=$V",
+    "noglob $X $N=$V",
+    "A[0]=1 $X $N=$V",
+    "repeat 1 { $X $N=$V; }",
+    "set -A $N $V",
+    'trap "$N" DEBUG',
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
+    ": ${(P)N::=$V}",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
+    ': "${(P)N::=$V}"',
+    "export $(echo TMP)DIR=x",
+    "cat $A",
+    "mytool <<E\n$A\nE",
+    "mytool <<'E'\n$A\nE",
+    "cat > a.md <<E\n$A\nE",
+    "mytool '$A'",
+    "awk '{print $1}' a",
+  ])("beside another expansion: %s", (line) =>
+    expect(asks(`${line}\ncp a $TMPDIR/opencode/b`)).toBe(true),
   );
 
   test.each([
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
-    ": ${(P)N::=$V}; cp a $TMPDIR/opencode/b",
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
-    ": ${(P)N:=$V}; cp a $TMPDIR/opencode/b",
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
-    ': "${(P)N::=$V}"; cp a $TMPDIR/opencode/b',
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
-    ': "${(P)N:=$V}"; cp a $TMPDIR/opencode/b',
-  ])("a zsh variable name is routed: %s", (command) =>
-    expect(asks(command)).toBe(true),
+    "export {TMP,X}DIR=x",
+    'export {" ",TMP}DIR=x',
+    'mytool a{" TMP",X}DIR=x',
+    "export TMP?IR=x",
+    "export TMP[D]IR=x",
+    "printf -v{X,TMP}DIR x",
+    "mytool 'export {TMP,X}DIR=x'",
+    "mytool 'TMP\\\nDIR=x'",
+  ])("beside a pattern or a split word for the name: %s", (line) =>
+    expect(asks(`${line}; cp a $TMPDIR/opencode/b`)).toBe(true),
   );
 
-  test("a trap is routed", () => {
-    expect(asks('trap "$N=$V" DEBUG; cp a $TMPDIR/opencode/b')).toBe(true);
+  test.each(["declare -n A", "typeset -m '*=x'", "local A"])(
+    "beside a word that gives names in another way: %s",
+    (line) => expect(asks(`${line}; cp a $TMPDIR/opencode/b`)).toBe(true),
+  );
+
+  test("in a quoted text that another program expands", () => {
+    expect(asks("mytool 'cp a $TMPDIR/opencode/b'")).toBe(true);
   });
 
   test.each(["/var/tmp of user/T", "/var/tmp-*/T"])(
@@ -106,24 +132,12 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
     },
   );
 
-  test("a setter in another shell text of the request is routed", () => {
-    const pending = request({
-      permission: "bash",
-      patterns: ["TMPDIR=/x", "cp a $TMPDIR/opencode/b"],
-      metadata: {},
-      always: [],
-    });
-    expect(
-      touchesProtectedConfig(pending, GLOBAL, [PROJECT], undefined, "shell"),
-    ).toBe(true);
-  });
-
-  test("a setter in a pattern beside the command is routed", () => {
+  test("a request without the command's text is routed", () => {
     const command = "cp a $TMPDIR/opencode/b";
     const pending = request({
       permission: "bash",
-      patterns: ["TMPDIR=/x", command],
-      metadata: { command },
+      patterns: [command],
+      metadata: {},
       always: [],
     });
     expect(
@@ -136,6 +150,29 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
       ),
     ).toBe(true);
   });
+
+  test.each(["patterns", "always"])(
+    "a shell text beside the command is routed: %s",
+    (field) => {
+      const command = "cp a $TMPDIR/opencode/b";
+      const pending = request({
+        permission: "bash",
+        patterns: [command],
+        metadata: { command },
+        always: [],
+        [field]: ["mytool"],
+      });
+      expect(
+        touchesProtectedConfig(
+          pending,
+          GLOBAL,
+          [PROJECT],
+          parseCommand(command),
+          "shell",
+        ),
+      ).toBe(true);
+    },
+  );
 
   test.each([undefined, "", "tmp"])(
     "without a full path in TMPDIR, %p is routed",
