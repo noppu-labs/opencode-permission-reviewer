@@ -5,6 +5,7 @@ import {
   FakeHost,
   GOAL,
   info,
+  type Json,
   settled,
   WITHDRAWAL,
 } from "./v2-user-message-log-fixture.ts";
@@ -78,21 +79,28 @@ describe("the stored row", () => {
   const malformed = "A stored list of user messages was malformed";
   const missing = "A stored list of user messages went missing";
 
-  test.each([
+  test.each<[string, Json]>([
     ["not a list", { id: "m1" }],
     ["a message without a time", [{ id: "m1", text: GOAL }]],
     ["a mark that is no number", [{ compaction: "10" }]],
+    [
+      "a mark with the ID of a message",
+      [
+        { id: "m1", text: APPROVAL, time: { created: 1 } },
+        { compaction: 1, id: "m2" },
+      ],
+    ],
     ["null", null],
   ])("%s counts as empty and is reported once", async (_name, row) => {
     const host = new FakeHost();
-    host.row = row as typeof host.row & null;
+    host.row = row;
     await host.send("m1", GOAL);
     await host.compact();
     await host.send("m2", "go on");
     const plugin = host.start();
     expect(await plugin.shown()).toEqual(["go on"]);
     expect(host.stored).toEqual(["|", "m2"]);
-    host.row = row as typeof host.row & null;
+    host.row = row;
     expect(await plugin.shown()).toEqual(["go on"]);
     expect(host.logged).toEqual([{ message: malformed, details: undefined }]);
   });

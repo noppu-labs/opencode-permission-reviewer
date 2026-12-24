@@ -12,7 +12,8 @@ type CompactionMark = { compaction: number };
 
 export type LogEntry = LoggedMessage | CompactionMark;
 
-const MAX_ENTRIES = 50;
+const MAX_MESSAGES = 50;
+const MAX_MARKS = 50;
 const MAX_MESSAGE_CHARS = 16_000;
 
 export function loggedMessage(
@@ -34,7 +35,6 @@ export function isKept(session: SessionInfo, directory: string): boolean {
   );
 }
 
-/** Only messages the user sent. */
 export function isUsersOwn(metadata: unknown): boolean {
   return !isRecord(metadata) || metadata.sessionOrigin === undefined;
 }
@@ -45,8 +45,11 @@ function isMark(entry: LogEntry): entry is CompactionMark {
 
 function isEntry(value: unknown): value is LogEntry {
   if (!isRecord(value)) return false;
-  if ("compaction" in value) return typeof value.compaction === "number";
-  const { id, text, time } = value;
+  const { compaction, id, text, time } = value;
+  if (compaction !== undefined)
+    return (
+      typeof compaction === "number" && id === undefined && text === undefined
+    );
   return (
     typeof id === "string" &&
     typeof text === "string" &&
@@ -55,7 +58,6 @@ function isEntry(value: unknown): value is LogEntry {
   );
 }
 
-/** `undefined` when the stored value is not a list of entries. */
 export function parsedEntries(value: unknown): LogEntry[] | undefined {
   return Array.isArray(value) && value.every(isEntry) ? value : undefined;
 }
@@ -70,6 +72,18 @@ function isSame(a: LogEntry, b: LogEntry): boolean {
   return a.id === b.id;
 }
 
+/** The newest messages and, counted apart, the newest marks. A mark that goes
+ *  can only hide what stands before its compaction. */
+function limited(entries: readonly LogEntry[]): LogEntry[] {
+  const messages = entries.filter((entry) => !isMark(entry));
+  const marks = entries.filter(isMark);
+  const kept = new Set<LogEntry>([
+    ...messages.slice(-MAX_MESSAGES),
+    ...marks.slice(-MAX_MARKS),
+  ]);
+  return entries.filter((entry) => kept.has(entry));
+}
+
 /** The entries with a new one at the end, the same entries when they hold it
  *  already, or `undefined` when it is older than the newest of them. */
 export function appended(
@@ -79,7 +93,7 @@ export function appended(
   if (entries.some((known) => isSame(known, entry))) return entries;
   const newest = entries.at(-1);
   if (newest && startOf(entry) < startOf(newest)) return undefined;
-  return [...entries, entry].slice(-MAX_ENTRIES);
+  return limited([...entries, entry]);
 }
 
 function ownEntries(
@@ -113,11 +127,13 @@ export function reconciled(
     (message) =>
       message.type === "compaction" && message.status === "completed",
   )?.time.created;
-  const marks = stored.map((entry) => (isMark(entry) ? entry.compaction : NaN));
+  const marks = stored.map((entry) =>
+    isMark(entry) ? entry.compaction : Number.NaN,
+  );
   const mark = start === undefined ? -1 : marks.lastIndexOf(start);
   const before = stored.slice(0, Math.max(mark, 0));
   return {
-    entries: [...before, ...ownEntries(session, context)].slice(-MAX_ENTRIES),
+    entries: limited([...before, ...ownEntries(session, context)]),
     earlier: before.flatMap((entry) => (isMark(entry) ? [] : [entry])),
   };
 }

@@ -77,9 +77,63 @@ test("the newest 50 messages are kept", async () => {
   await plugin.shown();
   await host.swap();
   const shown = await plugin.shown();
-  expect(shown).toHaveLength(49);
-  expect(shown[0]).toBe("message 12");
+  expect(shown).toHaveLength(50);
+  expect(shown[0]).toBe("message 11");
   expect(shown.at(-1)).toBe("message 60");
+});
+
+test("compactions do not push messages out", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", WITHDRAWAL);
+  await host.send("m2", GOAL);
+  for (let i = 0; i < 100; i++) await host.swap();
+  expect(await plugin.shown()).toEqual([WITHDRAWAL, GOAL]);
+  expect(host.stored).toHaveLength(52);
+});
+
+test("with a compaction after each message, the oldest goes with the 51st", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", WITHDRAWAL);
+  await host.swap();
+  for (let i = 2; i <= 50; i++) {
+    await host.send(`m${i}`, `message ${i}`);
+    await host.swap();
+  }
+  expect((await plugin.shown())[0]).toBe(WITHDRAWAL);
+  await host.send("m51", "message 51");
+  await host.swap();
+  const shown = await plugin.shown();
+  expect(shown).toHaveLength(50);
+  expect(shown[0]).toBe("message 2");
+});
+
+test("an undo back over several compactions of a long session finds the older mark", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", WITHDRAWAL);
+  for (let i = 0; i < 60; i++) await host.swap();
+  await host.send("m2", GOAL);
+  await host.swap();
+  await host.send("m3", APPROVAL);
+  for (let i = 0; i < 10; i++) await host.swap();
+  await host.undo("m3");
+  expect(await plugin.shown()).toEqual([WITHDRAWAL, GOAL]);
+  await host.undo("m2");
+  expect(await plugin.shown()).toEqual([WITHDRAWAL]);
+});
+
+test("an undo back to a compaction whose mark is gone shows nothing from before it", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", APPROVAL);
+  await host.send("m2", WITHDRAWAL);
+  await host.swap();
+  await host.send("m3", GOAL);
+  for (let i = 0; i < 60; i++) await host.swap();
+  await host.undo("m3");
+  expect(await plugin.shown()).toEqual([]);
 });
 
 test("stored text is redacted and cut to 16,000 characters", async () => {
@@ -87,9 +141,11 @@ test("stored text is redacted and cut to 16,000 characters", async () => {
   const plugin = host.start();
   await host.send("m1", "Use password=hunter2hunter2 to log in");
   await host.send("m2", "x".repeat(20_000));
-  const [first, second] = host.row as Array<{ text: string }>;
-  expect(first?.text).not.toContain("hunter2");
-  expect(second?.text.length).toBeLessThan(16_000);
+  const [first, second] = (host.entries ?? []).map((entry) =>
+    "text" in entry ? entry.text : "",
+  );
+  expect(first).not.toContain("hunter2");
+  expect(second?.length).toBeLessThan(16_000);
   await host.compact();
   expect(JSON.stringify(await plugin.shown())).not.toContain("hunter2");
 });

@@ -1,7 +1,16 @@
 // A small model of one host session: what its context returns, the events the
 // host publishes about it, and the plugin instances that hear them.
-import type { SessionInfo, SessionMessageUser } from "@opencode/client";
+import type {
+  SessionInfo,
+  SessionMessageAssistant,
+  SessionMessageUser,
+} from "@opencode/client";
 import { createV2ContextReader } from "../src/adapters/opencode/v2/context-reader.ts";
+import type { ContextMessage } from "../src/adapters/opencode/v2/host-api.ts";
+import {
+  type LogEntry,
+  parsedEntries,
+} from "../src/adapters/opencode/v2/user-message-entries.ts";
 import {
   type LogStorage,
   UserMessageLog,
@@ -10,11 +19,8 @@ import type { MessageWithParts } from "../src/modules/context/models/message.ts"
 import { defined } from "./helpers.ts";
 
 type V2Context = Parameters<typeof createV2ContextReader>[0];
-type ContextMessage = Awaited<
-  ReturnType<V2Context["session"]["context"]>
->[number];
 type Compaction = Extract<ContextMessage, { type: "compaction" }>;
-type Json = Parameters<LogStorage["set"]>[1];
+export type Json = Parameters<LogStorage["set"]>[1];
 type HostCall = "get" | "set" | "remove" | "session" | "context";
 
 const HERE = "/workspace";
@@ -39,10 +45,15 @@ export function user(
   };
 }
 
-export function assistant(created: number): ContextMessage {
-  const id = `reply_${created}`;
-  const message = { type: "assistant", id, time: { created }, content: [] };
-  return message as unknown as ContextMessage;
+export function assistant(created: number): SessionMessageAssistant {
+  return {
+    type: "assistant",
+    id: `reply_${created}`,
+    time: { created },
+    agent: "build",
+    model: { id: "driver", providerID: "fixture" },
+    content: [],
+  };
 }
 
 export function compactedAt(
@@ -61,12 +72,15 @@ export function compactedAt(
 }
 
 export function info(overrides: Partial<SessionInfo> = {}): SessionInfo {
-  const session: Partial<SessionInfo> = {
+  return {
     id: "s",
+    projectID: "p",
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    time: { created: 1, updated: 1 },
     location: { directory: HERE },
     ...overrides,
   };
-  return { time: { created: 1, updated: 1 }, ...session } as SessionInfo;
 }
 
 export function event(
@@ -206,7 +220,8 @@ export class FakeHost {
     return instance;
   }
 
-  /** Publishes an event and waits until every instance has handled it. */
+  /** Publishes an event and lets the listening instances run as far as they
+   *  can. */
   async publish(
     type: string,
     data: Record<string, unknown> = {},
@@ -254,6 +269,14 @@ export class FakeHost {
   ): Promise<void> {
     await this.enqueue(id, text, metadata);
     await this.deliver(id, text, metadata);
+  }
+
+  /** Text that is not the user's, such as the report of a background job. */
+  async sendSynthetic(id: string): Promise<void> {
+    this.now += 10;
+    const item = { type: "synthetic", payload: { text: "Job done" } };
+    await this.publish("session.inbox.enqueued", { inboxID: id, item });
+    await this.publish("session.inbox.delivered", { inboxID: id });
   }
 
   async startCompaction(): Promise<void> {
@@ -329,8 +352,10 @@ export class FakeHost {
     await settled();
   }
 
-  get row(): unknown {
-    return this.data.get(ROW);
+  get entries(): LogEntry[] | undefined {
+    const value = this.data.get(ROW);
+    if (value === undefined) return undefined;
+    return defined(parsedEntries(value), "a well-formed list");
   }
 
   set row(value: Json) {
@@ -339,7 +364,8 @@ export class FakeHost {
 
   /** The stored list: message IDs, and "|" for the start of a compaction. */
   get stored(): string[] | undefined {
-    const entries = this.data.get(ROW) as Array<{ id?: string }> | undefined;
-    return entries?.map((entry) => entry.id ?? "|");
+    return this.entries?.map((entry) =>
+      "compaction" in entry ? "|" : entry.id,
+    );
   }
 }
