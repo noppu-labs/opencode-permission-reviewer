@@ -477,7 +477,8 @@ The text of a here-document that no shell reads is not searched for path pattern
 This applies when all of these hold:
 
 - `cat` or `tee` writes it to a text or source file (such as `.md`, `.txt` or `.py`) or to standard
-  output, or it is the program of `python`, `python3`, `node` or `bun`, with or without a `-`;
+  output, or it is the program of `python`, `python3`, `node` or `bun`, with or without a `-`,
+  and it is the only input of that command;
 - its delimiter is a word of letters, digits and `_`, written directly after `<<` or `<<-` as
   `'WORD'`, `"WORD"` or `\WORD`;
 - its end is clear, the line that it starts on does not go on in the next one, and every other
