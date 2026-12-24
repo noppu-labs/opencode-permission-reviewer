@@ -52,7 +52,8 @@ function isUnclear(word: string): boolean {
 
 /** The process's TMPDIR without trailing slashes, when it is a plain full path
  *  and the whole request only uses the variable, in words of its own shell. A
- *  here-document counts unless `withoutBodies` leaves it out. */
+ *  here-document that `withoutBodies` cannot leave out may be a program, which
+ *  can put the name together itself. */
 export function temporaryFolder(
   { metadata: { command }, patterns, always }: PermissionRequest,
   parsed: ParsedCommand | undefined,
@@ -60,7 +61,9 @@ export function temporaryFolder(
   const value = withoutTrailingSlashes(process.env.TMPDIR ?? "");
   if (!PLAIN_TMPDIR.test(value) || typeof command !== "string") return;
   if (parsed === undefined || parsed.analysisTruncated) return;
-  const shown = joinContinuedLines(withoutBodies(command, parsed) ?? command);
+  const bare = withoutBodies(command, parsed);
+  if (bare === undefined && command.includes("<<")) return;
+  const shown = joinContinuedLines(bare ?? command);
   const tokens = parsed.segments.flatMap((segment) => segment.tokens);
   const mayChange =
     [...patterns, ...always].some((text) => !command.includes(text)) ||

@@ -147,7 +147,10 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
     "cat > a.md <<'E'\n$x; cp a $TMPDIR/opencode/b\nE\nchmod +x a.md; ./a.md",
     "bash <<'E'\n$x; cp a $TMPDIR/opencode/b\nE",
     "bash <<'E'\nexport {TMP,X}DIR=x; cp a $TMPDIR/opencode/b\nE",
-  ])("beside a here-document that a shell may read: %s", (command) =>
+    "perl <<'E'\nprint 'a text'\nE\ncat $TMPDIR/opencode/b",
+    "cat > a.pl <<'E'\nprint 'a text'\nE\nperl a.pl; cat $TMPDIR/opencode/b",
+    "perl <<< 'a text'; cat $TMPDIR/opencode/b",
+  ])("beside a here-document that may be run: %s", (command) =>
     expect(asks(command)).toBe(true),
   );
 
