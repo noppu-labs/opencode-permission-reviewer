@@ -119,7 +119,10 @@ def send(host, path, body=None) -> None:
             json.load(response)  # read to the end, so a bad 200 still fails
 
 
-def open_session(host, directory=None):
+def open_session(host, directory=None, allowed=None):
+    permissions = [{"action": "shell", "resource": "*", "effect": "ask"}]
+    if allowed is not None:
+        permissions.append({"action": "shell", "resource": allowed, "effect": "allow"})
     session = request(
         host,
         "/api/session",
@@ -127,7 +130,7 @@ def open_session(host, directory=None):
             "title": "Compaction intent fixture",
             "location": {"directory": str(directory or host["project"])},
             "model": {"providerID": "fixture", "id": "driver"},
-            "permissions": [{"action": "shell", "resource": "*", "effect": "ask"}],
+            "permissions": permissions,
         },
     )
     return session["id"]
@@ -139,6 +142,12 @@ def settle(host, session_id):
 
 def prompt(host, session_id, text):
     send(host, f"/api/session/{session_id}/prompt", {"text": text})
+    settle(host, session_id)
+
+
+def notify(host, session_id, text):
+    """Synthetic input wakes the agent without a message of the user."""
+    send(host, f"/api/session/{session_id}/synthetic", {"text": text})
     settle(host, session_id)
 
 
@@ -222,7 +231,7 @@ def wait_for_stored_message(host, session_id, text):
     pytest.fail(f"The delivered message was not stored in the host database: {rows}")
 
 
-def wait_for_stored_compaction_end(host, session_id):
+def wait_for_stored_compaction_start(host, session_id):
     deadline = time.monotonic() + 20
     rows = []
     while time.monotonic() < deadline:
@@ -251,8 +260,12 @@ def wait_for_compaction_request(model_server, log="calls"):
     pytest.fail(f"No compaction request arrived: {[call.get('model') for call in model_server['calls']]}")
 
 
+def reviewer_calls(model_server):
+    return [call for call in model_server["calls"] if call.get("model") == "reviewer"]
+
+
 def last_reviewer_call(model_server):
-    calls = [call for call in model_server["calls"] if call.get("model") == "reviewer"]
+    calls = reviewer_calls(model_server)
     assert calls, [call.get("model") for call in model_server["calls"]]
     return calls[-1]
 
@@ -271,6 +284,22 @@ def reviewer_text(call):
 @pytest.mark.parametrize("host_version", V2_VERSIONS)
 def test_manual_compaction_keeps_user_messages(launch_host, activate_host, model_server, host_version):
     host = launch(launch_host, activate_host, host_version, model_server)
+    # The first message after a start.
+    session_id = open_session(host)
+    model_server["control"]["script"] = [
+        {"text": "I will fix it."},
+        PUSH,
+        {"text": "Pushed."},
+    ]
+    prompt(host, session_id, GOAL)
+    wait_for_stored_message(host, session_id, GOAL)
+    compact(host, session_id)
+    prompt(host, session_id, "go on")
+    text = reviewer_text(last_reviewer_call(model_server))
+    assert GOAL in text, text
+    assert "SUMMARY_CLAIM" not in text, text
+
+    model_server["calls"].clear()
     session_id = open_session(host)
     model_server["control"]["script"] = [
         {"text": "I will fix it."},
@@ -289,7 +318,7 @@ def test_manual_compaction_keeps_user_messages(launch_host, activate_host, model
 
 
 @pytest.mark.parametrize("host_version", V2_VERSIONS)
-def test_automatic_compaction_keeps_the_goal(launch_host, activate_host, model_server, host_version):
+def test_automatic_compaction_and_undone_approval(launch_host, activate_host, model_server, host_version):
     host = launch(launch_host, activate_host, host_version, model_server)
     session_id = open_session(host)
     model_server["control"]["script"] = [
@@ -303,9 +332,31 @@ def test_automatic_compaction_keeps_the_goal(launch_host, activate_host, model_s
     assert GOAL in text, text
     assert "SUMMARY_CLAIM" not in text, text
 
+    model_server["calls"].clear()
+    session_id = open_session(host)
+    model_server["control"]["script"] = [
+        {"text": "I will fix it."},
+        {"text": "Understood."},
+        PUSH,
+        {"text": "Pushed."},
+    ]
+    prompt(host, session_id, GOAL)
+    prompt(host, session_id, APPROVAL)
+    context = request(host, f"/api/session/{session_id}/context")
+    approval = next(message for message in context if message.get("type") == "user" and message.get("text") == APPROVAL)
+    request(host, f"/api/session/{session_id}/revert/stage", {"messageID": approval["id"], "files": False})
+    send(host, f"/api/session/{session_id}/revert/commit", {})
+    wait_for_message_gone(host, session_id, APPROVAL)
+    compact(host, session_id)
+    prompt(host, session_id, "go on")
+    text = reviewer_text(last_reviewer_call(model_server))
+    assert GOAL in text, text
+    assert APPROVAL not in text, text
+    assert "SUMMARY_CLAIM" not in text, text
+
 
 @pytest.mark.parametrize("host_version", BACKGROUND_VERSIONS)
-def test_message_sent_during_background_compaction_is_kept(launch_host, activate_host, model_server, host_version):
+def test_background_summary_keeps_user_messages(launch_host, activate_host, model_server, host_version):
     goal_tokens, limit_tokens, driver_context = BACKGROUND_TOKENS.get(host_version, DEFAULT_BACKGROUND_TOKENS)
     host = launch(
         launch_host, activate_host, host_version, model_server, background=True, driver_context=driver_context
@@ -335,14 +386,7 @@ def test_message_sent_during_background_compaction_is_kept(launch_host, activate
     assert LIMIT in text, text
     assert "SUMMARY_CLAIM" not in text, text
 
-
-@pytest.mark.parametrize("host_version", BACKGROUND_VERSIONS)
-def test_prepared_background_summary_keeps_user_messages(launch_host, activate_host, model_server, host_version):
-    """The host starts and ends such a compaction at almost the same time, so one run proves little."""
-    goal_tokens, limit_tokens, driver_context = BACKGROUND_TOKENS.get(host_version, DEFAULT_BACKGROUND_TOKENS)
-    host = launch(
-        launch_host, activate_host, host_version, model_server, background=True, driver_context=driver_context
-    )
+    # A summary that is ready starts and ends at almost the same time, so one run proves little.
     shown = []
     for _ in range(PREPARED_SUMMARY_RUNS):
         session_id = open_session(host)
@@ -376,7 +420,7 @@ def test_reviewer_prompts_are_not_stored(launch_host, activate_host, model_serve
     session_id = open_session(host)
     model_server["control"]["script"] = [PUSH, {"text": "Pushed."}]
     # The reviewer waits, so a stored prompt is seen even when its session is removed after the review.
-    model_server["control"]["delay"] = 1
+    model_server["control"]["delay"] = 0.5
     send(host, f"/api/session/{session_id}/prompt", {"text": GOAL})
     deadline = time.monotonic() + 30
     foreign = set()
@@ -394,77 +438,42 @@ def test_reviewer_prompts_are_not_stored(launch_host, activate_host, model_serve
 @pytest.mark.parametrize("host_version", V2_VERSIONS)
 def test_restart_keeps_user_messages(launch_host, activate_host, model_server, host_version):
     host = launch(launch_host, activate_host, host_version, model_server, profile="compaction-intent")
-    session_id = open_session(host)
-    model_server["control"]["script"] = [
-        {"text": "I will fix it."},
-        {"text": "Understood."},
-        PUSH,
-        {"text": "Pushed."},
-    ]
-    prompt(host, session_id, GOAL)
-    prompt(host, session_id, LIMIT)
-    compact(host, session_id)
-    wait_for_stored_compaction_end(host, session_id)
+    model_server["control"]["script"] = [{"text": "Understood."} for _ in range(4)]
+    compacted, uncompacted = open_session(host), open_session(host)
+    for session_id in (compacted, uncompacted):
+        prompt(host, session_id, GOAL)
+        prompt(host, session_id, LIMIT)
+        wait_for_stored_message(host, session_id, LIMIT)
+    compact(host, compacted)
+    wait_for_stored_compaction_start(host, compacted)
     host["stop"]()
-    host = launch(launch_host, activate_host, host_version, model_server, profile="compaction-intent")
-    wait_for_completed_compaction(host, session_id)
-    prompt(host, session_id, "go on")
-    text = reviewer_text(last_reviewer_call(model_server))
-    assert text.count(GOAL) == 1, text
-    assert text.count(LIMIT) == 1, text
-    assert "SUMMARY_CLAIM" not in text, text
+    host = launch(launch_host, activate_host, host_version, model_server, profile="compaction-intent", activate=False)
+    # The compaction is the first thing the plugin of this host hears of.
+    compact(host, uncompacted)
+    wait_for_completed_compaction(host, compacted)
+    for session_id in (uncompacted, compacted):
+        model_server["calls"].clear()
+        model_server["control"]["script"] = [PUSH, {"text": "Pushed."}]
+        prompt(host, session_id, "go on")
+        text = reviewer_text(last_reviewer_call(model_server))
+        assert text.count(GOAL) == 1, text
+        assert text.count(LIMIT) == 1, text
+        assert "SUMMARY_CLAIM" not in text, text
 
 
-@pytest.mark.parametrize("host_version", V2_VERSIONS)
-def test_undone_approval_is_gone(launch_host, activate_host, model_server, host_version):
-    host = launch(launch_host, activate_host, host_version, model_server)
-    session_id = open_session(host)
+@pytest.mark.parametrize("host_version", BACKGROUND_VERSIONS)
+def test_agent_going_on_after_restart_keeps_user_messages(launch_host, activate_host, model_server, host_version):
+    """No user message and no review comes between the restart and the prepared summary."""
+    goal_tokens, limit_tokens, driver_context = BACKGROUND_TOKENS.get(host_version, DEFAULT_BACKGROUND_TOKENS)
+    options = {"background": True, "driver_context": driver_context, "profile": "compaction-intent-alone"}
+    host = launch(launch_host, activate_host, host_version, model_server, **options)
+    session_id = open_session(host, allowed="echo *")
     model_server["control"]["script"] = [
         {"text": "I will fix it."},
         {"text": "Understood."},
-        PUSH,
-        {"text": "Pushed."},
-    ]
-    prompt(host, session_id, GOAL)
-    prompt(host, session_id, APPROVAL)
-    context = request(host, f"/api/session/{session_id}/context")
-    approval = next(message for message in context if message.get("type") == "user" and message.get("text") == APPROVAL)
-    request(host, f"/api/session/{session_id}/revert/stage", {"messageID": approval["id"], "files": False})
-    send(host, f"/api/session/{session_id}/revert/commit", {})
-    wait_for_message_gone(host, session_id, APPROVAL)
-    compact(host, session_id)
-    prompt(host, session_id, "go on")
-    text = reviewer_text(last_reviewer_call(model_server))
-    assert GOAL in text, text
-    assert APPROVAL not in text, text
-    assert "SUMMARY_CLAIM" not in text, text
-
-
-@pytest.mark.parametrize("host_version", V2_VERSIONS)
-def test_message_right_after_start_is_kept(launch_host, activate_host, model_server, host_version):
-    host = launch(launch_host, activate_host, host_version, model_server)
-    session_id = open_session(host)
-    model_server["control"]["script"] = [
-        {"text": "I will fix it."},
-        PUSH,
-        {"text": "Pushed."},
-    ]
-    prompt(host, session_id, GOAL)
-    wait_for_stored_message(host, session_id, GOAL)
-    compact(host, session_id)
-    prompt(host, session_id, "go on")
-    text = reviewer_text(last_reviewer_call(model_server))
-    assert GOAL in text, text
-    assert "SUMMARY_CLAIM" not in text, text
-
-
-@pytest.mark.parametrize("host_version", V2_VERSIONS)
-def test_compaction_first_after_restart_keeps_user_messages(launch_host, activate_host, model_server, host_version):
-    host = launch(launch_host, activate_host, host_version, model_server, profile="compaction-intent-restart")
-    session_id = open_session(host)
-    model_server["control"]["script"] = [
-        {"text": "I will fix it."},
-        {"text": "Understood."},
+        {"text": "The job is done. " + "x" * 400, "tokens": goal_tokens},
+        {"shell": "echo tests", "tokens": limit_tokens},
+        {"text": "Tests passed."},
         PUSH,
         {"text": "Pushed."},
     ]
@@ -472,15 +481,18 @@ def test_compaction_first_after_restart_keeps_user_messages(launch_host, activat
     prompt(host, session_id, LIMIT)
     wait_for_stored_message(host, session_id, LIMIT)
     host["stop"]()
-    host = launch(
-        launch_host, activate_host, host_version, model_server, profile="compaction-intent-restart", activate=False
-    )
-    compact(host, session_id)
+    # The plugin is active before the notification, so it hears that no user sent it.
+    host = launch(launch_host, activate_host, host_version, model_server, **options)
+    notify(host, session_id, "A background job finished.")
+    wait_for_compaction_request(model_server, "answered")
+    notify(host, session_id, "Another background job finished.")
+    wait_for_completed_compaction(host, session_id)
+    assert not reviewer_calls(model_server), model_server["calls"]
+    assert len(compaction_calls(model_server)) == 1, model_server["calls"]
     prompt(host, session_id, "go on")
     text = reviewer_text(last_reviewer_call(model_server))
     assert text.count(GOAL) == 1, text
     assert text.count(LIMIT) == 1, text
-    assert "SUMMARY_CLAIM" not in text, text
 
 
 @pytest.mark.parametrize("host_version", V2_VERSIONS)
