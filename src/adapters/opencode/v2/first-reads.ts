@@ -27,15 +27,15 @@ export class FirstReads {
 
   /** Whether the last read failed since the event was heard. A yes counts as
    *  the attempt. */
-  isRetryDue(sessionID: string, type: LogAction["type"]): boolean {
-    if (type === "other" || this.sessions.get(sessionID) !== "failed")
-      return false;
+  isRetryDue(sessionID: string): boolean {
+    if (this.sessions.get(sessionID) !== "failed") return false;
     this.sessions.set(sessionID, "tried");
     return true;
   }
 
+  /** Only an attempt can fail: a move or a deletion heard since then stands. */
   failed(sessionID: string): void {
-    if (this.sessions.get(sessionID) !== "deleted")
+    if (this.sessions.get(sessionID) === "tried")
       this.sessions.set(sessionID, "failed");
   }
 }

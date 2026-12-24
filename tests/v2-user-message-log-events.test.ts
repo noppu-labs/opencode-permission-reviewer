@@ -387,6 +387,54 @@ describe("the first read of a session", () => {
     expect(host.calls).toEqual(["session", "session"]);
   });
 
+  test("happens again after a move that was heard before the read failed", async () => {
+    const host = await withGoal();
+    const plugin = restarted(host);
+    const release = host.hold("get");
+    host.broken.add("get");
+    await host.publish("session.step.started");
+    await host.publish("session.execution.started");
+    await host.move(ELSEWHERE);
+    await host.move("/workspace");
+    release();
+    await Promise.resolve();
+    host.broken.clear();
+    await settled();
+    await host.sendSynthetic("n1");
+    await host.publish("session.execution.started");
+    await host.swap();
+    expect(await plugin.shown()).toEqual([WITHDRAWAL, GOAL]);
+  });
+
+  test("happens at an event after a review that could not read", async () => {
+    const host = await withGoal();
+    const plugin = restarted(host);
+    host.broken.add("get");
+    await plugin.shown();
+    host.broken.clear();
+    await host.publish("session.step.started");
+    await host.swap();
+    expect(await plugin.shown()).toEqual([WITHDRAWAL, GOAL]);
+  });
+
+  test("is repeated after a later read or append failed", async () => {
+    const host = await withGoal();
+    const plugin = restarted(host);
+    await host.publish("session.step.started");
+    host.broken.add("get");
+    await plugin.shown();
+    host.broken.clear();
+    await host.publish("session.execution.started");
+    await host.swap();
+    expect(await plugin.shown()).toEqual([WITHDRAWAL, GOAL]);
+    host.broken.add("set");
+    await host.send("m3", APPROVAL);
+    host.broken.clear();
+    await host.publish("session.execution.started");
+    await host.swap();
+    expect(await plugin.shown()).toEqual([WITHDRAWAL, GOAL, APPROVAL]);
+  });
+
   test("is not repeated for a deleted session by events from before", async () => {
     const host = await withGoal();
     restarted(host);
