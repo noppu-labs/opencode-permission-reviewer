@@ -21,7 +21,11 @@ function captureDecision(
   if (!pending?.attempt.active() || pending.closing || !pending.structured)
     throw new Error("Not an active structured reviewer session");
   const decision = parseDecision(input);
-  if (!decision) throw new Error("Invalid review decision");
+  if (!decision) {
+    // Older hosts do not report our own errors to execute.after.
+    if (pending.results.length === 0) pending.rejection = rejectionNote(input);
+    throw new Error("Invalid review decision");
+  }
   pending.results.push(decision);
   delete pending.rejection;
   if (pending.results.length > 1)
@@ -58,7 +62,7 @@ function isolateContext(
       content: pending.rejection
         ? [
             { type: "text", text: pending.prompt },
-            { type: "text", text: pending.rejection },
+            { type: "text", text: `\n${pending.rejection}` },
           ]
         : [{ type: "text", text: pending.prompt }],
     },

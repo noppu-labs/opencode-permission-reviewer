@@ -230,7 +230,7 @@ test("a rejected call is explained at the next step", async () => {
       role: "user",
       content: [
         { type: "text", text: prompt },
-        { type: "text", text: rejectedForConfidence },
+        { type: "text", text: `\n${rejectedForConfidence}` },
       ],
     },
   ]);
@@ -271,13 +271,13 @@ test("the explanation survives a new prompt", async () => {
   expect(content(first)).toHaveLength(2);
   expect(content(first)[1]).toEqual({
     type: "text",
-    text: rejectedForConfidence,
+    text: `\n${rejectedForConfidence}`,
   });
   expect(content(second)).toHaveLength(2);
   expect(content(second)[0]?.text).toContain("<approval_evidence>");
   expect(content(second)[1]).toEqual({
     type: "text",
-    text: rejectedForConfidence,
+    text: `\n${rejectedForConfidence}`,
   });
   expect(second.tools).toEqual({ [TOOL]: definition });
 });
@@ -312,6 +312,39 @@ test("a valid call removes the explanation", async () => {
   expect(after?.messages).toEqual([
     { role: "user", content: [{ type: "text", text: prompt }] },
   ]);
+});
+
+test("a decision that only the parser rejects is explained too", async () => {
+  const run = v2ReviewFixture();
+  const definition = { name: TOOL };
+  let content: Array<{ type: string; text: string }> = [];
+  duringPrompt(run, async (sessionID) => {
+    run.host.toolAfter({
+      sessionID,
+      tool: TOOL,
+      status: "error",
+      input: without("confidence"),
+    });
+    await expect(
+      run.host.tool.execute(
+        { ...decision("allow"), rationale: "    " },
+        { sessionID },
+      ),
+    ).rejects.toThrow("Invalid review decision");
+    const next = event(sessionID, { [TOOL]: definition, shell: {} });
+    run.host.context(next);
+    content = (
+      next.messages as [{ content: Array<{ type: string; text: string }> }]
+    )[0].content;
+    await run.host.tool.execute(decision("allow"), { sessionID });
+  });
+  expect((await run.review()).kind).toBe("allow");
+  expect(content).toHaveLength(2);
+  expect(content[1]).toEqual({
+    type: "text",
+    text: `\n${rejected("a field is missing or invalid")}`,
+  });
+  expect(content[1]?.text).not.toContain("confidence");
 });
 
 test("failed calls elsewhere are ignored", async () => {
@@ -350,6 +383,31 @@ test("failed calls elsewhere are ignored", async () => {
   });
   expect((await run.review()).kind).toBe("allow");
   expect(after?.messages).toEqual(initial?.messages);
+});
+
+test("a failed call in a text review adds no note", async () => {
+  const run = v2ReviewFixture({ outputFormat: "text" });
+  let clean: unknown;
+  let after: unknown;
+  duringPrompt(run, async (sessionID) => {
+    const initial = event(sessionID, { [TOOL]: {}, shell: {} });
+    run.host.context(initial);
+    clean = initial.messages;
+    run.host.toolAfter({
+      sessionID,
+      tool: TOOL,
+      status: "error",
+      input: without("confidence"),
+    });
+    const seen = event(sessionID, { [TOOL]: {}, shell: {} });
+    run.host.context(seen);
+    after = seen.messages;
+  });
+  run.stubs["session.context"] = returns(
+    answer({ type: "text", text: JSON.stringify(decision("allow")) }),
+  );
+  expect((await run.review()).kind).toBe("allow");
+  expect(after).toEqual(clean);
 });
 
 test("a closing review rejects its context, its tools and late decisions", async () => {
