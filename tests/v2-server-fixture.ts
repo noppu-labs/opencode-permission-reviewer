@@ -7,6 +7,10 @@ import { join } from "node:path";
 import type { OpenCodeClient, OpenCodeEvent } from "@opencode/client";
 import type { normalizeV2Permission } from "../src/adapters/opencode/v2/permission-codec.ts";
 import { setupWithServices } from "../src/adapters/opencode/v2/server.ts";
+import type {
+  Context,
+  ServerClock,
+} from "../src/adapters/opencode/v2/server-state.ts";
 import { DEFAULT_EMERGENCY_BRAKE } from "../src/kernel/emergency-brake-settings.ts";
 import type { HandoffInfo, OnHandoff } from "../src/kernel/review-handoff.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
@@ -22,6 +26,7 @@ import { hostEventStream } from "./v2-host-event-stream.ts";
 export type Input = Parameters<typeof normalizeV2Permission>[0] & {
   message?: string;
 };
+type HostPermission = Context["permission"];
 type ServerRpc = {
   identity(): Promise<string>;
   status(): Promise<Record<string, unknown>>;
@@ -72,6 +77,17 @@ export interface FixtureOptions {
   fail?: Error;
   /** Replaces the fixed default-settings source, so no test reads ~/.config. */
   brakeSettings?: BrakeSettingsSource;
+  /** The host's `permission.assert`, absent on hosts that do not have it. */
+  assert?: HostPermission["assert"];
+  /** The host's open permission requests, as `permission.list` gives them. */
+  list?: (input: { sessionID: string }) => Promise<unknown[]>;
+  reply?: HostPermission["reply"];
+  /** Replaces the timers of the brake's question. */
+  clock?: ServerClock;
+  /** Makes the plugin's session lookup fail. */
+  sessionError?: Error;
+  /** Sessions the fixture's backend owns as reviewer sessions. */
+  owns?: (sessionID: string) => boolean;
 }
 
 function signal(): { promise: Promise<void>; resolve: () => void } {
@@ -139,17 +155,23 @@ export async function fixture(
       },
     },
     permission: {
+      ...(options.assert === undefined ? {} : { assert: options.assert }),
+      list: options.list ?? (async (): Promise<unknown[]> => []),
+      reply: options.reply ?? (async (): Promise<void> => {}),
       hook: async (_name: string, callback: typeof evaluate) => {
         evaluate = callback;
         return registration();
       },
     },
     session: {
-      get: async ({ sessionID }: { sessionID: string }) => ({
-        id: sessionID,
-        location: { directory },
-        time: { created: 1 },
-      }),
+      get: async ({ sessionID }: { sessionID: string }) => {
+        if (options.sessionError) throw options.sessionError;
+        return {
+          id: sessionID,
+          location: { directory },
+          time: { created: 1 },
+        };
+      },
       context,
     },
     storage,
@@ -165,6 +187,7 @@ export async function fixture(
     },
   } as unknown as OpenCodeClient;
   const dispose = await setupWithServices(ctx, {
+    ...(options.clock === undefined ? {} : { clock: options.clock }),
     loadConfig: () =>
       config({
         audit: true,
@@ -184,7 +207,7 @@ export async function fixture(
       return client;
     },
     createBackend: () => ({
-      owns: () => false,
+      owns: options.owns ?? ((): boolean => false),
       waitForIdle: async () => {},
       dispose: options.backendDispose ?? (async () => {}),
       review: async (

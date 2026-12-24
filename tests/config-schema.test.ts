@@ -17,7 +17,12 @@ import { CONDITION_FLAG_KEYS } from "../src/modules/policy/config-rule-condition
 import { asObjectLike } from "../src/utils/is-record.ts";
 
 type Verdict = "ok" | "type" | "range";
-const TYPE_CODES = ["invalid_type", "invalid_value", "unrecognized_keys"];
+const TYPE_CODES = [
+  "invalid_type",
+  "invalid_value",
+  "invalid_union",
+  "unrecognized_keys",
+];
 
 /** `type` is what the settings check reports; `range` only marks an editor. */
 function verdict(options: unknown): Verdict {
@@ -220,6 +225,17 @@ describe("the schema and the resolver agree", () => {
     expect(verdict(at(path, 1e300))).toBe("range");
   });
 
+  test("accepts true, false and ask for an emergency brake rule", () => {
+    for (const value of [true, false, "ask"])
+      expect([
+        value,
+        verdict(at("emergencyBrake.rules.credentialExport", value)),
+      ]).toEqual([value, "ok"]);
+    expect(verdict(at("emergencyBrake.rules.credentialExport", "aks"))).toBe(
+      "type",
+    );
+  });
+
   test.each(CONTAINERS)("that %s must be an object", (path) => {
     for (const value of [...NOT_OBJECTS, ...TEXTS, []]) {
       expect([value, verdict(at(path, value))]).toEqual([value, "type"]);
@@ -360,6 +376,25 @@ describe("the published JSON Schema", () => {
     expect(JSON.stringify(properties.policyRules)).toContain(
       '"privilege-escalation"',
     );
+  });
+
+  test("offers true, false and ask for each brake rule", () => {
+    const rules = (
+      properties.emergencyBrake as {
+        properties: { rules: { properties: Record<string, unknown> } };
+      }
+    ).properties.rules.properties;
+    for (const rule of [
+      "systemDestruction",
+      "deviceDestruction",
+      "credentialExport",
+    ])
+      expect([rule, rules[rule]]).toEqual([
+        rule,
+        {
+          anyOf: [{ type: "boolean" }, { type: "string", const: "ask" }],
+        },
+      ]);
   });
 
   test("holds the System One provider fields its parser knows", () => {

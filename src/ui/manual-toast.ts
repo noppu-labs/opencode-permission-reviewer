@@ -8,6 +8,7 @@ export interface ManualToast {
   variant: "warning" | "error";
   title: string;
   message: string;
+  duration?: number;
 }
 
 const NO_TIME_LEAD = "No review time left for";
@@ -81,6 +82,13 @@ export function manualToast(
       return unavailable(status);
     case "budget-exhausted":
       return warning(noTimeLeft(status, reasoningReviewer));
+    case "brake-question":
+      return {
+        variant: "warning",
+        title: "Emergency brake: your decision",
+        message: status.reason ?? fallback,
+        duration: 30_000,
+      };
     default:
       return warning(status.reason ?? fallback);
   }

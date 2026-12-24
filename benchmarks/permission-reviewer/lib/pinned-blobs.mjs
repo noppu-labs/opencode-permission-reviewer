@@ -83,7 +83,7 @@ export const PINNED_BLOBS = {
   "src/modules/decision/escalation.ts":
     "e9a41ff84b4127a30e08d4582a57a4b2531c4dcd",
   "src/modules/review/services/review-engine.ts":
-    "d985b035bbb304bd7349b438f6c5f30c5ecaf97c",
+    "2a355d87c269fe3a7cd791d4815e80644a7ee2ba",
   "src/modules/review/services/review-result-gates.ts":
     "5684d5a04c7107ddf9f943689647a7c89712cf12",
   "src/modules/review/services/protected-config.ts":
@@ -161,13 +161,13 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-plain-reach.ts":
     "50f63818307c21f73474815e03d8ced1e1c06eaf",
   "src/modules/analysis/brake/emergency-brake.ts":
-    "cbd98de06f3cce8ac2071214071cee483b49f1c0",
+    "4911d1c1a4c0c40105e68032bc445c5a5c9ff35d",
   "src/modules/analysis/brake/brake-body-commands.ts":
     "13e05c5003872bb6d0d4bfa977592b7e88427983",
   "src/modules/analysis/brake/brake-heredoc-texts.ts":
     "9c43192669543149b893017e1b19d8f9f1169b26",
   "src/modules/analysis/brake/brake-readings.ts":
-    "15bca22c90e56e00b43ecb832631eac34adc11d3",
+    "e8037cfc673c4231d315c7c372a75810e1847a98",
   "src/modules/analysis/brake/brake-word-hashes.ts":
     "cb8f466f363f115cf3217d28df27f946e58028fe",
   "src/modules/analysis/brake/brake-logical-lines.ts":
@@ -183,7 +183,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/brake/brake-root-rm.ts":
     "94b5acccb5f35f72c9ab88a2718810c4694d97f4",
   "src/modules/analysis/brake/brake-find-root.ts":
-    "498bd12e916f37573a41db78ec2cd5c125235cef",
+    "c24c1a66c11a9f304f29fab77beb2730b5e8443c",
   "src/modules/analysis/brake/brake-find-exec.ts":
     "6cd05af2971222dff8b29adf815dc040e2aac921",
   "src/modules/analysis/brake/brake-block-device.ts":
@@ -199,9 +199,9 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/brake/brake-device-tools.ts":
     "d12742dc6f499fbf6097ac72f8e679ec7057e32f",
   "src/modules/analysis/brake/brake-network-export.ts":
-    "d45d903d14f9f762e6b91ce5eb4e214bdd873722",
+    "0d250cd4b59e30e84633c95ca6e8c4826a9977b0",
   "src/modules/analysis/brake/brake-transfer-options.ts":
-    "3749a9941324d54f24db298b4595de5556278f8c",
+    "45425720e12e995d83e2dab3a1f6db099619b9e7",
   "src/modules/analysis/walk/gnu-long-options.ts":
     "30c8898cdc53a467422f0e0341a466ffff6246a5",
   "src/modules/analysis/walk/gnu-long-option-tables.ts":
@@ -441,4 +441,20 @@ export const PINNED_BLOBS = {
     "3833cebce33df2a2a7e35bd6d972e701cedbbacf",
   "src/modules/analysis/capability/download-writes.ts":
     "a6a8ddebdfdedbf874ce23c2b3d22e1a9695b774",
+  "src/modules/analysis/brake/brake-detectors.ts":
+    "46f68058b292dd8b8f803a0cc34f50dc61c24555",
+  "src/modules/analysis/brake/brake-dot-or-brace-tables.ts":
+    "4b9df5b41c66b7ae8d65c62991788e92fb9f6989",
+  "src/modules/analysis/brake/brake-dot-or-brace.ts":
+    "6947c11aa6125cc9f583e9a278bd9bc01baf93db",
+  "src/modules/analysis/brake/brake-find-by-name.ts":
+    "32cfd3d14011081ad8339fd64b3a428dce135e23",
+  "src/modules/analysis/brake/brake-finding.ts":
+    "1c8f072f94b016bc475703ffb38b3e9d1c7a4af2",
+  "src/modules/analysis/brake/brake-key-upload.ts":
+    "325730011e7b5a248c787fcf1872c8f0f7f1024c",
+  "src/modules/analysis/brake/brake-private-key.ts":
+    "04ffa2eee4438bdae2cdec94b92cdb15d037e92a",
+  "src/modules/review/services/deterministic-results.ts":
+    "b17c59a482d8110cbef07c4ff1e91bf35554545e",
 };

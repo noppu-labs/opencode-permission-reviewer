@@ -65,7 +65,8 @@ skip = "bun.lock,*.lock,./node_modules,./dist,./coverage,benchmarks/permission-r
 # opeator: a deliberate invalid enum value under test in
 #   tests/trust-hardening/trust-rule-conditions.test.ts.
 # modle, whn: misspelled setting names in the tests and docs of the unknown-setting warning.
-ignore-words-list = "afterall,unparseable,truncat,opeator,intoto,modle,whn"
+# aks: a mistyped emergency brake rule value under test.
+ignore-words-list = "afterall,unparseable,truncat,opeator,intoto,modle,whn,aks"
 
 # Security lint (bandit, run by pre-commit with `-c pyproject.toml`). Each accepted finding is a
 # `# nosec <id> # <reason>` on its line.

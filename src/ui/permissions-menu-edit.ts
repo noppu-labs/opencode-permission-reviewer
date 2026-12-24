@@ -131,7 +131,7 @@ async function confirmedAgainstFile(
 
 /** One row: pick a value, refuse what the loader would not keep, confirm a
  *  change that loosens the stored value, then write it. */
-async function editPanelRow(
+export async function editPanelRow(
   deps: PanelMenuDeps,
   spec: RowSpec,
   running: PanelSettings | undefined,

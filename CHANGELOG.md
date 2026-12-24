@@ -7,8 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- An emergency brake rule can now be `"ask"`, besides `true` and `false`. The command waits and you
+  choose `Allow once` or `Reject`; there is no `Always`. The reason stands above the question, unless
+  several requests are open and the plugin cannot tell which one OpenCode shows, and a toast shows it
+  for 30 seconds. After 30 minutes without an answer the command is refused. Some
+  commands stay refused, such as `rm -rf /`, a fork bomb, or an upload of `~/.ssh/id_rsa` to a host
+  you did not list. The command is also refused when an enforced policy rule could deny it and the
+  policy could not be checked. Every rule stays on by default. `"ask"` needs OpenCode V2 2.4.4 or
+  later; elsewhere it counts as on, with a warning. `doctor` lists the rules on `ask`, and the audit
+  log marks these questions with `resolution: "brake-question"`. See
+  [Safety](docs/SAFETY.md#emergency-brake-settings).
+
+### Changed
+
+- Trusted hosts: `grep -r x .`, `jq .` or `git add .` in the same request, or a quoted JSON body such
+  as `-d '{"a":1,"b":2}'`, no longer by itself makes the brake refuse a `curl` or `wget` to a host
+  you listed. The command goes to policy and the reviewer. It is still refused when the request also
+  runs a shell, `sudo` or `xargs`, or has an unquoted `*`.
+- The `/permission-reviewer` menu on V2 offers `on`, `ask` and `off` for each brake rule where
+  OpenCode can ask, and has a new row, `Ask before config changes`, for
+  `protectedConfigEscalation`.
+
 ### Fixed
 
+- V2: a command the emergency brake refuses now stays refused when the plugin cannot look up the
+  session or connect to OpenCode. Before, such a failure put the command to you.
 - A reviewer decision that leaves out `version` now counts as version 2, on V1 and V2 and in both
   output formats; any other version is still rejected. Before, V1 structured output sent the request
   to you at once, and V2 and text mode asked the reviewer again. On V2, a valid structured answer

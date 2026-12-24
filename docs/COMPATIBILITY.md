@@ -51,6 +51,11 @@ V2 evaluates pending permissions through `permission.evaluate`. `shell` and `sub
 shared internal `bash` and `task` labels. Input that is already marked allow or deny is neither
 elevated nor reviewed.
 
+An `emergencyBrake` rule set to `"ask"` needs OpenCode V2 2.4.4 or later, where the plugin raises
+its own question with `Allow once` and `Reject`. On V1 and earlier V2 it counts as on and gives a
+config warning. An editor connected over ACP that approves everything by itself also approves the
+brake's question, without showing it to you.
+
 ## Platform notes
 
 Full enrichment assumes a Unix-like system (macOS or Linux). On Windows, SSH and Git enrichment

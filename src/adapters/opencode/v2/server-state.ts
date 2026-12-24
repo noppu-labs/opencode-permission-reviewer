@@ -19,15 +19,27 @@ import type { Logger } from "../../../utils/logger.ts";
 import type { V2ReviewBackend } from "./backend-factory.ts";
 import type { resolveV2Host } from "./connection.ts";
 import { V2AskDecisions } from "./event-codec.ts";
+import { canAskBrake } from "./server-brake-host.ts";
+import type { BrakeQuestion } from "./server-brake-registry.ts";
 import {
   createUserMessageLog,
   type UserMessageLog,
 } from "./user-message-log.ts";
 
 export type Context = Parameters<Plugin.Plugin["setup"]>[0];
+// biome-ignore lint/performance/noBarrelFile: re-exported with the server state it belongs to
+export { canAskBrake } from "./server-brake-host.ts";
+
 type Config = ReturnType<typeof loadResolvedConfig>;
 
+/** Runs `run` after `ms`; the returned function cancels it. */
+export interface ServerClock {
+  after(ms: number, run: () => void): () => void;
+}
+
 export interface ServerServices {
+  /** The timers of the brake's question; the runtime's own when absent. */
+  clock?: ServerClock;
   loadConfig: typeof loadResolvedConfig;
   connect: typeof resolveV2Host;
   createBackend(context: Context, config: Config): V2ReviewBackend;
@@ -54,6 +66,9 @@ export interface ReviewRun {
   actionSnapshot?: string;
   normalized?: NormalizedReviewRequest;
   envelope?: ReviewEnvelope;
+  /** The brake's question the review ended in; it resolves when the command
+   *  has its final effect. */
+  question?: Promise<void>;
 }
 
 export interface ServerState {
@@ -63,6 +78,8 @@ export interface ServerState {
   readonly config: Config;
   readonly systemOneReviewer: boolean;
   readonly brakeSettings: BrakeSettingsSource;
+  readonly canAskBrake: boolean;
+  readonly brakeQuestions: Map<string, BrakeQuestion>;
   readonly liveSettings: LiveSettingsSource;
   readonly generation: string;
   readonly identity: string;
@@ -111,6 +128,8 @@ export function createServerState(
     config,
     systemOneReviewer,
     brakeSettings: services.brakeSettings(),
+    canAskBrake: canAskBrake(ctx),
+    brakeQuestions: new Map(),
     liveSettings,
     generation,
     identity,

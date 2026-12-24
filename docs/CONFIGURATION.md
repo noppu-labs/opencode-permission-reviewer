@@ -268,9 +268,9 @@ missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
 
 ## Emergency brake
 
-The [emergency brake](HOW-IT-WORKS.md#2-emergency-brake) rejects a few command shapes before any
-policy or model sees them. The trusted `emergencyBrake` key decides how much of it you want. Put it
-in the global file `~/.config/opencode/permission-reviewer.jsonc`:
+By default, the [emergency brake](HOW-IT-WORKS.md#2-emergency-brake) rejects a few command shapes
+before any policy or model sees them. The trusted `emergencyBrake` key decides how much of it you
+want. Put it in the global file `~/.config/opencode/permission-reviewer.jsonc`:
 
 ```jsonc
 {
@@ -294,6 +294,24 @@ in the global file `~/.config/opencode/permission-reviewer.jsonc`:
 | `rules.credentialExport`  | `true`  | A network utility with credential material in its arguments                                         |
 | `trustedHosts`            | `[]`    | Hosts the credential-export rule lets a `curl` or `wget` reach; see [Trusted hosts](#trusted-hosts) |
 
+Each rule takes `true`, `"ask"` or `false`. `true` refuses the command and nobody can approve it;
+`"ask"` raises the plugin's own question with `Allow once` and `Reject` and no `Always`, and the
+command runs only after your yes to that question; `false` turns the rule off and sends the command
+to the reviewer. An editor connected over ACP may answer by itself; see
+[Compatibility](COMPATIBILITY.md#v2-permission-evaluation). The defaults keep every rule `true`. A
+value that is not `true`, `false` or `"ask"` counts as `true` and gives a
+[config warning](#config-warnings) at the next start; after a live edit there is no warning, as for
+other settings.
+
+`"ask"` needs OpenCode V2 2.4.4 or later. On V1 and earlier V2 it counts as `true` and gives a config
+warning; the file keeps `"ask"`, and on V2 the menu shows `on`. Some commands stay refused under
+`"ask"`, such as `rm -rf /`, a fork bomb, or an upload of `~/.ssh/id_rsa` to a host you did not list.
+An enforced policy `deny` or a preflight denial refuses before any question. If they cannot be
+checked, a command is refused when an enforced rule could deny it or when it pipes a file into `ssh`
+with `cat`, and asked about otherwise. In observe mode a policy `deny` does not
+stop the question. An unanswered question is refused after 30 minutes.
+[Safety](SAFETY.md#emergency-brake-settings) lists what is asked and what stays refused.
+
 Every field is optional. A missing or wrong-typed field takes its default and an unknown name has no
 effect, so a malformed `emergencyBrake` never loosens the brake. A wrong type and an unknown name
 each give a [config warning](#config-warnings). A global config file that cannot be parsed gives the
@@ -311,8 +329,9 @@ defaults too (everything on).
   restart. The settings listed under [Live reload](#live-reload-v2) apply at the next review; the
   rest of the config loads once at startup. V1 reads `emergencyBrake` at startup like every other
   setting.
-- **Where to see it.** `config print-effective` and `doctor` show the resolved value, and on V2
-  the `status` RPC reports the live one.
+- **Where to see it.** `config print-effective` and `doctor` show the resolved value; `doctor` also
+  lists the rules on `ask`. On V2 the `status` RPC reports the live value and whether the host can
+  ask (`brakeAsk`).
 - **Editing.** Edit the file by hand, or use [`/permission-reviewer`](TUI.md#permissions-menu-v2) on V2.
   The menu writes only the global file, keeps its comments and other keys, and says on saving
   whether a setting applies at the next review or when OpenCode restarts.
@@ -513,6 +532,11 @@ You get a warning when:
 - An `emergencyBrake.trustedHosts` entry in the global config is not a valid
   [host pattern](#trusted-hosts). The entry is ignored.
   The warning gives its position: `emergencyBrake.trustedHosts[0]` is the first entry.
+- An `emergencyBrake` rule is `"ask"` on a host that cannot ask (V1, or V2 before 2.4.4). The rule counts
+  as on. This warning is added after the config is loaded and is not written to stderr on either host:
+  it is in the TUI and the audit log and, on V2, in the `status` RPC, which
+  `doctor --endpoint <url> --json` shows. Plain `doctor` and `config print-effective` do not know the
+  host and leave it out.
 - `systemOneProvider` has no `modelIDs` (every model on the provider is then a System One model),
   its `apiKeyEnv` names the key variable of a built-in provider, or `model` is not a System One
   model on the provider (another provider, a model `modelIDs` leaves out, or one a built-in provider
@@ -684,9 +708,12 @@ before it receives new records. Each record (`schemaVersion: 3`) contains:
 - Optional `reviewerEscalatedFrom.trigger`, naming why a System One result went to the reasoning
   reviewer: `jev-escalate`, `jev-uncertain-allow`, `jev-gate`, `jev-invalid`, `jev-failure`, or
   `jev-uncertain-deny`.
-- Optional `resolution` on an escalation from the System One backend: `reviewer`,
-  `reasoning-escalated`, `reasoning-unavailable`, or `budget-exhausted`. It is kept when
-  `escalationMode: "deny"` turns the escalation into a deny.
+- Optional `resolution` on an escalation: `reviewer`, `reasoning-escalated`,
+  `reasoning-unavailable` or `budget-exhausted` from the System One backend, or `brake-question`
+  for a brake rule set to `"ask"`. It is kept when `escalationMode: "deny"` turns the escalation
+  into a deny. A brake question is recorded once, when it opens: outcome `escalate`, decision
+  source `emergency-brake`, application `human-pending`. Your answer is not recorded. Under
+  `escalationMode: "deny"` the record is a deny with application `evaluation-returned`.
 - Optional `configWarnings`, present only when the resolved config has warnings (see
   [Config warnings](#config-warnings)), bounded and redacted like other free text.
 - A bounded SSH summary.

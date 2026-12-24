@@ -18,6 +18,11 @@ const EXPRESSION_STARTS = new Set(["!", "("]);
 
 export interface FindCommand extends FindActions {
   paths: readonly ShellToken[];
+  /** The whole command, and the part of it from the first primary on. */
+  words: readonly ShellToken[];
+  expression: readonly ShellToken[];
+  /** Whether another find's exec action runs it. */
+  nested: boolean;
 }
 
 /** `nested`: this find runs in another find's exec action, so its exec
@@ -29,7 +34,13 @@ export function analyzeFind(
 ): FindCommand | undefined {
   if (commandName(command) !== "find") return undefined;
   const { paths, expression } = splitFind(command);
-  return { paths, ...analyzeFindExpression(expression, budget, nested) };
+  return {
+    paths,
+    words: command,
+    expression,
+    nested,
+    ...analyzeFindExpression(expression, budget, nested),
+  };
 }
 
 /**

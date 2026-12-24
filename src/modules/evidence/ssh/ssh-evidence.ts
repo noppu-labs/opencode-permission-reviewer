@@ -23,6 +23,7 @@ import {
 import {
   deterministicDenial,
   earlierSegments,
+  needsStdinFile,
   pipelineProducer,
   stdinEvidence,
 } from "./ssh-stdin-source.ts";
@@ -118,6 +119,23 @@ export async function enrichSshEvidence(
       ? {}
       : { preflightDenial: preflightDenials.join(" ") }),
   };
+}
+
+/** Whether the ssh evidence of `request` could hold a preflight denial. Reads
+ *  no file. A command that cannot be read counts as one that could. */
+export function mayGivePreflightDenial(request: PermissionRequest): boolean {
+  if (request.permission !== "bash") return false;
+  try {
+    const segments = startSegments(sourceCommand(request), {
+      directory: undefined,
+    });
+    return segments.some(
+      ({ tokens }, index) =>
+        sshInvocation(tokens) !== undefined && needsStdinFile(segments, index),
+    );
+  } catch {
+    return true;
+  }
 }
 
 function sshInvocation(tokens: string[]): SshInvocation | undefined {

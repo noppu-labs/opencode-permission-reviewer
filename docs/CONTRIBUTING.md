@@ -91,8 +91,8 @@ Your pull request should also meet these rules:
     `src/modules/policy/profile-templates.ts`.
   - The config trust boundary in `src/modules/config/services/`: `loader.ts`, `layer-read.ts`, `trust-boundary.ts`,
     the key lists in `trust-boundary-keys.ts`, `risk-policy-clamp.ts` and `trusted-degradation.ts`.
-  - The runtime enforcement path in `src/modules/review/services/`: `review-engine.ts` with `review-result-gates.ts`,
-    and `review-coordinator.ts` with the `review-pipeline.ts`, `review-disposition.ts`,
+  - The runtime enforcement path in `src/modules/review/services/`: `review-engine.ts` with `deterministic-results.ts`
+    and `review-result-gates.ts`, and `review-coordinator.ts` with the `review-pipeline.ts`, `review-disposition.ts`,
     `review-reply.ts`, `reply-events.ts` and `coordinator-state.ts` modules it delegates to.
 - The V1 adapter and isolated reply transport (`src/adapters/opencode/v1-adapter.ts`,
   `src/adapters/opencode/reply-transport.ts`) reach into OpenCode's authenticated SDK transport. Changes

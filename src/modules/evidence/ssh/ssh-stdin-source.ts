@@ -36,15 +36,38 @@ export function earlierSegments(
   return segments.slice(0, Math.max(0, producerIndex));
 }
 
+/** The file `producer` pipes into `segment`, when it is a plain `cat`. */
+function pipedFile(
+  segment: ShellCommandSegmentWithDirectory,
+  producer: ShellCommandSegmentWithDirectory | undefined,
+): string | undefined {
+  return (segment.preceding === "|" || segment.preceding === "|&") && producer
+    ? catSource(producer.tokens)
+    : undefined;
+}
+
+/** Whether `deterministicDenial` would look at a file for the ssh at
+ *  `segmentIndex`: it pipes in a file that no earlier command may create. */
+export function needsStdinFile(
+  segments: ShellCommandSegmentWithDirectory[],
+  segmentIndex: number,
+): boolean {
+  const segment = segments[segmentIndex];
+  const found = pipelineProducer(segments, segmentIndex);
+  return (
+    segment !== undefined &&
+    found !== undefined &&
+    pipedFile(segment, found.producer) !== undefined &&
+    !earlierSegments(segments, found.index).some(mayCreateFile)
+  );
+}
+
 export async function stdinEvidence(
   segment: ShellCommandSegmentWithDirectory,
   producer: ShellCommandSegmentWithDirectory | undefined,
   scope: EvidenceScope,
 ): Promise<FileEvidence | undefined> {
-  const stdinPath =
-    (segment.preceding === "|" || segment.preceding === "|&") && producer
-      ? catSource(producer.tokens)
-      : undefined;
+  const stdinPath = pipedFile(segment, producer);
   if (stdinPath === undefined) return undefined;
   if (
     producer !== undefined &&

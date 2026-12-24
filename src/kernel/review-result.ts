@@ -29,12 +29,14 @@ export interface EscalatedFrom {
   trigger?: HandoffTrigger;
 }
 
-/** How an escalation that left the System One backend was reached. */
+/** How an escalation from the System One backend, or a brake rule set to ask,
+ *  was reached. */
 export type ManualResolution =
   | "reviewer"
   | "reasoning-escalated"
   | "reasoning-unavailable"
-  | "budget-exhausted";
+  | "budget-exhausted"
+  | "brake-question";
 
 export interface ReviewExecutionResult {
   kind: "allow" | "deny" | "escalate";
@@ -61,8 +63,8 @@ export interface ReviewExecutionResult {
    * the request was already answered manually (`manual-superseded`).
    */
   escalationDisposition?: EscalationDisposition;
-  /** Set only by the System One backend, on escalations; kept when a
-   *  disposition turns one into a deny. */
+  /** Set by the System One backend on its escalations, and as `brake-question`
+   *  when a brake rule asks; kept when a disposition turns one into a deny. */
   resolution?: ManualResolution;
 }
 

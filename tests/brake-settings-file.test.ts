@@ -86,6 +86,30 @@ test("a rule edit keeps comments, trailing commas and unrelated keys", async () 
   });
 });
 
+test("a rule edit to ask keeps comments and reads back as ask", async () => {
+  writeFileSync(path, COMMENTED);
+  const result = await writeBrakeSettings(path, {
+    kind: "rule",
+    rule: "credentialExport",
+    value: "ask",
+  });
+  expect(result.ok).toBe(true);
+  if (!result.ok) return;
+  expect(result.settings.rules.credentialExport).toBe("ask");
+  const after = readFileSync(path, "utf8");
+  expect(after).toContain("// keep me");
+  expect(after).toContain("// the brake");
+  expect(after).toContain("/* inline */");
+  expect(parseJsoncStrict(after).emergencyBrake).toEqual({
+    enabled: true,
+    rules: { systemDestruction: true, credentialExport: "ask" },
+  });
+  expect(readBrakeSettingsFile(path)).toMatchObject({
+    status: "ok",
+    settings: { rules: { credentialExport: "ask" } },
+  });
+});
+
 test("an enabled edit changes only that value", async () => {
   writeFileSync(path, COMMENTED);
   await writeBrakeSettings(path, { kind: "enabled", value: false });

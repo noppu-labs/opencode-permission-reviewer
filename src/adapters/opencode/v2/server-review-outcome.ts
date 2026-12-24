@@ -32,31 +32,32 @@ function failureSafeDeny(
   };
 }
 
-function revalidated(
+/** Why the pending action is not the reviewed one any more; undefined while it
+ *  still is. */
+export function changedActionReason(
   state: Pick<ServerState, "tools">,
   run: ReviewRun,
-  result: ReviewExecutionResult,
-): ReviewExecutionResult {
+): string | undefined {
   try {
-    if (
-      run.actionSnapshot !== undefined &&
+    return run.actionSnapshot !== undefined &&
       snapshotAction(state, run.input) !== run.actionSnapshot
-    )
-      return failureSafeDeny(
-        "Pending action changed during its review",
-        result,
-      );
-    return result;
+      ? "Pending action changed during its review"
+      : undefined;
   } catch {
-    return failureSafeDeny("Pending action could not be revalidated", result);
+    return "Pending action could not be revalidated";
   }
 }
 
+export function isBrakeQuestion(result: ReviewExecutionResult): boolean {
+  return result.kind === "escalate" && result.resolution === "brake-question";
+}
+
+/** The brake's own question counts as a refusal until the user has said yes. */
 function hostEffect(
-  kind: ReviewExecutionResult["kind"],
+  result: ReviewExecutionResult,
 ): ReviewRun["input"]["effect"] {
-  if (kind === "allow") return "allow";
-  return kind === "deny" ? "deny" : "ask";
+  if (result.kind === "allow") return "allow";
+  return result.kind === "deny" || isBrakeQuestion(result) ? "deny" : "ask";
 }
 
 function finalPhase(
@@ -129,13 +130,16 @@ function queueReport(
     notify(server, () => audit(reviewAuditRecord(server, run, result, active)));
 }
 
-/** Applies the review's result to the hook's input and queues its report. */
+/** Applies the review's result to the hook's input and queues its report.
+ *  Returns the result it applied. */
 export function finishReview(
   server: ServerRuntime,
   run: ReviewRun,
   reviewed: ReviewExecutionResult,
-): void {
-  let result = revalidated(server, run, reviewed);
+): ReviewExecutionResult {
+  const changed = changedActionReason(server, run);
+  let result =
+    changed === undefined ? reviewed : failureSafeDeny(changed, reviewed);
   const active = !server.disposed && run.attempt.active(server.generation);
   if (!active)
     result = failureSafeDeny(
@@ -143,7 +147,7 @@ export function finishReview(
       result,
     );
   // The hook owns this evaluation; there is no published permission ID to reply to.
-  run.input.effect = hostEffect(result.kind);
+  run.input.effect = hostEffect(result);
   if (
     run.input.effect === "allow" &&
     run.envelope?.actionEvidenceComplete !== false
@@ -157,4 +161,5 @@ export function finishReview(
   // No awaited I/O between the terminal mutation and returning the hook.
   // Presentation and audit cannot extend the window for a stale approval.
   queueReport(server, run, result, active);
+  return result;
 }
