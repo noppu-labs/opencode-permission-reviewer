@@ -91,7 +91,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-reach.ts":
     "17490867bce001eb16e5ac05a13d6f8aee0b4b02",
   "src/modules/review/services/protected-config-text.ts":
-    "b40d2db83bb17688d92abee61aeff0b67e16d9e3",
+    "4a04644ed28bfb3d9b3ff12896bf7262af0072db",
   "src/modules/review/services/shell-path-words.ts":
     "f55100bc4274bc4e70fec8b29770ea12f05ce716",
   "src/modules/review/services/shell-pattern-segments.ts":
@@ -163,7 +163,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-bodies.ts":
     "ccbcce21c081f7371700a8ed06dd1d2bbc03ffab",
   "src/modules/review/services/protected-config-body-uses.ts":
-    "671675276bddc8c5cd6a3ccfb0ab637ed344ddf1",
+    "fb95793d3990d2481a5a747c97a6cc58fa028b9d",
   "src/modules/review/services/protected-config-folders.ts":
     "6f115a6b73c0a4b6df1873a0cf80aeca3e98253b",
   "src/modules/analysis/brake/emergency-brake.ts":
