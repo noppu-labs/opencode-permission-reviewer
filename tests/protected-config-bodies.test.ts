@@ -150,6 +150,7 @@ describe("a command beside a written file", () => {
     after("git rm --cached a.md"),
     after("rm -f a.md"),
     after("N=60 LEVEL=low python3 b.py"),
+    after("TRIAL=words CI=true bun b.ts"),
   ])("is known: %s", (command) => expect(asks(command)).toBe(false));
 
   test.each([
@@ -170,6 +171,10 @@ describe("a command beside a written file", () => {
     after("node --require ./a.ts x", "a.ts"),
     after("PATH=d bun a.ts", "a.ts"),
     after("ENV=a.ts bun a.ts", "a.ts"),
+    after("PATH=1 bun a.ts", "a.ts"),
+    after("AR=x python3 setup.py build"),
+    after("LDSHARED=x python3 setup.py build"),
+    after("N=1 AR=x python3 setup.py build"),
     after("PATH=d; cat a.md"),
     after("export PATH=d; cat a.md"),
     after("FLAG=1 mytool"),

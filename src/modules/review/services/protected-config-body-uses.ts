@@ -41,9 +41,10 @@ const PROJECT_COMMAND = new RegExp(
 const SED_EDIT =
   /^(?:(?:\d+|\$|\/(?:[^/\\\n]|\\[^\n])+\/)d|\d*s\/(?:[^/\\\n]|\\[^\n])+\/(?:[^/\\\n]|\\[^\n])*\/g?)$/;
 /** A variable of the project before a program. The names left out choose which
- *  program runs or where it finds its settings. */
+ *  program runs or where it finds its settings. Another may name a tool of a
+ *  build, so a word as its value needs a name known to be only a setting. */
 const PLAIN_SETTING =
-  /^(?!(?:PATH|ENV|SHELL|HOME|CC|CXX|LD|PAGER|EDITOR|BROWSER)=)[A-Z]+=[\w,-]*$/;
+  /^(?:(?!(?:PATH|ENV|SHELL|HOME|CC|CXX|LD|PAGER|EDITOR|BROWSER)=)[A-Z]+=(?:\d+|true|false)|(?:LEVEL|TRIAL)=\w+)$/;
 /** A group or a sign of zsh, whose parts cannot be compared one by one. */
 const UNCLEAR_PATTERN = /[{}^#(]|.~/;
 /** A word of `git commit` in which these signs are text: a message wholly in
