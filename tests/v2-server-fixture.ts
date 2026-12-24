@@ -61,6 +61,10 @@ export interface FixtureOptions {
   contextError?: Error;
   /** Replaces the messages of the session context. */
   context?: unknown[];
+  /** Replaces the plugin's own read of the session context. */
+  sessionContext?: () => Promise<unknown[]>;
+  /** The parent session of the fixture's session, when it is a child. */
+  parentID?: string;
   /** Replaces the plugin's own location; the temporary directory still holds the audit log. */
   location?: string;
   budget?: number;
@@ -170,9 +174,15 @@ export async function fixture(
           id: sessionID,
           location: { directory },
           time: { created: 1 },
+          ...(options.parentID === undefined
+            ? {}
+            : { parentID: options.parentID }),
         };
       },
-      context,
+      context: async (): Promise<unknown[]> => {
+        if (options.sessionContext) return options.sessionContext();
+        return context();
+      },
     },
     storage,
     event: { subscribe: events.subscribe },

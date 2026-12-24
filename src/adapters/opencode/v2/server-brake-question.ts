@@ -13,6 +13,7 @@ import {
   endQuestion,
   questionSubject,
 } from "./server-brake-registry.ts";
+import { hostShowsCommand } from "./server-brake-shown-call.ts";
 import { changedActionReason } from "./server-review-outcome.ts";
 import type { ReviewRun } from "./server-state.ts";
 import type { ServerRuntime } from "./server-status.ts";
@@ -22,6 +23,8 @@ export const BRAKE_QUESTION_MS = 30 * 60_000;
 const REPLY_WAIT_MS = 2000;
 const NOT_APPROVED =
   "This command was not approved. Do not try it in another form.";
+const REFUSED_BY_RULES =
+  "OpenCode's own permission rules refused the question about this command, so nobody was asked. Do not try it in another form.";
 const UNANSWERED =
   "Nobody answered the question about this command within 30 minutes.";
 
@@ -52,6 +55,7 @@ export function askBrakeQuestion(
     sessionID: input.sessionID,
     reason,
     subject: questionSubject({ ...input, resources: [command] }),
+    seen: false,
     state: "open",
     approved: false,
     returned: false,
@@ -75,7 +79,7 @@ async function settle(
       closeBrakeQuestion(server, question, UNANSWERED),
     ),
   ];
-  raise(server, input, command, question.id).then(
+  raiseQuestion(server, run, question, command).then(
     () => {
       question.returned = true;
       if (question.approved) endQuestion(server, question, { approved: true });
@@ -93,7 +97,7 @@ async function settle(
       question.returned = true;
       endQuestion(server, question, {
         approved: false,
-        message: rejectionMessage(error),
+        message: rejectionMessage(question, error),
       });
     },
   );
@@ -110,29 +114,75 @@ async function settle(
   input.effect = "allow";
 }
 
-/** The host's prompt shows the request's own command: the terminal takes it from
- *  the resources, an editor over ACP from the metadata. The message ID ties the
- *  question to its step, whose open requests the host closes together on a no;
- *  the call ID is the question's own. Async, so that a host that throws at once
+/** Asks with the whole command first. The host checks its own rules against each
+ *  resource and may refuse the whole although it asks about the parts; the
+ *  second form then has the parts of the request. */
+async function raiseQuestion(
+  server: ServerRuntime,
+  run: ReviewRun,
+  question: BrakeQuestion,
+  command: string,
+): Promise<void> {
+  const { input } = run;
+  try {
+    await raise(server, input, command, question.id, [command], question.id);
+    return;
+  } catch (error) {
+    if (!refusedByHostRules(question, error)) throw error;
+    if (!(await hostShowsCommand(server, input, command))) throw error;
+    const { source } = input;
+    if (
+      source === undefined ||
+      question.state !== "open" ||
+      server.disposed ||
+      changedActionReason(server, run) !== undefined
+    )
+      throw error;
+    question.subject = questionSubject(input);
+    await raise(
+      server,
+      input,
+      command,
+      question.id,
+      [...input.resources],
+      source.id,
+    );
+  }
+}
+
+function refusedByHostRules(question: BrakeQuestion, error: unknown): boolean {
+  if (question.seen) return false;
+  const blocked = (value: unknown): boolean =>
+    isRecord(value) && value._tag === "Permission.BlockedError";
+  return blocked(error) || (isRecord(error) && blocked(error.error));
+}
+
+/** The terminal shows the command of the tool call that `callID` names, and the
+ *  resources when there is none; an editor over ACP without that call shows the
+ *  metadata. The message ID ties the question to its step, whose open requests
+ *  the host closes together on a no. Async, so that a host that throws at once
  *  rejects like any other. */
 async function raise(
   server: ServerRuntime,
   { sessionID, agent, action, source }: PermissionEvaluation,
   command: string,
   brakeQuestion: string,
+  resources: readonly string[],
+  callID: string,
 ): Promise<void> {
   await server.ctx.permission.assert({
     sessionID,
     ...(agent === undefined ? {} : { agent }),
     action,
-    resources: [command],
+    resources: [...resources],
     metadata: { required: true, brakeQuestion, command },
-    ...(source?.messageID ? { source: { ...source, id: brakeQuestion } } : {}),
+    ...(source?.messageID ? { source: { ...source, id: callID } } : {}),
   });
 }
 
 /** The refusal the agent reads, with the text that came with the user's no. */
-function rejectionMessage(error: unknown): string {
+function rejectionMessage(question: BrakeQuestion, error: unknown): string {
+  if (refusedByHostRules(question, error)) return REFUSED_BY_RULES;
   const text =
     isRecord(error) && typeof error.message === "string"
       ? error.message.trim()

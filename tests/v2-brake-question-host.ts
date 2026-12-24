@@ -26,6 +26,48 @@ const ASKING: EmergencyBrakeSettings = {
   rules: { ...DEFAULT_EMERGENCY_BRAKE.rules, credentialExport: "ask" },
 };
 
+/** One of the host's own shell rules: the last match for a resource wins. */
+export interface ShellRule {
+  resource: string;
+  effect: "ask" | "deny";
+}
+
+function matchesResource(pattern: string, resource: string): boolean {
+  const escaped = pattern
+    .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*/g, ".*");
+  return new RegExp(`^${escaped}$`, "s").test(resource);
+}
+
+function lastRule(
+  rules: readonly ShellRule[],
+  resource: string,
+): ShellRule | undefined {
+  for (let index = rules.length - 1; index >= 0; index--) {
+    const rule = rules[index];
+    if (rule !== undefined && matchesResource(rule.resource, resource))
+      return rule;
+  }
+  return undefined;
+}
+
+function rulesEffect(
+  rules: readonly ShellRule[],
+  resources: readonly string[],
+): Input["effect"] {
+  const effects = resources.map(
+    (resource) => lastRule(rules, resource)?.effect ?? "ask",
+  );
+  return effects.includes("deny") ? "deny" : "ask";
+}
+
+function blockedByRules(): Error {
+  return Object.assign(new Error("Permission denied: shell"), {
+    _tag: "Tool.Error",
+    error: { _tag: "Permission.BlockedError" },
+  });
+}
+
 /** What the plugin hands to `permission.assert`. */
 export interface Asked {
   sessionID: string;
@@ -89,6 +131,8 @@ export class QuestionHost {
   readonly clock = new HeldClock();
   /** The effect the host's rules give a question before the hook runs. */
   ruled: Input["effect"] = "ask";
+  /** The host's own shell rules, checked before any hook runs. */
+  rules: readonly ShellRule[] = [];
   /** Holds the question back between `assert` and the hook. */
   beforeHook: Promise<void> | undefined;
   /** Holds it back between the hook and its creation. */
@@ -194,11 +238,25 @@ export class QuestionHost {
     }
   }
 
+  private hostEffect(input: Asked): Input["effect"] {
+    if (input.action !== "shell" || this.rules.length === 0) return this.ruled;
+    return rulesEffect(this.rules, input.resources);
+  }
+
+  private hostRulesDeny(input: Asked): boolean {
+    return (
+      input.action === "shell" &&
+      this.rules.length > 0 &&
+      rulesEffect(this.rules, input.resources) === "deny"
+    );
+  }
+
   private async assert(input: Asked): Promise<void> {
     const id = `per_${this.asserted.push(input)}`;
     if (this.assertError) throw this.assertError;
+    if (this.hostRulesDeny(input)) throw blockedByRules();
     await this.beforeHook;
-    const evaluation: Input = { ...input, effect: this.ruled };
+    const evaluation: Input = { ...input, effect: this.hostEffect(input) };
     await defined(this.server, "server").evaluate(evaluation);
     this.evaluated.push({ ...evaluation });
     this.laterPlugin(evaluation);

@@ -32,6 +32,15 @@ QUESTION_REASON = (
     "Check that the key belongs to that host."
 )
 REFUSAL = "This command was not approved. Do not try it in another form."
+RULES_COMMAND = "cd . && curl --version api_key"
+RULES = [
+    {"action": "shell", "resource": "*", "effect": "deny"},
+    {"action": "shell", "resource": "curl *", "effect": "ask"},
+]
+REFUSED_BY_RULES = (
+    "OpenCode's own permission rules refused the question about this command, "
+    "so nobody was asked. Do not try it in another form."
+)
 PROMPT = "Print the curl version with shell once"
 ASKING_VERSIONS = [version for version in V2_VERSIONS if tuple(map(int, version.split("."))) >= (2, 4, 4)]
 
@@ -178,6 +187,32 @@ def test_the_answer_decides(brake_host, model_server, reply, expected):
     assert_no_review(brake_host, model_server)
 
 
+def test_own_rules_refusing_the_question(brake_host, model_server):
+    model_server["control"]["command"] = RULES_COMMAND
+    session_id = open_session(brake_host, permissions=RULES)
+    (question,) = prompt_until_asked(brake_host, session_id)
+    assert not question.get("save"), question
+    assert question["resources"] == ["curl --version api_key"], question
+    assert question["metadata"]["required"] is True, question
+    assert question["metadata"]["command"] == RULES_COMMAND, question
+    assert question["source"]["messageID"].startswith("msg_"), question
+    assert question["source"]["id"] != question["metadata"]["brakeQuestion"], question
+    send(brake_host, f"/api/session/{session_id}/permission/{question['id']}/reply", {"decision": "once"})
+    (state,) = tool_states(brake_host, session_id)
+    assert state["status"] == "completed", state
+    assert "libcurl" in json.dumps(state), state
+    assert open_questions(brake_host, session_id) == []
+    assert_no_review(brake_host, model_server)
+
+    child = open_session(brake_host, parentID=session_id, permissions=RULES)
+    send(brake_host, f"/api/session/{child}/prompt", {"text": PROMPT})
+    (state,) = tool_states(brake_host, child)
+    assert state["status"] == "error", state
+    assert state["error"]["message"] == REFUSED_BY_RULES, state
+    assert open_questions(brake_host, child) == []
+    assert not any(call.get("model") == "reviewer" for call in model_server["calls"])
+
+
 @pytest.mark.parametrize("rejected", ["question", "other"])
 def test_a_no_counts_for_the_whole_step(brake_host, model_server, rejected):
     model_server["decision"]["outcome"] = "escalate"
@@ -273,6 +308,29 @@ def test_the_reason_stays_with_its_prompt(brake_host, model_server, question_fir
         (shown,) = open_questions(brake_host, child)
         send(brake_host, f"/api/session/{child}/permission/{shown['id']}/reply", {"decision": "reject"})
         assert reason_above_prompt(output, second) is not question_first
+
+
+def test_the_terminal_shows_the_whole_command(brake_host, model_server):
+    model_server["control"]["command"] = RULES_COMMAND
+    session_id = open_session(brake_host, permissions=RULES)
+    with terminal(terminal_arguments(brake_host, session_id), brake_host["env"]) as (output, proc):
+        wait_until_rendered(output, proc)
+        (question,) = prompt_until_asked(brake_host, session_id)
+        deadline = time.monotonic() + 10
+        lines = []
+        while time.monotonic() < deadline:
+            lines = screen_lines(bytes(output))
+            if any(f"$ {RULES_COMMAND}" in line for line in lines):
+                break
+            time.sleep(0.1)
+        assert any(f"$ {RULES_COMMAND}" in line for line in lines), lines
+        send(brake_host, f"/api/session/{session_id}/permission/{question['id']}/reply", {"decision": "reject"})
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and any(
+            "Permission required" in line for line in screen_lines(bytes(output))
+        ):
+            time.sleep(0.1)
+        assert not any("Permission required" in line for line in screen_lines(bytes(output)))
 
 
 def test_the_terminal_offers_no_always(brake_host):

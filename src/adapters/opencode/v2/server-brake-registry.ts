@@ -13,7 +13,9 @@ export interface BrakeQuestion {
   readonly sessionID: string;
   readonly reason: string;
   /** What it asks about. Another request can carry its ID, but not this too. */
-  readonly subject: string;
+  subject: string;
+  /** Whether the permission hook has seen it; the host's own rules can refuse it before. */
+  seen: boolean;
   state: "open" | "closed";
   /** The host's ID for it, once the host has told. */
   requestID?: string;
@@ -76,6 +78,7 @@ export function settleOwnQuestion(
   const question =
     typeof id === "string" ? server.brakeQuestions.get(id) : undefined;
   if (question === undefined) return false;
+  question.seen = true;
   if (question.state === "closed" || server.disposed) {
     input.effect = "deny";
     input.message = CLOSED_MESSAGE;
