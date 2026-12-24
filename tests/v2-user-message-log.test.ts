@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { UserMessageLog } from "../src/adapters/opencode/v2/user-message-log.ts";
 import {
   APPROVAL,
   approval,
@@ -294,10 +295,51 @@ test("late events do not bring back what a newer context left behind", async () 
   const log = start();
   await log.sync(info(), context(compactedAt(50), user("m3", "go on", 60)));
   sent(log, "m1", APPROVAL, 10);
-  expect(await texts(log)).toEqual(["go on"]);
+  expect(await texts(log)).toEqual([]);
   sent(log, "m2", WITHDRAWAL, 20);
-  expect(await texts(log)).toEqual(["go on"]);
+  expect(await texts(log)).toEqual([]);
   expect(storage.data.size).toBe(2);
+  await log.sync(
+    info(),
+    context(compactedAt(50), user("m3", "go on", 60), assistant(61)),
+  );
+  expect(await texts(log)).toEqual(["go on"]);
+});
+
+/** m1 is synced, the clock is set back, and m2 withdraws what m1 allowed. */
+async function withdrawnAfterClockChange(): Promise<UserMessageLog> {
+  const log = host().start();
+  const before = [user("m1", APPROVAL, 900), assistant(1000)];
+  sent(log, "m1", APPROVAL, 900);
+  await log.sync(info(), context(...before));
+  sent(log, "m2", WITHDRAWAL, 940);
+  await log.sync(
+    info(),
+    context(...before, user("m2", WITHDRAWAL, 940), assistant(945)),
+  );
+  return log;
+}
+
+test("a withdrawal sent after the clock was set back hides the approval", async () => {
+  expect(await texts(await withdrawnAfterClockChange())).toEqual([]);
+});
+
+test("a compaction after the clock was set back does not cover the approval", async () => {
+  const log = await withdrawnAfterClockChange();
+  log.observe(ended(1101));
+  await log.sync(
+    info(),
+    context(compactedAt(1100), user("m3", "go on", 1110), assistant(1120)),
+  );
+  expect(await texts(log)).toEqual(["go on"]);
+});
+
+test("an undo dated before its message clears the session", async () => {
+  const log = host().start();
+  sent(log, "m1", "goal", 900);
+  sent(log, "m2", APPROVAL, 1000);
+  log.observe(undone("m2", 940));
+  expect(await texts(log)).toEqual([]);
 });
 
 test("a context read before an undo does not start the log", async () => {
@@ -333,7 +375,7 @@ test("a compaction that starts as another ends is not covered by it", async () =
   );
   expect(await texts(log)).toEqual(["go on"]);
   log.observe(delivered("m2", 6));
-  expect(await texts(log)).toEqual(["go on"]);
+  expect(await texts(log)).toEqual([]);
 });
 
 test("after a restart, a compaction that started as another ended is not covered", async () => {

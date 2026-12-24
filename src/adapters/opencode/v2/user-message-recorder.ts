@@ -119,9 +119,11 @@ export class UserMessageRecorder {
     if (watch.ignored.delete(inboxID)) return;
     const entry = await this.store.entry(sessionID, inboxID);
     if (!entry) return watch.lose(created);
-    // A newer context was synced already, and did not show the message.
-    if (!entry.delivered && created < watch.since)
+    // Either a newer context left the message behind, or the clock was set back.
+    if (!entry.delivered && created < watch.since) {
+      watch.lose(created);
       return this.store.remove(sessionID, [entry]);
+    }
     // The host dates and orders a message by its delivery.
     await this.store.put(sessionID, [{ ...entry, created, delivered: true }]);
     watch.live.add(inboxID);
@@ -144,7 +146,11 @@ export class UserMessageRecorder {
     watch.outdate(event.created);
     const entries = await this.store.entries(event.sessionID);
     const target = entries.find((entry) => entry.id === event.to);
-    if (!target?.delivered || isAmbiguous(entries, target, event.created))
+    if (
+      !target?.delivered ||
+      event.created < target.created ||
+      isAmbiguous(entries, target, event.created)
+    )
       return this.store.clear(event.sessionID);
     await this.store.remove(
       event.sessionID,
