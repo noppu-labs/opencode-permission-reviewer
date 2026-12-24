@@ -25,7 +25,7 @@ const NOT_APPROVED =
   "This command was not approved. Do not try it in another form.";
 const REFUSED_BY_RULES =
   "OpenCode's own permission rules refused the question about this command, so nobody was asked. Do not try it in another form.";
-const PARTIAL_COMMAND =
+export const PARTIAL_COMMAND =
   "OpenCode gave only parts of this command, so more may run than is shown.";
 const UNANSWERED =
   "Nobody answered the question about this command within 30 minutes.";
@@ -54,10 +54,7 @@ export function askBrakeQuestion(
   const question: BrakeQuestion = {
     id: randomUUID(),
     sessionID: input.sessionID,
-    reason:
-      run.normalized?.actionEvidenceComplete === true
-        ? reason
-        : `${PARTIAL_COMMAND} ${reason}`,
+    reason,
     subject: questionSubject({ ...input, resources: [command] }),
     seen: false,
     state: "open",

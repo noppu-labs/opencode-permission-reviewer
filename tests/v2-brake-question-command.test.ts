@@ -1,6 +1,7 @@
 // What the question sends the host: the command the brake judged, whichever tool
 // asked for it, and the message of the request, which ties it to its step.
 import { describe, expect, test } from "bun:test";
+import type { ReviewUiStatus } from "../src/modules/status/models/ui-protocol.ts";
 import { until } from "./poll-until.ts";
 import {
   type Asked,
@@ -22,10 +23,20 @@ const PARTIAL =
 async function asking(): Promise<{
   host: QuestionHost;
   harness: ServerFixture;
+  statuses: ReviewUiStatus[];
 }> {
+  const statuses: ReviewUiStatus[] = [];
   const host = new QuestionHost();
-  const harness = host.attach(await start(host.options()));
-  return { host, harness };
+  const harness = host.attach(
+    await start(
+      host.options({
+        emit: async (_name: string, payload: unknown): Promise<void> => {
+          statuses.push((payload as { status: ReviewUiStatus }).status);
+        },
+      }),
+    ),
+  );
+  return { host, harness, statuses };
 }
 
 function reply(
@@ -45,8 +56,9 @@ describe("the command the question shows", () => {
     effect: Input["effect"];
     reason: string | undefined;
     records: Record<string, unknown>[];
+    statuses: ReviewUiStatus[];
   }> {
-    const { host, harness } = await asking();
+    const { host, harness, statuses } = await asking();
     harness.tool("execute.before", {
       sessionID: "ses_main",
       messageID: "msg_tool",
@@ -63,11 +75,16 @@ describe("the command the question shows", () => {
       records = await harness.records().catch(() => []);
       return records.length > 0;
     }, "the audit record");
+    await until(
+      () => statuses.some(({ phase }) => phase !== "reviewing"),
+      "the final status",
+    );
     return {
       asked: host.asserted[0],
       effect: evaluation.effect,
       reason: host.evaluated[0]?.message,
       records,
+      statuses,
     };
   }
 
@@ -118,7 +135,74 @@ describe("the command the question shows", () => {
     });
     expect(effect).toBe("allow");
     expect(reason).toBe(partial ? `${PARTIAL} ${REASON}` : REASON);
-    expect(records[0]?.reason).toBe(REASON);
+    expect(records[0]?.reason).toBe(partial ? `${PARTIAL} ${REASON}` : REASON);
+  });
+
+  test.each<[string, unknown, Partial<Input>, string]>([
+    [
+      "the command of the tool call",
+      { command: COMMAND },
+      { resources: PIECES },
+      REASON,
+    ],
+    [
+      "the resources of a call from a script",
+      { code: "await tools.shell({})" },
+      { resources: [COMMAND, "jq ."] },
+      `${PARTIAL} ${REASON}`,
+    ],
+  ])(
+    "the published status for %s carries the reason",
+    async (_name, toolInput, request, reason) => {
+      const { statuses } = await askAndAllow(toolInput, request);
+      expect(statuses.at(-1)).toMatchObject({ phase: "manual", reason });
+    },
+  );
+
+  test("a question that finishReview turns into a refusal keeps its text", async () => {
+    const statuses: ReviewUiStatus[] = [];
+    const host = new QuestionHost();
+    let input: Input | undefined;
+    const harness = host.attach(
+      await start(
+        host.options({
+          emit: async (_name: string, payload: unknown): Promise<void> => {
+            const status = (payload as { status: ReviewUiStatus }).status;
+            statuses.push(status);
+            if (status.phase === "reviewing" && input !== undefined)
+              Reflect.set(input, "resources", ["printf safe"]);
+          },
+        }),
+      ),
+    );
+    harness.tool("execute.before", {
+      sessionID: "ses_main",
+      messageID: "msg_tool",
+      id: "call_1",
+      input: { code: "await tools.shell({})" },
+    });
+    const { metadata: _, ...request } = keyRequest();
+    input = { ...request, resources: [COMMAND, "jq ."] };
+    await harness.evaluate(input);
+    expect(input).toMatchObject({
+      effect: "deny",
+      message: "Pending action changed during its review",
+    });
+    expect(host.asserted).toEqual([]);
+    await until(
+      () => statuses.some(({ phase }) => phase === "denied"),
+      "the refusal status",
+    );
+    expect(statuses.at(-1)).toMatchObject({
+      phase: "denied",
+      reason: "Pending action changed during its review",
+    });
+    let records: Record<string, unknown>[] = [];
+    await until(async () => {
+      records = await harness.records().catch(() => []);
+      return records.length > 0;
+    }, "the audit record");
+    expect(records[0]?.reason).toBe("Pending action changed during its review");
   });
 
   test("a request without a source gets a question without one", async () => {

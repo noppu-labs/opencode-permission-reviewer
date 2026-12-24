@@ -25,7 +25,7 @@ import {
 } from "../../../modules/review/services/review-engine.ts";
 import { createServerUiStatus } from "../../../modules/status/services/ui-action-segments.ts";
 import { normalizeV2Permission } from "./permission-codec.ts";
-import { askBrakeQuestion } from "./server-brake-question.ts";
+import { askBrakeQuestion, PARTIAL_COMMAND } from "./server-brake-question.ts";
 import { exactToolInput, snapshotAction } from "./server-events.ts";
 import {
   finishReview,
@@ -193,6 +193,9 @@ export async function runReview(
   } catch (error) {
     result = settleFailedReview(server, run, finding, run.setupError ?? error);
   }
+  const partial = run.normalized?.actionEvidenceComplete !== true;
+  if (isBrakeQuestion(result) && partial)
+    result = { ...result, reason: `${PARTIAL_COMMAND} ${result.reason}` };
   const applied = finishReview(server, run, result);
   if (isBrakeQuestion(applied))
     run.question = askBrakeQuestion(server, run, applied.reason);
