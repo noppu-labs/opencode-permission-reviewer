@@ -80,6 +80,12 @@ test.each([
     note: rejected("rationale is missing or invalid"),
   },
   {
+    name: "a script analysis only the parser finds too long",
+    input: { ...decision("allow"), script_analysis: "😀".repeat(1000) },
+    note: rejected("a field is missing or invalid"),
+    absent: ["rationale", "😀"],
+  },
+  {
     name: "a non-object input",
     input: "text",
     note: rejected("a field is missing or invalid"),

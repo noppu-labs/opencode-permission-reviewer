@@ -36,8 +36,12 @@ export const resultSchema = z
  *  into the reviewer's next prompt. */
 function rejectionReasons(input: unknown): string[] {
   const parsed = resultSchema.safeParse(input);
-  // `parseDecision` is stricter only in trimming the rationale first.
-  if (parsed.success) return ["rationale is missing or invalid"];
+  // `parseDecision` trims the rationale first. It also counts UTF-16 units where
+  // zod counts code points, so a text with many emoji can be too long only there.
+  if (parsed.success)
+    return parsed.data.rationale.trim().length < 3
+      ? ["rationale is missing or invalid"]
+      : [];
   const found = new Set(parsed.error.issues.map((issue) => issue.path[0]));
   const unknown = parsed.error.issues.some(
     (issue) => issue.code === "unrecognized_keys",
