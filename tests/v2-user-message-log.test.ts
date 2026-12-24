@@ -334,6 +334,30 @@ test("a compaction after the clock was set back does not cover the approval", as
   expect(await texts(log)).toEqual(["go on"]);
 });
 
+test("a clock set back before the first sync does not keep the approval alone", async () => {
+  const log = host().start();
+  sent(log, "m1", APPROVAL, 1000);
+  sent(log, "m2", WITHDRAWAL, 940);
+  expect(await texts(log)).toEqual([]);
+  log.observe(ended(951));
+  await log.sync(
+    info(),
+    context(compactedAt(950), user("m3", "go on", 960), assistant(965)),
+  );
+  expect(await texts(log)).toEqual(["go on"]);
+});
+
+test("late events for messages a context already showed cost nothing", async () => {
+  const log = host().start();
+  await log.sync(info(), context(approval, withdrawal, assistant(21)));
+  sent(log, "m1", APPROVAL, 10);
+  expect(await texts(log)).toEqual([APPROVAL, WITHDRAWAL]);
+  sent(log, "m2", WITHDRAWAL, 20);
+  log.observe(ended(31));
+  await log.sync(info(), context(compactedAt(30), assistant(40)));
+  expect(await texts(log)).toEqual([APPROVAL, WITHDRAWAL]);
+});
+
 test("an undo dated before its message clears the session", async () => {
   const log = host().start();
   sent(log, "m1", "goal", 900);

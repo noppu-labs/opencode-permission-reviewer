@@ -117,10 +117,15 @@ export class UserMessageRecorder {
   ): Promise<void> {
     const { sessionID, inboxID, created } = event;
     if (watch.ignored.delete(inboxID)) return;
-    const entry = await this.store.entry(sessionID, inboxID);
+    const entries = await this.store.entries(sessionID);
+    const entry = entries.find(({ id }) => id === inboxID);
     if (!entry) return watch.lose(created);
+    const newest = entries.filter((other) => other.delivered).at(-1)?.created;
     // Either a newer context left the message behind, or the clock was set back.
-    if (!entry.delivered && created < watch.since) {
+    if (
+      !entry.delivered &&
+      created < Math.max(watch.since, newest ?? created)
+    ) {
       watch.lose(created);
       return this.store.remove(sessionID, [entry]);
     }
