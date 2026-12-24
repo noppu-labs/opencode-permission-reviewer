@@ -2,9 +2,11 @@ import type { Plugin } from "@opencode/plugin/tui";
 import {
   BRAKE_RULES,
   type BrakeRule,
+  type BrakeRuleValue,
   type EmergencyBrakeSettings,
 } from "../kernel/emergency-brake-settings.ts";
 import type { SectionId } from "./permissions-menu-section-list.ts";
+import type { RowSpec } from "./permissions-menu-sections.ts";
 
 type Context = Parameters<Plugin.Definition["setup"]>[0];
 
@@ -19,12 +21,18 @@ export interface MenuUi {
 
 export const ENABLED = "enabled";
 export const HOSTS = "hosts";
+export const PROTECTED_CONFIG = "protectedConfig";
 
 export const SECTION_PREFIX = "section:";
 
 type SectionRow = `${typeof SECTION_PREFIX}${SectionId}`;
 
-export type Row = BrakeRule | typeof ENABLED | typeof HOSTS | SectionRow;
+export type Row =
+  | BrakeRule
+  | typeof ENABLED
+  | typeof HOSTS
+  | typeof PROTECTED_CONFIG
+  | SectionRow;
 
 export function isSectionRow(row: Row): row is SectionRow {
   return row.startsWith(SECTION_PREFIX);
@@ -52,15 +60,36 @@ export const OFF_WARNINGS: Readonly<
 
 export const onOff = (value: boolean): "on" | "off" => (value ? "on" : "off");
 
+/** What setting each rule to ask changes, for the confirmation. */
+export const ASK_WARNINGS: Readonly<Record<BrakeRule, string>> = {
+  systemDestruction:
+    "Filtered find commands that delete from / will be put to you instead of refused. Wiping / itself stays refused.",
+  deviceDestruction:
+    "Commands that write to a disk will be put to you instead of refused. A wrong yes erases that disk.",
+  credentialExport:
+    "Commands that send a key with curl, wget, nc or socat will be put to you instead of refused. To hosts you did not list, known key files, such as ~/.ssh/id_rsa, stay refused; you may be asked about others, so look at the command.",
+};
+
+export const PROTECTED_CONFIG_ROW: RowSpec = {
+  key: "protectedConfigEscalation",
+  label: "Ask before config changes",
+};
+
+export const ruleText = (value: BrakeRuleValue): "on" | "ask" | "off" =>
+  value === "ask" ? "ask" : onOff(value);
+
 function hostsSummary(hosts: readonly string[]): string {
   const [first] = hosts;
   return first === undefined ? "none" : `${hosts.length} · ${first}`;
 }
 
-/** The main menu: the master switch, one row per rule, then the trusted hosts, then one entry per settings section, each under its heading. */
+/** The main menu: the master switch, one row per rule, then the trusted hosts,
+ *  the reviewer config row, then one entry per settings section, each under
+ *  its heading. */
 export function rowOptions(
   settings: EmergencyBrakeSettings,
   sections: readonly { id: SectionId; title: string }[],
+  protectedConfigTitle: string,
 ): Array<{ title: string; value: Row; category: string }> {
   const suffix = settings.enabled ? "" : " · brake off";
   return [
@@ -70,7 +99,7 @@ export function rowOptions(
       category: "Emergency brake",
     },
     ...BRAKE_RULES.map((rule) => ({
-      title: `${RULE_LABELS[rule]}  ${onOff(settings.rules[rule])}${suffix}`,
+      title: `${RULE_LABELS[rule]}  ${ruleText(settings.rules[rule])}${suffix}`,
       value: rule,
       category: "Brake rules",
     })),
@@ -78,6 +107,11 @@ export function rowOptions(
       title: `Trusted hosts  ${hostsSummary(settings.trustedHosts)}`,
       value: HOSTS,
       category: "Credential export exceptions",
+    },
+    {
+      title: protectedConfigTitle,
+      value: PROTECTED_CONFIG,
+      category: "Reviewer config",
     },
     ...sections.map((section) => ({
       title: `${section.title} ›`,

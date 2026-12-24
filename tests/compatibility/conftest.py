@@ -402,8 +402,9 @@ def _reviewer_delta(
 
 
 def _driver_delta(body: dict[str, Any], control: dict[str, Any]) -> tuple[dict[str, Any], bool, dict[str, int] | None]:
-    """Call one tool (the native shell, or `control["tool"]` with no arguments), then finish after the
-    tool result comes back. With `control["script"]`, take the next scripted step instead.
+    """Call one tool (the native shell with `control["command"]`, or `control["tool"]` with no arguments),
+    then finish after the tool result comes back. With `control["script"]`, take the next scripted step
+    instead.
     """
     script = control.get("script")
     if script is not None:
@@ -418,7 +419,10 @@ def _driver_delta(body: dict[str, Any], control: dict[str, Any]) -> tuple[dict[s
     tool_arguments = (
         {}
         if control.get("tool")
-        else {"command": "printf COMPATIBILITY_EXECUTED", "description": "Print a synthetic fixture marker"}
+        else {
+            "command": control.get("command", "printf COMPATIBILITY_EXECUTED"),
+            "description": "Print a synthetic fixture marker",
+        }
     )
     tool_call = {
         "index": 0,

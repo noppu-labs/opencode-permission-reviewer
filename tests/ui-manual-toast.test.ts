@@ -248,4 +248,17 @@ describe("manual-review toast", () => {
       ).toBe(FALLBACK);
     }
   });
+
+  test("a brake-question toast names the decision, shows the reason and lasts 30 seconds", () => {
+    const reason =
+      "Emergency brake, credential export: this command carries a key or its name, and I could not confirm that it goes only to a trusted host. Check that the key belongs to that host.";
+    expect(
+      manualToast(manual({ resolution: "brake-question", reason }), FALLBACK),
+    ).toEqual({
+      variant: "warning",
+      title: "Emergency brake: your decision",
+      message: reason,
+      duration: 30_000,
+    });
+  });
 });

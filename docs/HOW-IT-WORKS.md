@@ -73,7 +73,9 @@ plugins and reviews only requests that remain `ask`.
 ### 2. Emergency brake
 
 A deterministic emergency brake rejects unmistakable root destruction and direct credential export
-before any model call.
+before any model call. A rule set to `"ask"` puts the finding to you instead, on OpenCode V2 2.4.4
+or later, except for the findings that stay refused. On V2 the brake decides before the session
+lookup and connection to the host, so a refused command ends the review there.
 
 The brake is wrapper-aware (`sudo`, `doas`, `env`, `command`, `nice`, `nohup`, `systemd-run`,
 `strace`, `ltrace`, `script -c`, …), including clustered value-taking options (`sudo -nu root …`).
@@ -112,8 +114,8 @@ detected destruction, and tells the agent to split the command into smaller step
 #### Rule groups and switches
 
 The brake's checks fall into three groups, and the trusted
-[`emergencyBrake`](CONFIGURATION.md#emergency-brake) key can turn each one off, or all of them with
-the master switch:
+[`emergencyBrake`](CONFIGURATION.md#emergency-brake) key can turn each one off, set it to `"ask"`,
+or turn all of them off with the master switch:
 
 | Group               | What it catches                                                                             |
 | ------------------- | ------------------------------------------------------------------------------------------- |
@@ -121,10 +123,14 @@ the master switch:
 | `deviceDestruction` | `mkfs`, `dd of=/dev/…`, and other writes onto block devices                                 |
 | `credentialExport`  | `curl`, `wget`, `nc`, `ncat`, `netcat` or `socat` with credential material in the arguments |
 
-A group that is off skips only its own detectors. The readings and the heredoc-body walk still run
-for the groups that remain on, and they still run with every group off: the analysis limit above is
-not a group, so even with the brake off a command too large to analyze is denied. What each switch
-stops catching is in [Safety](SAFETY.md#emergency-brake-settings).
+A group that is off skips only its own detectors. A rule set to `"ask"` puts some of what it finds
+to you, after the preflight denial and an enforced policy `deny`, and keeps refusing the rest.
+[Safety](SAFETY.md#emergency-brake-settings) describes the question and lists what stays refused.
+
+The readings and the heredoc-body walk still run for the groups that remain on, and they still run
+with every group off: the analysis limit above is not a group, so even with the brake off a command
+too large to analyze is denied. What each switch stops catching is in
+[Safety](SAFETY.md#emergency-brake-settings).
 
 On V2 the server re-reads the setting when the global config changes, so a change applies to the
 next request. V1 reads it at startup.
@@ -136,11 +142,13 @@ The credential-export group can skip a `curl` or `wget` that sends a credential 
 allowlist, every operand is a literal `http(s)` URL with a clean host, its wrappers only run the next
 word, curl redirects and wget `--max-redirect` cannot carry the secret to another host, and the
 whole request text holds no proxy or config variable, `eval`, `source`, function or alias for
-`curl`/`wget`, brace expansion, `$'…'`, or unquoted glob. `nc`, `ncat`, `netcat` and `socat` always
-fire. A trusted host only stops the brake from firing: the command still goes through policy and
-the reviewer. [Safety](SAFETY.md#trusted-hosts) has the full conditions, the option tables, and
-the cases the scan leaves to the reviewer. `~/.curlrc`, `~/.wgetrc` and proxies already in your
-shell are trusted by design.
+`curl`/`wget`, `$'…'`, unquoted glob, or a lone `.` or brace the parsed words do not settle as
+read-only. A quoted JSON body, or a lone `.` as an argument of a reading program, can keep the
+trust, but not when a shell, `sudo` or another program that runs programs takes part in the request.
+`nc`, `ncat`, `netcat` and `socat` always fire. A trusted host only stops the brake from firing:
+the command still goes through policy and the reviewer. [Safety](SAFETY.md#trusted-hosts) has the
+full conditions, the option tables, and the cases the scan leaves to the reviewer. `~/.curlrc`,
+`~/.wgetrc` and proxies already in your shell are trusted by design.
 
 #### Protected global config
 

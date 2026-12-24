@@ -1,18 +1,21 @@
 // The V2 `permission.evaluate` hook: only an `ask` is reviewed; it is denied
 // while the reviewer shuts down or has lost the host event stream, denied and
 // audited at the concurrency limit of reviews, and otherwise awaited until its
-// review ends.
+// review, and the brake's question if it raised one, has ended. The plugin's
+// own question is settled first.
 import { randomUUID } from "node:crypto";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import type { ReviewAuditRecord } from "../../../modules/audit/models/audit-record.ts";
+import { withBrakeForHost } from "../../../modules/config/models/config-emergency-brake.ts";
 import { applyLive } from "../../../modules/config/models/live-keys.ts";
 import { reviewBudgetMs } from "../../../modules/config/services/config.ts";
 import { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 import { reviewConfig, reviewConfigHash } from "./review-config.ts";
 import type { AuditScope } from "./server-audit.ts";
+import { settleOwnQuestion } from "./server-brake-registry.ts";
 import { runReview } from "./server-review-run.ts";
-import type { PendingReview } from "./server-state.ts";
+import type { PendingReview, ReviewRun } from "./server-state.ts";
 import { notify, type ServerRuntime } from "./server-status.ts";
 
 const MAX_PENDING_REVIEWS = 32;
@@ -69,14 +72,21 @@ function refuseOverload(
 
 /** The config a review falls back to when building it failed: the startup
  *  config with the live values last published, so a setting tightened since
- *  startup is not lost. A source that cannot report them leaves the startup
- *  config. */
+ *  startup is not lost. A source that cannot report a value leaves the startup
+ *  one. Never throws. */
 function fallbackConfig(server: ServerRuntime): ReviewerConfig {
+  let brake = server.config.emergencyBrake;
+  try {
+    brake = server.brakeSettings.current();
+  } catch {
+    // The startup brake settings stand in.
+  }
+  const base = withBrakeForHost(server.config, brake, server.canAskBrake);
   try {
     const last = server.liveSettings.lastPublished?.();
-    return last ? applyLive(server.config, last) : server.config;
+    return last ? applyLive(base, last) : base;
   } catch {
-    return server.config;
+    return base;
   }
 }
 
@@ -102,25 +112,29 @@ function startReview(
   const attempt = new ReviewAttempt(server.generation, budget);
   const pending: PendingReview = { attempt, sessionID: input.sessionID };
   server.requests.set(attempt.id, pending);
-  const work = runReview(server, {
+  const run: ReviewRun = {
     input,
     attempt,
     budget,
     config,
     configHash: reviewConfigHash(config),
     ...(setupError === undefined ? {} : { setupError }),
-  }).finally(() => {
+  };
+  const work = runReview(server, run).finally(() => {
     attempt.close("cancelled");
     server.requests.delete(attempt.id);
   });
   pending.work = work;
-  return work;
+  // The review has ended by then: an open question takes no review slot.
+  return work.then(() => run.question);
 }
 
 async function evaluatePermission(
   server: ServerRuntime,
   input: PermissionEvaluation,
 ): Promise<void> {
+  // Before the effect check: the brake's own question can arrive as allow.
+  if (settleOwnQuestion(server, input)) return;
   if (input.effect !== "ask") return;
   if (refusedUnavailable(server, input)) return;
   if (server.requests.size >= MAX_PENDING_REVIEWS) {

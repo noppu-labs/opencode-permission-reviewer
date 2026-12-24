@@ -401,6 +401,7 @@ test("/permission-reviewer shows the settings the server reports", async () => {
       "Device destruction  on · brake off",
       "Credential export  off · brake off",
       "Trusted hosts  1 · a.example.com",
+      "Ask before config changes  on · running value unknown",
       "Safety modes ›",
       "Reviewer ›",
       "Thresholds ›",
@@ -453,5 +454,29 @@ test("/permission-reviewer passes the status settings to the settings rows", asy
     );
   } finally {
     dispose();
+  }
+});
+
+test("/permission-reviewer offers ask only when the server reports brakeAsk", async () => {
+  const statuses: Array<[unknown, string[]]> = [
+    [{ brakeAsk: true }, ["on", "ask", "off"]],
+    [{ brakeAsk: false }, ["on", "off"]],
+    [{}, ["on", "off"]],
+  ];
+  for (const [status, expected] of statuses) {
+    const fixture = permissionsHost({
+      status,
+      answers: ["credentialExport", undefined],
+    });
+    const dispose = await setupTuiV2(fixture.ctx);
+    try {
+      await fixture.command().run();
+      const rule = fixture.selects.find(
+        (call) => call.title === "Credential export",
+      );
+      expect(rule?.options.map((option) => option.title)).toEqual(expected);
+    } finally {
+      dispose();
+    }
   }
 });

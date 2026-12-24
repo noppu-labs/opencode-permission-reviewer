@@ -610,6 +610,7 @@ test("a config reached by a live edit hashes equal to the same config loaded at 
   const edited = reviewConfig({
     config: startup,
     brakeSettings: { current: () => DEFAULT_EMERGENCY_BRAKE },
+    canAskBrake: false,
     liveSettings: {
       current: () => ({
         ...liveSettingsOf(startup),
@@ -664,6 +665,7 @@ for (const [key, value] of EDITS) {
     const edited = reviewConfig({
       config: startup,
       brakeSettings: { current: () => DEFAULT_EMERGENCY_BRAKE },
+      canAskBrake: false,
       liveSettings: {
         current: () => ({ ...liveSettingsOf(startup), [key]: value }),
       },
@@ -681,6 +683,7 @@ test("a live timeoutMs that adds a budget-floor warning leaves the hash equal an
   const edited = reviewConfig({
     config: startup,
     brakeSettings: { current: () => DEFAULT_EMERGENCY_BRAKE },
+    canAskBrake: false,
     liveSettings: {
       current: () => ({ ...liveSettingsOf(startup), timeoutMs: 90_000 }),
     },
@@ -694,6 +697,7 @@ test("a live timeoutMs changes the derived budget for the next review", () => {
   const edited = reviewConfig({
     config: startup,
     brakeSettings: { current: () => DEFAULT_EMERGENCY_BRAKE },
+    canAskBrake: false,
     liveSettings: {
       current: () => ({ ...liveSettingsOf(startup), timeoutMs: 90_000 }),
     },
@@ -740,6 +744,7 @@ test.each([
       const server = {
         config: startup,
         brakeSettings: { current: () => DEFAULT_EMERGENCY_BRAKE },
+        canAskBrake: false,
         liveSettings: source,
       };
       return () => reviewConfig(server);

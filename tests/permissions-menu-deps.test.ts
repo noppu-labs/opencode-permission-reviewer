@@ -30,6 +30,7 @@ function deps(): ReturnType<typeof hostPermissionsDeps> {
     dialog: {} as never,
     toast: { show: () => {} } as never,
     serverSettings: async () => undefined,
+    brakeAsk: async () => true,
     panelSettings: async () => undefined,
   });
 }

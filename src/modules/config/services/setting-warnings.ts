@@ -68,6 +68,14 @@ function expectedValue(
   issue: SettingIssue,
   trusted: boolean,
 ): string | undefined {
+  if (issue.code === "invalid_union") {
+    const [key, child] = issue.path;
+    return key === "emergencyBrake" &&
+      child === "rules" &&
+      issue.path.length === 3
+      ? 'true, false or "ask"'
+      : undefined;
+  }
   if (issue.code !== "invalid_type" && issue.code !== "invalid_value") return;
   const only = trusted ? undefined : UNTRUSTED_VALUES.get(issue.path[0]);
   if (only !== undefined) return only;

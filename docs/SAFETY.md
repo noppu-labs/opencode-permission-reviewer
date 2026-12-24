@@ -110,6 +110,8 @@ copy), so an edit never changes a review in flight and a review never mixes two 
 audit's `effectiveConfigHash` is the hash of that per-review copy without `configWarnings`,
 including the emergency brake in force, and the status RPC reports the current one. A
 `configWarnings` entry in an audit record is the startup list, not a description of the live edit.
+The warning about a rule on `"ask"` on a host that cannot ask is the exception on V2: it is added
+from the live brake settings, so it follows them.
 A global or project file that becomes malformed, unreadable or missing after it was read
 blocks automatic approval until a readable file returns, and the running session keeps its last
 good live settings instead of falling back to the defaults. While the global file is malformed or
@@ -125,19 +127,22 @@ still goes to you.
 
 ### Settings editor
 
-The `/permission-reviewer` menu writes the reviewer, safety-mode and threshold settings to the
-trusted global file, never to a project file. Each value is checked against the loader before the file is touched,
+The `/permission-reviewer` menu writes the emergency brake, `protectedConfigEscalation`, and the
+reviewer, safety-mode and threshold settings to the trusted global file, never to a project file.
+Each value is checked against the loader before the file is touched,
 so a value the loader would clamp or drop is refused and the file stays byte-for-byte as it was.
 Comments and other keys are kept, and an edit whose value is already stored leaves the file alone.
 
 Moving `enforcementMode` to `observe`, `escalationMode` from `deny` to `manual`, turning
 `systemOneDenialReview` on, `systemOneEscalation` from `standard` to `reasoning-first`, turning
-`audit` off, or lowering a confidence threshold loosens a safeguard, so the menu asks
-first with a sentence on what stops happening. It checks this against the file as it is when you
+`audit` or `protectedConfigEscalation` off, or lowering a confidence threshold loosens a safeguard,
+so the menu asks first with a sentence on what stops happening. It checks this against the file as
+it is when you
 confirm, not as it was when the menu opened, and the write is refused if the file changed between
 that read and the write. Changing `model`, `variant` or the escalation reviewer model does not ask,
-because there is no reliable way to order models by strength. Settings the menu marks as live
-apply at the next review; the others apply when OpenCode restarts.
+because there is no reliable way to order models by strength. A change to the emergency brake
+applies to the next request, and settings the menu marks as live apply at the next review. The
+others apply when OpenCode restarts.
 
 A confirmed change that loosens a live setting (`observe`, `escalationMode` from `deny` to
 `manual`, denial review on, a lower threshold) therefore takes effect at the next review, with no
@@ -164,12 +169,16 @@ path inside a project that the agent can edit.
 ### Emergency brake settings
 
 The trusted [`emergencyBrake`](CONFIGURATION.md#emergency-brake) key lets you turn off the whole
-brake, one rule group, or the credential-export rule for hosts you name. The defaults keep
-everything on. Only the trusted global config can set it. A repository cannot loosen the brake, a
-malformed or unreadable file falls back to everything on, and no UI message can change it over the
-status RPC: the menu writes the global file and the server reads it.
+brake, set a rule to put a command to you, or trust hosts for the credential-export rule. Each rule
+is `true` (on), `"ask"`, or `false` (off); the defaults keep every rule on. Only the trusted global
+config can set it. A repository cannot loosen the brake, a malformed or unreadable file falls back
+to everything on, and no UI message can change it over the status RPC: the menu writes the global
+file and the server reads it. A mistyped rule value counts as on, with a warning at the next start;
+after a live edit there is no warning, as for other settings.
+`"ask"` needs OpenCode V2 2.4.4 or later. On V1 and earlier V2 it counts as on and adds a config
+warning; the file keeps `"ask"`, and on V2 the menu shows `on`.
 
-Each switch stops the brake from catching these commands before review:
+A rule that is off stops the brake from catching these commands before review:
 
 | Switch                    | Stops catching                                                                                                                                                                                                                                  |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -181,10 +190,100 @@ Each switch stops the brake from catching these commands before review:
 A command the brake no longer catches is not approved. It goes to policy and the reviewer model like
 any other `ask`.
 
+When a rule is `"ask"`, it asks about some findings and keeps refusing the rest:
+
+| Rule | Finding | With `"ask"` |
+| --- | --- | --- |
+| any | a command over the analysis limit | **refused**, also when the rule is set to ask |
+| `systemDestruction` | `rm -rf /` and `rm -rf /*`, also behind the wrappers the brake reads and in `chroot` | **refused** |
+| `systemDestruction` | fork bomb, in quotes too | **refused** |
+| `systemDestruction` | `find /` that deletes | **refused**, unless its expression is limited to a narrow name as below |
+| `systemDestruction` | such a filtered `find /` | asked |
+| `deviceDestruction` | a disk, partition, LVM, RAID, loop or memory device write | asked |
+| `credentialExport` | a stopped transfer in a request that names a key folder such as `.ssh` or a private key file such as `id_rsa` (other than a public key `curl` or `wget` itself sends), or that uploads a file named after a key | **refused** |
+| `credentialExport` | a key word or key file read with `<` | **refused**, for trusted hosts too |
+| `credentialExport` | a public key `.ssh/id_*.pub` sent by `curl` or `wget` | asked |
+| `credentialExport` | a key word (`api_key`, `access_token`, `private_key`, `session_cookie`) with `curl`, `wget`, `nc`, `ncat` or `netcat`, or in a network address of `socat`, also as in `-d "$(cat private_key.pem)"` | asked |
+
+If any part of a request stays refused, the whole request is refused. The brake also refuses some
+requests it cannot read for certain.
+
+A filtered `find /` is asked only when its expression is a known test sequence (`-type`, `-size`,
+`-mtime`, `-mmin`, `-atime`, `-ctime`, `-user`, `-maxdepth`, `-mindepth`, `-xdev`, `-mount`,
+`-depth`, `-print`), at least one `-name` or `-iname`, and then one `-delete` or `-exec` at the end.
+Each name pattern may hold only letters, digits, `_`, `.`, `-` and `*`, with two letters or digits
+in a row, and must be quoted where the shell would expand it. After `-exec` only `rm` or `sudo rm`
+of what find found is asked about. Any other `find /` that this rule catches stays refused, including
+an unquoted `*` in the name, `-delete` before the name, and another action after it.
+
+When the `credentialExport` rule stops a transfer, a key folder or a private key named anywhere in
+the same request keeps it refused. That covers known key files, such as `~/.ssh/id_rsa`; you may be
+asked about a transfer with others, so look at the command. A public key can be asked about only when
+`curl` or `wget` itself sends it. A transfer that meets every condition under
+[Trusted hosts](#trusted-hosts) is not stopped by this rule, with `true` or with `"ask"`. It goes to
+policy and the reviewer model.
+
 The analysis-size limit is not a rule group and no switch turns it off, not even the master switch.
 A command the brake cannot analyze within its budget is still rejected with the resource-limit
 reason. The later static-analysis gate does not stand in for it: that gate covers only the default
 reading and none of the heredoc bodies.
+
+A finding that a rule asks about waits for a preflight denial and an enforced policy `deny`; either
+one refuses the command without a question. The command is also refused when a check could not run,
+or the analysis stopped at its limit, and one of them may refuse it (see the table below). Otherwise
+the plugin raises its own question, which is OpenCode's "Permission required" with the command the
+brake judged, "Allow once" and "Reject". When a script calls the shell tool, OpenCode gives the
+plugin only parts of the command; the question then shows those parts and says that more may run.
+The terminal shows only the first lines of a very long command: `ctrl+f` enlarges the prompt, and
+the mouse wheel scrolls to the rest. The question offers no "Always" choice, and the plugin allows
+the command only after it sees your yes to that question. No model reviews a command you are asked
+about: your answer decides. An editor connected over ACP may answer by itself; see
+[Compatibility](COMPATIBILITY.md#v2-permission-evaluation). In the terminal, the plugin's TUI shows
+the reason above the question while OpenCode shows it, and a warning toast for 30 seconds. While
+several requests are open the plugin cannot always tell which one OpenCode shows; then it leaves the
+line out, so that it does not stand above another command. After "Reject" the agent gets
+`This command was not approved. Do not try it in another form.` plus the text that came with the
+answer.
+
+OpenCode checks its own permission rules before the question opens. They can refuse the whole
+command although they ask about its parts: with `*` on deny and `curl *` on ask, that is so for
+`cd api && curl …`. The plugin then asks again with the parts OpenCode itself asked about, and the
+prompt still shows the whole command. It does this only for a direct shell call in a main session.
+When OpenCode's rules refuse the question for a sub-agent, a script or a command whose tool input
+another plugin changed, the command is refused, and the agent is told that those rules refused the
+question.
+
+The question texts are fixed and never hold a part of the command:
+
+| Rule | Question text |
+| --- | --- |
+| `systemDestruction` | `Emergency brake, system destruction: this command searches the whole system and deletes what it finds. Check what it matches.` |
+| `deviceDestruction` | `Emergency brake, device destruction: this command writes to a disk or partition. Check that it is the one you mean. Its data cannot be recovered.` |
+| `credentialExport` | `Emergency brake, credential export: this command carries a key or its name, and I could not confirm that it goes only to a trusted host. Check that the key belongs to that host.` |
+
+When two rule findings are asked about, the question names both rules and shows both texts. After
+them the question also says when the command may change the
+[reviewer's own config](#protected-global-config), and gives the reason of an enforced `manual`
+policy rule that matches. When the live settings, the session lookup, the host connection or the
+evidence fails, the question says neither. Where an `"ask"` finding goes:
+
+| Situation | Behaviour |
+| --- | --- |
+| `escalationMode: "deny"` | refused, no question |
+| Observe mode | asks, also when a policy rule says `deny`: observe mode only records policy rules |
+| `opencode run`, with or without `--auto` | refused; the agent goes on |
+| An automation that runs a shell command, or whose code runs one | refused, because nobody watches its runs |
+| An automation that sends a prompt | asked in the session it wakes; refused after 30 minutes without an answer |
+| A run with nobody at the terminal | the question gets no answer and is refused after 30 minutes |
+| A sub-agent | OpenCode's terminal shows the question in the parent session |
+| Session interrupted or deleted, plugin shut down, or its event stream lost | the plugin closes its question and refuses |
+| Another question of the same agent step is open when the plugin closes its own | OpenCode refuses that one too |
+| Global file broken or missing | every rule is on again |
+| The live settings, the session lookup, the host connection or the evidence fails | refused when `enforcementMode` is `"enforce"` and any policy rule has the effect `deny`, also one about something else; refused too when the command pipes a file into `ssh` with `cat` and no earlier command could have created that file. Otherwise still the plugin's own question |
+| The analysis of the command stopped at its limit, or gave no result | refused when `enforcementMode` is `"enforce"` and any policy rule has the effect `deny`; otherwise asked |
+| The review's total time runs out first | refused |
+| Older plugin version reads `"ask"` | counts as on; 3.12.0 also gives a warning |
+| Live reload on V2 | from the next request; a question already open stays |
 
 ### Trusted hosts
 
@@ -230,10 +329,19 @@ is treated as before: the brake fires.
   - an assignment to `HOME`, `XDG_CONFIG_HOME` or `PATH`, or one of those named after `export`,
     `declare`, `read`, `printf` and similar, or in a `for` loop;
   - a variable named by an expansion or glob after `export`, `declare`, `env` and similar;
-  - `eval`, `source`, `.`, `hash`, `enable` or `trap`;
+  - `eval`, `source`, `hash`, `enable` or `trap`, or `$'…'` quoting;
   - a `curl` or `wget` defined as a function or alias;
-  - brace expansion anywhere, quoted or not (a `{`, then a `,` or `..`, then a `}`), and `$'…'`
-    quoting;
+  - a lone `.`, or a `{` followed by a `,` or `..` and a `}`, quoted or not, unless the brake can
+    tell that it is only read. It accepts a `.` only as an argument of a reading program such as
+    `grep`, `jq`, `ls` or `git add`. It accepts a brace only in quotes: in a body that `curl` or
+    `wget` sends, in a `jq` program, or as a plain field such as `${ID}` or `%{http_code}` in a
+    header or `-w`. In a request with such a `.` or brace, these lose the path too: a shell or a
+    program that runs others (`bash`, `sudo`, `env`, `xargs`, `ssh`, …), a command name written
+    with `$` or a backtick, a function, an alias, an array or a heredoc; a reading command that also
+    acts, such as `find . -delete`, or that has an assignment before it; an assignment before `curl`
+    or `wget` itself, such as `X=1 curl …`; a `#` comment that holds a quote, such as `# it's a test`;
+    and, next to a `jq` program such as `{a:.a,b:.b}`, any command other than a few that only read
+    or print text, such as `cat`, `head` or `grep`;
   - an unquoted glob character (`*`, `?`, `[`) in any word of any command;
   - an output redirection, or a writing command (`cp`, `mv`, `ln`, `install`, `tee`, `dd`,
     `rsync`, `touch`, `truncate`, `sed`, `perl`), whose destination holds `$`, a backtick or a
@@ -242,13 +350,12 @@ is treated as before: the brake fires.
   Quotes and backslashes are dropped before the text scan, so a name split by them still reads
   whole.
 
-The scan runs over the same peeled commands and heredoc bodies the brake already reads, so wrapping
-a command in `sh -c` or a heredoc does not change the outcome.
+The scan also reads the peeled commands and heredoc bodies that the brake reads.
 
-You will notice two consequences. A request with a JSON body that holds a comma, such as
-`-d '{"a":1,"b":2}'`, matches the brace-expansion shape, so it loses the trusted-host path. So does
-any request with an unquoted glob, anywhere in it. Quote the glob, or move the body to a file with
-`-d @body.json`, which also keeps the request free of braces.
+A request with a quoted JSON body, such as `-d '{"a":1,"b":2}'`, or with `grep -r pattern .` or
+`jq .` can keep the trusted-host path. It loses it when the `curl` runs through `sudo` or `sh -c`; a
+body in a file (`-d @body.json`) avoids the braces. An unquoted glob anywhere in the request also
+loses the path, so quote the glob.
 
 curl options a trusted transfer may use:
 

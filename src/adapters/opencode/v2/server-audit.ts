@@ -1,6 +1,5 @@
 // The V2 audit record of a finished review, in record key order.
 import { createHash } from "node:crypto";
-import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import packageInfo from "../../../../package.json";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import type { ReviewAuditRecord } from "../../../modules/audit/models/audit-record.ts";
@@ -75,10 +74,10 @@ function decisionFields(
 
 function application(
   active: boolean,
-  effect: PermissionEvaluation["effect"],
+  kind: ReviewExecutionResult["kind"],
 ): NonNullable<ReviewAuditRecord["application"]> {
   if (!active) return "cancelled";
-  return effect === "ask" ? "human-pending" : "evaluation-returned";
+  return kind === "escalate" ? "human-pending" : "evaluation-returned";
 }
 
 export function reviewAuditRecord(
@@ -114,7 +113,7 @@ export function reviewAuditRecord(
     decisionSource: result.decisionSource ?? "failure-safe",
     ...decisionFields(result),
     ...evidenceFields(envelope),
-    application: application(active, input.effect),
+    application: application(active, result.kind),
     ...(result.reviewSessionID
       ? { reviewerSessionID: result.reviewSessionID }
       : {}),

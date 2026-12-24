@@ -109,7 +109,7 @@ const POLICY_RULE: ShapeOf<PolicyRule> = {
 
 const BRAKE_SWITCHES: ShapeOf<EmergencyBrakeSettings["rules"]> = flags(
   BRAKE_RULES,
-  () => z.boolean(),
+  () => z.union([z.boolean(), z.literal("ask")]),
 );
 
 const EMERGENCY_BRAKE: ShapeOf<EmergencyBrakeSettings> = {
