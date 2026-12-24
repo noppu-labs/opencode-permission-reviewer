@@ -6,6 +6,7 @@ import { REVIEWER_SYSTEM_PROMPT } from "../../../modules/context/services/prompt
 import { parseDecision } from "../../../modules/decision/decision.ts";
 import {
   type PendingGeneration,
+  rejectionNote,
   resultSchema,
   TOOL,
 } from "./v2-review-pending.ts";
@@ -22,6 +23,7 @@ function captureDecision(
   const decision = parseDecision(input);
   if (!decision) throw new Error("Invalid review decision");
   pending.results.push(decision);
+  delete pending.rejection;
   if (pending.results.length > 1)
     throw new Error("Multiple review decisions are ambiguous");
   return {
@@ -51,7 +53,15 @@ function isolateContext(
     },
   ];
   event.messages = [
-    { role: "user", content: [{ type: "text", text: pending.prompt }] },
+    {
+      role: "user",
+      content: pending.rejection
+        ? [
+            { type: "text", text: pending.prompt },
+            { type: "text", text: pending.rejection },
+          ]
+        : [{ type: "text", text: pending.prompt }],
+    },
   ];
   const definition = event.tools[TOOL];
   event.tools =
@@ -97,6 +107,23 @@ export async function registerReviewerHooks(
       await ctx.tool.hook("execute.before", (event) =>
         guardTool(sessions.get(event.sessionID), event.tool),
       ),
+    );
+    registrations.push(
+      await ctx.tool.hook("execute.after", (event) => {
+        try {
+          const pending = sessions.get(event.sessionID);
+          if (
+            !pending?.structured ||
+            event.tool !== TOOL ||
+            event.status !== "error" ||
+            pending.results.length > 0
+          )
+            return;
+          pending.rejection = rejectionNote(event.input);
+        } catch {
+          // A throw here is a host defect; leave the note out instead.
+        }
+      }),
     );
     return async (): Promise<void> => {
       await Promise.all(

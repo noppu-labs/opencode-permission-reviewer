@@ -32,6 +32,40 @@ export const resultSchema = z
   })
   .strict();
 
+/** The reasons a rejected decision call is invalid, naming only declared fields. */
+function rejectionReasons(input: unknown): string[] {
+  const parsed = resultSchema.safeParse(input);
+  if (parsed.success) return [];
+  const found = new Set(
+    parsed.error.issues
+      .map((issue) => issue.path[0])
+      .filter(
+        (first): first is string =>
+          typeof first === "string" && Object.hasOwn(resultSchema.shape, first),
+      ),
+  );
+  const unknown = parsed.error.issues.some(
+    (issue) => issue.code === "unrecognized_keys",
+  );
+  const fields = Object.keys(resultSchema.shape).filter((name) =>
+    found.has(name),
+  );
+  return [
+    ...(fields.length > 0
+      ? [`${fields.join(", ")} is missing or invalid`]
+      : []),
+    ...(unknown ? ["an unknown field is present"] : []),
+  ];
+}
+
+/** The fixed note for a rejected decision tool call; it names only declared fields. */
+export function rejectionNote(input: unknown): string {
+  const reasons = rejectionReasons(input);
+  const reason =
+    reasons.length > 0 ? reasons.join("; ") : "a field is missing or invalid";
+  return `Your last ${TOOL} call was rejected: ${reason}. Call it again with every required field.`;
+}
+
 /** A review session's prompt and the decisions its reviewer has returned. */
 export interface PendingGeneration {
   attempt: ReviewAttempt;
@@ -39,6 +73,7 @@ export interface PendingGeneration {
   structured: boolean;
   results: ReviewDecision[];
   closing?: boolean;
+  rejection?: string;
 }
 
 /** Build the review's prompt, folding its evidence completeness into the envelope. */

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A reviewer decision that leaves out `version` now counts as version 2, on V1 and V2 and in both
+  output formats; any other version is still rejected. Before, such an answer was thrown away and
+  the request went to you, which happened often with `opencode-go/deepseek-v4.1-flash`.
+- V2: a reviewer whose call was rejected for another field is now told which one (#315).
+
 ## [3.12.0] - 2026-12-24
 
 ### Added
