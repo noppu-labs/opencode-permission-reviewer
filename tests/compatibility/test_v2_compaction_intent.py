@@ -63,6 +63,8 @@ def launch(
     background=False,
     profile=None,
     driver_context=60000,
+    global_plugin=False,
+    retain=False,
 ):
     binary = os.environ[f"OPENCODE_V2_{host_version.replace('.', '_')}"]
     package = os.environ.get("PLUGIN_PACKAGE_PATH", str(Path(__file__).resolve().parents[2]))
@@ -70,15 +72,16 @@ def launch(
         "model": "fixture/reviewer",
         "timeoutMs": 10000,
         "reviewBudgetMs": 30000,
+        "retainReviewSessions": retain,
     }
     plugins = {"plugins": [package]}
     provider = fixture_provider(model_server, host_version, background=background, driver_context=driver_context)
     host = launch_host(
         "v2",
         binary,
-        plugins,
+        {} if global_plugin else plugins,
         reviewer=reviewer,
-        global_config=provider,
+        global_config={**provider, **plugins} if global_plugin else provider,
         profile=profile,
     )
     activate_host(host, "v2")
@@ -341,6 +344,29 @@ def test_prepared_background_summary_keeps_user_messages(launch_host, activate_h
     complete = shown.count((True, True))
     print(f"{host_version}: {complete} of {len(shown)} runs showed goal and limit")
     assert complete == len(shown), shown
+
+
+@pytest.mark.parametrize("retain", [False, True])
+@pytest.mark.parametrize("host_version", V2_VERSIONS)
+def test_reviewer_prompts_are_not_stored(launch_host, activate_host, model_server, host_version, retain):
+    """A plugin in the global config is also set up in the directory of the reviewer sessions."""
+    host = launch(launch_host, activate_host, host_version, model_server, global_plugin=True, retain=retain)
+    session_id = open_session(host)
+    model_server["control"]["script"] = [PUSH, {"text": "Pushed."}]
+    # The reviewer waits, so a stored prompt is seen even when its session is removed after the review.
+    model_server["control"]["delay"] = 1
+    send(host, f"/api/session/{session_id}/prompt", {"text": GOAL})
+    deadline = time.monotonic() + 30
+    foreign = set()
+    while time.monotonic() < deadline and not any(call["model"] == "reviewer" for call in model_server["answered"]):
+        foreign.update(key for key, _ in plugin_storage(host) if session_id not in key)
+        time.sleep(0.02)
+    model_server["control"]["delay"] = 0
+    settle(host, session_id)
+    last_reviewer_call(model_server)
+    wait_for_stored_message(host, session_id, GOAL)
+    foreign.update(key for key, _ in plugin_storage(host) if session_id not in key)
+    assert not foreign, foreign
 
 
 @pytest.mark.parametrize("host_version", V2_VERSIONS)

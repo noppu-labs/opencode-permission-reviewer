@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { V2_REVIEWER_BASE } from "../src/kernel/reviewer-locations.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import { expandHome } from "../src/utils/expand-home.ts";
 import { holdOneSecondTimers, holdTimers } from "./held-timers.ts";
 import { until } from "./poll-until.ts";
 import {
@@ -222,6 +225,46 @@ test("an event from another directory does not enter the user message log", asyn
   expect(
     inspected?.intent?.directUserIntent.map((block) => block.text),
   ).toEqual(["go on"]);
+});
+
+async function expectNoUserMessageLog(harness: ServerFixture): Promise<void> {
+  sendUserMessage(harness, "m1", "Push the branch", 10);
+  await until(() => harness.queuedEvents() === 0, "the user message events");
+  await harness.evaluate(harness.input());
+  expect(harness.storedKeys()).toEqual([]);
+  await harness.dispose();
+  // The status RPC, two tool hooks and the permission hook.
+  expect(harness.registrationDisposals()).toBe(4);
+}
+
+test("a user message is stored in an ordinary location", async () => {
+  const harness = await start();
+  sendUserMessage(harness, "m1", "Push the branch", 10);
+  await harness.evaluate(harness.input());
+  expect(harness.storedKeys()).toContain("user-message/ses_main/m1");
+});
+
+test("no user message log is kept in a reviewer location", async () => {
+  await expectNoUserMessageLog(
+    await start({
+      location: join(
+        expandHome(V2_REVIEWER_BASE),
+        "opencode-reviewer-1-abcdef",
+      ),
+    }),
+  );
+});
+
+test("no user message log is kept with an explicit host URL", async () => {
+  const name = "OPENCODE_PERMISSION_REVIEWER_HOST_URL";
+  const previous = process.env[name];
+  process.env[name] = "http://127.0.0.1:1";
+  try {
+    await expectNoUserMessageLog(await start());
+  } finally {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  }
 });
 
 test("the compaction hook leaves the event untouched and survives a failing context read", async () => {

@@ -36,6 +36,7 @@ export interface ServerFixture {
   /** Resolves once the backend has started `count` reviews. */
   started: (count: number) => Promise<void>;
   registrationDisposals: () => number;
+  storedKeys: () => string[];
   endEvents: () => void;
   event: (sessionID: string, location?: string) => void;
   send: (event: unknown) => void;
@@ -58,6 +59,8 @@ export interface FixtureOptions {
   hookContextError?: Error;
   /** Replaces the session messages both context reads return. */
   context?: unknown[];
+  /** Replaces the plugin's own location; the temporary directory still holds the audit log. */
+  location?: string;
   /** Makes storage calls wait forever. */
   hangStorage?: boolean;
   budget?: number;
@@ -87,8 +90,9 @@ function signal(): { promise: Promise<void>; resolve: () => void } {
 export async function fixture(
   options: FixtureOptions = {},
 ): Promise<ServerFixture> {
-  const directory = await mkdtemp(join(tmpdir(), "reviewer-server-contract-"));
-  const auditPath = join(directory, "audit.jsonl");
+  const temporary = await mkdtemp(join(tmpdir(), "reviewer-server-contract-"));
+  const directory = options.location ?? temporary;
+  const auditPath = join(temporary, "audit.jsonl");
   let evaluate!: (input: Input) => Promise<void>;
   let rpc!: ServerRpc;
   const events = hostEventStream();
@@ -263,6 +267,7 @@ export async function fixture(
     started: (count: number): Promise<void> =>
       defined(starts[count - 1], "review start").promise,
     registrationDisposals: (): number => registrationDisposals,
+    storedKeys: (): string[] => [...stored.keys()],
     endEvents: events.end,
     event: (sessionID: string, location = directory): void =>
       events.push({
@@ -285,7 +290,7 @@ export async function fixture(
         .map((line) => JSON.parse(line) as Record<string, unknown>),
     cleanup: async (): Promise<void> => {
       await dispose();
-      await rm(directory, { recursive: true, force: true });
+      await rm(temporary, { recursive: true, force: true });
     },
   };
 }

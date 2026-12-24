@@ -39,6 +39,8 @@ export function exactToolInput(
 export async function registerCompactionHook(
   state: ServerState,
 ): Promise<void> {
+  const { userMessages } = state;
+  if (!userMessages) return;
   state.registrations.push(
     await state.ctx.session.hook("compaction", async (event) => {
       await withTimeout(
@@ -49,7 +51,7 @@ export async function registerCompactionHook(
           const context = await state.ctx.session.context({
             sessionID: event.sessionID,
           });
-          await state.userMessages.sync(session, context);
+          await userMessages.sync(session, context);
         })(),
         2_000,
       ).catch((error) =>
@@ -108,7 +110,7 @@ export async function registerToolHooks(state: ServerState): Promise<void> {
 }
 
 function observeHostEvent(state: ServerState, event: HostEvent): void {
-  state.userMessages.observe(event);
+  state.userMessages?.observe(event);
   // The setup context is typed by the oldest supported host SDK while
   // reviewer events use the client library; the fields read here are
   // stable across the supported range.

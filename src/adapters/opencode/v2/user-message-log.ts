@@ -5,6 +5,8 @@
 // missing, everything older goes.
 import type { SessionInfo } from "@opencode/client";
 import type { Logger } from "../../../utils/logger.ts";
+import { hasExplicitHost } from "./connection.ts";
+import { isReviewerLocation } from "./isolated-location.ts";
 import { type ContextMessages, catchUp } from "./user-message-catch-up.ts";
 import { sessionLogEvent } from "./user-message-event-shape.ts";
 import { UserMessageRecorder } from "./user-message-recorder.ts";
@@ -85,4 +87,15 @@ export class UserMessageLog {
     this.queue = result.catch(() => undefined);
     return result;
   }
+}
+
+/** The log of a plugin location, or `undefined` where no review reads one: an
+ *  explicit host lists the messages itself, and no user writes in a reviewer
+ *  location. */
+export function createUserMessageLog(
+  options: Options,
+): UserMessageLog | undefined {
+  return hasExplicitHost() || isReviewerLocation(options.directory)
+    ? undefined
+    : new UserMessageLog(options);
 }
