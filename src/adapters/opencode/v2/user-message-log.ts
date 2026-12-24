@@ -30,7 +30,6 @@ interface Options {
   log: Logger;
 }
 
-/** What one read found. */
 export interface LogReading {
   session: SessionInfo;
   context: ContextMessages;

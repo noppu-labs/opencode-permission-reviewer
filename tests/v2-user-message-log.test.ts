@@ -248,6 +248,31 @@ test("a queued message is stored only once it is delivered", async () => {
   expect(host.stored).toEqual(["m1", "m3"]);
 });
 
+test("a cancelled message leaves no text behind for a later delivery", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", GOAL);
+  await host.enqueue("m2", APPROVAL);
+  await host.publish("session.inbox.cancelled", { inboxID: "m2" });
+  await host.deliver("m2", WITHDRAWAL);
+  await host.swap();
+  expect(await plugin.shown()).toEqual([GOAL, WITHDRAWAL]);
+});
+
+test("an undo staged while a review waits for the log counts", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", GOAL);
+  await host.enqueue("m2", APPROVAL);
+  const release = host.hold("set");
+  await host.deliver("m2", APPROVAL);
+  const shown = plugin.shown();
+  await settled();
+  await host.stageUndo("m2");
+  release();
+  expect(await shown).toEqual([GOAL]);
+});
+
 test("observing never waits for the log", async () => {
   const host = new FakeHost();
   const plugin = host.start();
