@@ -34,6 +34,7 @@ export const returns =
 /** The hooks the reviewer registers in its isolated location. */
 interface ReviewHost {
   tool: {
+    input: { parse(value: unknown): unknown };
     execute(value: unknown, event: { sessionID: string }): Promise<unknown>;
   };
   context(event: {

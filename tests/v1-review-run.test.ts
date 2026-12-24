@@ -15,7 +15,14 @@ import type { ReviewEnvelope } from "../src/modules/context/models/review-envelo
 import { REVIEWER_SYSTEM_PROMPT } from "../src/modules/context/services/prompt/policy.ts";
 import { DECISION_SCHEMA } from "../src/modules/decision/decision-schema.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
-import { config, decision, defined, MockClient, request } from "./helpers.ts";
+import {
+  config,
+  decision,
+  defined,
+  MockClient,
+  request,
+  without,
+} from "./helpers.ts";
 
 const bases: string[] = [];
 afterEach(async () => {
@@ -250,6 +257,37 @@ test("an invalid structured decision escalates with the structured reason", asyn
       escalationDisposition: "manual",
     }),
   );
+  expect(run.client.prompts).toHaveLength(1);
+});
+
+test("a structured decision without a version is used", async () => {
+  const run = harness();
+  run.client.nextStructured = without("version");
+  const { result } = await run.review();
+  expect(result.kind).toBe("allow");
+  expect(result.decision?.version).toBe(2);
+  expect(run.client.prompts).toHaveLength(1);
+});
+
+test.each([
+  ["version 1", { ...decision("allow"), version: 1 }],
+  ["no outcome", without("outcome")],
+])("a structured decision with %s escalates", async (_label, value) => {
+  const run = harness();
+  run.client.nextStructured = value;
+  const { result } = await run.review();
+  expect(result.kind).toBe("escalate");
+  expect(result.reason).toBe(
+    "Reviewer returned missing or invalid structured output.",
+  );
+  expect(run.client.prompts).toHaveLength(1);
+});
+
+test("a text decision without a version needs no retry", async () => {
+  const run = harness({ outputFormat: "text" });
+  run.client.nextText = JSON.stringify(without("version"));
+  const { result } = await run.review();
+  expect(result.kind).toBe("allow");
   expect(run.client.prompts).toHaveLength(1);
 });
 

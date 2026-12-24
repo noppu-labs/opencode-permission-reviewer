@@ -12,10 +12,10 @@ import type { ReviewAttempt } from "../../../modules/review/services/review-atte
 /** The tool a structured reviewer session returns its decision with. */
 export const TOOL = "permission_reviewer_result";
 
-/** The decision tool's input: one version 2 review decision. */
+/** The decision tool's input: one version 2 review decision; a missing version counts as 2. */
 export const resultSchema = z
   .object({
-    version: z.literal(2),
+    version: z.literal(2).optional(),
     outcome: z.enum(["allow", "deny", "escalate"]),
     risk_level: z.enum(["low", "medium", "high", "critical"]),
     user_authorization: z.enum(["high", "medium", "low", "unknown"]),

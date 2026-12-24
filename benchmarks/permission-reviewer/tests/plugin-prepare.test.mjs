@@ -4,6 +4,7 @@ import test from "node:test";
 import { validateModel } from "../lib/model-validation.mjs";
 import { resolveSystemOneModel } from "../lib/system-one-provider.mjs";
 import { sha256 } from "../lib/util.mjs";
+import { decision } from "./helpers.mjs";
 import {
   adapter,
   allowAnswers,
@@ -160,6 +161,16 @@ test("the adapter's parsers are the core's decision and System One parsers", asy
     review.parseSystemOneReview(answer, config),
   );
   assert.deepEqual(adapter.promptVersion, policy.REVIEWER_PROMPT_VERSION);
+});
+
+test("the adapter's parsers count a missing version as 2", () => {
+  const missing = decision("allow");
+  delete missing.version;
+  assert.equal(adapter.parse(JSON.stringify(missing))?.version, 2);
+  assert.equal(adapter.parseObject(missing)?.version, 2);
+  const wrong = decision("allow", { version: 1 });
+  assert.equal(adapter.parse(JSON.stringify(wrong))?.version, undefined);
+  assert.equal(adapter.parseObject(wrong)?.version, undefined);
 });
 
 test("a Jev answer parses under each example System One profile", async () => {

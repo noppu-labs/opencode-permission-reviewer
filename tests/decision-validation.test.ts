@@ -8,16 +8,10 @@ import { DEFAULT_RISK_POLICY } from "../src/modules/config/models/config-risk-po
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import { parseDecision } from "../src/modules/decision/decision.ts";
 import { enforceDecision } from "../src/modules/decision/decision-gates.ts";
-import { decision } from "./helpers.ts";
+import { decision, without } from "./helpers.ts";
 
 function raw(overrides: Record<string, unknown>): Record<string, unknown> {
   return { ...decision("allow"), ...overrides };
-}
-
-function without(key: keyof ReviewDecision): Record<string, unknown> {
-  const value: Record<string, unknown> = { ...decision("allow") };
-  delete value[key];
-  return value;
 }
 
 function cfg(
