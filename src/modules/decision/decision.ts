@@ -111,8 +111,7 @@ function hasValidAssessment(value: Record<string, unknown>): boolean {
 
 export function parseDecision(value: unknown): ReviewDecision | undefined {
   if (!isRecord(value)) return;
-  // A missing version counts as version 2. Any other version makes the decision
-  // invalid, so an answer in another schema is never read as version 2.
+  // A missing `version` counts as 2; any other value makes the decision invalid.
   if (value.version !== undefined && value.version !== DECISION_SCHEMA_VERSION)
     return;
   if (!hasValidVerdict(value)) return;
