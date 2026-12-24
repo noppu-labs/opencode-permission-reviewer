@@ -152,9 +152,10 @@ function refusedByHostRules(question: BrakeQuestion, error: unknown): boolean {
   return blocked(error) || (isRecord(error) && blocked(error.error));
 }
 
-/** The terminal shows the command of the tool call that `callID` names, and the
- *  resources when there is none; an editor over ACP without that call shows the
- *  metadata. The message ID ties the question to its step, whose open requests
+/** The terminal shows the command of the tool call that the source names, and
+ *  the resources when there is none; an editor over ACP without that call shows
+ *  the metadata. With `shownCallID` the question has the request's own form. The
+ *  message ID ties the question to its step, whose open requests
  *  the host closes together on a no. */
 async function raise(
   server: ServerRuntime,
