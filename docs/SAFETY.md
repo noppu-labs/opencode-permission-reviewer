@@ -706,6 +706,7 @@ explicit requests supersede conflicting older ones:
   - So that earlier ones survive a compaction, the plugin copies each of the user's own messages of
     top-level sessions to OpenCode's plugin storage when it is delivered: at most the newest 50 per
     session, recognized credential formats redacted before storage, at most 16,000 characters each.
+    Messages the session still holds from before are copied when the plugin first reads the session.
   - Text of slash commands and MCP prompts that the user runs counts as the user's message and is
     kept as well.
   - Messages covered by a staged undo do not count. They count again when the undo is taken back. If
@@ -722,8 +723,8 @@ explicit requests supersede conflicting older ones:
   - Limit: a session used in two OpenCode processes at the same time may miss a message or an undo
     of the other process, so an approval can be shown without its later withdrawal.
   - Limit: when OpenCode swaps in a summary it prepared in the background, a review at that moment,
-    or an undo, a plugin reload or a failed write just before it, can drop the messages from before
-    it for good.
+    or an undo, a plugin reload or a failed read or write just before it, can drop the messages from
+    before it for good.
 - V1 scans bounded recent-history windows of up to 2,000 messages.
 - Both keep the configured intent count and character budget.
 
