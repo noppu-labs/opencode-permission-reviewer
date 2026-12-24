@@ -125,7 +125,7 @@ export async function registerReviewerHooks(
             return;
           pending.rejection = rejectionNote(event.input);
         } catch {
-          // A throw here is a host defect; leave the note out instead.
+          // The host cannot handle a throw from this hook, so a failed note is left out.
         }
       }),
     );

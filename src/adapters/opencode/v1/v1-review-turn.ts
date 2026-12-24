@@ -19,11 +19,11 @@ interface ReviewTurn {
 }
 
 /**
- * Text mode has no host-side schema retry (json_schema sets `retryCount: 2`),
- * so re-prompt once with `TEXT_MODE_RETRY_NOTE`. The retry goes through the
- * same strict extractor and `enforceDecision`, so it cannot approve anything
- * the first parse would not; an unparsed retry takes the `invalid-decision`
- * escalation.
+ * Text mode re-prompts once with `TEXT_MODE_RETRY_NOTE`. Structured mode is not
+ * retried: V1 ignores `retryCount` and does not check the answer against the
+ * schema. The retry goes through the same strict extractor and
+ * `enforceDecision`, so it cannot approve anything the first parse would not;
+ * an unparsed retry takes the `invalid-decision` escalation.
  */
 export async function promptForDecision(
   client: OpenCodeClientLike,

@@ -10,12 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A reviewer decision that leaves out `version` now counts as version 2, on V1 and V2 and in both
-  output formats; any other version is still rejected. Before, such an answer was rejected. V1
-  structured output then sent the request to you at once. V2 and text mode asked the reviewer again,
-  but a valid answer after three rejected calls on V2 was thrown away and the request went to you as
-  well. This was seen with `opencode-go/deepseek-v4.1-flash`
+  output formats; any other version is still rejected. Before, V1 structured output sent the request
+  to you at once, and V2 and text mode asked the reviewer again. On V2, a valid structured answer
+  after three rejected calls is still not used, but a missing `version` no longer causes those
+  rejections. Seen with `opencode-go/deepseek-v4.1-flash`
   ([#315](https://github.com/noppu-labs/opencode-permission-reviewer/issues/315)).
-- V2: a reviewer whose call was rejected for another field is now told which one.
+- V1: a reviewer that gives more than one structured answer in a step now sends the request to you,
+  as on V2.
+- V2: after a rejected decision call, the reviewer is told which fields were missing or invalid. An
+  unknown field is reported without its name.
 
 ## [3.12.0] - 2026-12-24
 

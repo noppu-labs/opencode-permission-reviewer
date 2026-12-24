@@ -3,7 +3,7 @@ import {
   extractJsonFromText,
   parseDecisionFromText,
 } from "../src/modules/decision/decision.ts";
-import { decision } from "./helpers.ts";
+import { decision, without } from "./helpers.ts";
 
 const valid = decision("allow");
 const deny = decision("deny");
@@ -118,9 +118,7 @@ describe("parseDecisionFromText ambiguity policy", () => {
   });
 
   test("one decision missing version followed by a deny still escalates", () => {
-    const missingVersion = { ...valid } as Record<string, unknown>;
-    delete missingVersion.version;
-    const text = `${JSON.stringify(missingVersion)}\n${JSON.stringify(deny)}`;
+    const text = `${JSON.stringify(without("version"))}\n${JSON.stringify(deny)}`;
     expect(parseDecisionFromText(text)).toBeUndefined();
   });
 });
@@ -137,8 +135,7 @@ describe("parseDecisionFromText", () => {
   });
 
   test("parses a decision without a version field as version 2", () => {
-    const missing = { ...valid } as Record<string, unknown>;
-    delete missing.version;
+    const missing = without("version");
     expect(parseDecisionFromText(JSON.stringify(missing))).toEqual(valid);
     expect(
       parseDecisionFromText(`\`\`\`json\n${JSON.stringify(missing)}\n\`\`\``),
@@ -146,8 +143,7 @@ describe("parseDecisionFromText", () => {
   });
 
   test("a missing version does not excuse another missing field", () => {
-    const missingTwo = { ...valid } as Record<string, unknown>;
-    delete missingTwo.version;
+    const missingTwo = without("version");
     delete missingTwo.outcome;
     expect(parseDecisionFromText(JSON.stringify(missingTwo))).toBeUndefined();
   });
