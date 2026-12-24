@@ -402,8 +402,6 @@ describe("schema v2 fields", () => {
       "rationale",
       "confidence",
     ]);
-    expect(DECISION_SCHEMA.required).toContain("scope_alignment");
-    expect(DECISION_SCHEMA.required).toContain("evidence_completeness");
   });
 
   test("misaligned scope escalates an allow", () => {

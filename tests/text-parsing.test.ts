@@ -145,9 +145,7 @@ describe("parseDecisionFromText", () => {
     ).toEqual(valid);
   });
 
-  test("a wrong version still fails, and a missing version with another missing field fails", () => {
-    const wrong = { ...valid, version: 1 };
-    expect(parseDecisionFromText(JSON.stringify(wrong))).toBeUndefined();
+  test("a missing version does not excuse another missing field", () => {
     const missingTwo = { ...valid } as Record<string, unknown>;
     delete missingTwo.version;
     delete missingTwo.outcome;

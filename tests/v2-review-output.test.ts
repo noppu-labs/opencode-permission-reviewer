@@ -318,7 +318,8 @@ test.each([
     await run.host.tool.execute(parsed, { sessionID: `${input.sessionID}` });
     return { id: "inbox_review" };
   };
-  await run.review();
+  const result = await run.review();
+  expect(result.kind).toBe("escalate");
   expect(thrown).toBeDefined();
 });
 
