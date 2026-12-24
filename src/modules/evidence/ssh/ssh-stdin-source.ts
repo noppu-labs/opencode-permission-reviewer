@@ -1,5 +1,4 @@
-// The file a pipeline feeds into ssh's stdin: its producing command, the evidence read for it, and the
-// preflight denial when it is missing.
+// The evidence read for the file a `cat` pipes into ssh, and the preflight denial when that file is missing.
 
 import { isAbsolute } from "node:path";
 import type { ShellCommandSegmentWithDirectory } from "../../analysis/walk/working-directory-segments.ts";

@@ -3,12 +3,17 @@
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import { isRecord } from "../../../utils/is-record.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
+import type { ContextMessage } from "./host-api.ts";
 import type { ServerState } from "./server-state.ts";
 
 const SHOWN_CALL_TIMEOUT_MS = 2000;
+type AssistantPart = Extract<
+  ContextMessage,
+  { type: "assistant" }
+>["content"][number];
 
 function showsCall(
-  part: Record<string, unknown>,
+  part: AssistantPart,
   callID: string,
   command: string,
 ): boolean {

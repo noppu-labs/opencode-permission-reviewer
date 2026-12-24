@@ -83,7 +83,7 @@ function shellRequest(
   };
 }
 
-function storedTool(harness: ServerFixture, input: unknown): void {
+function storeTool(harness: ServerFixture, input: unknown): void {
   harness.tool("execute.before", {
     sessionID: "ses_main",
     messageID: "msg_tool",
@@ -92,7 +92,7 @@ function storedTool(harness: ServerFixture, input: unknown): void {
   });
 }
 
-async function secondTry(
+async function openQuestion(
   command: string,
   resources: string[],
   options: {
@@ -119,7 +119,7 @@ async function secondTry(
       }),
     ),
   );
-  storedTool(harness, { command });
+  storeTool(harness, { command });
   const input = shellRequest(command, resources);
   const work = harness.evaluate(input);
   const requestID = await host.opened();
@@ -144,7 +144,7 @@ async function refusedOnce(options: {
       }),
     ),
   );
-  storedTool(harness, options.toolInput ?? { command: options.command });
+  storeTool(harness, options.toolInput ?? { command: options.command });
   const input = shellRequest(
     options.command,
     options.resources,
@@ -191,7 +191,7 @@ async function heldStoredCallRead(): Promise<{
       }),
     ),
   );
-  storedTool(harness, { command: WHOLE });
+  storeTool(harness, { command: WHOLE });
   const input = shellRequest(WHOLE, [COMMAND]);
   const work = harness.evaluate(input);
   await until(() => reading, "the stored call read");
@@ -225,7 +225,7 @@ describe("a question OpenCode's own rules refuse", () => {
   test.each(CASES)(
     "asks again in the request's own form for %s",
     async (_name, command, resources) => {
-      const { host, input, work, requestID } = await secondTry(
+      const { host, input, work, requestID } = await openQuestion(
         command,
         resources,
       );
@@ -269,7 +269,9 @@ describe("a question OpenCode's own rules refuse", () => {
   );
 
   test("a no to the second question refuses with the known text", async () => {
-    const { input, host, work, requestID } = await secondTry(WHOLE, [COMMAND]);
+    const { input, host, work, requestID } = await openQuestion(WHOLE, [
+      COMMAND,
+    ]);
     expect(host.asserted).toHaveLength(2);
     await host.reply({
       sessionID: "ses_main",
@@ -285,7 +287,7 @@ describe("a question OpenCode's own rules refuse", () => {
 
   test("asks once when the rules ask about the whole pipeline", async () => {
     const command = `${COMMAND} | jq .`;
-    const { host, input, work, requestID } = await secondTry(
+    const { host, input, work, requestID } = await openQuestion(
       command,
       [COMMAND, "jq ."],
       { rules: JQ_RULES },
@@ -316,7 +318,7 @@ describe("a question OpenCode's own rules refuse", () => {
 
   test("asks once when the rules ask about a command with a redirect", async () => {
     const command = `${COMMAND} > out.json`;
-    const { host, input, work, requestID } = await secondTry(command, [
+    const { host, input, work, requestID } = await openQuestion(command, [
       COMMAND,
     ]);
     expect(host.asserted).toHaveLength(1);
@@ -381,7 +383,7 @@ describe("no second try when the stored call does not show the command", () => {
     ],
     [
       "the stored tool part is still streaming",
-      storedContext({ command: WHOLE, status: "streaming", input: "" }),
+      storedContext({ command: WHOLE, status: "streaming" }),
     ],
   ])("%s", async (_name, context) => {
     await refusedOnce({
@@ -457,7 +459,7 @@ describe("no second try when the stored call does not show the command", () => {
         }),
       ),
     );
-    storedTool(harness, { command: WHOLE });
+    storeTool(harness, { command: WHOLE });
     const input = { ...shellRequest(WHOLE, [COMMAND]), action: "bash" };
     await harness.evaluate(input);
     expect(host.asserted).toHaveLength(1);
@@ -521,7 +523,7 @@ describe("refusals that are not from OpenCode's own rules", () => {
         }),
       ),
     );
-    storedTool(harness, { command: COMMAND });
+    storeTool(harness, { command: COMMAND });
     const input = shellRequest(COMMAND, [COMMAND]);
     await harness.evaluate(input);
     expect(host.asserted).toHaveLength(1);
@@ -541,7 +543,7 @@ describe("refusals that are not from OpenCode's own rules", () => {
         }),
       ),
     );
-    storedTool(harness, { command: WHOLE });
+    storeTool(harness, { command: WHOLE });
     const input = shellRequest(WHOLE, [WHOLE]);
     await harness.evaluate(input);
     expect(host.asserted).toHaveLength(2);
@@ -559,7 +561,9 @@ describe("refusals that are not from OpenCode's own rules", () => {
 
 describe("the yes to a second question", () => {
   test("counts only for the open request with the second subject", async () => {
-    const { host, input, work, requestID } = await secondTry(WHOLE, [COMMAND]);
+    const { host, input, work, requestID } = await openQuestion(WHOLE, [
+      COMMAND,
+    ]);
     const questionID = host.asserted[0]?.metadata.brakeQuestion;
     host.send("permission.asked", {
       id: "per_first_subject",

@@ -317,7 +317,11 @@ describe("raising the brake's question", () => {
     host.assertError = new Error("host is gone");
     const rejected = keyRequest();
     await harness.evaluate(rejected);
-    expect(rejected.effect).toBe("deny");
+    expect(rejected).toMatchObject({
+      effect: "deny",
+      message: `${NOT_APPROVED} host is gone`,
+    });
+    expect(host.asserted).toHaveLength(1);
     const thrown = await asking({
       assert: () => {
         throw new Error("not a promise");

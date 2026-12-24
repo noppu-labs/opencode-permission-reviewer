@@ -1,5 +1,3 @@
-// A plugin whose hook runs before this one's can change the question it is
-// asked about. With another subject the request is refused, not asked about.
 import { describe, expect, test } from "bun:test";
 import { keyRequest, QuestionHost } from "./v2-brake-question-host.ts";
 import { type Input, lifecycle } from "./v2-server-fixture.ts";
