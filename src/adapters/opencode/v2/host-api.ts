@@ -13,3 +13,8 @@ export interface V2HostApi {
   plugin: Pick<OpenCodeClient["plugin"], "list">;
   provider: Pick<OpenCodeClient["provider"], "get">;
 }
+
+export type ContextMessages = Awaited<
+  ReturnType<V2HostApi["session"]["context"]>
+>;
+export type ContextMessage = ContextMessages[number];

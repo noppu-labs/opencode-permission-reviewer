@@ -1,13 +1,20 @@
 import { expect, test } from "bun:test";
 import { createV2ContextReader } from "../src/adapters/opencode/v2/context-reader.ts";
+import { holdTimers } from "./held-timers.ts";
 import { defined } from "./helpers.ts";
 import { intentIDs } from "./intent-ids.ts";
-import { host } from "./v2-user-message-log-fixture.ts";
+import {
+  compactedAt,
+  FakeHost,
+  info,
+  settled,
+  user,
+} from "./v2-user-message-log-fixture.ts";
 
 type V2Context = Parameters<typeof createV2ContextReader>[0];
 type IntentLog = NonNullable<Parameters<typeof createV2ContextReader>[2]>;
-type LogSync = Parameters<IntentLog["sync"]>;
-type Logged = Awaited<ReturnType<IntentLog["recent"]>>[number];
+type Reading = Awaited<ReturnType<IntentLog["read"]>>;
+
 const assistant = {
   type: "assistant",
   id: "reply",
@@ -186,185 +193,132 @@ test("native intent lists recent user messages oldest first and drops other type
   );
 });
 
-const compaction = {
-  type: "compaction",
-  id: "compact",
-  status: "completed",
-  time: { created: 30 },
-};
-const goOn = {
-  type: "user",
-  id: "go-on",
-  text: "go on",
-  time: { created: 31 },
-};
-
-function logged(id: string, text: string, created: number): Logged {
-  return { id, text, time: { created } };
-}
+const compaction = compactedAt(30);
+const goal = user("goal", "Fix the parser", 10);
+const goOn = user("go-on", "go on", 31);
 
 interface FakeLog extends IntentLog {
-  readonly syncs: LogSync[];
-  readonly recents: string[];
+  readonly reads: string[];
+  readonly unused: unknown[];
 }
 
-interface Failures {
-  sync?: () => Promise<void>;
-  recent?: () => Promise<Logged[]>;
-}
-
-function fakeLog(held: Logged[] = [], failures: Failures = {}): FakeLog {
-  const entries = [...held];
-  const syncs: LogSync[] = [];
-  const recents: string[] = [];
+function fakeLog(read: () => Promise<Reading>): FakeLog {
+  const reads: string[] = [];
+  const unused: unknown[] = [];
   return {
-    syncs,
-    recents,
-    async sync(session: LogSync[0], context: LogSync[1]): Promise<void> {
-      syncs.push([session, context]);
-      if (failures.sync) return failures.sync();
-      const known = new Set(entries.map((entry) => entry.id));
-      for (const message of context) {
-        if (message.type !== "user" || known.has(message.id)) continue;
-        entries.push({
-          id: message.id,
-          text: message.text,
-          time: message.time,
-        });
-      }
+    reads,
+    unused,
+    read(sessionID: string): Promise<Reading> {
+      reads.push(sessionID);
+      return read();
     },
-    async recent(sessionID: string): Promise<Logged[]> {
-      recents.push(sessionID);
-      return failures.recent ? failures.recent() : entries;
+    reportUnused(error: unknown): void {
+      unused.push(error);
     },
   };
 }
 
-test("in-process intent includes messages from before a compaction", async () => {
-  const log = fakeLog([
-    logged("goal", "Fix the parser", 10),
-    logged("limit", "Do not touch release scripts", 20),
-  ]);
-  const context = [compaction, goOn] as unknown as LogSync[1];
-  const reader = createV2ContextReader(v2(context), signal, log);
-  expect(await intentIDs(reader, 8)).toEqual(["goal", "limit", "go-on"]);
-  expect(log.syncs).toHaveLength(1);
-  expect(log.syncs[0]?.[0].id).toBe("session");
-  expect(log.syncs[0]?.[1]).toBe(context);
-  expect(log.recents).toEqual(["session"]);
-});
-
-test("an automatic compaction without a new message still yields the goal", async () => {
-  const log = fakeLog([logged("goal", "Fix the parser", 10)]);
-  const reader = createV2ContextReader(v2([compaction]), signal, log);
-  expect(await intentIDs(reader, 8)).toEqual(["goal"]);
-});
-
-test("a failing or hanging log falls back to the context", async () => {
-  const rejectedSync = fakeLog([logged("goal", "Goal", 10)], {
-    sync: async () => {
-      throw new Error("storage is down");
-    },
-  });
-  const afterSync = createV2ContextReader(
-    v2([compaction, goOn]),
-    signal,
-    rejectedSync,
-  );
-  expect(await intentIDs(afterSync, 8)).toEqual(["go-on"]);
-  expect(rejectedSync.syncs).toHaveLength(1);
-  expect(rejectedSync.recents).toEqual([]);
-
-  const rejectedRecent = fakeLog([logged("goal", "Goal", 10)], {
-    recent: async () => {
-      throw new Error("storage is down");
-    },
-  });
-  const afterRecent = createV2ContextReader(
-    v2([compaction, goOn]),
-    signal,
-    rejectedRecent,
-  );
-  expect(await intentIDs(afterRecent, 8)).toEqual(["go-on"]);
-
-  const hangingRecent = fakeLog([logged("goal", "Goal", 10)], {
-    recent: () => new Promise<Logged[]>(() => undefined),
-  });
-  const afterHang = createV2ContextReader(
-    v2([compaction, goOn]),
-    signal,
-    hangingRecent,
-  );
-  expect(await intentIDs(afterHang, 8)).toEqual(["go-on"]);
-
-  const emptyRecent = fakeLog([], { recent: async () => [] });
-  const afterEmpty = createV2ContextReader(
-    v2([compaction, goOn]),
-    signal,
-    emptyRecent,
-  );
-  expect(await intentIDs(afterEmpty, 8)).toEqual(["go-on"]);
-});
-
-test("a log that fails in reviews is reported once per instance", async () => {
-  const { start, storage, logged: lines } = host();
-  storage.broken = "scan";
+test("in-process intent is what the log read, not a later context", async () => {
+  const log = fakeLog(async () => ({
+    session: info(),
+    context: [compaction, goOn],
+    earlier: [goal],
+  }));
   const reader = createV2ContextReader(
-    v2([compaction, goOn], { id: "s" }),
+    v2([compaction, goOn, user("later", "Later", 40)]),
     signal,
-    start(),
+    log,
   );
-  expect(await intentIDs(reader, 8)).toEqual(["go-on"]);
-  expect(await intentIDs(reader, 8)).toEqual(["go-on"]);
-  expect(lines).toEqual([
-    "Could not use the user message log; the review used the session context",
+  expect(await intentIDs(reader, 8)).toEqual(["goal", "go-on"]);
+  expect(await intentIDs(reader, 1)).toEqual(["go-on"]);
+  expect(log.reads).toEqual(["session", "session"]);
+});
+
+test("a failing log and a session it does not keep fall back to the context", async () => {
+  const failing = fakeLog(async () => {
+    throw new Error("storage is down");
+  });
+  const messages = [compaction, goOn];
+  const afterFailure = createV2ContextReader(v2(messages), signal, failing);
+  expect(await intentIDs(afterFailure, 8)).toEqual(["go-on"]);
+  expect(failing.unused).toHaveLength(1);
+
+  const without = fakeLog(async () => undefined);
+  const notKept = createV2ContextReader(v2(messages), signal, without);
+  expect(await intentIDs(notKept, 8)).toEqual(["go-on"]);
+  expect(without.unused).toEqual([]);
+});
+
+test("a log that hangs is given up after two seconds", async () => {
+  const log = fakeLog(() => new Promise<Reading>(() => undefined));
+  const reader = createV2ContextReader(v2([compaction, goOn]), signal, log);
+  const timers = holdTimers(2000);
+  try {
+    const ids = intentIDs(reader, 8);
+    await settled();
+    expect(timers.pending).toBe(1);
+    timers.fire();
+    expect(await ids).toEqual(["go-on"]);
+  } finally {
+    timers.restore();
+  }
+  expect(log.unused).toHaveLength(1);
+});
+
+test("a log that fails in reviews is reported once, by the kind of the error", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  host.rows = [compaction, goOn];
+  host.broken.add("get");
+  expect(await plugin.shown()).toEqual(["go on"]);
+  expect(await plugin.shown()).toEqual(["go on"]);
+  expect(host.logged).toEqual([
+    {
+      message:
+        "Could not use the user message log; the review used the session context",
+      details: "RangeError",
+    },
   ]);
 });
 
 test("message.list wins over the log", async () => {
-  const log = fakeLog([logged("goal", "Goal", 10)]);
+  const log = fakeLog(async () => undefined);
+  const listed = user("listed", "Listed", 40);
   const reader = createV2ContextReader(
-    v2([compaction, goOn], {}, () => [
-      { type: "user", id: "listed", text: "Listed", time: { created: 40 } },
-    ]),
+    v2([compaction, goOn], {}, () => [listed]),
     signal,
     log,
   );
   expect(await intentIDs(reader, 8)).toEqual(["listed"]);
-  expect(log.syncs).toEqual([]);
-  expect(log.recents).toEqual([]);
-});
-
-test("a parent session is read from its own log", async () => {
-  const log = fakeLog([logged("goal", "Goal", 10)]);
-  const reader = createV2ContextReader(
-    v2([compaction], { id: "ses_parent" }),
-    signal,
-    log,
-  );
-  expect(await intentIDs(reader, 8)).toEqual(["goal"]);
-  expect(log.syncs[0]?.[0].id).toBe("ses_parent");
-  expect(log.recents).toEqual(["ses_parent"]);
+  expect(log.reads).toEqual([]);
 });
 
 test("a child session keeps its brief from the context", async () => {
-  const log = fakeLog([logged("goal", "Goal", 10)]);
+  const log = fakeLog(async () => undefined);
   const reader = createV2ContextReader(
-    v2(
-      [
-        {
-          type: "user",
-          id: "brief",
-          text: "Fix the parser",
-          time: { created: 20 },
-        },
-      ],
-      { parentID: "ses_parent" },
-    ),
+    v2([user("brief", "Fix the parser", 20)], { parentID: "ses_parent" }),
     signal,
     log,
   );
   expect(await intentIDs(reader, 8)).toEqual(["brief"]);
-  expect(log.syncs).toEqual([]);
-  expect(log.recents).toEqual([]);
+  expect(log.reads).toEqual([]);
+});
+
+test("a staged undo cuts the context and the listed messages too", async () => {
+  const messages = [goal, assistant, goOn, user("later", "Later", 40)];
+  const newestFirst = [...messages].reverse();
+  const shown = (messageID: string, list?: () => unknown[]): Promise<unknown> =>
+    intentIDs(
+      createV2ContextReader(
+        v2(messages, { revert: { messageID } }, list),
+        signal,
+      ),
+      8,
+    );
+  const listed = (): unknown[] => newestFirst;
+  expect(await shown("go-on")).toEqual(["goal"]);
+  expect(await shown("go-on", listed)).toEqual(["goal"]);
+  expect(await shown("reply")).toEqual(["goal"]);
+  expect(await shown("older")).toEqual([]);
+  expect(await shown("older", listed)).toEqual([]);
 });

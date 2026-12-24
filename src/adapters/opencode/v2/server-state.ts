@@ -121,6 +121,7 @@ export function createServerState(
       storage: ctx.storage,
       directory,
       session: (sessionID: string) => ctx.session.get({ sessionID }),
+      context: (sessionID: string) => ctx.session.context({ sessionID }),
       log,
     }),
     requests: new Map(),

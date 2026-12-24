@@ -231,13 +231,6 @@ test("v2 permission review hook failure denies with phase and cause", async () =
         location: { directory },
         time: { created: 1 },
       }),
-      hook: async () => registration(),
-    },
-    storage: {
-      get: async () => undefined,
-      set: async () => {},
-      remove: async () => {},
-      scan: async () => ({ entries: [] }),
     },
     event: { subscribe: stream.subscribe },
   } as unknown as Parameters<typeof setupWithServices>[0];

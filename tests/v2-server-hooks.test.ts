@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { V2_REVIEWER_BASE } from "../src/kernel/reviewer-locations.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
 import { expandHome } from "../src/utils/expand-home.ts";
-import { holdOneSecondTimers, holdTimers } from "./held-timers.ts";
+import { holdOneSecondTimers } from "./held-timers.ts";
 import { until } from "./poll-until.ts";
 import {
   type Input,
@@ -12,7 +12,6 @@ import {
   type ServerFixture,
 } from "./v2-server-fixture.ts";
 import {
-  assistant,
   compactedAt,
   event as hostEvent,
   user,
@@ -108,28 +107,12 @@ test("a review after a compaction sees the earlier user message", async () => {
       inspected = evidence;
     },
   });
-  harness.send(
-    hostEvent(
-      "session.inbox.enqueued",
-      10,
-      {
-        sessionID: "ses_main",
-        inboxID: "m1",
-        item: { type: "user", payload: { text: "Push the branch" } },
-      },
-      harness.directory,
-    ),
+  sendUserMessage(harness, "m1", "Push the branch", 10);
+  await until(
+    () => harness.storedKeys().length === 1,
+    "the first message to be stored",
   );
-  harness.send(
-    hostEvent(
-      "session.inbox.delivered",
-      10,
-      { sessionID: "ses_main", inboxID: "m1" },
-      harness.directory,
-    ),
-  );
-  await until(() => harness.queuedEvents() === 0, "the user message events");
-  await harness.compaction({ sessionID: "ses_main" });
+  messages.splice(0, 1, compactedAt(20), user("m2", "go on", 40));
   harness.send(
     hostEvent(
       "session.compaction.started",
@@ -138,67 +121,14 @@ test("a review after a compaction sees the earlier user message", async () => {
       harness.directory,
     ),
   );
-  harness.send(
-    hostEvent(
-      "session.compaction.ended",
-      30,
-      { sessionID: "ses_main", reason: "auto", text: "summary" },
-      harness.directory,
-    ),
-  );
-  await until(() => harness.queuedEvents() === 0, "the compaction event");
-  messages.splice(0, messages.length, compactedAt(20), user("m2", "go on", 40));
+  sendUserMessage(harness, "m2", "go on", 40);
+  await until(() => harness.queuedEvents() === 0, "the later events");
   const input = harness.input();
   await harness.evaluate(input);
   expect(input.effect).toBe("allow");
   expect(
     inspected?.intent?.directUserIntent.map((block) => block.text),
   ).toEqual(["Push the branch", "go on"]);
-});
-
-test("events feed the user message log between compactions", async () => {
-  const messages: unknown[] = [
-    user("m1", "Push the branch", 10),
-    assistant(15),
-  ];
-  let inspected: ReviewEnvelope | undefined;
-  const harness = await start({
-    context: messages,
-    inspect: (evidence: ReviewEnvelope) => {
-      inspected = evidence;
-    },
-  });
-  sendUserMessage(harness, "m1", "Push the branch", 10);
-  await until(() => harness.queuedEvents() === 0, "the first user message");
-  await harness.compaction({ sessionID: "ses_main" });
-  sendUserMessage(harness, "m2", "Do not push to main", 20);
-  await until(() => harness.queuedEvents() === 0, "the second user message");
-  harness.send(
-    hostEvent(
-      "session.compaction.started",
-      25,
-      { sessionID: "ses_main", reason: "auto" },
-      harness.directory,
-    ),
-  );
-  harness.send(
-    hostEvent(
-      "session.compaction.ended",
-      30,
-      { sessionID: "ses_main", reason: "auto", text: "summary" },
-      harness.directory,
-    ),
-  );
-  await until(() => harness.queuedEvents() === 0, "the compaction event");
-  messages.splice(0, messages.length, compactedAt(25), user("m3", "go on", 40));
-  sendUserMessage(harness, "m3", "go on", 40);
-  await until(() => harness.queuedEvents() === 0, "the third user message");
-  const input = harness.input();
-  await harness.evaluate(input);
-  expect(input.effect).toBe("allow");
-  expect(
-    inspected?.intent?.directUserIntent.map((block) => block.text),
-  ).toEqual(["Push the branch", "Do not push to main", "go on"]);
 });
 
 test("an event from another directory does not enter the user message log", async () => {
@@ -241,7 +171,7 @@ test("a user message is stored in an ordinary location", async () => {
   const harness = await start();
   sendUserMessage(harness, "m1", "Push the branch", 10);
   await harness.evaluate(harness.input());
-  expect(harness.storedKeys()).toContain("user-message/ses_main/m1");
+  expect(harness.storedKeys()).toEqual(["user-messages/ses_main"]);
 });
 
 test("no user message log is kept in a reviewer location", async () => {
@@ -265,44 +195,6 @@ test("no user message log is kept with an explicit host URL", async () => {
     if (previous === undefined) delete process.env[name];
     else process.env[name] = previous;
   }
-});
-
-test("the compaction hook leaves the event untouched and survives a failing context read", async () => {
-  const errors = quietErrors();
-  const harness = await start({
-    hookContextError: new Error("context read failed"),
-  });
-  const event = { sessionID: "ses_main" };
-  await harness.compaction(event);
-  expect(event).toEqual({ sessionID: "ses_main" });
-  expect(errors).toHaveBeenCalledWith(
-    "[opencode-permission-reviewer] Could not sync the user message log on compaction",
-    "Error: context read failed",
-  );
-});
-
-test("shutdown disposes the compaction hook", async () => {
-  const harness = await start();
-  await harness.dispose();
-  expect(harness.registrationDisposals()).toBe(5);
-});
-
-test("a compaction hook with a hanging storage returns after its time limit", async () => {
-  const errors = quietErrors();
-  const harness = await start({ hangStorage: true });
-  const timers = holdTimers(2000);
-  try {
-    const work = harness.compaction({ sessionID: "ses_main" });
-    await until(() => timers.pending === 1, "the compaction sync time limit");
-    timers.fire();
-    await work;
-  } finally {
-    timers.restore();
-  }
-  expect(errors).toHaveBeenCalledWith(
-    "[opencode-permission-reviewer] Could not sync the user message log on compaction",
-    "Error: Reviewer timed out after 2000ms",
-  );
 });
 
 test("v2 reviews deny when the retained tool input is replaced during the review", async () => {

@@ -42,7 +42,7 @@ test("server maps decisions without elevating existing allow or deny and reports
       });
       expect(await harness.rpc.identity()).toBeTruthy();
       await harness.dispose();
-      expect(harness.registrationDisposals()).toBe(5);
+      expect(harness.registrationDisposals()).toBe(4);
       expect((await harness.records())[0]?.application).toBe(
         kind === "escalate" ? "human-pending" : "evaluation-returned",
       );

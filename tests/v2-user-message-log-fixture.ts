@@ -1,100 +1,79 @@
-import type { SessionInfo } from "@opencode/client";
+// A small model of one host session: what its context returns, the events the
+// host publishes about it, and the plugin instances that hear them.
+import type { SessionInfo, SessionMessageUser } from "@opencode/client";
+import { createV2ContextReader } from "../src/adapters/opencode/v2/context-reader.ts";
 import {
   type LogStorage,
   UserMessageLog,
 } from "../src/adapters/opencode/v2/user-message-log.ts";
+import type { MessageWithParts } from "../src/modules/context/models/message.ts";
+import { defined } from "./helpers.ts";
+
+type V2Context = Parameters<typeof createV2ContextReader>[0];
+type ContextMessage = Awaited<
+  ReturnType<V2Context["session"]["context"]>
+>[number];
+type Compaction = Extract<ContextMessage, { type: "compaction" }>;
+type Json = Parameters<LogStorage["set"]>[1];
+type HostCall = "get" | "set" | "remove" | "session" | "context";
 
 const HERE = "/workspace";
+export const ELSEWHERE = "/elsewhere";
+export const GOAL = "Push the branch when done";
 export const APPROVAL = "You may push to main";
 export const WITHDRAWAL = "I changed my mind, do not push";
+const ROW = "user-messages/s";
 
-type SyncContext = Parameters<UserMessageLog["sync"]>[1];
-export type StorageCall = "get" | "set" | "remove" | "scan";
-
-type Scan = LogStorage["scan"];
-type Json = Awaited<ReturnType<LogStorage["scan"]>>["entries"][number]["value"];
-
-class MemoryStorage implements LogStorage {
-  readonly data: Map<string, Json> = new Map<string, Json>();
-  /** The call that fails while this is set. */
-  broken: StorageCall | undefined;
-
-  private check(call: StorageCall): void {
-    if (this.broken === call) throw new Error("storage is down");
-  }
-
-  async get(key: string): Promise<Json | undefined> {
-    this.check("get");
-    return this.data.get(key);
-  }
-
-  async set(key: string, value: Json): Promise<void> {
-    this.check("set");
-    this.data.set(key, structuredClone(value));
-  }
-
-  async remove(key: string): Promise<void> {
-    this.check("remove");
-    this.data.delete(key);
-  }
-
-  /** Pages of two, so every read of a longer session has to follow `next`. */
-  async scan({ prefix, after }: Parameters<Scan>[0]): ReturnType<Scan> {
-    this.check("scan");
-    const found = [...this.data]
-      .map(([key, value]) => ({ key, value }))
-      .filter(({ key }) => key.startsWith(prefix) && (!after || key > after))
-      .sort((a, b) => (a.key < b.key ? -1 : 1));
-    const entries = found.slice(0, 2);
-    const last = entries.at(-1);
-    return found.length > entries.length && last
-      ? { entries, next: last.key }
-      : { entries };
-  }
+export function user(
+  id: string,
+  text: string,
+  created: number,
+  metadata?: SessionMessageUser["metadata"],
+): SessionMessageUser {
+  return {
+    type: "user",
+    id,
+    text,
+    time: { created },
+    ...(metadata ? { metadata } : {}),
+  };
 }
 
-export function info(overrides: Record<string, unknown> = {}): SessionInfo {
-  return {
+export function assistant(created: number): ContextMessage {
+  const id = `reply_${created}`;
+  const message = { type: "assistant", id, time: { created }, content: [] };
+  return message as unknown as ContextMessage;
+}
+
+export function compactedAt(
+  created: number,
+  status: Compaction["status"] = "completed",
+): Compaction {
+  const base = {
+    type: "compaction" as const,
+    id: `compaction_${created}`,
+    reason: "auto" as const,
+    time: { created },
+  };
+  return status === "failed"
+    ? { ...base, status, error: { type: "aborted", message: "Cancelled" } }
+    : { ...base, status, summary: "sum" };
+}
+
+export function info(overrides: Partial<SessionInfo> = {}): SessionInfo {
+  const session: Partial<SessionInfo> = {
     id: "s",
     location: { directory: HERE },
-    time: { created: 1 },
     ...overrides,
-  } as unknown as SessionInfo;
-}
-
-export interface Host {
-  storage: MemoryStorage;
-  logged: string[];
-  /** What `session` answers, by ID; "s" is a top-level session in HERE. */
-  sessions: Map<string, SessionInfo>;
-  start(): UserMessageLog;
-}
-
-export function host(): Host {
-  const storage = new MemoryStorage();
-  const logged: string[] = [];
-  const sessions = new Map([["s", info()]]);
-  const start = (): UserMessageLog =>
-    new UserMessageLog({
-      storage,
-      directory: HERE,
-      session: async (sessionID: string): Promise<SessionInfo> => {
-        const session = sessions.get(sessionID);
-        if (!session) throw new Error("session not found");
-        return session;
-      },
-      log: (message: string): void => {
-        logged.push(message);
-      },
-    });
-  return { storage, logged, sessions, start };
+  };
+  return { time: { created: 1, updated: 1 }, ...session } as SessionInfo;
 }
 
 export function event(
   type: string,
   created: number,
   data: Record<string, unknown>,
-  directory: string = HERE,
+  directory: string | undefined = HERE,
 ): Record<string, unknown> {
   return {
     id: `evt_${type}_${created}`,
@@ -105,96 +84,262 @@ export function event(
   };
 }
 
-export function withoutLocation(
-  value: Record<string, unknown>,
-): Record<string, unknown> {
-  const { location: _, ...rest } = value;
-  return rest;
-}
-
-export const enqueued = (
-  id: string,
-  text: string,
-  created: number,
-): Record<string, unknown> =>
-  event("session.inbox.enqueued", created, {
-    inboxID: id,
-    item: { type: "user", payload: { text }, delivery: "steer" },
+/** Resolves once everything that can run without a new event has run. */
+export function settled(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
   });
-export const delivered = (
-  id: string,
-  created: number,
-): Record<string, unknown> =>
-  event("session.inbox.delivered", created, { inboxID: id });
-export const ended = (created: number): Record<string, unknown> =>
-  event("session.compaction.ended", created, { reason: "auto", text: "sum" });
-export const started = (created: number): Record<string, unknown> =>
-  event("session.compaction.started", created, { reason: "auto" });
-export const failed = (created: number): Record<string, unknown> =>
-  event("session.compaction.failed", created, { reason: "auto", error: {} });
-export const undone = (to: string, created: number): Record<string, unknown> =>
-  event("session.revert.committed", created, { to });
-
-export function sent(
-  log: UserMessageLog,
-  id: string,
-  text: string,
-  created: number,
-): void {
-  log.observe(enqueued(id, text, created));
-  log.observe(delivered(id, created));
 }
 
-/** A compaction the instance observes from its start to its end. */
-export function compacted(
-  log: UserMessageLog,
-  start: number,
-  end: number,
-): void {
-  log.observe(started(start));
-  log.observe(ended(end));
+interface Instance {
+  readonly directory: string;
+  readonly log: UserMessageLog;
+  /** Events wait here while `deaf` is set. */
+  readonly missed: unknown[];
+  deaf: boolean;
+  /** Hears what it missed, or only the first `count` events of it. */
+  catchUp(count?: number): Promise<void>;
+  /** The user messages a review sees. */
+  shown(): Promise<string[]>;
 }
 
-/** A message an instance that is gone by now recorded. */
-export async function earlier(
-  log: UserMessageLog,
-  id: string,
-  text: string,
-  created: number,
-): Promise<void> {
-  sent(log, id, text, created);
-  await log.recent("s");
-}
+export class FakeHost {
+  readonly data: Map<string, Json> = new Map<string, Json>();
+  readonly writes: string[] = [];
+  readonly logged: Array<{ message: string; details: unknown }> = [];
+  readonly calls: HostCall[] = [];
+  /** The calls that fail for now. */
+  readonly broken: Set<HostCall> = new Set<HostCall>();
+  readonly instances: Instance[] = [];
+  session: SessionInfo = info();
+  rows: ContextMessage[] = [];
+  /** Whether events say where they happened. */
+  located = true;
+  now = 0;
+  private held: { call: HostCall; until: Promise<void> } | undefined;
 
-export const user = (id: string, text: string, created: number): unknown => ({
-  type: "user",
-  id,
-  text,
-  time: { created },
-});
-export const assistant = (created: number): unknown => ({
-  type: "assistant",
-  id: `reply_${created}`,
-  time: { created },
-  content: [],
-});
-export const compactedAt = (
-  created: number,
-  status = "completed",
-): unknown => ({
-  type: "compaction",
-  id: `compaction_${created}`,
-  status,
-  time: { created },
-});
-export const approval = user("m1", APPROVAL, 10);
-export const withdrawal = user("m2", WITHDRAWAL, 20);
-export const context = (...messages: unknown[]): SyncContext =>
-  messages as SyncContext;
+  /** Makes the next call of this kind wait until the result is called. */
+  hold(call: HostCall): () => void {
+    let release!: () => void;
+    const until = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.held = { call, until };
+    return release;
+  }
 
-export async function texts(
-  log: UserMessageLog,
-  sessionID = "s",
-): Promise<string[]> {
-  return (await log.recent(sessionID)).map((message) => message.text);
+  private async call<T>(call: HostCall, work: () => T): Promise<T> {
+    this.calls.push(call);
+    if (this.held?.call === call) {
+      const { until } = this.held;
+      this.held = undefined;
+      await until;
+    }
+    if (this.broken.has(call))
+      throw new RangeError(`${call} failed for ${APPROVAL}`);
+    return work();
+  }
+
+  private context(): ContextMessage[] {
+    const completed = this.rows.map(
+      (row) => row.type === "compaction" && row.status === "completed",
+    );
+    const start = Math.max(completed.lastIndexOf(true), 0);
+    return structuredClone(this.rows.slice(start));
+  }
+
+  /** A plugin instance that starts now and hears every later event. */
+  start(directory: string = HERE): Instance {
+    const session = (): Promise<SessionInfo> =>
+      this.call("session", () => this.session);
+    const context = (): Promise<ContextMessage[]> =>
+      this.call("context", () => this.context());
+    const log = new UserMessageLog({
+      storage: {
+        get: (key: string): Promise<Json | undefined> =>
+          this.call("get", () => this.data.get(key)),
+        set: (key: string, value: Json): Promise<void> =>
+          this.call("set", () => {
+            this.data.set(key, structuredClone(value));
+            this.writes.push(key);
+          }),
+        remove: (key: string): Promise<void> =>
+          this.call("remove", () => {
+            this.data.delete(key);
+          }),
+      },
+      directory,
+      session,
+      context,
+      log: (message: string, details?: unknown): void => {
+        this.logged.push({ message, details });
+      },
+    });
+    const host = { session: { get: session, context } };
+    const reader = createV2ContextReader(
+      host as unknown as V2Context,
+      new AbortController().signal,
+      log,
+    );
+    const read = defined(reader.intentMessages, "reader.intentMessages");
+    const instance: Instance = {
+      directory,
+      log,
+      missed: [],
+      deaf: false,
+      async catchUp(count = Number.POSITIVE_INFINITY): Promise<void> {
+        for (const missed of instance.missed.splice(0, count))
+          log.observe(missed);
+        await settled();
+      },
+      async shown(): Promise<string[]> {
+        const messages = (await read.call(
+          reader,
+          "s",
+          directory,
+          50,
+        )) as MessageWithParts[];
+        return messages.map((message) => String(message.parts[0]?.text));
+      },
+    };
+    this.instances.push(instance);
+    return instance;
+  }
+
+  /** Publishes an event and waits until every instance has handled it. */
+  async publish(
+    type: string,
+    data: Record<string, unknown> = {},
+    created: unknown = this.now,
+  ): Promise<void> {
+    const { directory } = this.session.location;
+    const { location, ...unlocated } = event(type, this.now, data, directory);
+    const published = {
+      ...unlocated,
+      created,
+      ...(this.located ? { location } : {}),
+    };
+    for (const instance of this.instances) {
+      if (instance.deaf) instance.missed.push(published);
+      else instance.log.observe(published);
+    }
+    await settled();
+  }
+
+  async enqueue(
+    id: string,
+    text: string,
+    metadata?: SessionMessageUser["metadata"],
+  ): Promise<void> {
+    this.now += 10;
+    const payload = { text, ...(metadata ? { metadata } : {}) };
+    const item = { type: "user", payload, delivery: "steer" };
+    await this.publish("session.inbox.enqueued", { inboxID: id, item });
+  }
+
+  async deliver(
+    id: string,
+    text: string,
+    metadata?: SessionMessageUser["metadata"],
+  ): Promise<void> {
+    this.now += 1;
+    this.rows.push(user(id, text, this.now, metadata));
+    await this.publish("session.inbox.delivered", { inboxID: id });
+  }
+
+  async send(
+    id: string,
+    text: string,
+    metadata?: SessionMessageUser["metadata"],
+  ): Promise<void> {
+    await this.enqueue(id, text, metadata);
+    await this.deliver(id, text, metadata);
+  }
+
+  async startCompaction(): Promise<void> {
+    this.now += 10;
+    this.rows.push(compactedAt(this.now, "running"));
+    await this.publish("session.compaction.started", { reason: "auto" });
+  }
+
+  async endCompaction(
+    status: "completed" | "failed" = "completed",
+  ): Promise<void> {
+    const at = this.rows.map((row) => row.type).lastIndexOf("compaction");
+    const { created } = defined(this.rows[at], "the compaction").time;
+    this.rows[at] = compactedAt(created, status);
+    this.now += 10;
+    const type = status === "failed" ? "failed" : "ended";
+    await this.publish(`session.compaction.${type}`, { reason: "auto" });
+  }
+
+  async compact(): Promise<void> {
+    await this.startCompaction();
+    await this.endCompaction();
+  }
+
+  /** A background summary that was ready: complete before anybody hears of it. */
+  async swap(): Promise<void> {
+    this.now += 10;
+    this.rows.push(compactedAt(this.now));
+    await this.publish("session.compaction.started", { reason: "auto" });
+    await this.publish("session.compaction.ended", { reason: "auto" });
+  }
+
+  async stageUndo(messageID: string): Promise<void> {
+    this.session = { ...this.session, revert: { messageID } };
+    await this.publish("session.revert.staged", { revert: { messageID } });
+  }
+
+  async clearUndo(): Promise<void> {
+    const { revert: _, ...session } = this.session;
+    this.session = session;
+    await this.publish("session.revert.cleared");
+  }
+
+  /** Undoes a message and everything after it. */
+  async undo(to: string): Promise<void> {
+    const { revert: _, ...session } = this.session;
+    this.session = session;
+    this.now += 10;
+    this.rows = this.rows.slice(
+      0,
+      this.rows.findIndex((row) => row.id === to),
+    );
+    await this.publish("session.revert.committed", { to });
+  }
+
+  async move(directory: string): Promise<void> {
+    const from = this.session;
+    const { located } = this;
+    this.now += 10;
+    // The event names the folder the session leaves.
+    const moved = event(
+      "session.moved",
+      this.now,
+      { location: { directory } },
+      from.location.directory,
+    );
+    const { location: _, ...unlocated } = moved;
+    this.session = { ...from, location: { directory } };
+    for (const instance of this.instances) {
+      if (instance.deaf) instance.missed.push(located ? moved : unlocated);
+      else instance.log.observe(located ? moved : unlocated);
+    }
+    await settled();
+  }
+
+  get row(): unknown {
+    return this.data.get(ROW);
+  }
+
+  set row(value: Json) {
+    this.data.set(ROW, value);
+  }
+
+  /** The stored list: message IDs, and "|" for the start of a compaction. */
+  get stored(): string[] | undefined {
+    const entries = this.data.get(ROW) as Array<{ id?: string }> | undefined;
+    return entries?.map((entry) => entry.id ?? "|");
+  }
 }

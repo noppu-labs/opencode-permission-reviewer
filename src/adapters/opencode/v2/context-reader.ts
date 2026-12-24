@@ -4,15 +4,12 @@ import type { ContextReader } from "../../../modules/context/ports.ts";
 import { selectIntentMessages } from "../../../modules/context/services/prompt/context.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
 import { contextMessages, userMessage } from "./context-messages.ts";
-import type { V2HostApi } from "./host-api.ts";
-import type { LoggedMessage, UserMessageLog } from "./user-message-log.ts";
+import type { ContextMessage, V2HostApi } from "./host-api.ts";
+import type { LoggedMessage } from "./user-message-entries.ts";
+import type { LogReading, UserMessageLog } from "./user-message-log.ts";
 
 type Context = V2HostApi;
-type IntentLog = Pick<UserMessageLog, "sync" | "recent"> &
-  Partial<Pick<UserMessageLog, "unused">>;
-type ContextMessage = Awaited<
-  ReturnType<V2HostApi["session"]["context"]>
->[number];
+type IntentLog = Pick<UserMessageLog, "read" | "reportUnused">;
 
 const LOG_TIMEOUT_MS = 2_000;
 
@@ -22,42 +19,46 @@ function locatedSession(session: SessionInfo, directory: string): SessionInfo {
   return session;
 }
 
-function contextIntent(
+/** The user's messages, without those a staged undo covers. An undone message
+ *  that is not among `messages` counts as older than all of them. */
+function standingUsers(
   session: SessionInfo,
-  messages: ContextMessage[],
-  limit: number,
-): MessageWithParts[] {
-  const users = messages
-    .filter((message) => message.type === "user")
-    .slice(-limit);
-  const normalized = users.flatMap((message) =>
-    message.type === "user" ? [userMessage(session, message)] : [],
-  );
-  return selectIntentMessages(normalized, limit);
+  messages: ReadonlyArray<ContextMessage | LoggedMessage>,
+): LoggedMessage[] {
+  const undone = session.revert?.messageID;
+  const end =
+    undone === undefined
+      ? messages.length
+      : messages.findIndex((message) => message.id === undone);
+  return messages
+    .slice(0, Math.max(end, 0))
+    .filter(
+      (message): message is LoggedMessage =>
+        !("type" in message) || message.type === "user",
+    );
 }
 
-async function loggedIntent(
+function intent(
   session: SessionInfo,
-  messages: ContextMessage[],
-  log: IntentLog,
+  users: LoggedMessage[],
   limit: number,
-): Promise<MessageWithParts[] | undefined> {
-  // One bound covers both calls, so a failed or slow log falls back to the context.
-  const recent: LoggedMessage[] | undefined = await withTimeout(
-    (async () => {
-      await log.sync(session, messages);
-      return log.recent(session.id);
-    })(),
-    LOG_TIMEOUT_MS,
-  ).catch((error: unknown) => {
-    log.unused?.(error);
-    return undefined;
-  });
-  if (!recent || recent.length === 0) return undefined;
+): MessageWithParts[] {
   return selectIntentMessages(
-    recent.map((message) => userMessage(session, message)),
+    users.map((message) => userMessage(session, message)),
     limit,
   );
+}
+
+async function logged(
+  log: IntentLog,
+  sessionID: string,
+): Promise<LogReading | undefined> {
+  try {
+    return await withTimeout(log.read(sessionID), LOG_TIMEOUT_MS);
+  } catch (error) {
+    log.reportUnused(error);
+    return undefined;
+  }
 }
 
 /** Preserve provenance: synthetic messages and compactions are not user orders. */
@@ -95,30 +96,30 @@ export function createV2ContextReader(
         directory,
       );
       if (ctx.message) {
-        const messages = (
-          await ctx.message.list(
-            {
-              sessionID,
-              type: "user",
-              order: "desc",
-              limit: Math.min(50, limit * 4),
-            },
-            { signal },
-          )
-        ).data
-          .slice()
-          .reverse();
-        const normalized = messages.flatMap((message) =>
-          message.type === "user" ? [userMessage(session, message)] : [],
+        const { data } = await ctx.message.list(
+          {
+            sessionID,
+            type: "user",
+            order: "desc",
+            limit: Math.min(50, limit * 4),
+          },
+          { signal },
         );
-        return selectIntentMessages(normalized, limit);
+        const listed = data.slice().reverse();
+        return intent(session, standingUsers(session, listed), limit);
       }
-      const messages = await ctx.session.context({ sessionID }, { signal });
-      if (log && !session.parentID) {
-        const logged = await loggedIntent(session, messages, log, limit);
-        if (logged !== undefined) return logged;
-      }
-      return contextIntent(session, messages, limit);
+      const reading =
+        log && !session.parentID ? await logged(log, sessionID) : undefined;
+      const read = reading ?? {
+        session,
+        context: await ctx.session.context({ sessionID }, { signal }),
+        earlier: [],
+      };
+      const users = standingUsers(read.session, [
+        ...read.earlier,
+        ...read.context,
+      ]);
+      return intent(read.session, users.slice(-limit), limit);
     },
   };
 }
