@@ -229,21 +229,21 @@ reason. The later static-analysis gate does not stand in for it: that gate cover
 reading and none of the heredoc bodies.
 
 A finding that a rule asks about waits for a preflight denial and an enforced policy `deny`; either
-one refuses the command without a question. The command is also refused when one of these checks
-could not run, or not to the end, and may refuse it (see the table below). Otherwise the plugin
-raises its own question, which is OpenCode's "Permission required" with the command the brake judged,
-"Allow once" and "Reject". When a script calls the shell tool, OpenCode gives the plugin only parts
-of the command; the question then shows those parts and says that more may run. The terminal shows
-only the first lines of a very long command: `ctrl+f` enlarges the prompt, and the mouse wheel
-scrolls to the rest. The question offers no "Always" choice, and the plugin allows the command only
-after it sees your yes to that question.
-No model reviews a command you are asked about: your answer decides. An editor connected over ACP
-may answer by itself; see [Compatibility](COMPATIBILITY.md#v2-permission-evaluation). In the
-terminal, the plugin's TUI shows the reason above the question while OpenCode shows it, and a warning
-toast for 30 seconds. While several requests are open the plugin cannot always tell which one
-OpenCode shows; then it leaves the line out, so that it does not stand above another command.
-After "Reject" the agent gets `This command was not approved. Do not try it in another form.` plus
-the text that came with the answer.
+one refuses the command without a question. The command is also refused when a check could not run,
+or the analysis stopped at its limit, and one of them may refuse it (see the table below). Otherwise
+the plugin raises its own question, which is OpenCode's "Permission required" with the command the
+brake judged, "Allow once" and "Reject". When a script calls the shell tool, OpenCode gives the
+plugin only parts of the command; the question then shows those parts and says that more may run.
+The terminal shows only the first lines of a very long command: `ctrl+f` enlarges the prompt, and
+the mouse wheel scrolls to the rest. The question offers no "Always" choice, and the plugin allows
+the command only after it sees your yes to that question. No model reviews a command you are asked
+about: your answer decides. An editor connected over ACP may answer by itself; see
+[Compatibility](COMPATIBILITY.md#v2-permission-evaluation). In the terminal, the plugin's TUI shows
+the reason above the question while OpenCode shows it, and a warning toast for 30 seconds. While
+several requests are open the plugin cannot always tell which one OpenCode shows; then it leaves the
+line out, so that it does not stand above another command. After "Reject" the agent gets
+`This command was not approved. Do not try it in another form.` plus the text that came with the
+answer.
 
 OpenCode checks its own permission rules before the question opens. They can refuse the whole
 command although they ask about its parts: with `*` on deny and `curl *` on ask, that is so for
@@ -264,9 +264,9 @@ The question texts are fixed and never hold a part of the command:
 When two rule findings are asked about, the question names both rules and shows both texts. After
 them the question also says when the command may change the
 [reviewer's own config](#protected-global-config), and gives the reason of an enforced `manual`
-policy rule that matches. After a failed check, as in the table below, the question has only the
-brake's text and says neither. Where an
-`"ask"` finding goes:
+policy rule that matches. When the live settings, the session lookup, the host connection or the
+evidence fails, the question has only the brake's text and says neither. Where an `"ask"` finding
+goes:
 
 | Situation | Behaviour |
 | --- | --- |
