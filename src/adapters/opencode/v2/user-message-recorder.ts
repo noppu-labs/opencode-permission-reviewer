@@ -7,13 +7,28 @@ import type {
   RevertCommitted,
   SessionLogEvent,
 } from "./user-message-event-shape.ts";
-import type { UserMessageStore } from "./user-message-store.ts";
+import type { LogEntry, UserMessageStore } from "./user-message-store.ts";
 import { SessionWatch } from "./user-message-watch.ts";
 
 interface Options {
   store: UserMessageStore;
   directory: string;
   session: (sessionID: string) => Promise<SessionInfo>;
+}
+
+/** The host undoes by position. A message as old as either end of the undo, to
+ *  the millisecond, may lie on either side of it. */
+function isAmbiguous(
+  entries: readonly LogEntry[],
+  target: LogEntry,
+  undoneAt: number,
+): boolean {
+  return entries.some(
+    ({ id, created, delivered }) =>
+      delivered &&
+      id !== target.id &&
+      (created === target.created || created === undoneAt),
+  );
 }
 
 /** Applies host events to the stored messages and tracks, per session, whether
@@ -104,6 +119,9 @@ export class UserMessageRecorder {
     if (watch.ignored.delete(inboxID)) return;
     const entry = await this.store.entry(sessionID, inboxID);
     if (!entry) return watch.lose(created);
+    // A newer context was synced already, and did not show the message.
+    if (!entry.delivered && created < watch.since)
+      return this.store.remove(sessionID, [entry]);
     // The host dates and orders a message by its delivery.
     await this.store.put(sessionID, [{ ...entry, created, delivered: true }]);
     watch.live.add(inboxID);
@@ -126,10 +144,13 @@ export class UserMessageRecorder {
     watch.outdate(event.created);
     const entries = await this.store.entries(event.sessionID);
     const target = entries.find((entry) => entry.id === event.to);
-    if (!target) return this.store.clear(event.sessionID);
+    if (!target?.delivered || isAmbiguous(entries, target, event.created))
+      return this.store.clear(event.sessionID);
     await this.store.remove(
       event.sessionID,
-      entries.filter((entry) => entry.created >= target.created),
+      entries.filter(
+        ({ created }) => created >= target.created && created <= event.created,
+      ),
     );
   }
 

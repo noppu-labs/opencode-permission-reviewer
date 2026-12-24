@@ -6,7 +6,7 @@ export class SessionWatch {
   readonly live: Set<string> = new Set();
   /** Items whose delivery does not concern the log. */
   readonly ignored: Set<string> = new Set();
-  /** A context that holds nothing this new was read too early to be used. */
+  /** A context that holds nothing newer was read too early to be used. */
   since: number = Number.NEGATIVE_INFINITY;
   /** Whether a failure of this session was logged. */
   reported = false;
@@ -17,7 +17,7 @@ export class SessionWatch {
     this.outdate(at);
   }
 
-  /** Contexts read before `at` no longer show the session as it is. */
+  /** Contexts that end at `at` or before may not show the session as it is. */
   outdate(at: number): void {
     this.since = Math.max(this.since, at);
   }

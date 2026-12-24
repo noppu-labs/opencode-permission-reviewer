@@ -30,10 +30,10 @@ export function storedText(text: string): string {
   return elideMiddle(redactSecrets(text), MAX_MESSAGE_CHARS);
 }
 
-/** Whether the context was read after `since`, judged by its newest message. */
-function reaches(context: ContextMessages, since: number): boolean {
-  return (
-    since === NEVER || context.some((message) => message.time.created >= since)
+function newestTime(context: ContextMessages): number {
+  return context.reduce(
+    (newest, message) => Math.max(newest, message.time.created),
+    NEVER,
   );
 }
 
@@ -86,7 +86,7 @@ function planCatchUp(
   // The context holds every message since its compaction, so one that is absent
   // was undone while nobody watched, unless it is newer than the context.
   const gone = absent.filter(
-    (entry) => entry.created > compaction && !log.live.has(entry.id),
+    (entry) => entry.created >= compaction && !log.live.has(entry.id),
   );
   const doubtful = gone.at(-1)?.created ?? (uncovered ? compaction : NEVER);
   const stored = new Map(log.entries.map((entry) => [entry.id, entry]));
@@ -100,19 +100,22 @@ function planCatchUp(
 }
 
 /** Brings the session's log in line with its context, after which the log is
- *  complete. A context read too early for that adds nothing. */
+ *  complete. A context read too early for that changes no message. */
 export async function catchUp(
   store: UserMessageStore,
   watch: SessionWatch,
   session: SessionInfo,
   context: ContextMessages,
 ): Promise<void> {
-  const entries = await store.entries(session.id);
-  if (!reaches(context, watch.since)) {
-    if (watch.log === "complete") return;
-    const delivered = entries.filter((entry) => entry.delivered);
-    return store.remove(session.id, delivered);
+  const newest = newestTime(context);
+  // Two contexts can end in the same millisecond, so an equal time proves nothing.
+  if (watch.since !== NEVER && newest <= watch.since) {
+    if (watch.log !== "complete") watch.log = "lost";
+    return;
   }
+  // Before the first write: an older context must not follow a sync that failed.
+  watch.outdate(newest);
+  const entries = await store.entries(session.id);
   const covered = await store.covered(session.id);
   const { live } = watch;
   const plan = planCatchUp(session, context, { entries, covered, live });
