@@ -168,6 +168,15 @@ Intent attribution uses a single origin rule:
   initial briefing and every later `task_id` follow-up are agent-authored, and they appear only as
   labeled delegation context.
 
+On OpenCode V2's default setup, the plugin keeps the user's own messages of top-level sessions in
+OpenCode's plugin storage as they arrive: the newest 50 per session, secrets redacted before
+storage, at most 16,000 characters each, removed with the session or an undo (with everything
+after it). The reviewer uses them as user intent across compactions. Compaction summaries,
+synthetic messages and tool output never count as user intent. With
+`OPENCODE_PERMISSION_REVIEWER_HOST_URL` set, V2 reads the user's messages from the persisted
+message API instead. After a compaction the plugin did not observe, only later messages are
+shown; sessions compacted before this update are not repaired.
+
 Recognized common credential formats are redacted from this evidence: `Bearer`, AWS, GitHub,
 OpenAI, Anthropic, Slack, Google, Stripe, and GitLab keys, JWTs, private keys, URL userinfo,
 cookies, and credential-bearing assignments. Redaction runs on each string before it is serialized
