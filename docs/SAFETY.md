@@ -486,10 +486,11 @@ line is known. The config's name anywhere in it still goes to you, and write tar
 checked. The text is searched when another command on the line is not known, when a script names
 another file written on the same line, and on Windows.
 
-Three limits keep these two checks fast. When the here-documents of a command write more than 20
-files, the text of all of them is searched. When another word on the line is longer than 4096 characters or has more
-than 16 `[`, it is not compared: the here-documents are searched, and `$TMPDIR` is read like any
-other variable.
+Limits keep these two checks fast. The text of the here-documents is searched when they write more
+than 20 files, counting each time a file is written, or when the command has more than 200 parts. A
+word that has to be compared with a file's name or with the variable's name, and that is longer than
+4096 characters or has more than 16 `[`, counts as a match: the here-documents are searched, or
+`$TMPDIR` is read like any other variable.
 
 The targets are the global config file, its directory, `~/.config/opencode`, and
 `$XDG_CONFIG_HOME/opencode` when that variable is an absolute path, each of these directories also
@@ -521,8 +522,8 @@ These go to you without being checked in full. The text of a here-document that 
 described above, does not count:
 
 - a string longer than 131072 characters;
-- a string with more than 2000 path words, or quoted texts with more than about 1000 different
-  words;
+- a string with more than 2000 path words, or quoted texts that may lead to a protected path and
+  have more than about 1000 different words;
 - a path word longer than 4096 characters, counting the base directory a relative word is joined
   to;
 - a path with more than 64 `..` steps (in a `bash` command, counted per word);
