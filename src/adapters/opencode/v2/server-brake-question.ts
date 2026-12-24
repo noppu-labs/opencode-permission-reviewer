@@ -129,7 +129,7 @@ async function raiseQuestion(
 ): Promise<void> {
   const { input } = run;
   try {
-    await raise(server, input, command, question.id, [command], question.id);
+    await raise(server, input, command, question.id, { resources: [command] });
     return;
   } catch (error) {
     if (!refusedByHostRules(question, error)) throw error;
@@ -143,14 +143,12 @@ async function raiseQuestion(
     )
       throw error;
     question.subject = questionSubject(input);
-    await raise(
-      server,
-      input,
-      command,
-      question.id,
-      [...input.resources],
-      source.id,
-    );
+    // The desktop app shows the resources and `metadata.input`, never the tool call.
+    await raise(server, input, command, question.id, {
+      resources: [...input.resources],
+      callID: source.id,
+      metadata: { input: { command } },
+    });
   }
 }
 
@@ -159,6 +157,12 @@ function refusedByHostRules(question: BrakeQuestion, error: unknown): boolean {
   const blocked = (value: unknown): boolean =>
     isRecord(value) && value._tag === "Permission.BlockedError";
   return blocked(error) || (isRecord(error) && blocked(error.error));
+}
+
+interface QuestionForm {
+  resources: readonly string[];
+  callID?: string;
+  metadata?: { input?: { command: string } };
 }
 
 /** The terminal shows the command of the tool call that `callID` names, and the
@@ -171,15 +175,14 @@ async function raise(
   { sessionID, agent, action, source }: PermissionEvaluation,
   command: string,
   brakeQuestion: string,
-  resources: readonly string[],
-  callID: string,
+  { resources, callID = brakeQuestion, metadata }: QuestionForm,
 ): Promise<void> {
   await server.ctx.permission.assert({
     sessionID,
     ...(agent === undefined ? {} : { agent }),
     action,
     resources: [...resources],
-    metadata: { required: true, brakeQuestion, command },
+    metadata: { required: true, brakeQuestion, command, ...metadata },
     ...(source?.messageID ? { source: { ...source, id: callID } } : {}),
   });
 }

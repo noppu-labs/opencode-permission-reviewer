@@ -75,7 +75,12 @@ export interface Asked {
   agent?: string;
   action: string;
   resources: string[];
-  metadata: { required: boolean; brakeQuestion: string; command: string };
+  metadata: {
+    required: boolean;
+    brakeQuestion: string;
+    command: string;
+    input?: { command: string };
+  };
   source?: NonNullable<Input["source"]>;
 }
 export type Reply = Parameters<Context["permission"]["reply"]>[0];

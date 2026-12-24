@@ -181,12 +181,18 @@ describe("a question OpenCode's own rules refuse", () => {
         metadata: { required: true, brakeQuestion: questionID, command },
         source: { type: "tool", messageID: "msg_tool", id: questionID },
       });
+      expect(first.metadata).not.toHaveProperty("input");
       expect(second).toEqual({
         sessionID: "ses_main",
         agent: "build",
         action: "shell",
         resources,
-        metadata: { required: true, brakeQuestion: questionID, command },
+        metadata: {
+          required: true,
+          brakeQuestion: questionID,
+          command,
+          input: { command },
+        },
         source: { type: "tool", messageID: "msg_tool", id: "call_1" },
       });
       expect(second.metadata.brakeQuestion).toBe(questionID);

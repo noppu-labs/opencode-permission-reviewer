@@ -195,6 +195,7 @@ def test_own_rules_refusing_the_question(brake_host, model_server):
     assert question["resources"] == ["curl --version api_key"], question
     assert question["metadata"]["required"] is True, question
     assert question["metadata"]["command"] == RULES_COMMAND, question
+    assert question["metadata"]["input"] == {"command": RULES_COMMAND}, question
     assert question["source"]["messageID"].startswith("msg_"), question
     assert question["source"]["id"] != question["metadata"]["brakeQuestion"], question
     send(brake_host, f"/api/session/{session_id}/permission/{question['id']}/reply", {"decision": "once"})
