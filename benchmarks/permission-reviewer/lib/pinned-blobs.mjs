@@ -87,11 +87,11 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/review-result-gates.ts":
     "5684d5a04c7107ddf9f943689647a7c89712cf12",
   "src/modules/review/services/protected-config.ts":
-    "d9c7f3c5e73e71e87b27a89f97fb2b56ce149013",
+    "368250b0dee545f4abcdebb87be0ce42ed819c14",
   "src/modules/review/services/protected-config-reach.ts":
     "17490867bce001eb16e5ac05a13d6f8aee0b4b02",
   "src/modules/review/services/protected-config-text.ts":
-    "6f97c6767ab2629930a727b6dc90b25b1a87fe2f",
+    "f39129496446ce6c7d0cb062f635bdc8461578cd",
   "src/modules/review/services/shell-path-words.ts":
     "f55100bc4274bc4e70fec8b29770ea12f05ce716",
   "src/modules/review/services/shell-pattern-segments.ts":
@@ -137,7 +137,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/reads/word-reading.ts":
     "45a3d5a62617317a280f46ddeb3ceb63db1cd53b",
   "src/modules/review/services/protected-config-reads.ts":
-    "e216df9ee28a636a8e1c6c7bb3579b0c42ed42e0",
+    "5296223b62a7ae43fd41ab755f431084da1f7a58",
   "src/modules/analysis/reads/text-forms.ts":
     "d6d0bcb0752dd59fb944933c2d22cc136485e643",
   "src/modules/analysis/reads/git-option-rules.ts":
@@ -160,6 +160,12 @@ export const PINNED_BLOBS = {
     "d84db6f0ac53590b8239288229a068f3628c125c",
   "src/modules/review/services/protected-config-plain-reach.ts":
     "50f63818307c21f73474815e03d8ced1e1c06eaf",
+  "src/modules/review/services/protected-config-bodies.ts":
+    "ccbcce21c081f7371700a8ed06dd1d2bbc03ffab",
+  "src/modules/review/services/protected-config-body-uses.ts":
+    "671675276bddc8c5cd6a3ccfb0ab637ed344ddf1",
+  "src/modules/review/services/protected-config-folders.ts":
+    "eb7174229c46ff1c9fa0fe8d0b4a4540cd973d2d",
   "src/modules/analysis/brake/emergency-brake.ts":
     "4911d1c1a4c0c40105e68032bc445c5a5c9ff35d",
   "src/modules/analysis/brake/brake-body-commands.ts":
