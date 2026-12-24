@@ -229,20 +229,31 @@ reason. The later static-analysis gate does not stand in for it: that gate cover
 reading and none of the heredoc bodies.
 
 A finding that a rule asks about waits for a preflight denial and an enforced policy `deny`; either
-one refuses the command without a question. The command is also refused when these checks could not
-run and one of them may refuse it (see the table below). Otherwise the plugin raises its own question, which is
-OpenCode's "Permission required" with the full command, "Allow once" and "Reject". The terminal shows
-only the first lines of a very long command: `ctrl+f` enlarges the prompt, and the mouse wheel scrolls
-to the rest. The question offers no "Always" choice, and the plugin allows the command only after it
-sees your yes to that question.
+one refuses the command without a question. The command is also refused when one of these checks
+could not run, or not to the end, and may refuse it (see the table below). Otherwise the plugin
+raises its own question, which is OpenCode's "Permission required" with the command the brake judged,
+"Allow once" and "Reject". When a script calls the shell tool, OpenCode gives the plugin only parts
+of the command; the question then shows those parts and says that more may run. The terminal shows
+only the first lines of a very long command: `ctrl+f` enlarges the prompt, and the mouse wheel
+scrolls to the rest. The question offers no "Always" choice, and the plugin allows the command only
+after it sees your yes to that question.
 No model reviews a command you are asked about: your answer decides. An editor connected over ACP
 may answer by itself; see [Compatibility](COMPATIBILITY.md#v2-permission-evaluation). In the
 terminal, the plugin's TUI shows the reason above the question while OpenCode shows it, and a warning
 toast for 30 seconds. While several requests are open the plugin cannot always tell which one
 OpenCode shows; then it leaves the line out, so that it does not stand above another command.
 After "Reject" the agent gets `This command was not approved. Do not try it in another form.` plus
-the text that came with the answer. The question texts are fixed and never hold a part of the
-command:
+the text that came with the answer.
+
+OpenCode checks its own permission rules before the question opens. They can refuse the whole
+command although they ask about its parts: with `*` on deny and `curl *` on ask, that is so for
+`cd api && curl …`. The plugin then asks again with the parts OpenCode itself asked about, and the
+prompt still shows the whole command. It does this only for a direct shell call in a main session.
+
+For a sub-agent, a script or a command that another plugin changed, the command is refused, and the
+agent is told that OpenCode's rules refused the question.
+
+The question texts are fixed and never hold a part of the command:
 
 | Rule | Question text |
 | --- | --- |
@@ -253,7 +264,8 @@ command:
 When two rule findings are asked about, the question names both rules and shows both texts. After
 them the question also says when the command may change the
 [reviewer's own config](#protected-global-config), and gives the reason of an enforced `manual`
-policy rule that matches. Where an
+policy rule that matches. After a failed check, as in the table below, the question has only the
+brake's text and says neither. Where an
 `"ask"` finding goes:
 
 | Situation | Behaviour |
@@ -268,7 +280,8 @@ policy rule that matches. Where an
 | Session interrupted or deleted, plugin shut down, or its event stream lost | the plugin closes its question and refuses |
 | Another question of the same agent step is open when the plugin closes its own | OpenCode refuses that one too |
 | Global file broken or missing | every rule is on again |
-| The live settings, the session lookup, the host connection or the evidence fails | refused when `enforcementMode` is `"enforce"` and a policy rule has the effect `deny`, or when the command pipes a file into `ssh` with `cat`, because that check could not run; otherwise still the plugin's own question, with the brake's text |
+| The live settings, the session lookup, the host connection or the evidence fails | refused when `enforcementMode` is `"enforce"` and any policy rule has the effect `deny`, also one about something else; refused too when the command pipes a file into `ssh` with `cat` and no earlier command could have created that file. Otherwise still the plugin's own question, with only the brake's text |
+| The command could be analysed only in part, or not at all | refused when `enforcementMode` is `"enforce"` and any policy rule has the effect `deny`; otherwise asked |
 | The review's total time runs out first | refused |
 | Older plugin version reads `"ask"` | counts as on; 3.12.0 also gives a warning |
 | Live reload on V2 | from the next request; a question already open stays |
@@ -326,9 +339,10 @@ is treated as before: the brake fires.
     header or `-w`. In a request with such a `.` or brace, these lose the path too: a shell or a
     program that runs others (`bash`, `sudo`, `env`, `xargs`, `ssh`, …), a command name written
     with `$` or a backtick, a function, an alias, an array or a heredoc; a reading command that also
-    acts, such as `find . -delete`, or that has an assignment before it; and, next to a `jq` program
-    such as `{a:.a,b:.b}`, any command other than a few that only read or print text, such as `cat`,
-    `head` or `grep`;
+    acts, such as `find . -delete`, or that has an assignment before it; an assignment before `curl`
+    or `wget` itself, such as `X=1 curl …`; a `#` comment that holds a quote, such as `# it's a test`;
+    and, next to a `jq` program such as `{a:.a,b:.b}`, any command other than a few that only read
+    or print text, such as `cat`, `head` or `grep`;
   - an unquoted glob character (`*`, `?`, `[`) in any word of any command;
   - an output redirection, or a writing command (`cp`, `mv`, `ln`, `install`, `tee`, `dd`,
     `rsync`, `touch`, `truncate`, `sed`, `perl`), whose destination holds `$`, a backtick or a

@@ -307,9 +307,10 @@ other settings.
 warning; the file keeps `"ask"`, and on V2 the menu shows `on`. Some commands stay refused under
 `"ask"`, such as `rm -rf /`, a fork bomb, or an upload of `~/.ssh/id_rsa` to a host you did not list.
 An enforced policy `deny` or a preflight denial refuses before any question. If they cannot be
-checked, a command is refused when an enforced rule could deny it or when it pipes a file into `ssh`
-with `cat`, and asked about otherwise. In observe mode a policy `deny` does not
-stop the question. An unanswered question is refused after 30 minutes.
+checked, the command is refused when `enforcementMode` is `"enforce"` and any policy rule has the
+effect `deny`, or when it pipes a file into `ssh` with `cat` and no earlier command could have
+created that file. Otherwise you are asked. In observe mode a policy `deny` does not stop the
+question. An unanswered question is refused after 30 minutes.
 [Safety](SAFETY.md#emergency-brake-settings) lists what is asked and what stays refused.
 
 Every field is optional. A missing or wrong-typed field takes its default and an unknown name has no

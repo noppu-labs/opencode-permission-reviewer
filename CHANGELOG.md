@@ -14,10 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   several requests are open and the plugin cannot tell which one OpenCode shows, and a toast shows it
   for 30 seconds. After 30 minutes without an answer the command is refused. Some
   commands stay refused, such as `rm -rf /`, a fork bomb, or an upload of `~/.ssh/id_rsa` to a host
-  you did not list. The command is also refused when an enforced policy rule could deny it and the
-  policy could not be checked. Every rule stays on by default. `"ask"` needs OpenCode V2 2.4.4 or
-  later; elsewhere it counts as on, with a warning. `doctor` lists the rules on `ask`, and the audit
-  log marks these questions with `resolution: "brake-question"`. See
+  you did not list. With `enforcementMode: "enforce"` and any `deny` rule, the command is also
+  refused when the policy could not be checked. Every rule stays on by default. `"ask"` needs
+  OpenCode V2 2.4.4 or later; elsewhere it counts as on, with a warning. `doctor` lists the rules on
+  `ask`, and the audit log marks these questions with `resolution: "brake-question"`. See
   [Safety](docs/SAFETY.md#emergency-brake-settings).
 
 ### Changed
