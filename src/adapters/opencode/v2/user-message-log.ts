@@ -31,6 +31,7 @@ export class UserMessageLog {
   private readonly store: UserMessageStore;
   private readonly recorder: UserMessageRecorder;
   private queue: Promise<unknown> = Promise.resolve();
+  private unusedReported = false;
 
   constructor(private readonly options: Options) {
     const { storage, directory, session } = options;
@@ -80,6 +81,16 @@ export class UserMessageLog {
         .filter((entry) => entry.delivered)
         .map(({ id, text, created }) => ({ id, text, time: { created } }));
     });
+  }
+
+  /** Reports, once per instance, that a review had to do without the log. */
+  unused(error: unknown): void {
+    if (this.unusedReported) return;
+    this.unusedReported = true;
+    this.options.log(
+      "Could not use the user message log; the review used the session context",
+      String(error),
+    );
   }
 
   private enqueue<T>(work: () => Promise<T>): Promise<T> {

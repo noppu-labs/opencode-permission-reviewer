@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { createV2ContextReader } from "../src/adapters/opencode/v2/context-reader.ts";
 import { defined } from "./helpers.ts";
 import { intentIDs } from "./intent-ids.ts";
+import { host } from "./v2-user-message-log-fixture.ts";
 
 type V2Context = Parameters<typeof createV2ContextReader>[0];
 type IntentLog = NonNullable<Parameters<typeof createV2ContextReader>[2]>;
@@ -303,6 +304,21 @@ test("a failing or hanging log falls back to the context", async () => {
     emptyRecent,
   );
   expect(await intentIDs(afterEmpty, 8)).toEqual(["go-on"]);
+});
+
+test("a log that fails in reviews is reported once per instance", async () => {
+  const { start, storage, logged: lines } = host();
+  storage.broken = "scan";
+  const reader = createV2ContextReader(
+    v2([compaction, goOn], { id: "s" }),
+    signal,
+    start(),
+  );
+  expect(await intentIDs(reader, 8)).toEqual(["go-on"]);
+  expect(await intentIDs(reader, 8)).toEqual(["go-on"]);
+  expect(lines).toEqual([
+    "Could not use the user message log; the review used the session context",
+  ]);
 });
 
 test("message.list wins over the log", async () => {

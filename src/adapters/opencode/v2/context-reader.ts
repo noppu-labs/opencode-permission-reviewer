@@ -8,7 +8,8 @@ import type { V2HostApi } from "./host-api.ts";
 import type { LoggedMessage, UserMessageLog } from "./user-message-log.ts";
 
 type Context = V2HostApi;
-type IntentLog = Pick<UserMessageLog, "sync" | "recent">;
+type IntentLog = Pick<UserMessageLog, "sync" | "recent"> &
+  Partial<Pick<UserMessageLog, "unused">>;
 type ContextMessage = Awaited<
   ReturnType<V2HostApi["session"]["context"]>
 >[number];
@@ -48,7 +49,10 @@ async function loggedIntent(
       return log.recent(session.id);
     })(),
     LOG_TIMEOUT_MS,
-  ).catch(() => undefined);
+  ).catch((error: unknown) => {
+    log.unused?.(error);
+    return undefined;
+  });
   if (!recent || recent.length === 0) return undefined;
   return selectIntentMessages(
     recent.map((message) => userMessage(session, message)),
