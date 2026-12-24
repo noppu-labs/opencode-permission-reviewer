@@ -62,7 +62,9 @@ export class UserMessageLog {
     const known = logAction(event, this.options.directory);
     if (!known) return;
     const { sessionID, action } = known;
-    const isDue = this.firstReads.isDue(sessionID, action.type);
+    if (action.type !== "deleted" && this.firstReads.isDeleted(sessionID))
+      return;
+    const isDue = this.firstReads.claimRead(sessionID, action.type);
     if (action.type === "other" && !isDue) return;
     this.enqueue(sessionID, () => this.apply(sessionID, action, isDue)).catch(
       (error: unknown) => this.report("Could not record a user message", error),
@@ -85,7 +87,7 @@ export class UserMessageLog {
   private enqueue<T>(sessionID: string, work: () => Promise<T>): Promise<T> {
     const result = this.queue.then(work).catch((error: unknown) => {
       this.state(sessionID).row = undefined;
-      this.firstReads.failed(sessionID);
+      this.firstReads.recordFailure(sessionID);
       throw error;
     });
     this.queue = result.catch(() => undefined);
@@ -135,7 +137,7 @@ export class UserMessageLog {
       default:
     }
     if (this.states.get(sessionID)?.row !== undefined) return;
-    if (isDue || this.firstReads.isRetryDue(sessionID))
+    if (isDue || this.firstReads.claimRetry(sessionID))
       await this.reconcile(sessionID);
   }
 
@@ -147,8 +149,7 @@ export class UserMessageLog {
     const { queued } = this.state(sessionID);
     const text = queued.get(inboxID);
     queued.delete(inboxID);
-    if (text === null) return true;
-    if (text === undefined) return false;
+    if (text === null || text === undefined) return text === null;
     return this.append(sessionID, loggedMessage(inboxID, text, created));
   }
 
@@ -190,10 +191,9 @@ export class UserMessageLog {
     row: string,
     entries: LogEntry[],
   ): Promise<void> {
-    const next = rowOf(entries);
-    if (next !== row)
-      await this.options.storage.set(rowKey(sessionID), entries);
-    this.state(sessionID).row = next;
+    const key = rowOf(entries);
+    if (key !== row) await this.options.storage.set(rowKey(sessionID), entries);
+    this.state(sessionID).row = key;
   }
 }
 

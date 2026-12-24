@@ -36,7 +36,10 @@ export function isKept(session: SessionInfo, directory: string): boolean {
 }
 
 export function isUsersOwn(metadata: unknown): boolean {
-  return !isRecord(metadata) || metadata.sessionOrigin === undefined;
+  return (
+    !isRecord(metadata) ||
+    (metadata.sessionOrigin === undefined && metadata.schedule === undefined)
+  );
 }
 
 function isMark(entry: LogEntry): entry is CompactionMark {
@@ -45,12 +48,16 @@ function isMark(entry: LogEntry): entry is CompactionMark {
 
 function isEntry(value: unknown): value is LogEntry {
   if (!isRecord(value)) return false;
-  const { compaction, id, text, time } = value;
+  const { compaction, id, text, time, type } = value;
   if (compaction !== undefined)
     return (
-      typeof compaction === "number" && id === undefined && text === undefined
+      typeof compaction === "number" &&
+      id === undefined &&
+      text === undefined &&
+      time === undefined
     );
   return (
+    type === undefined &&
     typeof id === "string" &&
     typeof text === "string" &&
     isRecord(time) &&

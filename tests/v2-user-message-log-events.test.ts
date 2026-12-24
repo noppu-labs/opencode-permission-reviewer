@@ -1,6 +1,7 @@
 // Every host event the log uses, with and without a location, for one folder,
 // for two folders and for an instance that has just started.
 import { describe, expect, test } from "bun:test";
+import { defined } from "./helpers.ts";
 import {
   APPROVAL,
   ELSEWHERE,
@@ -140,7 +141,7 @@ describe.each([
       },
     );
 
-    // The start of a compaction is the one event that comes too late to read.
+    // OpenCode swaps in no summary while a compaction runs, and none in a deleted session.
     test.each(
       Object.entries(cases).filter(
         ([name]) =>
@@ -194,6 +195,15 @@ test("a known delivery appends without reading the context", async () => {
   expect(host.calls.slice(before)).toEqual(["session", "get", "set"]);
 });
 
+test("the text of a delivered message is gone for a second delivery", async () => {
+  const host = new FakeHost();
+  host.start();
+  await host.send("m1", GOAL);
+  const before = host.calls.length;
+  await host.publish("session.inbox.delivered", { inboxID: "m1" });
+  expect(host.calls.slice(before)).toContain("context");
+});
+
 test.each([
   ["no data", { type: "session.inbox.delivered", created: 1 }],
   ["no session", { type: "session.compaction.started", created: 1, data: {} }],
@@ -231,7 +241,7 @@ test("a start without a time reads the context", async () => {
 });
 
 describe("the first read of a session", () => {
-  function restarted(host: FakeHost): Plugin {
+  function restart(host: FakeHost): Plugin {
     for (const instance of host.instances) instance.deaf = true;
     host.calls.length = 0;
     return host.start();
@@ -261,7 +271,7 @@ describe("the first read of a session", () => {
     "%s after a restart keeps the earlier messages through a summary that was ready",
     async (_event, wake) => {
       const host = await withGoal();
-      const plugin = restarted(host);
+      const plugin = restart(host);
       await wake(host);
       await host.swap();
       await host.send("m3", "go on");
@@ -271,7 +281,7 @@ describe("the first read of a session", () => {
 
   test("happens once for many events", async () => {
     const host = await withGoal();
-    const plugin = restarted(host);
+    const plugin = restart(host);
     const delta = event("session.text.delta", 1, { text: "a" });
     for (let i = 0; i < 200; i++) plugin.log.observe(delta);
     await settled();
@@ -306,7 +316,7 @@ describe("the first read of a session", () => {
 
   test("a plain event located in another folder changes nothing", async () => {
     const host = await withGoal();
-    const plugin = host.instances[0] as Plugin;
+    const plugin = defined(host.instances[0], "the first instance");
     const calls = host.calls.length;
     plugin.log.observe(event("session.text.delta", 1, {}, ELSEWHERE));
     await settled();
@@ -319,7 +329,7 @@ describe("the first read of a session", () => {
 
   test("is not repeated by plain events after a failure, but by the next one that counts", async () => {
     const host = await withGoal();
-    const plugin = restarted(host);
+    const plugin = restart(host);
     host.broken.add("get");
     for (let i = 0; i < 20; i++)
       await host.publish("session.text.delta", { text: "a" });
@@ -337,7 +347,7 @@ describe("the first read of a session", () => {
 
   test("is repeated for events that came while the failing one ran", async () => {
     const host = await withGoal();
-    const plugin = restarted(host);
+    const plugin = restart(host);
     const release = host.hold("get");
     host.broken.add("get");
     await host.sendSynthetic("n1");
@@ -355,7 +365,7 @@ describe("the first read of a session", () => {
 
   test("is repeated once when several events wait for it", async () => {
     const host = await withGoal();
-    restarted(host);
+    restart(host);
     const release = host.hold("context");
     host.broken.add("context");
     await host.sendSynthetic("n1");
@@ -389,7 +399,7 @@ describe("the first read of a session", () => {
 
   test("happens again after a move that was heard before the read failed", async () => {
     const host = await withGoal();
-    const plugin = restarted(host);
+    const plugin = restart(host);
     const release = host.hold("get");
     host.broken.add("get");
     await host.publish("session.step.started");
@@ -408,7 +418,7 @@ describe("the first read of a session", () => {
 
   test("happens at an event after a review that could not read", async () => {
     const host = await withGoal();
-    const plugin = restarted(host);
+    const plugin = restart(host);
     host.broken.add("get");
     await plugin.shown();
     host.broken.clear();
@@ -419,7 +429,7 @@ describe("the first read of a session", () => {
 
   test("is repeated after a later read or append failed", async () => {
     const host = await withGoal();
-    const plugin = restarted(host);
+    const plugin = restart(host);
     await host.publish("session.step.started");
     host.broken.add("get");
     await plugin.shown();
@@ -437,7 +447,7 @@ describe("the first read of a session", () => {
 
   test("is not repeated for a deleted session by events from before", async () => {
     const host = await withGoal();
-    restarted(host);
+    restart(host);
     const release = host.hold("context");
     await host.sendSynthetic("n1");
     host.broken.add("session").add("context");
@@ -450,7 +460,7 @@ describe("the first read of a session", () => {
 
   test("is left out when a review has read the row", async () => {
     const host = await withGoal();
-    const plugin = restarted(host);
+    const plugin = restart(host);
     await plugin.shown();
     const calls = host.calls.length;
     await host.publish("session.step.started");
@@ -460,7 +470,7 @@ describe("the first read of a session", () => {
 
   test("keeps the text of a message queued by the same event", async () => {
     const host = await withGoal();
-    const plugin = restarted(host);
+    const plugin = restart(host);
     await host.enqueue("m3", APPROVAL);
     expect(host.calls).toEqual(["session", "context", "get"]);
     await host.deliver("m3", APPROVAL);
@@ -471,7 +481,7 @@ describe("the first read of a session", () => {
 
   test("happens again when a session comes back", async () => {
     const host = await withGoal();
-    const plugin = host.instances[0] as Plugin;
+    const plugin = defined(host.instances[0], "the first instance");
     await host.publish("session.step.started");
     await host.move(ELSEWHERE);
     await host.publish("session.step.started");
@@ -481,14 +491,52 @@ describe("the first read of a session", () => {
     expect(await plugin.shown()).toEqual([WITHDRAWAL, GOAL]);
   });
 
-  test("is not tried for events that follow a deletion", async () => {
+  test.each<[string, string, Record<string, unknown>]>([
+    ["an execution", "session.execution.started", {}],
+    [
+      "a queued message",
+      "session.inbox.enqueued",
+      {
+        inboxID: "m2",
+        item: { type: "user", payload: { text: APPROVAL } },
+      },
+    ],
+    ["a delivery", "session.inbox.delivered", { inboxID: "m2" }],
+    ["a compaction start", "session.compaction.started", { reason: "auto" }],
+    ["a committed undo", "session.revert.committed", { to: "m1" }],
+    ["another event", "form.cancelled", {}],
+  ])(
+    "is not tried for %s that follows a deletion",
+    async (_name, type, data) => {
+      const host = await withGoal();
+      restart(host);
+      host.broken.add("session");
+      await host.publish("session.deleted");
+      await host.publish(type, data);
+      expect(host.calls).toEqual(["remove"]);
+      expect(host.logged).toEqual([]);
+    },
+  );
+
+  test("a move after a deletion leaves the session deleted", async () => {
     const host = await withGoal();
-    restarted(host);
+    restart(host);
     host.broken.add("session");
     await host.publish("session.deleted");
-    await host.publish("form.cancelled");
+    await host.move(ELSEWHERE);
+    await host.move("/workspace");
+    await host.publish("session.execution.started");
     expect(host.calls).toEqual(["remove"]);
     expect(host.logged).toEqual([]);
+  });
+
+  test("a second deletion removes the row again", async () => {
+    const host = await withGoal();
+    restart(host);
+    await host.publish("session.deleted");
+    host.row = [{ id: "m1", text: WITHDRAWAL, time: { created: 1 } }];
+    await host.publish("session.deleted");
+    expect(host.data.size).toBe(0);
   });
 });
 

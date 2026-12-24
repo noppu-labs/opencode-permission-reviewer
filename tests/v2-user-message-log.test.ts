@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { SessionMessageUser } from "@opencode/client";
 import {
   APPROVAL,
   assistant,
@@ -82,6 +83,16 @@ test("the newest 50 messages are kept", async () => {
   expect(shown.at(-1)).toBe("message 60");
 });
 
+test("the newest 50 messages are kept when a review reads them first", async () => {
+  const host = new FakeHost();
+  for (let i = 1; i <= 60; i++)
+    host.rows.push(user(`m${i}`, `message ${i}`, i));
+  const plugin = host.start();
+  await plugin.shown();
+  expect(host.stored).toHaveLength(50);
+  expect(host.stored?.[0]).toBe("m11");
+});
+
 test("the 51st message pushes the oldest out of the stored list", async () => {
   const host = new FakeHost();
   host.start();
@@ -160,16 +171,32 @@ test("stored text is redacted and cut to 16,000 characters", async () => {
   expect(JSON.stringify(await plugin.shown())).not.toContain("hunter2");
 });
 
-test("only messages the user sent are kept", async () => {
+test.each<[string, SessionMessageUser["metadata"]]>([
+  ["another session", { sessionOrigin: "ses_other" }],
+  ["a schedule", { schedule: { id: "sch_1" } }],
+])("only messages the user sent are kept: %s", async (_name, metadata) => {
   const host = new FakeHost();
   const plugin = host.start();
-  const metadata = { sessionOrigin: "ses_other" };
   await host.send("m1", GOAL);
   await host.send("m2", APPROVAL, metadata);
   expect(host.stored).toEqual(["m1"]);
   await plugin.shown();
   expect(host.stored).toEqual(["m1"]);
   await host.compact();
+  expect(await plugin.shown()).toEqual([GOAL]);
+});
+
+test("only messages the user sent are kept when a review reads the context first", async () => {
+  const host = new FakeHost();
+  host.rows = [
+    user("m1", GOAL, 1),
+    user("m2", APPROVAL, 2, { schedule: { id: "sch_1" } }),
+  ];
+  const plugin = host.start();
+  await plugin.shown();
+  expect(host.stored).toEqual(["m1"]);
+  await host.compact();
+  expect(host.stored).toEqual(["m1", "|"]);
   expect(await plugin.shown()).toEqual([GOAL]);
 });
 

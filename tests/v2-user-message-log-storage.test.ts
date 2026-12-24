@@ -90,6 +90,20 @@ describe("the stored row", () => {
         { compaction: 1, id: "m2" },
       ],
     ],
+    [
+      "a message with a type",
+      [
+        { id: "m1", text: APPROVAL, time: { created: 1 } },
+        { id: "m2", text: WITHDRAWAL, time: { created: 2 }, type: "x" },
+      ],
+    ],
+    [
+      "a mark with the time of a message",
+      [
+        { id: "m1", text: APPROVAL, time: { created: 1 } },
+        { compaction: 1, time: { created: 2 } },
+      ],
+    ],
     ["null", null],
   ])("%s counts as empty and is reported once", async (_name, row) => {
     const host = new FakeHost();
