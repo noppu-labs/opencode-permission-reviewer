@@ -5,6 +5,7 @@
 import type { SessionInfo } from "@opencode/client";
 import type { Logger } from "../../../utils/logger.ts";
 import { hasExplicitHost } from "./connection.ts";
+import { FirstReads } from "./first-reads.ts";
 import type { ContextMessages } from "./host-api.ts";
 import { isReviewerLocation } from "./isolated-location.ts";
 import { logOnce, type ReportOnce } from "./log-once.ts";
@@ -19,6 +20,7 @@ import {
   reconciled,
 } from "./user-message-entries.ts";
 import { type LogAction, logAction } from "./user-message-event.ts";
+import { rowKey, rowOf, storedEntries } from "./user-message-row.ts";
 
 export type LogStorage = Pick<Context["storage"], "get" | "set" | "remove">;
 
@@ -41,20 +43,13 @@ interface SessionState {
   /** The stored row as this instance left it. Unset until a read succeeds, and
    *  again after a failure. */
   row?: string | undefined;
-  /** Texts of undelivered items by ID, `undefined` for what is not the user's. */
-  readonly queued: Map<string, string | undefined>;
-}
-
-function rowKey(sessionID: string): string {
-  return `user-messages/${sessionID}`;
-}
-
-function rowOf(value: unknown): string {
-  return JSON.stringify(value ?? []);
+  /** Texts of undelivered items by ID, null for what is not the user's. */
+  readonly queued: Map<string, string | null>;
 }
 
 export class UserMessageLog {
   private readonly states = new Map<string, SessionState>();
+  private readonly firstReads = new FirstReads();
   private readonly report: ReportOnce;
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -67,7 +62,9 @@ export class UserMessageLog {
     const known = logAction(event, this.options.directory);
     if (!known) return;
     const { sessionID, action } = known;
-    this.enqueue(sessionID, () => this.apply(sessionID, action)).catch(
+    const isDue = this.firstReads.isDue(sessionID, action.type);
+    if (action.type === "other" && !isDue) return;
+    this.enqueue(sessionID, () => this.apply(sessionID, action, isDue)).catch(
       (error: unknown) => this.report("Could not record a user message", error),
     );
   }
@@ -78,7 +75,6 @@ export class UserMessageLog {
     return this.enqueue(sessionID, () => this.reconcile(sessionID));
   }
 
-  /** Reports that a review had to do without the log. */
   reportUnused(error: unknown): void {
     this.report(
       "Could not use the user message log; the review used the session context",
@@ -89,6 +85,7 @@ export class UserMessageLog {
   private enqueue<T>(sessionID: string, work: () => Promise<T>): Promise<T> {
     const result = this.queue.then(work).catch((error: unknown) => {
       this.state(sessionID).row = undefined;
+      this.firstReads.failed(sessionID);
       throw error;
     });
     this.queue = result.catch(() => undefined);
@@ -103,7 +100,12 @@ export class UserMessageLog {
     return state;
   }
 
-  private async apply(sessionID: string, action: LogAction): Promise<void> {
+  /** `isDue` asks for a read if the row is still unknown after the action. */
+  private async apply(
+    sessionID: string,
+    action: LogAction,
+    isDue: boolean,
+  ): Promise<void> {
     switch (action.type) {
       case "deleted":
         this.states.delete(sessionID);
@@ -113,38 +115,44 @@ export class UserMessageLog {
         return;
       case "queued":
         this.state(sessionID).queued.set(action.inboxID, action.text);
-        return;
+        break;
       case "cancelled":
         this.states.get(sessionID)?.queued.delete(action.inboxID);
-        return;
+        break;
       case "delivered":
-        return this.delivered(sessionID, action.inboxID, action.created);
+        if (await this.recordDelivery(sessionID, action)) break;
+        await this.reconcile(sessionID);
+        return;
       case "mark":
         // First, because a summary that was ready is complete by now, and the
         // context alone would not tell whether the list lacks anything.
         await this.append(sessionID, action.entry);
-        break;
+        await this.reconcile(sessionID);
+        return;
       case "read":
+        await this.reconcile(sessionID);
+        return;
+      default:
     }
-    await this.reconcile(sessionID);
+    if (isDue && this.states.get(sessionID)?.row === undefined)
+      await this.reconcile(sessionID);
   }
 
-  private async delivered(
+  /** `false` when the caller must reconcile instead. */
+  private async recordDelivery(
     sessionID: string,
-    inboxID: string,
-    created: number,
-  ): Promise<void> {
+    { inboxID, created }: Extract<LogAction, { type: "delivered" }>,
+  ): Promise<boolean> {
     const { queued } = this.state(sessionID);
     const text = queued.get(inboxID);
-    if (queued.delete(inboxID) && text === undefined) return;
-    const isStored =
-      text !== undefined &&
-      (await this.append(sessionID, loggedMessage(inboxID, text, created)));
-    if (!isStored) await this.reconcile(sessionID);
+    queued.delete(inboxID);
+    if (text === null) return true;
+    if (text === undefined) return false;
+    return this.append(sessionID, loggedMessage(inboxID, text, created));
   }
 
-  /** Adds an entry to the row this instance left. `false` when only a read can
-   *  tell where the entry belongs. */
+  /** Adds an entry to the row this instance left. `false` when the caller must
+   *  reconcile instead. */
   private async append(sessionID: string, entry: LogEntry): Promise<boolean> {
     const { row } = this.state(sessionID);
     if (row === undefined) return false;
@@ -159,7 +167,6 @@ export class UserMessageLog {
     return true;
   }
 
-  /** Reads the session and brings its row in line with the context. */
   private async reconcile(sessionID: string): Promise<LogReading | undefined> {
     const session = await this.options.session(sessionID);
     if (!isKept(session, this.options.directory)) {
@@ -169,24 +176,12 @@ export class UserMessageLog {
     const context = await this.options.context(sessionID);
     const stored = await this.options.storage.get(rowKey(sessionID));
     const { entries, earlier } = reconciled(
-      this.usable(sessionID, stored),
+      storedEntries(stored, this.state(sessionID).row, this.report),
       session,
       context,
     );
     await this.write(sessionID, rowOf(stored), entries);
     return { session, context, earlier };
-  }
-
-  private usable(sessionID: string, stored: unknown): LogEntry[] {
-    if (stored === undefined) {
-      const { row } = this.state(sessionID);
-      if (row !== undefined && row !== rowOf([]))
-        this.report("A stored list of user messages went missing");
-      return [];
-    }
-    const entries = parsedEntries(stored);
-    if (!entries) this.report("A stored list of user messages was malformed");
-    return entries ?? [];
   }
 
   private async write(

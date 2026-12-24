@@ -4,8 +4,11 @@ import { describe, expect, test } from "bun:test";
 import {
   APPROVAL,
   ELSEWHERE,
+  event,
   FakeHost,
   GOAL,
+  info,
+  settled,
   WITHDRAWAL,
 } from "./v2-user-message-log-fixture.ts";
 
@@ -60,6 +63,21 @@ const cases: Record<string, Case> = {
     },
     stored: undefined,
     shown: [],
+  },
+  "a delivery that is not the user's": {
+    event: (host: FakeHost) => host.sendSynthetic("n1"),
+    stored: ["m1"],
+    shown: [GOAL],
+  },
+  "a started execution": {
+    event: (host: FakeHost) => host.publish("session.execution.started"),
+    stored: ["m1"],
+    shown: [GOAL],
+  },
+  "another event of the session": {
+    event: (host: FakeHost) => host.publish("session.step.started"),
+    stored: ["m1"],
+    shown: [GOAL],
   },
   "a delivery without an ID": {
     before: async (host: FakeHost) => {
@@ -122,6 +140,21 @@ describe.each([
       },
     );
 
+    // The start of a compaction is the one event that comes too late to read.
+    test.each(
+      Object.entries(cases).filter(
+        ([name]) =>
+          name !== "the start of a compaction" && name !== "a deleted session",
+      ),
+    )("%s, then a summary that was ready", async (_event, scene) => {
+      const host = new FakeHost();
+      host.located = located;
+      const plugin = await start(host, async () => scene.before?.(host));
+      await scene.event(host);
+      await host.swap();
+      expect(await plugin.shown()).toEqual(scene.shown);
+    });
+
     test("a moved session", async () => {
       const host = new FakeHost();
       host.located = located;
@@ -134,7 +167,7 @@ describe.each([
       await host.swap();
       expect(await there.shown()).toEqual([GOAL, WITHDRAWAL]);
       expect(host.stored).toEqual(["m1", "m2", "|"]);
-      expect(plugin.shown()).rejects.toThrow("Session location mismatch");
+      await expect(plugin.shown()).rejects.toThrow("Session location mismatch");
     });
   });
 });
@@ -164,7 +197,6 @@ test("a known delivery appends without reading the context", async () => {
 test.each([
   ["no data", { type: "session.inbox.delivered", created: 1 }],
   ["no session", { type: "session.compaction.started", created: 1, data: {} }],
-  ["another type", { type: "session.idle", data: { sessionID: "s" } }],
   ["a string", "session.deleted"],
 ])("an event with %s is ignored", async (_name, value) => {
   const host = new FakeHost();
@@ -196,4 +228,140 @@ test("a start without a time reads the context", async () => {
   host.rows.pop();
   await host.publish("session.compaction.started", {}, "soon");
   expect(host.stored).toEqual([]);
+});
+
+describe("the first read of a session", () => {
+  function restarted(host: FakeHost): Plugin {
+    for (const instance of host.instances) instance.deaf = true;
+    host.calls.length = 0;
+    return host.start();
+  }
+
+  async function withGoal(): Promise<FakeHost> {
+    const host = new FakeHost();
+    host.start();
+    await host.send("m1", WITHDRAWAL);
+    await host.send("m2", GOAL);
+    return host;
+  }
+
+  const wakes: Record<string, (host: FakeHost) => Promise<void>> = {
+    "a synthetic message": (host: FakeHost) => host.sendSynthetic("n1"),
+    "a started execution": (host: FakeHost) =>
+      host.publish("session.execution.started"),
+    "text of a running turn": (host: FakeHost) =>
+      host.publish("session.text.delta", { text: "a" }),
+    "a step of a running turn": (host: FakeHost) =>
+      host.publish("session.step.ended"),
+    "a permission request": (host: FakeHost) =>
+      host.publish("permission.asked"),
+  };
+
+  test.each(Object.entries(wakes))(
+    "%s after a restart keeps the earlier messages through a summary that was ready",
+    async (_event, wake) => {
+      const host = await withGoal();
+      const plugin = restarted(host);
+      await wake(host);
+      await host.swap();
+      await host.send("m3", "go on");
+      expect(await plugin.shown()).toEqual([WITHDRAWAL, GOAL, "go on"]);
+    },
+  );
+
+  test("happens once for many events", async () => {
+    const host = await withGoal();
+    const plugin = restarted(host);
+    const delta = event("session.text.delta", 1, { text: "a" });
+    for (let i = 0; i < 200; i++) plugin.log.observe(delta);
+    await settled();
+    expect(host.calls).toEqual(["session", "context", "get"]);
+    for (let i = 0; i < 200; i++) plugin.log.observe(delta);
+    await host.publish("session.execution.started");
+    await host.sendSynthetic("n1");
+    expect(host.calls).toHaveLength(3);
+  });
+
+  test("asks once for a session the log does not keep, and never for its context", async () => {
+    const host = new FakeHost();
+    host.located = false;
+    host.session = info({ parentID: "p" });
+    host.start();
+    for (let i = 0; i < 200; i++)
+      await host.publish("session.text.delta", { text: "a" });
+    await host.publish("session.execution.started");
+    await host.sendSynthetic("n1");
+    await host.publish("session.inbox.cancelled", { inboxID: "n2" });
+    expect(host.calls).toEqual(["session"]);
+  });
+
+  test("ignores events located in another folder", async () => {
+    const host = new FakeHost();
+    host.session = info({ location: { directory: ELSEWHERE } });
+    host.start();
+    await host.publish("session.text.delta", { text: "a" });
+    await host.publish("session.execution.started");
+    expect(host.calls).toEqual([]);
+  });
+
+  test("is not repeated by plain events after a failure, but by the next one that counts", async () => {
+    const host = await withGoal();
+    const plugin = restarted(host);
+    host.broken.add("get");
+    for (let i = 0; i < 20; i++)
+      await host.publish("session.text.delta", { text: "a" });
+    expect(host.calls).toEqual(["session", "context", "get"]);
+    await host.publish("session.execution.started");
+    expect(host.calls).toHaveLength(6);
+    host.broken.clear();
+    await host.publish("session.text.delta", { text: "a" });
+    expect(host.calls).toHaveLength(6);
+    await host.sendSynthetic("n1");
+    expect(host.calls).toHaveLength(9);
+    await host.swap();
+    expect(await plugin.shown()).toEqual([WITHDRAWAL, GOAL]);
+  });
+
+  test("keeps the text of a message queued by the same event", async () => {
+    const host = await withGoal();
+    const plugin = restarted(host);
+    await host.enqueue("m3", APPROVAL);
+    expect(host.calls).toEqual(["session", "context", "get"]);
+    await host.deliver("m3", APPROVAL);
+    expect(host.calls.slice(3)).toEqual(["session", "get", "set"]);
+    await host.swap();
+    expect(await plugin.shown()).toEqual([WITHDRAWAL, GOAL, APPROVAL]);
+  });
+
+  test("happens again when a session comes back", async () => {
+    const host = await withGoal();
+    const plugin = host.instances[0] as Plugin;
+    await host.publish("session.step.started");
+    await host.move(ELSEWHERE);
+    await host.publish("session.step.started");
+    await host.move("/workspace");
+    await host.publish("session.step.started");
+    await host.swap();
+    expect(await plugin.shown()).toEqual([WITHDRAWAL, GOAL]);
+  });
+
+  test("is not tried for events that follow a deletion", async () => {
+    const host = await withGoal();
+    restarted(host);
+    host.broken.add("session");
+    await host.publish("session.deleted");
+    await host.publish("form.cancelled");
+    expect(host.calls).toEqual(["remove"]);
+    expect(host.logged).toEqual([]);
+  });
+});
+
+test("a deletion that only the plugin of another folder hears removes the row", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", GOAL);
+  host.start(ELSEWHERE);
+  plugin.deaf = true;
+  await host.publish("session.deleted");
+  expect(host.data.size).toBe(0);
 });

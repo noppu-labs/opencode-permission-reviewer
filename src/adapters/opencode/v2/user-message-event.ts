@@ -1,28 +1,30 @@
 import { isRecord } from "../../../utils/is-record.ts";
 import { isUsersOwn, type LogEntry } from "./user-message-entries.ts";
 
-/** What a host event asks the log to do. */
 export type LogAction =
   /** Bring the list in line with the context. */
   | { type: "read" }
   | { type: "mark"; entry: LogEntry }
-  /** `text` is unset for an item that is not a message of the user. */
-  | { type: "queued"; inboxID: string; text: string | undefined }
+  /** `text` is null for an item that is not a message of the user. */
+  | { type: "queued"; inboxID: string; text: string | null }
   | { type: "cancelled"; inboxID: string }
   | { type: "delivered"; inboxID: string; created: number }
   /** The session is, or was, in another folder. */
   | { type: "away" }
-  | { type: "deleted" };
+  | { type: "deleted" }
+  | { type: "execution" }
+  /** An event that only shows the session is in use. */
+  | { type: "other" };
 
 const READ: LogAction = { type: "read" };
 
 function queued(inboxID: string, item: unknown): LogAction {
   if (!isRecord(item) || typeof item.type !== "string") return READ;
   const type = "queued";
-  if (item.type !== "user") return { type, inboxID, text: undefined };
+  if (item.type !== "user") return { type, inboxID, text: null };
   const { payload } = item;
   if (!isRecord(payload) || typeof payload.text !== "string") return READ;
-  const text = isUsersOwn(payload.metadata) ? payload.text : undefined;
+  const text = isUsersOwn(payload.metadata) ? payload.text : null;
   return { type, inboxID, text };
 }
 
@@ -43,7 +45,7 @@ function actionOf(
   type: unknown,
   created: unknown,
   data: Record<string, unknown>,
-): LogAction | undefined {
+): LogAction {
   switch (type) {
     case "session.inbox.enqueued":
     case "session.inbox.cancelled":
@@ -59,8 +61,10 @@ function actionOf(
       return { type: "away" };
     case "session.deleted":
       return { type: "deleted" };
+    case "session.execution.started":
+      return { type: "execution" };
     default:
-      return undefined;
+      return { type: "other" };
   }
 }
 
@@ -75,9 +79,9 @@ export function logAction(
   const { sessionID } = data;
   if (typeof sessionID !== "string") return undefined;
   const action = actionOf(type, created, data);
-  if (!action) return undefined;
-  const elsewhere = isRecord(location) && location.directory !== here;
-  return elsewhere && action.type !== "deleted"
-    ? { sessionID, action: { type: "away" } }
-    : { sessionID, action };
+  const isHere = !isRecord(location) || location.directory === here;
+  if (isHere || action.type === "deleted") return { sessionID, action };
+  return action.type === "other"
+    ? undefined
+    : { sessionID, action: { type: "away" } };
 }
