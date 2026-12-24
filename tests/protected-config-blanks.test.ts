@@ -50,6 +50,15 @@ test("a long text is read up to a number of different words", () => {
   expect(asks(long(2001, () => "y"))).toBe(false);
 });
 
+test("a quoted text longer than a path is routed", () => {
+  const long = (length: number): string => {
+    const text = `$s $(mytool lib/x.ts) ${"word ".repeat(1000)}`;
+    return `mytool "${text.slice(0, length)}"`;
+  };
+  expect(asks(long(4000))).toBe(false);
+  expect(asks(long(4097))).toBe(true);
+});
+
 describe("each piece of a quoted text is still read", () => {
   test.each([
     'F="a $X/opencode/b"; mytool $F',

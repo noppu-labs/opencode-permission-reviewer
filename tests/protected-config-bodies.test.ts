@@ -203,8 +203,8 @@ describe("a command beside a written file", () => {
     after("git add a.md && git commit -m x"),
     after("git rm --cached a.md"),
     after("rm -f a.md"),
-    after("N=60 LEVEL=low python3 b.py"),
-    after("TRIAL=words CI=true bun b.ts"),
+    after("N=60 DEBUG=1 python3 b.py"),
+    after("CI=true bun b.ts"),
   ])("is known: %s", (command) => expect(asks(command)).toBe(false));
 
   test.each([
@@ -387,4 +387,40 @@ test("the other fields of the request are still read", () => {
   expect(asksFor(command, bash(command, fields))).toBe(true);
   expect(asksFor(command, bash(command, {}, ["$Y/opencode/a"]))).toBe(true);
   expect(asksFor(command, bash(command, {}, [command, BODY]))).toBe(false);
+});
+
+describe("only a delimiter written as a plain quoted word is known", () => {
+  const written = (word: string, end = "E"): string =>
+    `cat > a.md <<${word}\n${BODY}\n${end}\nls`;
+
+  test.each(["'E'", '"E"', "\\E", " 'E'", "-'E'", "- \t'E'"])("%j", (word) =>
+    expect(asks(written(word))).toBe(false),
+  );
+
+  test.each([
+    ["E", "E"],
+    ["-E", "E"],
+    ["'E''F'", "EF"],
+    ["E'F'", "EF"],
+    ["'E'F", "EF"],
+    ["\\E\\F", "EF"],
+    ["''E", "E"],
+    ["'E-F'", "E-F"],
+  ])("another one is routed: %j", (word, end) =>
+    expect(asks(written(word, end))).toBe(true),
+  );
+
+  test("each here-document of a line and of a command counts", () => {
+    const two = (first: string, second: string): string =>
+      `cat > a.md <<${first}; cat > b.md <<${second}\n${BODY}\nE\n${BODY}\nF`;
+    expect(asks(two("'E'", "'F'"))).toBe(false);
+    expect(asks(two("'E'", "''F"))).toBe(true);
+    expect(asks(`${written("'E'")}\n${written('"E"')}`)).toBe(false);
+    expect(asks(`${written("'E'")}\n${written("''E")}`)).toBe(true);
+  });
+
+  test("the text itself may hold such words", () => {
+    const body = `1 << 2\ncat <<''E\n E\n${BODY}`;
+    expect(asks(doc("cat > a.md", "\nls", body))).toBe(false);
+  });
 });

@@ -2,13 +2,14 @@ import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
 import type { ParsedCommand } from "../../analysis/capability/models/capability-types.ts";
 import { baseDirectories } from "./protected-config-bases.ts";
-import { withoutBodies } from "./protected-config-bodies.ts";
+import { type BareCommand, withoutBodies } from "./protected-config-bodies.ts";
 import {
   editsElsewhere,
   namedPlaces,
   type ProtectedPlaces,
 } from "./protected-config-edits.ts";
 import { namedIn } from "./protected-config-names.ts";
+import { namesTarget } from "./protected-config-program-paths.ts";
 import {
   isReadingCommand,
   isReadingTool,
@@ -20,7 +21,8 @@ import {
   protectedPathForms,
   reachTargets,
 } from "./protected-config-targets.ts";
-import { temporaryFolder, textReaches } from "./protected-config-text.ts";
+import { textReaches } from "./protected-config-text.ts";
+import { temporaryFolder } from "./protected-config-tmpdir.ts";
 import { relativeWritesReach } from "./protected-config-writes.ts";
 import { joinContinuedLines } from "./shell-path-words.ts";
 
@@ -94,14 +96,16 @@ function textMatch(
   }
   const bases = baseDirectories(request, directories);
   const command = request.permission === "bash";
-  const shellText = shellTexts(request, parsed) ?? withJoinedLines(shell);
-  const folder = temporaryFolder(request, parsed);
+  const bare = command ? bareCommand(request, parsed) : undefined;
+  const shellText = bare ? bareTexts(request, bare) : withJoinedLines(shell);
+  const folder = temporaryFolder(request, parsed, bare);
   return shellText.some((text) =>
     textReaches(text, bases, places.targets, command, folder),
   ) ||
     withJoinedLines(paths).some((text) =>
-      textReaches(text, bases, places.targets, false, folder),
-    )
+      textReaches(text, bases, places.targets),
+    ) ||
+    bare?.programs.some((text) => namesTarget(text, places.targets))
     ? "A path, pattern or variable in it could be one of those files."
     : undefined;
 }
@@ -110,27 +114,32 @@ const withJoinedLines = (texts: readonly string[]): string[] => [
   ...new Set(texts.flatMap((text) => [text, joinContinuedLines(text)])),
 ];
 
-/** The shell text of a command's request with its here-documents left out,
- *  or undefined when all of it counts. The patterns that are pieces of the
- *  command add nothing to it. */
-function shellTexts(
-  request: PermissionRequest,
+function bareCommand(
+  { metadata: { command } }: PermissionRequest,
   parsed: ParsedCommand | undefined,
-): string[] | undefined {
-  const { command } = request.metadata;
-  if (request.permission !== "bash" || typeof command !== "string")
-    return undefined;
-  const bare = withoutBodies(command, parsed);
-  if (bare === undefined) return undefined;
+): BareCommand | undefined {
+  return typeof command === "string"
+    ? withoutBodies(command, parsed)
+    : undefined;
+}
+
+/** The request's shell text with `bare` in place of its command. The patterns
+ *  that are pieces of the command add nothing to it. */
+function bareTexts(
+  request: PermissionRequest,
+  { text }: BareCommand,
+): string[] {
+  const command = String(request.metadata.command);
   const isElsewhere = (pattern: string): boolean => !command.includes(pattern);
   return withJoinedLines([
-    bare,
+    text,
     ...request.patterns.filter(isElsewhere),
     ...request.always.filter(isElsewhere),
   ]);
 }
 
-/** The request's shell text: its patterns, always and command. */
+/** The request's patterns, always and command. For a request that is no shell
+ *  command, the patterns are file paths. */
 function shellStrings(request: PermissionRequest): string[] {
   const found = [...request.patterns, ...request.always];
   pushStrings(found, request.metadata.command);

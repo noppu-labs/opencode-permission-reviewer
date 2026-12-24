@@ -147,7 +147,6 @@ export function tooLong(path: string, steps = true): boolean {
   );
 }
 
-/** Whether comparing `word` as a pattern with a name takes too long. */
 export function tooLongToCompare(word: string): boolean {
   return tooLong(word, false) || word.split("[").length > MAX_BRACKETS + 1;
 }

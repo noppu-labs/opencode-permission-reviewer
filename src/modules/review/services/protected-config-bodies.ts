@@ -21,6 +21,7 @@ import {
   mayName,
   TEXT_FILE,
 } from "./protected-config-body-uses.ts";
+import { hasPlainDelimiters } from "./protected-config-delimiters.ts";
 
 const MARK = /^<HEREDOC:sha256:[a-f0-9]{12}>$/;
 const OPENED = /<<-?\w+ <HEREDOC:sha256:[a-f0-9]{12}>/g;
@@ -28,6 +29,7 @@ const OPENED = /<<-?\w+ <HEREDOC:sha256:[a-f0-9]{12}>/g;
  *  pattern of zsh, which looks like two redirections, or `{name}>`, which opens
  *  a new descriptor. */
 const NOT_MODELLED = /<<|HEREDOC:|<\d*-\d*>|\{\w+\}[<>]/;
+const NOTE = /\.(?:md|txt)$/;
 /** Longer commands are searched in full. */
 const MAX_COMMANDS = 200;
 /** With more, comparing every word with every written file takes too long. */
@@ -39,10 +41,19 @@ interface Body {
   /** The other words that its reader gets. */
   words: readonly ShellToken[];
   text: string;
+  /** A script or a source file, not a note or a text that is only shown. */
+  isProgram: boolean;
 }
 
-/** The files that `redirections` write. Undefined when one of them is another
- *  input or a descriptor whose file the text does not show. */
+/** A command without its here-documents and their operators. */
+export interface BareCommand {
+  text: string;
+  /** The left-out texts that are a script or a source file. */
+  programs: readonly string[];
+}
+
+/** Undefined when one of `redirections` is another input or a descriptor whose
+ *  file the text does not show. */
 function writtenFiles(
   redirections: readonly ShellRedirection[],
 ): string[] | undefined {
@@ -66,86 +77,81 @@ function readBody(segment: ShellSegment, text: string): Body | undefined {
   const isTee = name.raw === "tee";
   if (isTee)
     files.push(...words.map(({ raw }) => raw).filter((raw) => raw !== "-a"));
-  const isKnown =
-    isTee || name.raw === "cat"
-      ? !isPipe(segment.endedBy)
-      : // With another first word, the text is the input of a program not shown.
-        /^(?:python3?|node|bun)$/.test(name.raw) &&
-        (words[0]?.raw ?? "-") === "-";
+  const isCopied = isTee || name.raw === "cat";
+  const isKnown = isCopied
+    ? !isPipe(segment.endedBy)
+    : // With another first word, the text is the input of a program not shown.
+      /^(?:python3?|node|bun)$/.test(name.raw) &&
+      (words[0]?.raw ?? "-") === "-";
+  const isProgram = !isCopied || files.some((file) => !NOTE.test(file));
   return isKnown && files.every((file) => TEXT_FILE.test(file))
-    ? { files, words: isTee ? [] : words, text }
+    ? { files, words: isTee ? [] : words, text, isProgram }
     : undefined;
 }
 
-/** Every body is quoted, so nothing in it is expanded, and its end is known.
- *  A delimiter with a carriage return or a joined line is not plain. */
-const isPlain = (read: HeredocExtraction): boolean =>
-  read.heredocs.length > 0 &&
-  read.heredocs.every(
-    ({ expansionDisabled, delimiter }) =>
-      expansionDisabled && /^\w+$/.test(delimiter),
-  ) &&
-  !read.unterminated &&
-  !read.framed &&
-  !read.delimiterUnresolved &&
-  !read.delimiterShellDependent;
-
 /** Whether a script names a file of another body, which it could then start. */
-function mayStart({ files, text }: Body, written: readonly string[]): boolean {
-  const isNote =
-    files.length > 0 && files.every((file) => /\.(?:md|txt)$/.test(file));
+function mayStart(
+  { files, text, isProgram }: Body,
+  written: readonly string[],
+): boolean {
+  const isNote = files.length > 0 && !isProgram;
   const others = written.filter((file) => !files.includes(file));
   return !isNote && holdsName(text, others);
 }
 
-/** Whether the here-documents and all other commands of the line are known.
- *  A group or a substitution is not. */
-function isKnownLine(
+/** The here-documents of a line on which all commands are known. A group or a
+ *  substitution is not. */
+function knownBodies(
   parsed: ParsedCommand,
   read: HeredocExtraction,
   text: string,
-): boolean {
+): Body[] | undefined {
   const bodies: Body[] = [];
   const others: ShellSegment[] = [];
   for (const segment of parsed.segments) {
     if (/^[()]$/.test(segment.endedBy ?? "") || isSubstitutionSegment(segment))
-      return false;
+      return undefined;
     const mark = segment.tokens.find(({ value }) => MARK.test(value))?.value;
     if (mark === undefined) {
       others.push(segment);
       continue;
     }
     const body = readBody(segment, (read.scripts.get(mark) ?? []).join("\n"));
-    if (body === undefined) return false;
+    if (body === undefined) return undefined;
     bodies.push(body);
   }
   const files = bodies.flatMap((body) => body.files);
-  return (
+  const isKnown =
     bodies.length === read.heredocs.length &&
     files.length <= MAX_WRITTEN_FILES &&
     !bodies.some(
       (body) =>
         mayStart(body, files) || body.words.some((w) => mayName(w, files)),
     ) &&
-    others.every((other) => isKnownUse(other, parsed, text, files))
-  );
+    others.every((other) => isKnownUse(other, parsed, text, files));
+  return isKnown ? bodies : undefined;
 }
 
-/** `command` without its here-documents and their operators. Undefined when it
- *  has none, or when a shell may read one of them. `parsed` is the parsed
+/** Undefined when `command` has no here-document or a shell may read one of
+ *  them, and also on Windows, for a form that is not modelled and above the
+ *  limits. `parsed` is the parsed
  *  `command`, read as a POSIX shell does. */
 export function withoutBodies(
   command: string,
   parsed: ParsedCommand | undefined,
-): string | undefined {
+): BareCommand | undefined {
   if (!command.includes("<<") || command.includes("HEREDOC:")) return undefined;
   if (parsed === undefined || parsed.analysisTruncated) return undefined;
   if (process.platform === "win32" || parsed.segments.length > MAX_COMMANDS)
     return undefined;
   const read = extractHeredocs(command);
-  if (!isPlain(read) || read.sanitizedCommand !== parsed.sanitizedCommand)
-    return undefined;
+  if (read.unterminated || read.framed) return undefined;
+  if (read.sanitizedCommand !== parsed.sanitizedCommand) return undefined;
+  if (!hasPlainDelimiters(command, read.sanitizedCommand)) return undefined;
   const text = read.sanitizedCommand.replace(OPENED, " ");
   if (NOT_MODELLED.test(text)) return undefined;
-  return isKnownLine(parsed, read, text) ? text : undefined;
+  const programs = knownBodies(parsed, read, text)?.filter(
+    ({ isProgram }) => isProgram,
+  );
+  return programs && { text, programs: programs.map((body) => body.text) };
 }

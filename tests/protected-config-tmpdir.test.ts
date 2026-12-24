@@ -36,10 +36,12 @@ afterEach(() => {
 
 describe("a command that only uses $TMPDIR in a path is not routed", () => {
   test.each([
-    "cat $TMPDIR/opencode/a.ts | mytool",
+    "cat $TMPDIR/opencode/a.ts | head -5",
     // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
     "cp ${TMPDIR}/opencode/a.ts .",
-    'mytool "$TMPDIR/opencode"',
+    'bun "$TMPDIR/opencode/a.ts"',
+    "cd $TMPDIR/opencode && git log -1; rg -n x src | head",
+    "time NODE_ENV=test ./tool $TMPDIR/opencode/a",
   ])("%s", (command) => expect(asks(command)).toBe(false));
 
   test("a TMPDIR value with several trailing slashes", () => {
@@ -52,11 +54,11 @@ describe("a command that only uses $TMPDIR in a path is not routed", () => {
   });
 
   test.each([
-    "mytool src/*.ts $TMPDIR/opencode/a",
-    "mytool *.md $TMPDIR/opencode/a",
-    "{ mytool a; } > $TMPDIR/opencode/a",
-    "(mytool a) > $TMPDIR/opencode/a",
-    "mytool a && (cd b; mytool) && cat $TMPDIR/opencode/a",
+    "cp src/*.ts $TMPDIR/opencode/a",
+    "ls T*R; cp *.md $TMPDIR/opencode/a",
+    "(cat a) > $TMPDIR/opencode/a",
+    "cp a b && (cd b; ls) && cat $TMPDIR/opencode/a",
+    "cp a b # a note\ncat $TMPDIR/opencode/a",
     "cat > a.md <<'E'\n$x\nE\ncat $TMPDIR/opencode/b",
     "python3 - <<'E'\nx = '$5'\nE\ncat $TMPDIR/opencode/b",
   ])("beside plain text: %s", (command) => expect(asks(command)).toBe(false));
@@ -96,10 +98,10 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
     ': "${(P)N::=$V}"',
     "export $(echo TMP)DIR=x",
     "cat $A",
-    "mytool <<E\n$A\nE",
-    "mytool <<'E'\n$A\nE",
+    "cat <<E\n$A\nE",
+    "perl <<'E'\n$A\nE",
     "cat > a.md <<E\n$A\nE",
-    "mytool '$A'",
+    "echo '$A'",
     "awk '{print $1}' a",
   ])("beside another expansion: %s", (line) =>
     expect(asks(`${line}\ncp a $TMPDIR/opencode/b`)).toBe(true),
@@ -112,8 +114,8 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
     "export TMP?IR=x",
     "export TMP[D]IR=x",
     "printf -v{X,TMP}DIR x",
-    "mytool 'export {TMP,X}DIR=x'",
-    "mytool 'TMP\\\nDIR=x'",
+    "echo 'TMPDIR'",
+    "echo 'TMP\\\nDIR'",
     "printf -{v,vTMP}DIR x",
     "export TMP(A|D)IR=x",
     "export (X|TMP)DIR=x",
@@ -121,7 +123,7 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
     "read TMPDI(R|S)",
     "export (X|TMPDI)(R|S)=x",
     "export TMPDI(R)=x",
-  ])("beside a pattern or a split word for the name: %s", (line) =>
+  ])("beside another word for the name: %s", (line) =>
     expect(asks(`${line}; cp a $TMPDIR/opencode/b`)).toBe(true),
   );
 
@@ -138,8 +140,8 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
   test.each([
     "cat > a.md <<'E';A=$B\n$x\nE\ncat $TMPDIR/opencode/b",
     "cat > a.md <<'E';TMPD\\IR=x\n$x\nE\ncat $TMPDIR/opencode/b",
-    "cat() { mytool; }\ncat > a.md <<'E'\n$x\nE\ncat $TMPDIR/opencode/b",
-    "cat() { mytool; }\ncat > a.md <<'E'\n$x; cp a $TMPDIR/opencode/b\nE",
+    "cat() { ls; }\ncat > a.md <<'E'\n$x\nE\ncat $TMPDIR/opencode/b",
+    "cat() { ls; }\ncat > a.md <<'E'\n$x; cp a $TMPDIR/opencode/b\nE",
     "function cat { mytool; }\ncat > a.md <<'E'\n$x\nE\ncat $TMPDIR/opencode/b",
     "alias cat=mytool\ncat > a.md <<'E'\n$x\nE\ncat $TMPDIR/opencode/b",
     "cat > a.md <<'E'\n$x; cp a $TMPDIR/opencode/b\nE\nmytool a.md",
@@ -171,37 +173,46 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
     },
   );
 
-  test("beside a pattern longer than a path", () => {
-    const line = (length: number): string =>
-      `mytool ${"?".repeat(length)}; cp a $TMPDIR/opencode/b`;
-    expect(asks(line(4096))).toBe(false);
-    expect(asks(line(4097))).toBe(true);
-  });
+  test.each([
+    "mytool a",
+    "zz=TMPDI{S,R}",
+    "alias -g zz=TMPDI{S,R}; eval 'printf -v zz x'",
+    "shopt -s expand_aliases; alias p='printf -v '",
+    "set -o history",
+    "history -s 'printf -v TMP_DIR x'; fc -s _= printf",
+    "print -s 'printf -v TMP_DIR x'; fc -e - _= 1",
+    "setopt extendedglob; unset -m ^x",
+    "export ^[!T]*",
+    "printf a",
+    "source a.sh",
+    "true && . a.sh",
+    "A=cp",
+    "A=1 mytool a",
+    "aliases[cp]='read T?PDIR'",
+    "aliases=(cp 'read T?PDIR')",
+    "cp() { read T?PDIR; }",
+    "{ cp a; }",
+    "echo *(+f)",
+    "echo *(e:'read T?PDIR':)",
+    "case a in cp) ls;; esac",
+    "[[ a && cp ]]",
+    "cp a {b}> c",
+    "cp a <1-9> b",
+    "echo a <<< b",
+  ])("beside a command that is not a known one: %s", (line) =>
+    expect(asks(`${line}\ncp a $TMPDIR/opencode/b`)).toBe(true),
+  );
 
-  test("beside a pattern with many brackets", () => {
-    const line = (count: number): string =>
-      `mytool ${"[".repeat(count)}; cp a $TMPDIR/opencode/b`;
-    expect(asks(line(16))).toBe(false);
-    expect(asks(line(17))).toBe(true);
-  });
-
-  test("beside many long patterns, in a short time", () => {
+  test("many long patterns take a short time", () => {
     const words = Array(24).fill("[[.".repeat(1366).slice(0, 4096)).join(" ");
     const started = performance.now();
-    expect(asks(`mytool ${words}; cp a $TMPDIR/opencode/b`)).toBe(true);
-    expect(performance.now() - started).toBeLessThan(2000);
-  });
-
-  test("beside a very long pattern, in a short time", () => {
-    const started = performance.now();
-    expect(asks(`mytool ${"[".repeat(40_000)}; cp a $TMPDIR/opencode/b`)).toBe(
-      true,
-    );
+    expect(asks(`ls ${words}; cp a $TMPDIR/opencode/b`)).toBe(false);
     expect(performance.now() - started).toBeLessThan(2000);
   });
 
   test("in a quoted text that another program expands", () => {
-    expect(asks("mytool 'cp a $TMPDIR/opencode/b'")).toBe(true);
+    expect(asks("make 'cp a $TMPDIR/opencode/b'")).toBe(true);
+    expect(asks('make "$TMPDIR/a; cp a \\$TMPDIR/opencode/b"')).toBe(true);
   });
 
   test.each(["/var/tmp of user/T", "/var/tmp-*/T"])(
@@ -240,7 +251,7 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
         patterns: [command],
         metadata: { command },
         always: [],
-        [field]: ["mytool"],
+        [field]: ["ls"],
       });
       expect(
         touchesProtectedConfig(

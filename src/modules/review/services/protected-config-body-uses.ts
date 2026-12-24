@@ -38,14 +38,15 @@ const PROJECT_COMMAND = new RegExp(
     "(?:go (?:build|test|vet)|cargo (?:build|test|check|clippy))(?: (?:[\\w./][\\w./@-]*|-v|-race|--release|--workspace|--all-targets|--all-features))*$",
   ].join("|")})(?: |$)`,
 );
-/** One `d` or `s/x/y/` for all lines, one line or the lines with a pattern. */
+/** A `d` for one line, the last line or the lines with a pattern, or an
+ *  `s/x/y/` for all lines or one numbered line. */
 const SED_EDIT =
   /^(?:(?:\d+|\$|\/(?:[^/\\\n]|\\[^\n])+\/)d|\d*s\/(?:[^/\\\n]|\\[^\n])+\/(?:[^/\\\n]|\\[^\n])*\/g?)$/;
 /** A variable of the project before a program. The names left out choose which
  *  program runs or where it finds its settings. Another may name a tool of a
- *  build, so a word as its value needs a name known to be only a setting. */
+ *  build, so its value is a number or a yes or no. */
 const PLAIN_SETTING =
-  /^(?:(?!(?:PATH|ENV|SHELL|HOME|CC|CXX|LD|PAGER|EDITOR|BROWSER)=)[A-Z]+=(?:\d+|true|false)|(?:LEVEL|TRIAL)=\w+)$/;
+  /^(?:(?!(?:PATH|ENV|SHELL|HOME|CC|CXX|LD|PAGER|EDITOR|BROWSER)=)[A-Z]+=(?:\d+|true|false))$/;
 /** A group or a sign of zsh, whose parts cannot be compared one by one. */
 const UNCLEAR_PATTERN = /[{}^#(]|.~/;
 /** A word of `git commit` in which these signs are text: a message wholly in
@@ -55,17 +56,16 @@ const COMMIT_TEXT = /^(?:'[^']*'|"[^"$`\\]*"|[\w./@-]+~\d*)$/;
 export const isPipe = (separator: string | undefined): boolean =>
   separator === "|" || separator === "|&";
 
-/** Whether `text` holds the name of one of `files`, however it is spelled. */
+/** Whether `text` holds the name of one of `files`, in any letter case or
+ *  Unicode form. */
 export function holdsName(text: string, files: readonly string[]): boolean {
-  // Letters that a file system may take for the same one become the same.
   const fold = (name: string): string =>
     name.normalize("NFKC").toUpperCase().toLowerCase();
   const folded = fold(text);
   return files.some((file) => folded.includes(fold(shellBasename(file))));
 }
 
-/** Whether a word may name one of `files`, also by a pattern or variable. One
- *  that takes too long to compare may. */
+/** Whether a word may name one of `files`, also by a pattern or variable. */
 export function mayName(
   word: ShellToken,
   files: readonly string[],
