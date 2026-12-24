@@ -30,7 +30,6 @@ const PARTIAL_COMMAND =
 const UNANSWERED =
   "Nobody answered the question about this command within 30 minutes.";
 
-/** The whole command the brake judged in `run`. */
 function judgedCommand({ input, normalized }: ReviewRun): string {
   return normalized
     ? reviewedCommand(normalized.request)

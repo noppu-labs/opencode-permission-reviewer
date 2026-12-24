@@ -144,7 +144,6 @@ describe("permissions menu switches", () => {
     });
   });
 
-  /** Runs the menu with a declined confirmation and expects no write and no toast. */
   async function expectDeclinedConfirmationWritesNothing(
     selects: unknown[],
   ): Promise<void> {

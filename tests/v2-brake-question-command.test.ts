@@ -37,7 +37,7 @@ function reply(
 
 describe("the command the question shows", () => {
   /** Asks about a request of a tool call with `toolInput`, and allows it. */
-  async function askedOf(
+  async function askAndAllow(
     toolInput: unknown,
     request: Partial<Input>,
   ): Promise<{
@@ -103,7 +103,7 @@ describe("the command the question shows", () => {
       true,
     ],
   ])("%s", async (_name, toolInput, request, command, partial) => {
-    const { asked, effect, reason, records } = await askedOf(
+    const { asked, effect, reason, records } = await askAndAllow(
       toolInput,
       request,
     );

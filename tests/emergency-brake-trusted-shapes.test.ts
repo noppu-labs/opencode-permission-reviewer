@@ -1,12 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   DEFAULT_EMERGENCY_BRAKE,
   type EmergencyBrakeSettings,
 } from "../src/kernel/emergency-brake-settings.ts";
 import { SECRET_EXPORT_REASON } from "../src/modules/analysis/brake/brake-readings.ts";
 import { emergencyBrakeReason } from "../src/modules/analysis/brake/emergency-brake.ts";
+import trustedShapes from "./fixtures/emergency-brake-trusted-shapes.json";
 import { request } from "./helpers.ts";
 
 const TRUSTED: EmergencyBrakeSettings = {
@@ -32,23 +31,10 @@ function expectStopBefore(prefix: string): void {
   expect(brake(`${prefix}\n${PLAIN}`)).toBe(SECRET_EXPORT_REASON);
 }
 
-interface StopCase {
-  group: string;
-  command: string;
-}
-
-/** One entry per case in tests/fixtures/emergency-brake-trusted-shapes.json. */
-const STOP_CASES = JSON.parse(
-  readFileSync(
-    join(import.meta.dir, "fixtures/emergency-brake-trusted-shapes.json"),
-    "utf8",
-  ),
-) as StopCase[];
-
 const stopCases = (group: string): string[] =>
-  STOP_CASES.filter((entry) => entry.group === group).map(
-    (entry) => entry.command,
-  );
+  trustedShapes
+    .filter((entry) => entry.group === group)
+    .map((entry) => entry.command);
 
 describe("a harmless dot or quoted brace keeps the trust", () => {
   test.each([
@@ -88,10 +74,10 @@ const STOP_GROUPS: string[] = [
 
 describe("the trusted-shape fixture", () => {
   test("has 162 cases, all in groups this file reads", () => {
-    expect(STOP_CASES).toHaveLength(162);
-    expect(STOP_CASES.every((entry) => STOP_GROUPS.includes(entry.group))).toBe(
-      true,
-    );
+    expect(trustedShapes).toHaveLength(162);
+    expect(
+      trustedShapes.every((entry) => STOP_GROUPS.includes(entry.group)),
+    ).toBe(true);
   });
 });
 

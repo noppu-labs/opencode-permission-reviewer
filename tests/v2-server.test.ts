@@ -515,7 +515,6 @@ test.each<[string, FixtureOptions]>([
   }
 });
 
-/** Expects a refused braked command before a live-settings failure, with its audit record. */
 async function expectRefusedBeforeLiveSettingsFailure(
   harness: ServerFixture,
 ): Promise<void> {

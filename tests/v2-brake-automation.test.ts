@@ -1,6 +1,7 @@
-// Nobody watches the runs of an automation, so the brake asks no question about
-// one. OpenCode asks once when a shell automation is created and evaluates no
-// later run; each run of a code automation has its own tool calls evaluated.
+// Nobody watches the runs of a shell or code automation, so the brake asks no
+// question about one. OpenCode asks once when a shell automation is created and
+// evaluates no later run; each run of a code automation has its own tool calls
+// evaluated.
 import { expect, test } from "bun:test";
 import {
   DEFAULT_EMERGENCY_BRAKE,
@@ -75,7 +76,6 @@ test.each([undefined, false, "true"])(
   },
 );
 
-/** The shell call of a run, with the ID OpenCode gives the calls of a message. */
 function callOf(messageID: string): Input {
   return { ...keyRequest(), source: { type: "tool", messageID, id: "call_1" } };
 }

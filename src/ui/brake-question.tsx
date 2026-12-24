@@ -13,11 +13,14 @@ type SessionData = Partial<Pick<HostSession, "get" | "family">> & {
   readonly permission?: Partial<Pick<HostSession["permission"], "list">>;
 };
 
-export interface OpenPermission {
-  readonly id: string;
-  readonly metadata?: { readonly [key: string]: unknown };
-  readonly message?: string;
-}
+type HostPermission = NonNullable<
+  ReturnType<HostSession["permission"]["list"]>
+>[number];
+
+export type OpenPermission = Pick<
+  HostPermission,
+  "id" | "metadata" | "message"
+>;
 
 /** The open requests the host's prompt chooses from, in the host's order: those
  *  of `sessionID`, then those of the sessions below it. */

@@ -267,7 +267,7 @@ def test_a_run_without_a_user_does_not_run_it(brake_host, model_server, argument
     assert_no_review(brake_host, model_server)
 
 
-def terminal_arguments(host, session_id):
+def prepare_terminal(host, session_id):
     cli_config = host["root"] / "config" / "opencode" / "cli.json"
     cli_config.write_text(json.dumps({"plugins": [host["package"]]}))
     return attach_arguments(host["binary"], host, "v2", session_id)
@@ -299,7 +299,7 @@ def test_the_reason_stays_with_its_prompt(brake_host, model_server, question_fir
     child = open_session(brake_host, parentID=main)
     steps = [(prompt_until_asked, COMMAND), (partial(request_permission, decision_outcome="escalate"), "printf *")]
     (ask_first, first), (ask_second, second) = steps if question_first else steps[::-1]
-    with terminal(terminal_arguments(brake_host, main), brake_host["env"]) as (output, proc):
+    with terminal(prepare_terminal(brake_host, main), brake_host["env"]) as (output, proc):
         wait_until_rendered(output, proc)
         ask_first(brake_host, child)
         assert reason_above_prompt(output, first) is question_first
@@ -313,7 +313,7 @@ def test_the_reason_stays_with_its_prompt(brake_host, model_server, question_fir
 def test_the_terminal_shows_the_whole_command(brake_host, model_server):
     model_server["control"]["command"] = RULES_COMMAND
     session_id = open_session(brake_host, permissions=RULES)
-    with terminal(terminal_arguments(brake_host, session_id), brake_host["env"]) as (output, proc):
+    with terminal(prepare_terminal(brake_host, session_id), brake_host["env"]) as (output, proc):
         wait_until_rendered(output, proc)
         (question,) = prompt_until_asked(brake_host, session_id)
         deadline = time.monotonic() + 10
@@ -335,7 +335,7 @@ def test_the_terminal_shows_the_whole_command(brake_host, model_server):
 
 def test_the_terminal_offers_no_always(brake_host):
     session_id = open_session(brake_host)
-    with terminal(terminal_arguments(brake_host, session_id), brake_host["env"]) as (output, proc):
+    with terminal(prepare_terminal(brake_host, session_id), brake_host["env"]) as (output, proc):
         wait_until_rendered(output, proc)
         (question,) = prompt_until_asked(brake_host, session_id)
         deadline = time.monotonic() + 10
