@@ -84,16 +84,24 @@ const notes = (count: number): string =>
     doc(`cat > a${index}.md`, "", index === 0 ? BODY : "x"),
   ).join("\n");
 
-test("a command with very many here-documents is routed", () => {
+const tee = (count: number): string =>
+  `tee ${Array.from({ length: count }, (_, index) => `a${index}.md`).join(" ")}`;
+
+test("a command that writes very many files is routed", () => {
   expect(asks(notes(20))).toBe(false);
   expect(asks(notes(21))).toBe(true);
+  expect(asks(doc(tee(20)))).toBe(false);
+  expect(asks(doc(tee(21)))).toBe(true);
 });
 
-test("very many here-documents are read in a short time", () => {
+test.each([
+  ["here-documents", notes(190)],
+  ["files of one here-document", doc(tee(190))],
+])("very many %s are read in a short time", (_, command) => {
   const word = "[[.".repeat(8).padEnd(32, "a");
   const words = Array(3000).fill(word).join(" ");
   const started = performance.now();
-  expect(asks(`${notes(190)}\nbun test ${words}`)).toBe(true);
+  expect(asks(`${command}\nbun test ${words}`)).toBe(true);
   expect(performance.now() - started).toBeLessThan(2000);
 });
 

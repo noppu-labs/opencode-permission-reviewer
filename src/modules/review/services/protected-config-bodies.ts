@@ -31,7 +31,7 @@ const NOT_MODELLED = /<<|HEREDOC:|<\d*-\d*>|\{\w+\}[<>]/;
 /** Longer commands are searched in full. */
 const MAX_COMMANDS = 200;
 /** With more, comparing every word with every written file takes too long. */
-const MAX_HEREDOCS = 20;
+const MAX_WRITTEN_FILES = 20;
 
 /** A here-document and where its text goes. */
 interface Body {
@@ -122,6 +122,7 @@ function isKnownLine(
   const files = bodies.flatMap((body) => body.files);
   return (
     bodies.length === read.heredocs.length &&
+    files.length <= MAX_WRITTEN_FILES &&
     !bodies.some(
       (body) =>
         mayStart(body, files) || body.words.some((w) => mayName(w, files)),
@@ -142,7 +143,6 @@ export function withoutBodies(
   if (process.platform === "win32" || parsed.segments.length > MAX_COMMANDS)
     return undefined;
   const read = extractHeredocs(command);
-  if (read.heredocs.length > MAX_HEREDOCS) return undefined;
   if (!isPlain(read) || read.sanitizedCommand !== parsed.sanitizedCommand)
     return undefined;
   const text = read.sanitizedCommand.replace(OPENED, " ");
