@@ -55,7 +55,10 @@ describe("a command that only uses $TMPDIR in a path is not routed", () => {
     "mytool src/*.ts $TMPDIR/opencode/a",
     "mytool *.md $TMPDIR/opencode/a",
     "{ mytool a; } > $TMPDIR/opencode/a",
+    "(mytool a) > $TMPDIR/opencode/a",
+    "mytool a && (cd b; mytool) && cat $TMPDIR/opencode/a",
     "cat > a.md <<'E'\n$x\nE\ncat $TMPDIR/opencode/b",
+    "python3 - <<'E'\nx = '$5'\nE\ncat $TMPDIR/opencode/b",
   ])("beside plain text: %s", (command) => expect(asks(command)).toBe(false));
 });
 
@@ -111,13 +114,57 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
     "printf -v{X,TMP}DIR x",
     "mytool 'export {TMP,X}DIR=x'",
     "mytool 'TMP\\\nDIR=x'",
+    "printf -{v,vTMP}DIR x",
+    "export TMP(A|D)IR=x",
+    "export (X|TMP)DIR=x",
+    "export (TMP|X)DIR=x",
+    "read TMPDI(R|S)",
+    "export (X|TMPDI)(R|S)=x",
+    "export TMPDI(R)=x",
   ])("beside a pattern or a split word for the name: %s", (line) =>
     expect(asks(`${line}; cp a $TMPDIR/opencode/b`)).toBe(true),
   );
 
-  test.each(["declare -n A", "typeset -m '*=x'", "local A"])(
-    "beside a word that gives names in another way: %s",
-    (line) => expect(asks(`${line}; cp a $TMPDIR/opencode/b`)).toBe(true),
+  test.each([
+    "declare -n A",
+    "typeset A",
+    "local A",
+    "mapfile A",
+    "readarray A",
+  ])("beside a word that gives names in another way: %s", (line) =>
+    expect(asks(`${line}; cp a $TMPDIR/opencode/b`)).toBe(true),
+  );
+
+  test.each([
+    "cat > a.md <<'E';A=$B\n$x\nE\ncat $TMPDIR/opencode/b",
+    "cat > a.md <<'E';TMPD\\IR=x\n$x\nE\ncat $TMPDIR/opencode/b",
+    "cat() { mytool; }\ncat > a.md <<'E'\n$x\nE\ncat $TMPDIR/opencode/b",
+    "cat() { mytool; }\ncat > a.md <<'E'\n$x; cp a $TMPDIR/opencode/b\nE",
+    "function cat { mytool; }\ncat > a.md <<'E'\n$x\nE\ncat $TMPDIR/opencode/b",
+    "alias cat=mytool\ncat > a.md <<'E'\n$x\nE\ncat $TMPDIR/opencode/b",
+    "cat > a.md <<'E'\n$x; cp a $TMPDIR/opencode/b\nE\nmytool a.md",
+    "cat > a.md <<'E'\n$x; cp a $TMPDIR/opencode/b\nE\nmytool *.md",
+    "cat > a.md <<'E'\n$x; cp a $TMPDIR/opencode/b\nE\nchmod +x a.md; ./a.md",
+    "bash <<'E'\n$x; cp a $TMPDIR/opencode/b\nE",
+    "bash <<'E'\nexport {TMP,X}DIR=x; cp a $TMPDIR/opencode/b\nE",
+  ])("beside a here-document that a shell may read: %s", (command) =>
+    expect(asks(command)).toBe(true),
+  );
+
+  test.each([undefined, { ...parseCommand(""), analysisTruncated: true }])(
+    "a command that was not read to its end is routed",
+    (parsed) => {
+      const command = "cp a $TMPDIR/opencode/b";
+      const pending = request({
+        permission: "bash",
+        patterns: [command],
+        metadata: { command },
+        always: [],
+      });
+      expect(
+        touchesProtectedConfig(pending, GLOBAL, [PROJECT], parsed, "shell"),
+      ).toBe(true);
+    },
   );
 
   test("in a quoted text that another program expands", () => {

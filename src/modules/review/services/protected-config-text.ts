@@ -3,6 +3,7 @@ import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { withoutTrailingSlashes } from "../../../utils/trailing-slashes.ts";
 import type { ParsedCommand } from "../../analysis/capability/models/capability-types.ts";
 import { readWord } from "../../analysis/reads/word-reading.ts";
+import { withoutBodies } from "./protected-config-bodies.ts";
 import {
   patternReaches,
   reachesTarget,
@@ -20,10 +21,9 @@ const QUOTES = /(?<!\$)['"\\]/g;
 const TMPDIR_PATH_USE = /\$(?:TMPDIR|\{TMPDIR\})(?=\/|\s|$)/g;
 const TMPDIR_START = /^\$(?:TMPDIR|\{TMPDIR\})(?=\/|$)/;
 const PLAIN_TMPDIR = /^\/[\w@%+:,./-]*$/;
-/** A quoted text that `cat` writes to a note. */
-const NOTE = /^cat >>? [\w./-]+\.(?:md|txt) <<-?\w+ <HEREDOC:\S+$/gm;
-/** `declare` can set a variable through a reference or a pattern. */
-const NOT_PLAIN = /[$`]|TMPDIR|HEREDOC:|\b(?:declare|typeset|local)\b/;
+/** An expansion, the variable, or a command that takes names as a reference,
+ *  as a pattern or from its input. */
+const NOT_PLAIN = /[$`]|TMPDIR|\b(?:declare|typeset|local|mapfile|readarray)\b/;
 
 /** An innermost `$(…)`, backtick or `${…}` group. */
 const GROUP = /\$\([^()`]*\)|`[^()`]*`|\$\{[^{}()`]*\}/g;
@@ -39,16 +39,19 @@ const HIDING = /#[^\n#]*(?:\$[({]|`)|<</;
 const ESCAPED_GROUP = /\\\$[({]|\$\\[({]|\\`/;
 
 /** Whether `word` is not plain, or may stand for the name TMPDIR by a pattern
- *  or a brace group, which can hold a blank or follow an option's letters. */
+ *  or a group. A brace group can hold a blank or follow an option's letters. Of
+ *  a group in round brackets, `word` may be only the first or the last part. */
 function isUnclear(word: string): boolean {
   const bare = word.replace(QUOTES, "").replace(TMPDIR_PATH_USE, "");
   if (NOT_PLAIN.test(bare) || /^[^{]*\{.*['"\\]/.test(word)) return true;
-  const name = bare.replace(/^-\w+|=.*/g, "");
-  return /[*?[]|\{./.test(word) && segmentsReach(name, "TMPDIR");
+  const name = bare.replace(/^-+\w*|=.*/g, "").replace(/^.*\)(?=.)/, "*");
+  const isPattern = /[*?[]|\{.|\w['"\\]*\(|\)./.test(word);
+  return isPattern && segmentsReach(name, "TMPDIR");
 }
 
 /** The process's TMPDIR without trailing slashes, when it is a plain full path
- *  and the whole request only uses the variable, in words of its own shell. */
+ *  and the whole request only uses the variable, in words of its own shell. A
+ *  here-document counts unless `withoutBodies` leaves it out. */
 export function temporaryFolder(
   { metadata: { command }, patterns, always }: PermissionRequest,
   parsed: ParsedCommand | undefined,
@@ -56,11 +59,10 @@ export function temporaryFolder(
   const value = withoutTrailingSlashes(process.env.TMPDIR ?? "");
   if (!PLAIN_TMPDIR.test(value) || typeof command !== "string") return;
   if (parsed === undefined || parsed.analysisTruncated) return;
-  const shown = joinContinuedLines(parsed.sanitizedCommand).replace(NOTE, "");
+  const shown = joinContinuedLines(withoutBodies(command, parsed) ?? command);
   const tokens = parsed.segments.flatMap((segment) => segment.tokens);
   const mayChange =
     [...patterns, ...always].some((text) => !command.includes(text)) ||
-    parsed.heredocs.some(({ expansionDisabled }) => !expansionDisabled) ||
     shown.split(/[\s;|&<>]+/).some(isUnclear) ||
     tokens.some((t) => t.raw.includes("TMPDIR") && readWord(t)?.literal);
   return mayChange ? undefined : value;
