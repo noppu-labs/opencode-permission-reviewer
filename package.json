@@ -112,7 +112,7 @@
     "knip": "6.56.2",
     "string-width": "9.0.0",
     "tsdown": "0.23.10",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   },
   "overrides": {
     "@babel/core": "7.29.7",
