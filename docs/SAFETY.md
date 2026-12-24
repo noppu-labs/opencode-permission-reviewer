@@ -478,10 +478,19 @@ This applies when all of these hold:
 
 - `cat` or `tee` writes it to a text or source file (such as `.md`, `.txt` or `.py`) or to standard
   output, or it is the program of `python`, `python3`, `node` or `bun`, with or without a `-`;
-- its delimiter is a word of letters, digits and `_`, written as `'WORD'`, `"WORD"` or `\WORD`;
+- its delimiter is a word of letters, digits and `_`, written directly after `<<` or `<<-` as
+  `'WORD'`, `"WORD"` or `\WORD`;
 - its end is clear, the line that it starts on does not go on in the next one, and every other
   command is known;
-- the command has no `&>` or `&>>`, a redirection that shells read differently.
+- the rest of the command has only plain parts, which all shells read alike.
+
+Plain parts are:
+
+- words of letters, digits and the signs `_ . / : = @ % + , ~ - * ?`;
+- texts in single quotes, and texts in double quotes without a substitution, in which `$NAME` and
+  `${NAME}` may stand;
+- `;`, `&&`, `||`, `|` and line ends between commands;
+- the redirections `>`, `>>`, `2>`, `2>>` and `<` with a file name on the same line, and `2>&1`.
 
 The config's name anywhere in it still goes to you, and write targets are always checked. In a script
 or a source file, but not in a `.md` or `.txt` file or a text that is only printed, the full path of
