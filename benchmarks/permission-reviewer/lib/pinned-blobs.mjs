@@ -161,7 +161,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-plain-reach.ts":
     "50f63818307c21f73474815e03d8ced1e1c06eaf",
   "src/modules/review/services/protected-config-bodies.ts":
-    "ccbcce21c081f7371700a8ed06dd1d2bbc03ffab",
+    "e5ae854ae9173eb8326a804223a0ce2972c71e0a",
   "src/modules/review/services/protected-config-body-uses.ts":
     "16b28b7ac8253cd5f83e7a490006c27886b5da81",
   "src/modules/review/services/protected-config-folders.ts":
