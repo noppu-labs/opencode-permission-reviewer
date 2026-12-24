@@ -30,6 +30,8 @@ const OPENED = /<<-?\w+ <HEREDOC:sha256:[a-f0-9]{12}>/g;
 const NOT_MODELLED = /<<|HEREDOC:|<\d*-\d*>|\{\w+\}[<>]/;
 /** Longer commands are searched in full. */
 const MAX_COMMANDS = 200;
+/** With more, comparing every word with every written file takes too long. */
+const MAX_HEREDOCS = 20;
 
 /** A here-document and where its text goes. */
 interface Body {
@@ -140,6 +142,7 @@ export function withoutBodies(
   if (process.platform === "win32" || parsed.segments.length > MAX_COMMANDS)
     return undefined;
   const read = extractHeredocs(command);
+  if (read.heredocs.length > MAX_HEREDOCS) return undefined;
   if (!isPlain(read) || read.sanitizedCommand !== parsed.sanitizedCommand)
     return undefined;
   const text = read.sanitizedCommand.replace(OPENED, " ");

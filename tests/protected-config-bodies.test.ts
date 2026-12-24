@@ -78,6 +78,25 @@ test("text beside a very long pattern is routed in a short time", () => {
   expect(performance.now() - started).toBeLessThan(2000);
 });
 
+/** A command that writes `count` files, the first with a path pattern in it. */
+const notes = (count: number): string =>
+  Array.from({ length: count }, (_, index) =>
+    doc(`cat > a${index}.md`, "", index === 0 ? BODY : "x"),
+  ).join("\n");
+
+test("a command with very many here-documents is routed", () => {
+  expect(asks(notes(20))).toBe(false);
+  expect(asks(notes(21))).toBe(true);
+});
+
+test("very many here-documents are read in a short time", () => {
+  const word = "[[.".repeat(8).padEnd(32, "a");
+  const words = Array(3000).fill(word).join(" ");
+  const started = performance.now();
+  expect(asks(`${notes(190)}\nbun test ${words}`)).toBe(true);
+  expect(performance.now() - started).toBeLessThan(2000);
+});
+
 describe("text that a shell may read is routed", () => {
   test.each([
     doc("bash"),
