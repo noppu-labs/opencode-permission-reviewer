@@ -17,8 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([#315](https://github.com/noppu-labs/opencode-permission-reviewer/issues/315)).
 - V1: a reviewer that gives more than one structured answer in a step now sends the request to you,
   as on V2.
-- V2: after a rejected decision call, the reviewer is told which fields were missing or invalid. An
-  unknown field is reported without its name.
+- V2: after a rejected decision call, the reviewer is told which fields were missing or invalid, where
+  they can be named. An unknown field is reported without its name.
 
 ## [3.12.0] - 2026-12-24
 

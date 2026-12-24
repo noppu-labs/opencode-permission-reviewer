@@ -319,6 +319,16 @@ test.each([
   expect(run.client.prompts).toHaveLength(1);
 });
 
+test("an allow next to an aborted deny in one step escalates", async () => {
+  const run = harness();
+  answerWithCalls(run.client, [decision("allow")], {
+    type: "tool",
+    tool: "StructuredOutput",
+    state: { status: "error", input: decision("deny") },
+  });
+  expect((await run.review()).result.kind).toBe("escalate");
+});
+
 test.each([
   ["alone", []],
   ["with a text part", [{ type: "text", text: "Done." }]],

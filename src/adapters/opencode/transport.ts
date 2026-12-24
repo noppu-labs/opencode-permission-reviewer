@@ -16,6 +16,7 @@ export function extractStructured(response: Record<string, unknown>): unknown {
 /**
  * Whether the reviewer returned more than one structured answer. The V1 host
  * puts only the last one in `info.structured`, but keeps every call in `parts`.
+ * Aborted calls count too: they can hold a full answer.
  */
 export function hasMultipleStructured(
   response: Record<string, unknown>,
