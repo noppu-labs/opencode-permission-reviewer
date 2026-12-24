@@ -480,7 +480,8 @@ This applies when all of these hold:
   output, or it is the program of `python`, `python3`, `node` or `bun`, with or without a `-`;
 - its delimiter is a word of letters, digits and `_`, written as `'WORD'`, `"WORD"` or `\WORD`;
 - its end is clear, the line that it starts on does not go on in the next one, and every other
-  command is known.
+  command is known;
+- the command has no `&>` or `&>>`, a redirection that shells read differently.
 
 The config's name anywhere in it still goes to you, and write targets are always checked. In a script
 or a source file, but not in a `.md` or `.txt` file or a text that is only printed, the full path of
