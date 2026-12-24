@@ -62,8 +62,7 @@ export class UserMessageLog {
     const known = logAction(event, this.options.directory);
     if (!known) return;
     const { sessionID, action } = known;
-    if (action.type !== "deleted" && this.firstReads.isDeleted(sessionID))
-      return;
+    if (this.firstReads.isIgnored(sessionID, action.type)) return;
     const isDue = this.firstReads.claimRead(sessionID, action.type);
     if (action.type === "other" && !isDue) return;
     this.enqueue(sessionID, () => this.apply(sessionID, action, isDue)).catch(
@@ -149,7 +148,8 @@ export class UserMessageLog {
     const { queued } = this.state(sessionID);
     const text = queued.get(inboxID);
     queued.delete(inboxID);
-    if (text === null || text === undefined) return text === null;
+    if (text === null) return true;
+    if (text === undefined) return false;
     return this.append(sessionID, loggedMessage(inboxID, text, created));
   }
 
@@ -191,9 +191,10 @@ export class UserMessageLog {
     row: string,
     entries: LogEntry[],
   ): Promise<void> {
-    const key = rowOf(entries);
-    if (key !== row) await this.options.storage.set(rowKey(sessionID), entries);
-    this.state(sessionID).row = key;
+    const next = rowOf(entries);
+    if (next !== row)
+      await this.options.storage.set(rowKey(sessionID), entries);
+    this.state(sessionID).row = next;
   }
 }
 

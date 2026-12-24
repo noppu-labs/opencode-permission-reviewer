@@ -26,8 +26,8 @@ export class FirstReads {
   }
 
   /** Later events of a deleted session must not ask the host for it. */
-  isDeleted(sessionID: string): boolean {
-    return this.sessions.get(sessionID) === "deleted";
+  isIgnored(sessionID: string, type: LogAction["type"]): boolean {
+    return type !== "deleted" && this.sessions.get(sessionID) === "deleted";
   }
 
   /** Whether the last read failed since the event was heard. A yes counts as
