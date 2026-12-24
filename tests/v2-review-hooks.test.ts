@@ -80,6 +80,11 @@ test.each([
     note: rejected("rationale is missing or invalid"),
   },
   {
+    name: "a rationale too short once trimmed",
+    input: { ...decision("allow"), rationale: "  ab  " },
+    note: rejected("rationale is missing or invalid"),
+  },
+  {
     name: "a script analysis only the parser finds too long",
     input: { ...decision("allow"), script_analysis: "😀".repeat(1000) },
     note: rejected("a field is missing or invalid"),

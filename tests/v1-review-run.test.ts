@@ -296,20 +296,26 @@ const abortedCall = (input?: unknown): Record<string, unknown> => ({
   state: { status: "error", input },
 });
 
+function answerWithParts(
+  client: MockClient,
+  structured: unknown,
+  parts: unknown[],
+): void {
+  client.promptImpl = async (): Promise<
+    ClientResponse<Record<string, unknown>>
+  > => ({ data: { info: { structured }, parts } });
+}
+
 /** Answer as V1 does: the calls are in `parts`, only the last one is in `info.structured`. */
 function answerWithCalls(
   client: MockClient,
   calls: unknown[],
   ...extraParts: unknown[]
 ): void {
-  client.promptImpl = async (): Promise<
-    ClientResponse<Record<string, unknown>>
-  > => ({
-    data: {
-      info: { structured: calls.at(-1) },
-      parts: [...calls.map(structuredCall), ...extraParts],
-    },
-  });
+  answerWithParts(client, calls.at(-1), [
+    ...calls.map(structuredCall),
+    ...extraParts,
+  ]);
 }
 
 test.each([
@@ -358,14 +364,30 @@ test.each([
   ["alone", []],
   ["with a text part", [{ type: "text", text: "Done." }]],
   ["with another tool's part", [{ type: "tool", tool: "invalid" }]],
-  ["next to an aborted empty call", [abortedCall({})]],
-  ["next to an aborted call without input", [abortedCall()]],
 ])("one structured call %s is used", async (_label, extraParts) => {
   const run = harness();
   answerWithCalls(run.client, [decision("allow")], ...extraParts);
   const { result } = await run.review();
   expect(result.kind).toBe("allow");
   expect(run.client.prompts).toHaveLength(1);
+});
+
+test.each([
+  ["an aborted empty call", [abortedCall({})]],
+  ["an aborted call without input", [abortedCall()]],
+  ["two aborted empty calls", [abortedCall({}), abortedCall({})]],
+])("an allow after %s is used", async (_label, aborted) => {
+  const run = harness();
+  const allow = decision("allow");
+  answerWithParts(run.client, allow, [...aborted, structuredCall(allow)]);
+  expect((await run.review()).result.kind).toBe("allow");
+  expect(run.client.prompts).toHaveLength(1);
+});
+
+test("an allow followed by an aborted empty call escalates", async () => {
+  const run = harness();
+  answerWithCalls(run.client, [decision("allow")], abortedCall({}));
+  expect((await run.review()).result.kind).toBe("escalate");
 });
 
 test("a text decision without a version needs no retry", async () => {

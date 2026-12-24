@@ -25,24 +25,23 @@ function isEmptyAbortedCall(state: unknown): boolean {
 
 /**
  * Whether `parts` holds more than one `StructuredOutput` call; `info.structured`
- * has only the last answer. An aborted call counts if it has input, as that can
- * be a full answer. One without input is left out: V1 leaves it behind when the
- * provider stream drops and the host retries.
+ * has only the last answer. An aborted call without input is left out when another
+ * call follows it: V1 leaves it behind when the provider stream drops and it
+ * retries.
  */
 export function hasMultipleStructured(
   response: Record<string, unknown>,
 ): boolean {
   const parts = response.parts;
   if (!Array.isArray(parts)) return false;
-  const calls = parts.filter((part: unknown) => {
-    if (!isRecord(part)) return false;
-    return (
+  const calls = parts.filter(
+    (part: unknown): part is Record<string, unknown> =>
+      isRecord(part) &&
       part.type === "tool" &&
-      part.tool === "StructuredOutput" &&
-      !isEmptyAbortedCall(part.state)
-    );
-  });
-  return calls.length > 1;
+      part.tool === "StructuredOutput",
+  );
+  const earlier = calls.slice(0, -1);
+  return earlier.some((call) => !isEmptyAbortedCall(call.state));
 }
 
 /** Collect the plain-text output parts from a text-format reviewer response. */
