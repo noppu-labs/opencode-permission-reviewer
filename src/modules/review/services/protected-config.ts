@@ -22,7 +22,6 @@ import {
   reachTargets,
 } from "./protected-config-targets.ts";
 import { textReaches } from "./protected-config-text.ts";
-import { temporaryFolder } from "./protected-config-tmpdir.ts";
 import { relativeWritesReach } from "./protected-config-writes.ts";
 import { joinContinuedLines } from "./shell-path-words.ts";
 
@@ -98,9 +97,8 @@ function textMatch(
   const command = request.permission === "bash";
   const bare = command ? bareCommand(request, parsed) : undefined;
   const shellText = bare ? bareTexts(request, bare) : withJoinedLines(shell);
-  const folder = temporaryFolder(request, parsed, bare);
   return shellText.some((text) =>
-    textReaches(text, bases, places.targets, command, folder),
+    textReaches(text, bases, places.targets, command),
   ) ||
     withJoinedLines(paths).some((text) =>
       textReaches(text, bases, places.targets),

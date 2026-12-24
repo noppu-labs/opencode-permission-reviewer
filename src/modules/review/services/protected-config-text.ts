@@ -11,7 +11,6 @@ import { CommandText } from "./shell-written-paths.ts";
 
 const MAX_PATH_WORDS = 2000;
 const MAX_TEXT_LENGTH = 131072;
-const TMPDIR_START = /^\$(?:TMPDIR|\{TMPDIR\})(?=\/|$)/;
 
 /** An innermost `$(…)`, backtick or `${…}` group. With a single quote in it, its
  *  end is not clear. */
@@ -95,21 +94,16 @@ function isOneString(text: string): (word: string) => boolean {
 /** Whether a path word of `text`, or `text` itself read as one path when
  *  it is not a command, reaches a target. A string or word list too long
  *  or too deeply nested to read in full counts as reaching. `command`
- *  marks shell text, in which `$TMPDIR` at the start of a word has `folder`'s
- *  value and a word that is a text with blanks counts only when one of its
- *  pieces reaches too. */
+ *  marks shell text, in which a word that is a text with blanks counts only
+ *  when one of its pieces reaches too. */
 export function textReaches(
   text: string,
   bases: readonly string[],
   targets: readonly string[],
   command = false,
-  folder?: string,
 ): boolean {
   if (text.length > MAX_TEXT_LENGTH) return true;
-  const known = command ? folder : undefined;
-  const words = pathWords(text)?.map((word) =>
-    known === undefined ? word : word.replace(TMPDIR_START, () => known),
-  );
+  const words = pathWords(text);
   if (
     words === undefined ||
     words.length > MAX_PATH_WORDS ||
