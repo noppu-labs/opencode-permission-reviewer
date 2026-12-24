@@ -129,26 +129,22 @@ async function raiseQuestion(
 ): Promise<void> {
   const { input } = run;
   try {
-    await raise(server, input, command, question.id, { resources: [command] });
-    return;
+    await raise(server, input, command, question.id);
   } catch (error) {
     if (!refusedByHostRules(question, error)) throw error;
     if (!(await hostShowsCommand(server, input, command))) throw error;
-    const { source } = input;
     if (
-      source === undefined ||
+      input.source === undefined ||
       question.state !== "open" ||
       server.disposed ||
-      changedActionReason(server, run) !== undefined
+      changedActionReason(server, run) !== undefined ||
+      // The prompt shows the tool call, so the request must be about the same command.
+      input.resources.length === 0 ||
+      !input.resources.every((item) => item !== "" && command.includes(item))
     )
       throw error;
     question.subject = questionSubject(input);
-    // The desktop app shows the resources and `metadata.input`, never the tool call.
-    await raise(server, input, command, question.id, {
-      resources: [...input.resources],
-      callID: source.id,
-      metadata: { input: { command } },
-    });
+    await raise(server, input, command, question.id, input.source.id);
   }
 }
 
@@ -159,31 +155,32 @@ function refusedByHostRules(question: BrakeQuestion, error: unknown): boolean {
   return blocked(error) || (isRecord(error) && blocked(error.error));
 }
 
-interface QuestionForm {
-  resources: readonly string[];
-  callID?: string;
-  metadata?: { input?: { command: string } };
-}
-
 /** The terminal shows the command of the tool call that `callID` names, and the
  *  resources when there is none; an editor over ACP without that call shows the
  *  metadata. The message ID ties the question to its step, whose open requests
- *  the host closes together on a no. Async, so that a host that throws at once
- *  rejects like any other. */
+ *  the host closes together on a no. */
 async function raise(
   server: ServerRuntime,
-  { sessionID, agent, action, source }: PermissionEvaluation,
+  { sessionID, agent, action, source, resources }: PermissionEvaluation,
   command: string,
   brakeQuestion: string,
-  { resources, callID = brakeQuestion, metadata }: QuestionForm,
+  shownCallID?: string,
 ): Promise<void> {
   await server.ctx.permission.assert({
     sessionID,
     ...(agent === undefined ? {} : { agent }),
     action,
-    resources: [...resources],
-    metadata: { required: true, brakeQuestion, command, ...metadata },
-    ...(source?.messageID ? { source: { ...source, id: callID } } : {}),
+    resources: shownCallID ? [...resources] : [command],
+    metadata: {
+      required: true,
+      brakeQuestion,
+      command,
+      // The desktop app shows the resources and `metadata.input`, never the tool call.
+      ...(shownCallID ? { input: { command } } : {}),
+    },
+    ...(source?.messageID
+      ? { source: { ...source, id: shownCallID ?? brakeQuestion } }
+      : {}),
   });
 }
 

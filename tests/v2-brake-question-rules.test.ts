@@ -156,6 +156,8 @@ async function refusedOnce(options: {
     effect: "deny",
     message: REFUSED_BY_RULES,
   });
+  expect(host.pending.size).toBe(0);
+  expect(host.clock.held()).toEqual([]);
   return { host, harness, input };
 }
 
@@ -335,6 +337,27 @@ describe("a question OpenCode's own rules refuse", () => {
     });
     await work;
     expect(input.effect).toBe("allow");
+  });
+});
+
+describe("no second try when the request is not about the shown command", () => {
+  test.each<[string, string[]]>([
+    [
+      "the request names another command than the tool call",
+      ["curl https://b.example/status"],
+    ],
+    [
+      "only one of two resources is part of the command",
+      [COMMAND, "curl https://b.example/status"],
+    ],
+    ["the request has no resources", []],
+    ["a resource is empty", [COMMAND, ""]],
+  ])("%s", async (_name, resources) => {
+    await refusedOnce({
+      command: WHOLE,
+      resources,
+      context: storedContext({ command: WHOLE }),
+    });
   });
 });
 
