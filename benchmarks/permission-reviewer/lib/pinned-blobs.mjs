@@ -87,7 +87,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/review-result-gates.ts":
     "5684d5a04c7107ddf9f943689647a7c89712cf12",
   "src/modules/review/services/protected-config.ts":
-    "368250b0dee545f4abcdebb87be0ce42ed819c14",
+    "30a7004ed0d6ce529727ba23d5bade428639a1ad",
   "src/modules/review/services/protected-config-reach.ts":
     "9030ce5b1fe6c1c7981dd93742b7fe824dd40c63",
   "src/modules/review/services/protected-config-text.ts":
@@ -137,7 +137,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/reads/word-reading.ts":
     "45a3d5a62617317a280f46ddeb3ceb63db1cd53b",
   "src/modules/review/services/protected-config-reads.ts":
-    "5296223b62a7ae43fd41ab755f431084da1f7a58",
+    "e216df9ee28a636a8e1c6c7bb3579b0c42ed42e0",
   "src/modules/analysis/reads/text-forms.ts":
     "d6d0bcb0752dd59fb944933c2d22cc136485e643",
   "src/modules/analysis/reads/git-option-rules.ts":
@@ -164,8 +164,6 @@ export const PINNED_BLOBS = {
     "ee691d00dee3b10cd21b79fcfc22f8470425235a",
   "src/modules/review/services/protected-config-body-uses.ts":
     "16b28b7ac8253cd5f83e7a490006c27886b5da81",
-  "src/modules/review/services/protected-config-folders.ts":
-    "6f115a6b73c0a4b6df1873a0cf80aeca3e98253b",
   "src/modules/analysis/brake/emergency-brake.ts":
     "4911d1c1a4c0c40105e68032bc445c5a5c9ff35d",
   "src/modules/analysis/brake/brake-body-commands.ts":
