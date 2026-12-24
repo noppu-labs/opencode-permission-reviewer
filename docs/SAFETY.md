@@ -544,14 +544,6 @@ directory is itself a link, its real path is tried as well, because `..` may go 
 request's `workdir` is tried as well as the session directory, so a session at an ancestor with a
 `workdir` below it can be routed more often than needed.
 
-When an `external_directory` request asks about a folder above the project only because OpenCode
-reads each `cd` from the folder the command starts in, the folder is not routed when the `cd` steps,
-followed one after the other, stay on disk inside the project. This needs every step to surely run,
-no symlink on the way, nothing else on the line that moves the shell, changes where a `cd` goes or
-hides what runs, and what runs between the steps to be a program written out in full or a command
-that only reads. In any other case, and on Windows, the folder is
-checked like any other path.
-
 Files named by `git restore`, `git checkout`, `git rm`, `git mv` and `patch` (its original file,
 `-o` and `-r`) are checked the same way, after `git -C` and `patch -d` are applied, but only from the
 directory the command starts in: the request's `workdir`, or the session directory when it has none.
