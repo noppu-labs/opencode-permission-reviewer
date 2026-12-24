@@ -706,7 +706,8 @@ explicit requests supersede conflicting older ones:
   redacted before storage, at most 16,000 characters each) and uses them as user intent, including
   those from before a compaction. The copy is removed when the session is deleted, or the message
   undone, while the plugin is running. With `OPENCODE_PERMISSION_REVIEWER_HOST_URL` set, the plugin
-  keeps no copy and V2 reads literal user messages from the persisted message API instead.
+  makes no new copies, leaves earlier ones in place, and V2 reads literal user messages from the
+  persisted message API instead.
   Compaction summaries, synthetic messages and tool output never count as user intent. After a
   compaction the plugin did not fully observe, only the messages after it are shown; sessions
   compacted before this update are not repaired.

@@ -174,7 +174,8 @@ redacted before storage, at most 16,000 characters each. While the plugin is run
 session removes them, and an undo removes the undone message with everything after it. The reviewer
 uses them as user intent across compactions. Compaction summaries, synthetic messages and tool
 output never count as user intent. With `OPENCODE_PERMISSION_REVIEWER_HOST_URL` set, the plugin
-keeps no copy and V2 reads the user's messages from the persisted message API instead. After a
+makes no new copies, leaves earlier ones in place, and V2 reads the user's messages from the
+persisted message API instead. After a
 compaction the plugin did not fully observe, only later messages are shown; sessions compacted
 before this update are not repaired.
 
