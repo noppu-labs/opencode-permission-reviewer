@@ -13,12 +13,6 @@ type IntentLog = Pick<UserMessageLog, "read" | "reportUnused">;
 
 const LOG_TIMEOUT_MS = 2_000;
 
-function locatedSession(session: SessionInfo, directory: string): SessionInfo {
-  if (session.location.directory !== directory)
-    throw new Error("Session location mismatch");
-  return session;
-}
-
 /** The user's messages, without those a staged undo covers. An undone message
  *  that is not among `messages` counts as older than all of them. */
 function standingUsers(
@@ -67,22 +61,23 @@ export function createV2ContextReader(
   signal: AbortSignal,
   log?: IntentLog,
 ): ContextReader {
+  const located = async (
+    sessionID: string,
+    directory: string,
+  ): Promise<SessionInfo> => {
+    const session = await ctx.session.get({ sessionID }, { signal });
+    if (session.location.directory !== directory)
+      throw new Error("Session location mismatch");
+    return session;
+  };
   return {
-    async session(sessionID: string, directory: string): Promise<SessionInfo> {
-      return locatedSession(
-        await ctx.session.get({ sessionID }, { signal }),
-        directory,
-      );
-    },
+    session: located,
     async messages(
       sessionID: string,
       directory: string,
       limit: number,
     ): Promise<MessageWithParts[]> {
-      const session = locatedSession(
-        await ctx.session.get({ sessionID }, { signal }),
-        directory,
-      );
+      const session = await located(sessionID, directory);
       const messages = await ctx.session.context({ sessionID }, { signal });
       return contextMessages(session, messages, limit);
     },
@@ -91,10 +86,7 @@ export function createV2ContextReader(
       directory: string,
       limit: number,
     ): Promise<MessageWithParts[]> {
-      const session = locatedSession(
-        await ctx.session.get({ sessionID }, { signal }),
-        directory,
-      );
+      const session = await located(sessionID, directory);
       if (ctx.message) {
         const { data } = await ctx.message.list(
           {
@@ -108,10 +100,11 @@ export function createV2ContextReader(
         const listed = data.slice().reverse();
         return intent(session, standingUsers(session, listed), limit);
       }
-      const reading =
-        log && !session.parentID ? await logged(log, sessionID) : undefined;
+      const usesLog = log !== undefined && !session.parentID;
+      const reading = usesLog ? await logged(log, sessionID) : undefined;
+      // The wait for the log can be long enough for an undo to be staged.
       const read = reading ?? {
-        session,
+        session: usesLog ? await located(sessionID, directory) : session,
         context: await ctx.session.context({ sessionID }, { signal }),
         earlier: [],
       };

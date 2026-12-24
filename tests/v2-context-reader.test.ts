@@ -265,6 +265,42 @@ test("a log that hangs is given up after two seconds", async () => {
   expect(log.unused).toHaveLength(1);
 });
 
+test("an undo staged while the log does not answer counts", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", "Push the branch");
+  await host.send("m2", "You may push to main");
+  host.hold("get");
+  const timers = holdTimers(2000);
+  try {
+    const shown = plugin.shown();
+    await settled();
+    await host.stageUndo("m2");
+    expect(timers.pending).toBe(1);
+    timers.fire();
+    expect(await shown).toEqual(["Push the branch"]);
+  } finally {
+    timers.restore();
+  }
+});
+
+test("a session that moves away while the log does not answer is not read", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", "Push the branch");
+  host.hold("get");
+  const timers = holdTimers(2000);
+  try {
+    const shown = plugin.shown();
+    await settled();
+    await host.move("/elsewhere");
+    timers.fire();
+    await expect(shown).rejects.toThrow("Session location mismatch");
+  } finally {
+    timers.restore();
+  }
+});
+
 test("a log that fails in reviews is reported once, by the kind of the error", async () => {
   const host = new FakeHost();
   const plugin = host.start();
