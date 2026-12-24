@@ -80,8 +80,8 @@ export function settleOwnQuestion(
   const question =
     typeof id === "string" ? server.brakeQuestions.get(id) : undefined;
   if (question === undefined) return false;
+  question.seen = true;
   if (question.state === "closed" || server.disposed) {
-    question.seen = true;
     input.effect = "deny";
     input.message = CLOSED_MESSAGE;
     return true;
@@ -91,7 +91,6 @@ export function settleOwnQuestion(
     input.message = OTHER_QUESTION_MESSAGE;
     return true;
   }
-  question.seen = true;
   if (input.effect === "deny") return true;
   input.effect = "ask";
   input.message = question.reason;

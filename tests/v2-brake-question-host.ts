@@ -61,8 +61,9 @@ function rulesEffect(
   return effects.includes("deny") ? "deny" : "ask";
 }
 
-function blockedByRules(): Error {
-  return Object.assign(new Error("Permission denied: shell"), {
+/** What `assert` rejects with when the host's rules or a plugin's hook deny. */
+function blocked(message = "Permission denied: shell"): Error {
+  return Object.assign(new Error(message), {
     _tag: "Tool.Error",
     error: { _tag: "Permission.BlockedError" },
   });
@@ -256,15 +257,14 @@ export class QuestionHost {
   private async assert(input: Asked): Promise<void> {
     const id = `per_${this.asserted.push(input)}`;
     if (this.assertError) throw this.assertError;
-    if (this.hostRulesDeny(input)) throw blockedByRules();
+    if (this.hostRulesDeny(input)) throw blocked();
     await this.beforeHook;
     const evaluation: Input = { ...input, effect: this.hostEffect(input) };
     this.earlierPlugin(evaluation);
     await defined(this.server, "server").evaluate(evaluation);
     this.evaluated.push({ ...evaluation });
     this.laterPlugin(evaluation);
-    if (evaluation.effect === "deny")
-      throw new Error(evaluation.message ?? "Permission denied");
+    if (evaluation.effect === "deny") throw blocked(evaluation.message);
     if (evaluation.effect === "allow") return;
     await this.beforeCreate;
     const answered = new Promise<void>((resolve, reject) => {
