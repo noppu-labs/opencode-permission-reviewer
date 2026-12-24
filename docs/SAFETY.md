@@ -708,7 +708,7 @@ explicit requests supersede conflicting older ones:
     session, recognized credential formats redacted before storage, at most 16,000 characters each.
     Messages the session still holds from before are copied when the plugin first reads the session.
   - Text of slash commands and MCP prompts that the user runs counts as the user's message and is
-    kept as well.
+    kept as well. Messages that a schedule or another session sent are not kept.
   - Messages covered by a staged undo do not count. They count again when the undo is taken back. If
     the plugin does not know the message an undo starts at, no user message counts until the undo is
     committed or taken back.
@@ -719,12 +719,13 @@ explicit requests supersede conflicting older ones:
     earlier ones in place, and V2 reads literal user messages from the persisted message API
     instead.
   - Compaction summaries, synthetic messages and tool output never count as user intent.
-  - If the plugin did not see a compaction start, only the messages after it are shown.
+  - If the plugin did not see a compaction start, or reading the copy fails or takes longer than 2
+    seconds, only the messages after the compaction are shown.
   - Limit: a session used in two OpenCode processes at the same time may miss a message or an undo
     of the other process, so an approval can be shown without its later withdrawal.
   - Limit: when OpenCode swaps in a summary it prepared in the background, a review at that moment,
-    or an undo, a plugin reload or a failed read or write just before it, can drop the messages from
-    before it for good.
+    or an undo or a plugin reload just before it, can drop the messages from before it for good. So
+    can an earlier failed read or write, if no review and no new message came in between.
 - V1 scans bounded recent-history windows of up to 2,000 messages.
 - Both keep the configured intent count and character budget.
 
