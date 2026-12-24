@@ -61,9 +61,15 @@ function writtenFiles(
   return files;
 }
 
-/** Undefined when the reader is not a known one, hands the text to a program,
- *  or writes it to another kind of file. */
+/** With another first word, the text is the input of a program not shown. */
+const isInterpreter = ([name, option]: readonly ShellToken[]): boolean =>
+  /^(?:python3?|node|bun)$/.test(name?.raw ?? "") &&
+  (option?.raw ?? "-") === "-";
+
+/** Undefined when the reader is not a known one, has another input, hands the
+ *  text to a program, or writes it to another kind of file. */
 function readBody(segment: ShellSegment, text: string): Body | undefined {
+  if (isPipe(segment.precededBy)) return undefined;
   const { tokens, redirections } = normalizeShellRedirections(segment.tokens);
   const files = writtenFiles(redirections);
   const [name, ...words] = tokens;
@@ -72,11 +78,7 @@ function readBody(segment: ShellSegment, text: string): Body | undefined {
   if (isTee)
     files.push(...words.map(({ raw }) => raw).filter((raw) => raw !== "-a"));
   const isCopied = isTee || name.raw === "cat";
-  const isKnown = isCopied
-    ? !isPipe(segment.endedBy)
-    : // With another first word, the text is the input of a program not shown.
-      /^(?:python3?|node|bun)$/.test(name.raw) &&
-      (words[0]?.raw ?? "-") === "-";
+  const isKnown = isCopied ? !isPipe(segment.endedBy) : isInterpreter(tokens);
   const isProgram = !isCopied || files.some((file) => !NOTE.test(file));
   return isKnown && files.every((file) => TEXT_FILE.test(file))
     ? { files, words: isTee ? [] : words, text, isProgram }

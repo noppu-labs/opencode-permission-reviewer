@@ -152,6 +152,29 @@ test("the text after the real end of a here-document is read", () => {
   expect(asks("cat > a.md <<'E'\nx\nE \nE\nmytool $X/opencode/a")).toBe(true);
 });
 
+describe("a command with another input beside its here-document", () => {
+  const second = "<<'F'\nx\nF";
+  test.each([
+    `cat a.md | python3 - ${second}`,
+    `cat a.md |\npython3 - ${second}`,
+    `cat a.md | node ${second}`,
+    `cat a.md | cat > b.py ${second}\npython3 b.py`,
+    `cat a.md | tee b.py ${second}`,
+    `python3 - < a.md ${second}`,
+    `python3 - <<< x ${second}`,
+    `python3 - <> a.md ${second}`,
+    `python3 - <&3 ${second}`,
+    `python3 - a.md ${second}`,
+    `cat a.md - > b.py ${second}`,
+  ])("is routed: %s", (rest) => expect(asks(after(rest))).toBe(true));
+
+  test("a pipe or a second here-document is routed", () => {
+    expect(asks(doc("ls | cat > a.md"))).toBe(true);
+    expect(asks(`cat > a.md <<'E' <<'F'\n${BODY}\nE\nx\nF`)).toBe(true);
+    expect(asks(`ls | head -5\n${doc("cat > a.md")}`)).toBe(false);
+  });
+});
+
 describe("where the reader sends the text", () => {
   test.each([
     doc("cat"),
