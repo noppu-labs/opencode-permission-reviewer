@@ -25,6 +25,19 @@ const NOTE = /^cat >>? [\w./-]+\.(?:md|txt) <<-?\w+ <HEREDOC:\S+$/gm;
 /** `declare` can set a variable through a reference or a pattern. */
 const NOT_PLAIN = /[$`]|TMPDIR|HEREDOC:|\b(?:declare|typeset|local)\b/;
 
+/** An innermost `$(…)`, backtick or `${…}` group. */
+const GROUP = /\$\([^()`]*\)|`[^()`]*`|\$\{[^{}()`]*\}/g;
+const GROUP_START = /\$[({]|`/;
+const MAX_GROUP_DEPTH = 4;
+/** What makes a path of a text with blanks when it is outside every group.
+ *  After a variable's name, zsh reads `:s` and others as a change of it. */
+const NOT_TEXT = /[/(){}[\]`]|\$[^\s:$]*:\w/;
+/** A `..`, or a `.` before a sign that can stand for the second one. */
+const MAYBE_STEP = /\.[^\w\s]/;
+const HIDING = /#[^\n#]*(?:\$[({]|`)|<</;
+/** An escaped sign opens no group, but a word is read without its backslash. */
+const ESCAPED_GROUP = /\\\$[({]|\$\\[({]|\\`/;
+
 /** Whether `word` is not plain, or may stand for the name TMPDIR by a pattern
  *  or a brace group, which can hold a blank or follow an option's letters. */
 function isUnclear(word: string): boolean {
@@ -78,11 +91,37 @@ function wholeReaches(
   });
 }
 
+/** Whether the end of a group in `word` is unclear, as single quotes, a comment
+ *  or a here-document in it may hold the sign that seems to open one. */
+function hidesGroup(word: string): boolean {
+  const quoted = word.split("'").slice(1, -1);
+  return quoted.some((part) => GROUP_START.test(part)) || HIDING.test(word);
+}
+
+/** The pieces between the blanks of a word that is a text, each also with the
+ *  blank after it, or else the word. As no target has a blank, a path to one
+ *  ends in the first piece, unless a `/`, a `..` step or a pattern goes on with
+ *  it. What is not clear, groups nested too deep included, is one word. */
+function textPieces(word: string): string[] {
+  let outside = word;
+  for (let depth = 0; depth < MAX_GROUP_DEPTH; depth++)
+    outside = outside.replace(GROUP, (group) => "-".repeat(group.length));
+  if (NOT_TEXT.test(outside) || MAYBE_STEP.test(word) || hidesGroup(word))
+    return [word];
+  return [...outside.matchAll(/(\S+)\s?/g)].flatMap(
+    ({ index, 0: all, 1: one }) =>
+      [all, one].map((part = "") =>
+        word.slice(index, index + part.length).replace(/['"\\]/g, ""),
+      ),
+  );
+}
+
 /** Whether a path word of `text`, or `text` itself read as one path when
  *  it is not a command, reaches a target. A string or word list too long
  *  or too deeply nested to read in full counts as reaching. `command`
  *  marks shell text, whose `..` steps are counted per word and whose
- *  `$TMPDIR` at the start of a word has `folder`'s value. */
+ *  `$TMPDIR` at the start of a word has `folder`'s value. There a word that
+ *  is a text with blanks counts only when one of its pieces reaches too. */
 export function textReaches(
   text: string,
   bases: readonly string[],
@@ -96,10 +135,18 @@ export function textReaches(
     known === undefined ? word : word.replace(TMPDIR_START, () => known),
   );
   const whole = new CommandText(text);
+  const reaches = (word: string): boolean =>
+    reachesTarget(word, bases, targets, whole);
+  const hasTexts =
+    command &&
+    !ESCAPED_GROUP.test(text) &&
+    !targets.some((target) => /\s/.test(target));
   return (
     words === undefined ||
     words.length > MAX_PATH_WORDS ||
     (!command && wholeReaches(text, bases, targets)) ||
-    words.some((word) => reachesTarget(word, bases, targets, whole))
+    words.some(
+      (word) => reaches(word) && (!hasTexts || textPieces(word).some(reaches)),
+    )
   );
 }
