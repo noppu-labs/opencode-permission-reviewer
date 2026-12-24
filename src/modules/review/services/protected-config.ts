@@ -2,6 +2,7 @@ import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
 import type { ParsedCommand } from "../../analysis/capability/models/capability-types.ts";
 import { baseDirectories } from "./protected-config-bases.ts";
+import { withoutBodies } from "./protected-config-bodies.ts";
 import {
   editsElsewhere,
   namedPlaces,
@@ -77,17 +78,10 @@ export function touchesProtectedConfig(
 function textMatch(
   request: PermissionRequest,
   protectedPaths: ReadonlySet<string>,
-  { directories }: RequestContext,
+  { directories, parsed }: RequestContext,
   places: ProtectedPlaces,
 ): string | undefined {
-  const texts = [
-    ...new Set(
-      candidateStrings(request).flatMap((text) => [
-        text,
-        joinContinuedLines(text),
-      ]),
-    ),
-  ];
+  const texts = withJoinedLines(candidateStrings(request));
   const elsewhere = editsElsewhere(request, places);
   const protectedDirs = protectedDirectories(protectedPaths);
   for (const text of texts) {
@@ -98,9 +92,39 @@ function textMatch(
   }
   const bases = baseDirectories(request, directories);
   const command = request.permission === "bash";
-  return texts.some((text) => textReaches(text, bases, places.targets, command))
+  return (shellTexts(request, parsed) ?? texts).some((text) =>
+    textReaches(text, bases, places.targets, command),
+  )
     ? "A path, pattern or variable in it could be one of those files."
     : undefined;
+}
+
+const withJoinedLines = (texts: readonly string[]): string[] => [
+  ...new Set(texts.flatMap((text) => [text, joinContinuedLines(text)])),
+];
+
+/** The texts of a command's request with the command's here-documents left
+ *  out, or undefined when all of its text counts. The patterns that are pieces
+ *  of the command add nothing to it; its path fields always count. */
+function shellTexts(
+  request: PermissionRequest,
+  parsed: ParsedCommand | undefined,
+): string[] | undefined {
+  const { command, ...fields } = request.metadata;
+  if (request.permission !== "bash" || typeof command !== "string")
+    return undefined;
+  const bare = withoutBodies(command, parsed);
+  if (bare === undefined) return undefined;
+  const isElsewhere = (pattern: string): boolean => !command.includes(pattern);
+  return withJoinedLines([
+    bare,
+    ...candidateStrings({
+      ...request,
+      patterns: request.patterns.filter(isElsewhere),
+      always: request.always.filter(isElsewhere),
+      metadata: fields,
+    }),
+  ]);
 }
 
 /** The request's patterns, the command and the path fields of its metadata:
