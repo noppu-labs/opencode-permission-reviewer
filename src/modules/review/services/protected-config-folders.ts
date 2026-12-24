@@ -16,7 +16,7 @@ const STEP_DOWN = /^(?![-+=])(?!(?:.*\/)?\.\.(?:\/|$))[\w@%+=:,./-]+$/;
 const MOVE_WORDS = /\b(?:cd|chdir|pushd|popd)\b/g;
 /** Text that gives `cd`, a command name or `${ …; }` another meaning. */
 const OTHER_MEANING =
-  /cdpath|chpwd|\bPWD=|(?:aliases|functions)(?:\[|\+?=)|\$\{[\s|\\]/i;
+  /cdpath|chpwd|\bPWD=|(?:aliases|functions)(?:\[|\+?=)|\bprintf?\s+-v|\$\{[\s|\\]/i;
 /** A command name without quotes or patterns. One that ends in `.` or `/` is
  *  `source` or may be a folder. */
 const PLAIN_NAME = /^(?!-)[\w@%+:,./-]*\w$/;
@@ -26,8 +26,8 @@ const ASSIGNMENT = /^\w+\+?=/;
  *  once. */
 const RUNS_MORE: ReadonlySet<string> = new Set(
   `eval source exec trap alias builtin command noglob nocorrect emulate
-  autoload enable fc mapfile readarray for repeat coproc set typeset declare
-  local export readonly read zstyle`.split(/\s+/),
+  autoload enable fc mapfile readarray for repeat function coproc set typeset
+  declare local export readonly read zstyle`.split(/\s+/),
 );
 /** When a folder above the shell's own is moved, `..` may lead elsewhere. */
 const MOVES_FOLDERS = /\b(?:g?mv|ln|trash|move|rename\w*|os\.replace)\b/;
@@ -58,9 +58,9 @@ function isShown({ tokens, endedBy = ";" }: ShellSegment): boolean {
   );
 }
 
-/** Whether a word has another meaning than it seems, or a here-document may end
- *  elsewhere than it was read to end or say something else than its text. */
-function hasUnclearText(command: string): boolean {
+/** Whether a word with another meaning, a moved folder, `CDPATH`, or a
+ *  here-document whose end or text is not certain rules the steps out. */
+function rulesOutSteps(command: string): boolean {
   const read = extractHeredocs(command);
   return (
     OTHER_MEANING.test(command) ||
@@ -68,8 +68,6 @@ function hasUnclearText(command: string): boolean {
     Boolean(process.env.CDPATH) ||
     read.unterminated ||
     read.framed ||
-    read.delimiterUnresolved ||
-    read.delimiterShellDependent ||
     read.heredocs.some(({ expansionDisabled }) => !expansionDisabled)
   );
 }
@@ -92,7 +90,7 @@ function isCertain(segment: ShellSegment, isAfterOther: boolean): boolean {
  *  shows what runs before the last one. */
 function stepsOf(command: string): string[] | undefined {
   const { segments, analysisTruncated } = parseCommand(command);
-  if (analysisTruncated || hasUnclearText(command)) return undefined;
+  if (analysisTruncated || rulesOutSteps(command)) return undefined;
   const kinds = segments.map(isStep);
   const last = kinds.lastIndexOf(true);
   const other = kinds.indexOf(false);
