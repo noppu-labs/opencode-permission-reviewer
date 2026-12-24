@@ -476,10 +476,11 @@ clear, when it is longer than 4096 characters, and when a protected path has a b
 In a `bash` command, `$TMPDIR` or `${TMPDIR}` at the start of a path word is read with the value the
 OpenCode process has, when that value is a plain absolute path and every command on the line is
 known to leave the variable as it is. Known are common programs, such as `cat`, `cp`, `git`, `bun`
-or `python3`, a program named by its path, and `cd`, `echo`, `pwd` and `true`. Any other command,
-another expansion or use of the name, a here-string, and a here-document whose text is searched all
-mean that the value is not used. Then the word is checked like any other word that starts with a
-variable. A value that a loaded file or the shell's own start-up files set is not seen. V1 adds a
+or `python3`, a program named by its path, and `cd`, `echo`, `pwd` and `true`. The value is not used
+when the line has any other command, another expansion or use of the name, a pattern or a brace group
+outside quotes, a here-string, a here-document whose text is searched, or a redirection other than
+`>`, `>>`, `2>`, `2>>`, `<`, `&>` with a plain unquoted file name and `2>&1`. Then the word is checked
+like any other word that starts with a variable. A value that a loaded file or the shell's own start-up files set is not seen. V1 adds a
 pattern such as `cp *` for each command to its request, which is not part of the command, so the
 value is not used there.
 
@@ -489,7 +490,8 @@ This applies when all of these hold:
 - `cat` or `tee` writes it to a text or source file (such as `.md`, `.txt` or `.py`) or to standard
   output, or it is the program of `python`, `python3`, `node` or `bun`, with or without a `-`;
 - its delimiter is a word of letters, digits and `_`, written as `'WORD'`, `"WORD"` or `\WORD`;
-- its end is clear, and every other command on the line is known.
+- its end is clear, the line that it starts on does not go on in the next one, and every other
+  command is known.
 
 The config's name anywhere in it still goes to you, and write targets are always checked. In a script
 or a source file, but not in a `.md` or `.txt` file or a text that is only printed, the full path of
@@ -505,7 +507,9 @@ Limits keep this fast. The text of the here-documents is searched in full when t
 20 files, counting each time a file is written, or when the command has more than 200 parts. A word
 that has to be compared with a file's name, and that is longer than 4096 characters or has more than
 16 `[`, counts as a match, so the text is searched. A script with more than 2000 different full
-paths, or longer than 131072 characters, goes to you.
+paths, or longer than 131072 characters, goes to you, and so does one with a path that is too long or
+has too many `..` steps, as listed below. Long encoded data with a `/` in it can look like such a
+path.
 
 The targets are the global config file, its directory, `~/.config/opencode`, and
 `$XDG_CONFIG_HOME/opencode` when that variable is an absolute path, each of these directories also
