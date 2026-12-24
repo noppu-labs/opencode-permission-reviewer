@@ -473,17 +473,6 @@ one path when it has the shape of one, such as a `/` or a brace outside its subs
 step anywhere, when it has a `#`, a `<<` or a bracket, when the end of a substitution in it is not
 clear, when it is longer than 4096 characters, and when a protected path has a blank itself.
 
-In a `bash` command, `$TMPDIR` or `${TMPDIR}` at the start of a path word is read with the value the
-OpenCode process has, when that value is a plain absolute path and every command on the line is
-known to leave the variable as it is. Known are common programs, such as `cat`, `cp`, `git`, `bun`
-or `python3`, a program named by its path, and `cd`, `echo`, `pwd` and `true`. The value is not used
-when the line has any other command, another expansion or use of the name, a pattern or a brace group
-outside quotes, a here-string, a here-document whose text is searched, or a redirection other than
-`>`, `>>`, `2>`, `2>>`, `<`, `&>` with a plain unquoted file name and `2>&1`. Then the word is checked
-like any other word that starts with a variable. A value that a loaded file or the shell's own start-up files set is not seen. V1 adds a
-pattern such as `cp *` for each command to its request, which is not part of the command, so the
-value is not used there.
-
 The text of a here-document that no shell reads is not searched for path patterns and variables.
 This applies when all of these hold:
 
