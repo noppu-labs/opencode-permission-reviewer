@@ -326,15 +326,17 @@ test.each([
   expect(run.client.prompts).toHaveLength(1);
 });
 
-test("an allow next to an aborted deny in one step escalates", async () => {
-  const run = harness();
-  answerWithCalls(
-    run.client,
-    [decision("allow")],
-    abortedCall(decision("deny")),
-  );
-  expect((await run.review()).result.kind).toBe("escalate");
-});
+test.each([
+  ["a full deny", decision("deny")],
+  ["only an outcome", { outcome: "deny" }],
+])(
+  "an allow next to an aborted call with %s escalates",
+  async (_label, input) => {
+    const run = harness();
+    answerWithCalls(run.client, [decision("allow")], abortedCall(input));
+    expect((await run.review()).result.kind).toBe("escalate");
+  },
+);
 
 test("two answers next to an aborted empty call in one step escalate", async () => {
   const run = harness();

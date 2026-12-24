@@ -37,7 +37,8 @@ export const resultSchema = z
 function rejectionReasons(input: unknown): string[] {
   const parsed = resultSchema.safeParse(input);
   // `parseDecision` trims the rationale first. It also counts UTF-16 units where
-  // zod counts code points, so a text with many emoji can be too long only there.
+  // zod counts code points, so it can find a text with many emoji too long when
+  // zod does not.
   if (parsed.success)
     return parsed.data.rationale.trim().length < 3
       ? ["rationale is missing or invalid"]

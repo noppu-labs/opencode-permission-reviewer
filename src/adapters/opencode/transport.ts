@@ -14,7 +14,7 @@ export function extractStructured(response: Record<string, unknown>): unknown {
   return (info as Record<string, unknown>).structured;
 }
 
-/** An aborted call whose arguments never arrived. */
+/** An aborted call without arguments; V1 stores them only once the call is complete. */
 function isEmptyAbortedCall(state: unknown): boolean {
   if (!isRecord(state) || state.status !== "error") return false;
   const { input } = state;
