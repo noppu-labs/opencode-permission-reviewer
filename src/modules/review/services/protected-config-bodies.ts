@@ -147,7 +147,7 @@ export function withoutBodies(
   const read = extractHeredocs(command);
   if (read.unterminated || read.framed) return undefined;
   if (read.sanitizedCommand !== parsed.sanitizedCommand) return undefined;
-  if (!hasPlainDelimiters(command, read.sanitizedCommand)) return undefined;
+  if (!hasPlainDelimiters(command, read)) return undefined;
   const text = read.sanitizedCommand.replace(OPENED, " ");
   if (NOT_MODELLED.test(text)) return undefined;
   const programs = knownBodies(parsed, read, text)?.filter(

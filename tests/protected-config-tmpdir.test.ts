@@ -54,8 +54,7 @@ describe("a command that only uses $TMPDIR in a path is not routed", () => {
   });
 
   test.each([
-    "cp src/*.ts $TMPDIR/opencode/a",
-    "ls T*R; cp *.md $TMPDIR/opencode/a",
+    "cp 'a b' \"c d\" $TMPDIR/opencode/a 2>&1 | head -5 >> b",
     "(cat a) > $TMPDIR/opencode/a",
     "cp a b && (cd b; ls) && cat $TMPDIR/opencode/a",
     "cp a b # a note\ncat $TMPDIR/opencode/a",
@@ -197,6 +196,26 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
     "case a in cp) ls;; esac",
     "[[ a && cp ]]",
     "cp a {b}> c",
+    "cp *.md b",
+    "cp {a,b} c",
+    "cp a\\ b c",
+    "cp a(e/b/c)",
+    "> *(e/b/c) cd a",
+    ">! cp a b",
+    ">>! cp a b",
+    "&>! cp a b",
+    ">&! cp a b",
+    ">| cp a b",
+    ">&| cp a b",
+    ">>| cp a b",
+    "&>>| cp a b",
+    ">>& cp a b",
+    ">>&! cp a b",
+    ">>&| cp a b",
+    "cp a 3>&1- b",
+    "cp a 2>&1- b",
+    "cp a > 'b'",
+    "cp a <> b",
     "cp a <1-9> b",
     "echo a <<< b",
   ])("beside a command that is not a known one: %s", (line) =>
@@ -206,7 +225,7 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
   test("many long patterns take a short time", () => {
     const words = Array(24).fill("[[.".repeat(1366).slice(0, 4096)).join(" ");
     const started = performance.now();
-    expect(asks(`ls ${words}; cp a $TMPDIR/opencode/b`)).toBe(false);
+    expect(asks(`ls ${words}; cp a $TMPDIR/opencode/b`)).toBe(true);
     expect(performance.now() - started).toBeLessThan(2000);
   });
 

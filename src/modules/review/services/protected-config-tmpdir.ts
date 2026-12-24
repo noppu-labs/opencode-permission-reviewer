@@ -4,8 +4,11 @@ import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { withoutTrailingSlashes } from "../../../utils/trailing-slashes.ts";
 import type { ParsedCommand } from "../../analysis/capability/models/capability-types.ts";
 import { hasPlainForms } from "../../analysis/reads/text-forms.ts";
-import { readWord } from "../../analysis/reads/word-reading.ts";
-import { normalizeShellRedirections } from "../../analysis/shell/shell-redirections.ts";
+import { redirectionsIn } from "../../analysis/shell/shell-redirection-operators.ts";
+import {
+  normalizeShellRedirections,
+  type ShellRedirection,
+} from "../../analysis/shell/shell-redirections.ts";
 import type {
   ShellSegment,
   ShellToken,
@@ -35,21 +38,45 @@ const LEAVES_VARIABLES = new Set(
 const PROGRAM_PATH = /^[\w.~@/-]*\/[\w.@-]+$/;
 /** A variable for the one command that follows it. */
 const SETTING = /^[A-Z_]+=/;
+/** No pattern, group or escape outside quotes. */
+const PLAIN_WORD =
+  /^(?:[\w@%+=:,./~-]|\$TMPDIR|\$\{TMPDIR\}|'[^']*'|"[^"]*")+$/;
+const PLAIN_TARGET = /^(?:\$TMPDIR|\$\{TMPDIR\})?[\w@%+=:,./~-]+$/;
+/** Here-documents are known at this point, see `BareCommand`. */
+const PLAIN_OPERATOR = /^(?:2?>>?|<|&>|<<-?)$/;
+const MARK = /^<HEREDOC:sha256:[a-f0-9]{12}>$/;
 
+const isPlainRedirection = (one: ShellRedirection): boolean =>
+  one.operator === "2>&"
+    ? one.target === "1" && !one.quoted
+    : PLAIN_OPERATOR.test(one.operator) &&
+      PLAIN_TARGET.test(one.target) &&
+      !one.quoted;
+
+/** Whether a command is known, in a form that all shells read alike. */
 function leavesVariables({ tokens, endedBy }: ShellSegment): boolean {
-  const words = normalizeShellRedirections(tokens).tokens.map(({ raw }) => raw);
-  if (words.length === 0) return true;
   // A function, a list of values, or a pattern that can hold a command.
-  if (endedBy === "(") return false;
+  if (endedBy === "(" && tokens.length > 0) return false;
+  const read = normalizeShellRedirections(tokens);
+  const operators = tokens
+    .filter(({ value }) => !MARK.test(value))
+    .flatMap(redirectionsIn);
+  // One without a target is left out of the list, so the counts differ.
+  if (operators.length !== read.redirections.length) return false;
+  if (!read.redirections.every(isPlainRedirection)) return false;
+  const words = read.tokens.map(({ raw }) => raw);
+  if (words.length === 0) return true;
   if (words[0] === "time") words.shift();
   const name = words.find((word) => !SETTING.test(word)) ?? "";
-  return LEAVES_VARIABLES.has(name) || PROGRAM_PATH.test(name);
+  return (
+    words.every((word) => PLAIN_WORD.test(word)) &&
+    (LEAVES_VARIABLES.has(name) || PROGRAM_PATH.test(name))
+  );
 }
 
 /** Whether another program may expand the variable in `token` itself. */
-const isPassedOn = (token: ShellToken): boolean =>
-  token.raw.includes("TMPDIR") &&
-  (readWord(token)?.literal === true || /['\\]/.test(token.raw));
+const isPassedOn = ({ raw }: ShellToken): boolean =>
+  raw.includes("TMPDIR") && /['\\]/.test(raw);
 
 /** The process's TMPDIR without trailing slashes, when it is a plain full path
  *  and every command of the request is known to leave the variable as it is.

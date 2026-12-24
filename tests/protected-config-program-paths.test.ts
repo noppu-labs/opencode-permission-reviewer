@@ -116,7 +116,11 @@ describe("other text in a script is not routed", () => {
 
   test.each(["cat > a.md", "tee a.txt b.md", "cat"])(
     "a note that names such a file: %s",
-    (head) => expect(asks(doc(head, "See ~/AGENTS.md."))).toBe(false),
+    (head) => {
+      const note = doc(head, "See `~/AGENTS.md`");
+      expect(asks(note)).toBe(false);
+      expect(asks(`${note}\n${python("print(1)")}`)).toBe(false);
+    },
   );
 });
 

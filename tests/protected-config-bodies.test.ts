@@ -419,6 +419,14 @@ describe("only a delimiter written as a plain quoted word is known", () => {
     expect(asks(`${written("'E'")}\n${written("''E")}`)).toBe(true);
   });
 
+  test.each([
+    `cat > a.md <<'E' && \\\npython3 - <<F\ntext\nE\npython3 - <<'F'\n${BODY}\nF`,
+    `cat > a.md <<'E' && \\\npython3 - <<''F\ntext\nE\npython3 - <<'F'\n${BODY}\nF`,
+    `cat > a.md <<'E' && git commit -m '\n' \\\n&& ls\n${BODY}\nE`,
+  ])("a start line that goes on is routed: %j", (command) =>
+    expect(asks(command)).toBe(true),
+  );
+
   test("the text itself may hold such words", () => {
     const body = `1 << 2\ncat <<''E\n E\n${BODY}`;
     expect(asks(doc("cat > a.md", "\nls", body))).toBe(false);
