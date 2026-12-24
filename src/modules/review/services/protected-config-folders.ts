@@ -16,7 +16,7 @@ const STEP_DOWN = /^(?![-+=])(?!(?:.*\/)?\.\.(?:\/|$))[\w@%+=:,./-]+$/;
 const MOVE_WORDS = /\b(?:cd|chdir|pushd|popd)\b/g;
 /** Text that gives `cd`, a command name or `${ …; }` another meaning. */
 const OTHER_MEANING =
-  /cdpath|chpwd|\bPWD=|(?:aliases|functions)(?:\[|\+?=)|\$\{[\s|\\]/i;
+  /cdpath|chpwd|\bPWD=|(?:aliases|functions)(?:\[|\+?=)|\bprintf?\s+-v|\$\{[\s|\\]/i;
 /** A command name without quotes or patterns. One that ends in `.` or `/` is
  *  `source` or may be a folder. */
 const PLAIN_NAME = /^(?!-)[\w@%+:,./-]*\w$/;
@@ -36,8 +36,7 @@ const MOVES_FOLDERS = /\b(?:g?mv|ln|trash|move|rename\w*|os\.replace)\b/;
 const SHOWN_PROGRAM =
   /^(?:(?:python3?|node|bun)(?: -)? <<-?\w+ <HEREDOC:sha256:[a-f0-9]{12}>|(?:python3? -c|(?:node|bun) -e) (?:'[^']*'|"[^"$`\\]*"))$/;
 
-/** Whether `segment` neither moves the shell nor hides what it runs. `print` and
- *  `printf` set a variable with an option that holds a `v`. */
+/** Whether `segment` neither moves the shell nor hides what it runs. */
 function leavesShell({ tokens }: ShellSegment): boolean {
   const name = tokens.find(({ raw }) => !ASSIGNMENT.test(raw))?.raw;
   if (name === undefined) return true;
@@ -45,8 +44,7 @@ function leavesShell({ tokens }: ShellSegment): boolean {
     PLAIN_NAME.test(name) &&
     !LEADING_WORD.has(name) &&
     !RUNS_MORE.has(name) &&
-    !tokens.some(({ value }) => MOVES_FOLDERS.test(value)) &&
-    !(/^printf?$/.test(name) && tokens.some((t) => /^-\S*v/.test(t.value)))
+    !tokens.some(({ value }) => MOVES_FOLDERS.test(value))
   );
 }
 
