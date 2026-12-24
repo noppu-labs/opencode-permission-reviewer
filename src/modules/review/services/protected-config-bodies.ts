@@ -26,9 +26,9 @@ import { hasPlainDelimiters } from "./protected-config-delimiters.ts";
 const MARK = /^<HEREDOC:sha256:[a-f0-9]{12}>$/;
 const OPENED = /<<-?\w+ <HEREDOC:sha256:[a-f0-9]{12}>/g;
 /** What is left of a form that is not modelled: another here-document, a number
- *  pattern of zsh, which looks like two redirections, or `{name}>`, which opens
- *  a new descriptor. */
-const NOT_MODELLED = /<<|HEREDOC:|<\d*-\d*>|\{\w+\}[<>]/;
+ *  pattern of zsh, which looks like two redirections, `{name}>`, which opens a
+ *  new descriptor, or `&>`, a redirection that shells read differently. */
+const NOT_MODELLED = /<<|HEREDOC:|<\d*-\d*>|\{\w+\}[<>]|&(?:\\\r?\n)*>/;
 const NOTE = /\.(?:md|txt)$/;
 /** Longer commands are searched in full. */
 const MAX_COMMANDS = 200;
@@ -61,7 +61,7 @@ function writtenFiles(
   for (const { operator, target } of redirections) {
     if (/^0?<<-?$/.test(operator)) continue;
     if (/^[12]?>&$/.test(operator) && /^[12]$/.test(target)) continue;
-    if (!/^(?:[12]?>[>|]?|&>>?)$/.test(operator)) return undefined;
+    if (!/^[12]?>[>|]?$/.test(operator)) return undefined;
     if (target !== "/dev/null") files.push(target);
   }
   return files;

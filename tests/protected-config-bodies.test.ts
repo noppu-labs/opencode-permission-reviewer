@@ -150,6 +150,18 @@ test("the text after the real end of a here-document is read", () => {
   expect(asks("cat > a.md <<'E'\nx\nE \nE\nmytool $X/opencode/a")).toBe(true);
 });
 
+test.each([
+  doc("cat &> a.md sh"),
+  doc("cat &>> a.md sh"),
+  doc("cat > a.md", " &> b.md"),
+  doc("python3 - &> b.md sh"),
+  `ls &> /dev/null sh a.md; ${doc("cat > a.md")}`,
+  `ls &\\\n> /dev/null; ${doc("cat > a.md")}`,
+  after("bun b.ts &> /dev/null"),
+])("beside a redirection that shells read differently: %s", (command) =>
+  expect(asks(command)).toBe(true),
+);
+
 describe("where the reader sends the text", () => {
   test.each([
     doc("cat"),
