@@ -3,7 +3,7 @@ import type { Plugin } from "@opencode/plugin";
 import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
 import { rejectionNote } from "../src/adapters/opencode/v2/v2-review-pending.ts";
 import { REVIEWER_SYSTEM_PROMPT } from "../src/modules/context/services/prompt/policy.ts";
-import { config, decision, without } from "./helpers.ts";
+import { config, decision, defined, without } from "./helpers.ts";
 import {
   answer,
   cleanUpV2ReviewFixtures,
@@ -30,7 +30,6 @@ const event = (
   tools,
 });
 
-/** The fixed rejection note for `reason`. */
 const rejected = (reason: string): string =>
   `Your last ${TOOL} call was rejected: ${reason}. Call it again with every required field.`;
 const rejectedForConfidence = rejected("confidence is missing or invalid");
@@ -78,7 +77,7 @@ test.each([
   {
     name: "a rationale of spaces",
     input: { ...decision("allow"), rationale: "    " },
-    note: rejected("a field is missing or invalid"),
+    note: rejected("rationale is missing or invalid"),
   },
   {
     name: "a non-object input",
@@ -261,7 +260,8 @@ test("the explanation survives a new prompt", async () => {
   };
   expect((await run.review()).kind).toBe("allow");
   expect(prompts).toBe(2);
-  const [first, second] = seen as [ContextEvent, ContextEvent];
+  const first = defined(seen[0], "first context");
+  const second = defined(seen[1], "second context");
   const content = (
     context: ContextEvent,
   ): Array<{ type: string; text: string }> =>
@@ -314,6 +314,34 @@ test("a valid call removes the explanation", async () => {
   ]);
 });
 
+test("a call the parser rejects after a valid one adds no explanation", async () => {
+  const run = v2ReviewFixture();
+  let after: ContextEvent | undefined;
+  duringPrompt(run, async (sessionID) => {
+    await run.host.tool.execute(decision("allow"), { sessionID });
+    await expect(
+      run.host.tool.execute(
+        { ...decision("allow"), rationale: "    " },
+        { sessionID },
+      ),
+    ).rejects.toThrow("Invalid review decision");
+    after = event(sessionID, { [TOOL]: { name: TOOL } });
+    run.host.context(after);
+  });
+  await run.review();
+  expect(after?.messages).toEqual([
+    {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: expect.stringContaining("<approval_evidence>"),
+        },
+      ],
+    },
+  ]);
+});
+
 test("a decision that only the parser rejects is explained too", async () => {
   const run = v2ReviewFixture();
   const definition = { name: TOOL };
@@ -342,12 +370,12 @@ test("a decision that only the parser rejects is explained too", async () => {
   expect(content).toHaveLength(2);
   expect(content[1]).toEqual({
     type: "text",
-    text: `\n${rejected("a field is missing or invalid")}`,
+    text: `\n${rejected("rationale is missing or invalid")}`,
   });
   expect(content[1]?.text).not.toContain("confidence");
 });
 
-test("failed calls elsewhere are ignored", async () => {
+test("only a failed decision call in this session adds a note", async () => {
   const run = v2ReviewFixture();
   const definition = { name: TOOL };
   let initial: ContextEvent | undefined;

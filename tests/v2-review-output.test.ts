@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { z } from "zod";
+import { resultSchema } from "../src/adapters/opencode/v2/v2-review-pending.ts";
+import { DECISION_SCHEMA } from "../src/modules/decision/decision-schema.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { decision, without } from "./helpers.ts";
 import {
@@ -321,6 +324,12 @@ test.each([
   const result = await run.review();
   expect(result.kind).toBe("escalate");
   expect(thrown).toBeDefined();
+});
+
+test("the decision tool requires the same fields as DECISION_SCHEMA", () => {
+  expect(new Set(z.toJSONSchema(resultSchema).required)).toEqual(
+    new Set(DECISION_SCHEMA.required),
+  );
 });
 
 test("two decisions, one without a version, are ambiguous", async () => {

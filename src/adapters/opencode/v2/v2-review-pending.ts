@@ -32,18 +32,13 @@ export const resultSchema = z
   })
   .strict();
 
-/** The reasons a rejected decision call is invalid, naming only declared fields. */
+/** Why a decision call was rejected. Never quote `input` here: the text goes
+ *  into the reviewer's next prompt. */
 function rejectionReasons(input: unknown): string[] {
   const parsed = resultSchema.safeParse(input);
-  if (parsed.success) return [];
-  const found = new Set(
-    parsed.error.issues
-      .map((issue) => issue.path[0])
-      .filter(
-        (first): first is string =>
-          typeof first === "string" && Object.hasOwn(resultSchema.shape, first),
-      ),
-  );
+  // `parseDecision` is stricter only in trimming the rationale first.
+  if (parsed.success) return ["rationale is missing or invalid"];
+  const found = new Set(parsed.error.issues.map((issue) => issue.path[0]));
   const unknown = parsed.error.issues.some(
     (issue) => issue.code === "unrecognized_keys",
   );
@@ -58,7 +53,6 @@ function rejectionReasons(input: unknown): string[] {
   ];
 }
 
-/** The fixed note for a rejected decision tool call; it names only declared fields. */
 export function rejectionNote(input: unknown): string {
   const reasons = rejectionReasons(input);
   const reason =
