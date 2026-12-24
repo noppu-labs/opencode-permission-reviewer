@@ -1,3 +1,4 @@
+import { isRecord } from "../../utils/is-record.ts";
 import type { ClientResponse } from "./types.ts";
 
 export function responseData<T>(response: ClientResponse<T>, label: string): T {
@@ -11,6 +12,36 @@ export function extractStructured(response: Record<string, unknown>): unknown {
   const info = response.info;
   if (typeof info !== "object" || info === null) return;
   return (info as Record<string, unknown>).structured;
+}
+
+/** An aborted call without arguments; V1 stores them only once the call is complete. */
+function isEmptyAbortedCall(state: unknown): boolean {
+  if (!isRecord(state) || state.status !== "error") return false;
+  const { input } = state;
+  return (
+    input === undefined || (isRecord(input) && Object.keys(input).length === 0)
+  );
+}
+
+/**
+ * Whether `parts` holds more than one `StructuredOutput` call; `info.structured`
+ * has only the last answer. An aborted call without input is left out when another
+ * call follows it: V1 leaves it behind when the provider stream drops and it
+ * retries.
+ */
+export function hasMultipleStructured(
+  response: Record<string, unknown>,
+): boolean {
+  const parts = response.parts;
+  if (!Array.isArray(parts)) return false;
+  const calls = parts.filter(
+    (part: unknown): part is Record<string, unknown> =>
+      isRecord(part) &&
+      part.type === "tool" &&
+      part.tool === "StructuredOutput",
+  );
+  const earlier = calls.slice(0, -1);
+  return earlier.some((call) => !isEmptyAbortedCall(call.state));
 }
 
 /** Collect the plain-text output parts from a text-format reviewer response. */

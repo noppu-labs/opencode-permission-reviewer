@@ -15,7 +15,14 @@ import type { ReviewEnvelope } from "../src/modules/context/models/review-envelo
 import { REVIEWER_SYSTEM_PROMPT } from "../src/modules/context/services/prompt/policy.ts";
 import { DECISION_SCHEMA } from "../src/modules/decision/decision-schema.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
-import { config, decision, defined, MockClient, request } from "./helpers.ts";
+import {
+  config,
+  decision,
+  defined,
+  MockClient,
+  request,
+  without,
+} from "./helpers.ts";
 
 const bases: string[] = [];
 afterEach(async () => {
@@ -250,6 +257,144 @@ test("an invalid structured decision escalates with the structured reason", asyn
       escalationDisposition: "manual",
     }),
   );
+  expect(run.client.prompts).toHaveLength(1);
+});
+
+test("a structured decision without a version is used", async () => {
+  const run = harness();
+  run.client.nextStructured = without("version");
+  const { result } = await run.review();
+  expect(result.kind).toBe("allow");
+  expect(result.decision?.version).toBe(2);
+  expect(run.client.prompts).toHaveLength(1);
+});
+
+test.each([
+  ["version 1", { ...decision("allow"), version: 1 }],
+  ["no outcome", without("outcome")],
+])("a structured decision with %s escalates", async (_label, value) => {
+  const run = harness();
+  run.client.nextStructured = value;
+  const { result } = await run.review();
+  expect(result.kind).toBe("escalate");
+  expect(result.reason).toBe(
+    "Reviewer returned missing or invalid structured output.",
+  );
+  expect(run.client.prompts).toHaveLength(1);
+});
+
+const structuredCall = (input: unknown): Record<string, unknown> => ({
+  type: "tool",
+  tool: "StructuredOutput",
+  state: { status: "completed", input },
+});
+
+/** A call the host marked as aborted because the provider stream dropped. */
+const abortedCall = (input?: unknown): Record<string, unknown> => ({
+  type: "tool",
+  tool: "StructuredOutput",
+  state: { status: "error", input },
+});
+
+function answerWithParts(
+  client: MockClient,
+  structured: unknown,
+  parts: unknown[],
+): void {
+  client.promptImpl = async (): Promise<
+    ClientResponse<Record<string, unknown>>
+  > => ({ data: { info: { structured }, parts } });
+}
+
+/** Answer as V1 does: the calls are in `parts`, only the last one is in `info.structured`. */
+function answerWithCalls(
+  client: MockClient,
+  calls: unknown[],
+  ...extraParts: unknown[]
+): void {
+  answerWithParts(client, calls.at(-1), [
+    ...calls.map(structuredCall),
+    ...extraParts,
+  ]);
+}
+
+test.each([
+  ["an allow without a version", without("version")],
+  ["an allow with version 2", decision("allow")],
+])("a deny followed by %s in one step escalates", async (_label, last) => {
+  const run = harness();
+  answerWithCalls(run.client, [decision("deny"), last]);
+  const { result } = await run.review();
+  expect(result.kind).toBe("escalate");
+  expect(result.reason).toBe(
+    "Reviewer returned missing or invalid structured output.",
+  );
+  expect(run.client.prompts).toHaveLength(1);
+});
+
+test.each([
+  ["a full deny", decision("deny")],
+  ["only an outcome", { outcome: "deny" }],
+])(
+  "an allow next to an aborted call with %s escalates",
+  async (_label, input) => {
+    const run = harness();
+    answerWithCalls(run.client, [decision("allow")], abortedCall(input));
+    expect((await run.review()).result.kind).toBe("escalate");
+  },
+);
+
+test("two answers next to an aborted empty call in one step escalate", async () => {
+  const run = harness();
+  answerWithCalls(
+    run.client,
+    [decision("deny"), decision("allow")],
+    abortedCall({}),
+  );
+  expect((await run.review()).result.kind).toBe("escalate");
+});
+
+test("a completed empty call still counts as an answer", async () => {
+  const run = harness();
+  answerWithCalls(run.client, [{}, decision("allow")]);
+  expect((await run.review()).result.kind).toBe("escalate");
+});
+
+test.each([
+  ["alone", []],
+  ["with a text part", [{ type: "text", text: "Done." }]],
+  ["with another tool's part", [{ type: "tool", tool: "invalid" }]],
+])("one structured call %s is used", async (_label, extraParts) => {
+  const run = harness();
+  answerWithCalls(run.client, [decision("allow")], ...extraParts);
+  const { result } = await run.review();
+  expect(result.kind).toBe("allow");
+  expect(run.client.prompts).toHaveLength(1);
+});
+
+test.each([
+  ["an aborted empty call", [abortedCall({})]],
+  ["an aborted call without input", [abortedCall()]],
+  ["two aborted empty calls", [abortedCall({}), abortedCall({})]],
+])("an allow after %s is used", async (_label, aborted) => {
+  const run = harness();
+  const allow = decision("allow");
+  answerWithParts(run.client, allow, [...aborted, structuredCall(allow)]);
+  expect((await run.review()).result.kind).toBe("allow");
+  expect(run.client.prompts).toHaveLength(1);
+});
+
+test("an allow followed by an aborted empty call escalates", async () => {
+  const run = harness();
+  answerWithCalls(run.client, [decision("allow")], abortedCall({}));
+  expect((await run.review()).result.kind).toBe("escalate");
+});
+
+test("a text decision without a version needs no retry", async () => {
+  const run = harness({ outputFormat: "text" });
+  run.client.nextText = JSON.stringify(without("version"));
+  const { result } = await run.review();
+  expect(result.kind).toBe("allow");
   expect(run.client.prompts).toHaveLength(1);
 });
 

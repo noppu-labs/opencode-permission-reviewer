@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from hosts import V2_VERSIONS
+from reviewer_assertions import assert_rejected_decision_explained, assert_reviewer_offered_only_its_result_tool
 
 V2_CASES = [
     (version, "json_schema", outcome) for version in V2_VERSIONS for outcome in ("allow", "deny", "service")
@@ -250,12 +251,6 @@ def settled_audit_records(host):
     return records
 
 
-def assert_reviewer_offered_only_its_result_tool(model_server):
-    assert model_server["calls"]
-    for call in model_server["calls"]:
-        assert {tool["function"]["name"] for tool in call.get("tools", [])} <= {"permission_reviewer_result"}
-
-
 def retained_location(host, reviewer_id):
     """Check the retained reviewer session ran in its own private location, and return that location."""
     retained = request(host, "/api/session/" + reviewer_id)["data"]
@@ -340,6 +335,8 @@ def test_v2_reviewer_applies_and_cleans_up(
         assert model_server["calls"] == []
         return
     assert_reviewer_offered_only_its_result_tool(model_server)
+    if decision_outcome == "schema-retry":
+        assert_rejected_decision_explained(model_server)
     if decision_outcome == "retained":
         reviewer_id = records[-1]["reviewerSessionID"]
         isolated = retained_location(host, reviewer_id)
