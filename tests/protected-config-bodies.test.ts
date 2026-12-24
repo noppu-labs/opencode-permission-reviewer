@@ -32,6 +32,9 @@ const asks = (command: string): boolean => asksFor(command);
 
 const doc = (head: string, rest = "", body = BODY): string =>
   `${head} <<'E'\n${body}\nE${rest}`;
+/** A command after one that writes `file`. */
+const after = (rest: string, file = "a.md"): string =>
+  doc(`cat > ${file}`, `\n${rest}`);
 
 describe("text that no shell reads is not taken for a path", () => {
   test.each([
@@ -61,19 +64,19 @@ describe("text that a shell may read is routed", () => {
     doc("cat > a.sh"),
     doc("cat > run"),
     doc("cat > package.json"),
-    doc("cat > a.md", "\nbash a.md"),
-    doc("cat > a.md", "\n. ./a.md"),
-    doc("cat > a.py", "\nchmod +x a.py && ./a.py"),
-    doc("cat > a.md", "\nmytool a.md"),
-    doc("cat > a.md", "\nmake -f a.md"),
-    doc("cat > a.md", "\ncp a.md b"),
-    doc("cat > a.md", "\n$x a.md"),
-    doc("cat > a.md", "\npython3 -c \"run('a.md')\""),
+    after("bash a.md"),
+    after(". ./a.md"),
+    after("chmod +x a.py && ./a.py", "a.py"),
+    after("mytool a.md"),
+    after("make -f a.md"),
+    after("cp a.md b"),
+    after("$x a.md"),
+    after("python3 -c \"run('a.md')\""),
     `cat > a.md <<E\n${BODY}\nE`,
     `cat > a.md <<'E'\n${BODY}`,
     `x=$(cat <<'E'\n${BODY}\nE\n)`,
     `${doc("cat > a.md")}\n${doc("bash")}`,
-    doc("cat > a.md", "\nmytool $X/opencode/a"),
+    after("mytool $X/opencode/a"),
     `cat > a.md <<'E'\r\n${BODY}\r\nE\r\nbash a.md`,
   ])("%s", (command) => expect(asks(command)).toBe(true));
 });
@@ -98,9 +101,7 @@ describe("where the reader sends the text", () => {
     doc("cat"),
     doc("cat -"),
     `python3 - <<'E' | head -5\n${BODY}\nE`,
-    `python3 - <<'E' | mytool\n${BODY}\nE`,
     `cat <<'E' > a.md 2>/dev/null\n${BODY}\nE`,
-    `if true; then\n${doc("cat > a.md")}\nfi`,
     `cat > a.md <<-'E'\n${BODY}\n\tE`,
   ])("is known: %s", (command) => expect(asks(command)).toBe(false));
 
@@ -110,46 +111,46 @@ describe("where the reader sends the text", () => {
     `cat <<'E' | python3 -\n${BODY}\nE`,
     `cat > a.md <<'E' | mytool\n${BODY}\nE`,
     `tee a.md <<'E' | mytool\n${BODY}\nE`,
+    `python3 - <<'E' | mytool\n${BODY}\nE`,
     `{ ${doc("cat")}\n} | mytool`,
     `(${doc("tee a.md")}\n) | mytool`,
     `for i in 1; do ${doc("cat")}\ndone > b`,
+    `if true; then\n${doc("cat > a.md")}\nfi`,
     `exec > b\n${doc("cat")}`,
     `cat <<'E' > 1\n${BODY}\nE`,
     `cat <<'E' $(x) > b\n${BODY}\nE`,
     `{ cat {fd}> a.md <<'E'\n${BODY}\nE\n} | mytool`,
     doc("PATH=d; python3 -"),
+    doc("PATH=d python3 -"),
     doc("python3 -c 'run(input())'"),
     doc("python3 tool.py"),
     doc("bun run sh"),
     `python3 - 3<<'E'\n${BODY}\nE`,
     `cat $[1<<'E']\n${BODY}\nE`,
     `python3 - "<<$X/opencode/a"<<'E'\nx\nE`,
-  ])("may be a shell: %s", (command) => expect(asks(command)).toBe(true));
+  ])("is not known: %s", (command) => expect(asks(command)).toBe(true));
 });
 
-describe("a command that names the written file", () => {
-  const after = (rest: string, file = "a.md"): string =>
-    doc(`cat > ${file}`, `\n${rest}`);
-
+describe("a command beside a written file", () => {
   test.each([
     after("bun run ./a.ts --all", "a.ts"),
     after("bun test d/a.ts", "d/a.ts"),
     after("node a.mjs b", "a.mjs"),
     after("python3 a.py 2>&1 | tail -3", "a.py"),
+    after("python3 b.py x"),
     after("cat a.md"),
     after("grep -n x a.md 2>/dev/null | head -5"),
+    after('grep -n "^export function" b.ts'),
     after("wc -l *.md"),
     after("git diff a.md"),
     after("sed -i '' '/^x$/d' a.md"),
     after("sed -i 's/x/y/g' a.md"),
     after("sed -i 3d a.md"),
-    after("git add a.md && git commit -F a.md"),
+    after("git add a.md && git commit -m x"),
     after("git rm --cached a.md"),
     after("rm -f a.md"),
-    after("biome check d", "d/a.ts"),
-    after("mytool *.txt"),
-    after("mytool; ls | mytool"),
-  ])("does not run it: %s", (command) => expect(asks(command)).toBe(false));
+    after("N=60 LEVEL=low python3 b.py"),
+  ])("is known: %s", (command) => expect(asks(command)).toBe(false));
 
   test.each([
     after("cat a.md | mytool"),
@@ -171,11 +172,13 @@ describe("a command that names the written file", () => {
     after("ENV=a.ts bun a.ts", "a.ts"),
     after("PATH=d; cat a.md"),
     after("export PATH=d; cat a.md"),
+    after("FLAG=1 mytool"),
     after("rg --pre ./a.md x"),
     after("git mv a.md b"),
     after("git -c core.hooksPath=. commit a.md"),
     after("git config diff.external ./t; git diff a.md"),
     after("cd d; git diff a.md"),
+    after("git commit -F a.md"),
     after("git commit -F a.md; git log -1 --format=%B > b"),
     after("git commit -F a.md | mytool"),
     after("echo x >> .git/config; git diff a.md"),
@@ -205,19 +208,101 @@ describe("a command that names the written file", () => {
     after("env mytool"),
     after("find . -type f -exec mytool +"),
     after("grep -rh '' d > b; ./b", "d/a.md"),
-  ])("may run it: %s", (command) => expect(asks(command)).toBe(true));
+    after("command grep -rh '' d > b", "d/a.md"),
+    after("bun a.ts > b; ./b", "a.ts"),
+    after("bun a.ts | tee b", "a.ts"),
+    after("biome check d", "d/a.ts"),
+    after("mytool *.txt"),
+    after("mytool; ls | mytool"),
+    after("make"),
+  ])("is not known: %s", (command) => expect(asks(command)).toBe(true));
 });
 
-test("a script that names another written file", () => {
-  const two = (script: string): string =>
-    `${doc("cat > a.md")}\n${doc("python3 -", "", script)}`;
-  expect(asks(two("print(open('a.md').read())"))).toBe(false);
-  expect(asks(two("os.system('mytool a.md')"))).toBe(true);
+describe("a project command beside a written file", () => {
+  const COMMANDS = [
+    "bun test",
+    "git commit -m x",
+    "mkdir -p d",
+    "npm run lint",
+    "pnpm test",
+    "yarn run build",
+    "npx tsc --noEmit",
+    "pnpm exec vitest run",
+    "bunx biome check --write src",
+    "pytest -q",
+    "uv run pytest tests",
+    "ruff check",
+    "cargo clippy",
+    "go vet ./...",
+  ];
+  test.each([...COMMANDS, "bun run lint", "bun test tests/x*.test.ts"])(
+    "that does not name it is known: %s",
+    (command) => expect(asks(after(`${command} 2>&1 | tail -3`))).toBe(false),
+  );
+  test.each(COMMANDS)("that names it is not: %s", (command) => {
+    expect(asks(after(`${command} a.md`))).toBe(true);
+    expect(asks(after(`${command} < a.md`))).toBe(true);
+  });
+  test.each([
+    "npx mytool",
+    "npm exec mytool",
+    "bunx --package x tsc",
+    "bun run lint x",
+    "yarn run lint x",
+    "npm test > b",
+    "ls | npm test",
+    'npm test "$X"',
+    "go generate",
+    "go test -exec 'mytool x'",
+    'go build "-toolexec" mytool',
+    "go build -ldflags '-extld=mytool'",
+    "cargo test --config mytool",
+    "cargo run",
+    "uv run mytool",
+  ])("in another form is not: %s", (command) =>
+    expect(asks(after(command))).toBe(true),
+  );
 });
 
-test("a word of shell syntax in a pattern for grep is only text", () => {
-  const command = doc("cat > a.md", '\ngrep -n "^export function" b.ts');
-  expect(asks(command)).toBe(false);
+describe("a written file is looked for in every word", () => {
+  const two = (head: string, script = "x"): string =>
+    `${doc("cat > a.md")}\n${doc(head, "", script)}`;
+
+  test.each([
+    after("node c.js < a.md"),
+    after("python3 c.py ./a.md 2>&1 | tail -3"),
+    `${two("cat > b.py")}\npython3 b.py a.md`,
+    `${two("cat > b.py")}\npython3 b.py *.md`,
+    after("ls a.md; python3 b.py $_"),
+  ])("of a program: %s", (command) => expect(asks(command)).toBe(true));
+
+  test.each([
+    two("python3 - a.md"),
+    two("node - ./a.md"),
+    two("bun - *.md"),
+    two("python3 - $_"),
+  ])("of a program with its own here-document: %s", (command) =>
+    expect(asks(command)).toBe(true),
+  );
+
+  test.each([
+    after("bun test d{/a,/b}.md", "d/a.md"),
+    after("bun test ^b.md"),
+    after("bun test a.mm#d"),
+    after("bun test *~b.md"),
+    after("bun test '(a|b).md'"),
+  ])("with a group or a sign of zsh: %s", (command) =>
+    expect(asks(command)).toBe(true),
+  );
+
+  test("of a script that starts programs", () => {
+    const python = (script: string): boolean =>
+      asks(two("python3 -", `${BODY}\n${script}`));
+    expect(python("os.system('mytool a.md')")).toBe(true);
+    expect(python("create_subprocess_shell('./a.md')")).toBe(true);
+    expect(python("os.posix_spawn('./a.md', [], {})")).toBe(true);
+    expect(python("print(open('a.md').read())")).toBe(false);
+  });
 });
 
 test("the other fields of the request are still read", () => {
