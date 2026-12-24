@@ -289,7 +289,14 @@ const structuredCall = (input: unknown): Record<string, unknown> => ({
   state: { status: "completed", input },
 });
 
-/** Answer as V1 does: every call stays in `parts`, only the last one is in `info.structured`. */
+/** A call the host marked as aborted because the provider stream dropped. */
+const abortedCall = (input?: unknown): Record<string, unknown> => ({
+  type: "tool",
+  tool: "StructuredOutput",
+  state: { status: "error", input },
+});
+
+/** Answer as V1 does: the calls are in `parts`, only the last one is in `info.structured`. */
 function answerWithCalls(
   client: MockClient,
   calls: unknown[],
@@ -321,11 +328,27 @@ test.each([
 
 test("an allow next to an aborted deny in one step escalates", async () => {
   const run = harness();
-  answerWithCalls(run.client, [decision("allow")], {
-    type: "tool",
-    tool: "StructuredOutput",
-    state: { status: "error", input: decision("deny") },
-  });
+  answerWithCalls(
+    run.client,
+    [decision("allow")],
+    abortedCall(decision("deny")),
+  );
+  expect((await run.review()).result.kind).toBe("escalate");
+});
+
+test("two answers next to an aborted empty call in one step escalate", async () => {
+  const run = harness();
+  answerWithCalls(
+    run.client,
+    [decision("deny"), decision("allow")],
+    abortedCall({}),
+  );
+  expect((await run.review()).result.kind).toBe("escalate");
+});
+
+test("a completed empty call still counts as an answer", async () => {
+  const run = harness();
+  answerWithCalls(run.client, [{}, decision("allow")]);
   expect((await run.review()).result.kind).toBe("escalate");
 });
 
@@ -333,6 +356,8 @@ test.each([
   ["alone", []],
   ["with a text part", [{ type: "text", text: "Done." }]],
   ["with another tool's part", [{ type: "tool", tool: "invalid" }]],
+  ["next to an aborted empty call", [abortedCall({})]],
+  ["next to an aborted call without input", [abortedCall()]],
 ])("one structured call %s is used", async (_label, extraParts) => {
   const run = harness();
   answerWithCalls(run.client, [decision("allow")], ...extraParts);

@@ -1,3 +1,4 @@
+import { isRecord } from "../../utils/is-record.ts";
 import type { ClientResponse } from "./types.ts";
 
 export function responseData<T>(response: ClientResponse<T>, label: string): T {
@@ -13,10 +14,20 @@ export function extractStructured(response: Record<string, unknown>): unknown {
   return (info as Record<string, unknown>).structured;
 }
 
+/** An aborted call whose arguments never arrived. */
+function isEmptyAbortedCall(state: unknown): boolean {
+  if (!isRecord(state) || state.status !== "error") return false;
+  const { input } = state;
+  return (
+    input === undefined || (isRecord(input) && Object.keys(input).length === 0)
+  );
+}
+
 /**
- * Whether the reviewer returned more than one structured answer. The V1 host
- * puts only the last one in `info.structured`, but keeps every call in `parts`.
- * Aborted calls count too: they can hold a full answer.
+ * Whether `parts` holds more than one `StructuredOutput` call; `info.structured`
+ * has only the last answer. An aborted call counts if it has input, as that can
+ * be a full answer. One without input is left out: V1 leaves it behind when the
+ * provider stream drops and the host retries.
  */
 export function hasMultipleStructured(
   response: Record<string, unknown>,
@@ -24,9 +35,12 @@ export function hasMultipleStructured(
   const parts = response.parts;
   if (!Array.isArray(parts)) return false;
   const calls = parts.filter((part: unknown) => {
-    if (typeof part !== "object" || part === null) return false;
-    const record = part as Record<string, unknown>;
-    return record.type === "tool" && record.tool === "StructuredOutput";
+    if (!isRecord(part)) return false;
+    return (
+      part.type === "tool" &&
+      part.tool === "StructuredOutput" &&
+      !isEmptyAbortedCall(part.state)
+    );
   });
   return calls.length > 1;
 }

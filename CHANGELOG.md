@@ -15,8 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after three rejected calls is still not used, but a missing `version` no longer causes those
   rejections. Seen with `opencode-go/deepseek-v4.1-flash`
   ([#315](https://github.com/noppu-labs/opencode-permission-reviewer/issues/315)).
-- V1: a reviewer that gives more than one structured answer in a step now sends the request to you,
-  as on V2.
+- V1: a reviewer that gives more than one structured answer in a step now sends the request to you.
+  A call that was cut off before it held an answer is not counted.
 - V2: after a rejected decision call, the reviewer is told which fields were missing or invalid, where
   they can be named. An unknown field is reported without its name.
 
