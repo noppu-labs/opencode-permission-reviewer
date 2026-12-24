@@ -39,27 +39,56 @@ const left = (command: string, extra: Partial<Row> = {}): Row => ({
   ...extra,
 });
 
+/** More commands than the parser reads. */
+const LONG = "; mytool".repeat(5000);
+
 const GROUPS: Record<string, Row[]> = {
   "steps that stay in the project are not routed": [
-    left(`${DOWN} && mytool; ${UP} && mytool`),
+    left(`${DOWN} && cat x; ${UP} && mytool`),
     left(`${DOWN}\n${UP} && mytool`),
-    left(`cd a/b && mytool; ${UP} && mytool`, { root: "x/y" }),
-    left(`${DOWN} && mytool; ${UP} && mytool`, { start: "x/y/link" }),
+    left(`cd a/b && cat x; ${UP} && mytool`, { root: "x/y" }),
+    left(`${DOWN} && cat x; ${UP} && mytool`, { start: "x/y/link" }),
     left(`${DOWN} && python3 - ${NOTE}\n${UP} && mytool`),
-    left(`${DOWN} && mytool ${NOTE}\n${UP} && mytool`),
+    left(`${DOWN} && bun - ${NOTE}\n${UP} && mytool`),
+    left(`${DOWN} && node ${NOTE}\n${UP} && mytool`),
+    left(`${DOWN} && python3 -c 'x = 1'; ${UP} && mytool`),
+    left(`${DOWN} && bun -e "x = 1"; ${UP} && mytool`),
     left(`${DOWN}; ${UP} && mytool ${NOTE}`),
     left(`${DOWN}; ${UP} && mytool ${NOTE}\nmytool`),
-    left(`${DOWN} && mytool | mytool; ${UP} && (mytool & wait); mytool`),
+    left(`${DOWN} && cat x | grep y; ${UP} && (mytool & wait); mytool`),
     left("cd b/c/d/e; cd ../../../.. && mytool", { workdir: "a" }),
-    left(`${DOWN} && git add .; ${UP} && mytool`),
-    left(`${DOWN} && X=1 mytool "$(mytool a)"; ${UP} && mytool`),
+    left(`${DOWN} && cat "$(ls x)"; ${UP} && mytool`),
+    left(`${DOWN}; ${UP} && X=1 mytool . "$(mytool a)"`),
+  ],
+  "a step after a command that the text does not show is routed": [
+    ...[
+      "mytool",
+      "python3 x.py",
+      "python3 -m x",
+      "python3 - < x",
+      "python3 -c $X",
+      'python3 -c "$X"',
+      "python3 -c 'x' y",
+      "bun x.ts",
+      "node -r ./x -e 'y'",
+      "mkdir x",
+      "cat x | mytool",
+      'cat "$(mytool)"',
+      `mytool ${NOTE}\n`,
+      `python3 - ${NOTE.replace("\n", " < x\n")}\n`,
+      `python3 - ${NOTE.replace("\n", " | mytool\n")}\n`,
+      `python3 x.py ${NOTE}\n`,
+      `python3 - ${NOTE.replace("'E'", "E").replace("a note", "$X")}\n`,
+    ].map((command) =>
+      routed(`${DOWN}; ${command};${UP} && mytool`.replace("\n;", "\n")),
+    ),
   ],
   "steps out of the project are routed": [
     routed("cd ~ && mytool"),
     routed(`${UP} && mytool`),
-    routed(`${DOWN}; ${UP}/.. && mytool; ${UP} && mytool`),
+    routed(`${DOWN}; ${UP}/.. && cat x; ${UP} && mytool`),
     routed(`${DOWN}; ${UP}; ${UP} && mytool`),
-    routed(`${DOWN} && mytool; ${UP} && mytool`, { also: ".config/opencode" }),
+    routed(`${DOWN} && cat x; ${UP} && mytool`, { also: ".config/opencode" }),
     routed("cd x/y/project; cd . && mytool", { workdir: "../../.." }),
     routed("mytool", { also: ".config/opencode" }),
   ],
@@ -73,20 +102,26 @@ const GROUPS: Record<string, Row[]> = {
     routed(`cd no/such; ${UP} && mytool`),
     routed(`cd a/b/file; ${UP} && mytool`),
     routed(`cd a/closed/c; ${UP} && mytool`),
-    routed(`false && ${DOWN}; ${UP} && mytool`),
-    routed(`${DOWN}; mytool && ${UP} && mytool`),
-    routed(`${DOWN}; ${UP} && mytool <<'E'\nx`),
-    routed(`mytool || ${DOWN}; ${UP} && mytool`),
+    routed(`ls x && ${DOWN}; ${UP} && mytool`),
+    routed(`${DOWN}; ls x && ${UP} && mytool`),
+    routed(`ls x || ${DOWN}; ${UP} && mytool`),
     routed(`(${DOWN}); ${UP} && mytool`),
     routed(`if x; then ${DOWN}; fi; ${UP} && mytool`),
     routed(`${DOWN} & ${UP} && mytool`),
-    routed(`${DOWN} && mytool & mytool; ${UP} && mytool`),
-    routed(`${DOWN} | mytool; ${UP} && mytool`),
-    routed(`mytool ${NOTE.replace("\nE", "\n E")}\n${DOWN}; ${UP} && mytool`),
+    routed(`${DOWN} && ls x & ls x; ${UP} && mytool`),
+    routed(`${DOWN} | cat; ${UP} && mytool`),
+    routed(
+      `python3 - ${NOTE.replace("\nE", "\n E")}\n${DOWN}; ${UP} && mytool`,
+    ),
     routed(`${DOWN} # ${UP}\n${UP} && mytool; ${UP} && mytool`),
     routed(`${DOWN}\r\n${UP} && mytool`),
-    routed(`${DOWN} && mytool <<'E'\r\nx\nE\n${UP} && mytool`),
-    routed(`${DOWN} && mytool x\r\n${UP} && mytool`),
+    routed(`${DOWN} && python3 - <<'E'\r\nx\nE\n${UP} && mytool`),
+    routed(`${DOWN} && cat x\r\n${UP} && mytool`),
+  ],
+  "a command that is not read to its end is routed": [
+    routed(`${DOWN}; ${UP}${LONG}`),
+    routed(`${DOWN}; ${UP} && mytool <<'E'\nx`),
+    routed(`${DOWN} && python3 - <<'E'\nx\n${UP} && mytool`),
   ],
   "a step that may run more than once is routed": [
     routed(`${DOWN}; while x; do ${UP}; done; mytool`),
@@ -100,9 +135,9 @@ const GROUPS: Record<string, Row[]> = {
     routed(`${DOWN}; ${UP}; bash ${NOTE.replace("print('a note')", UP)}`),
   ],
   "a step down after another command is routed": [
-    routed(`mytool; ${DOWN}; ${UP} && mytool`),
-    routed(`${DOWN} && mytool; ${UP} && mytool; ${DOWN}; ${UP}`),
-    routed(`mytool && ${DOWN}; ${UP} && mytool`),
+    routed(`ls x; ${DOWN}; ${UP} && mytool`),
+    routed(`${DOWN} && ls x; ${UP} && ls x; ${DOWN}; ${UP}; mytool`),
+    routed(`ls x && ${DOWN}; ${UP} && mytool`),
   ],
   "a step after folders were renamed or linked is routed": [
     routed(`${DOWN}; mv ../../../a ../../../b; ${UP} && mytool`),
@@ -113,7 +148,11 @@ const GROUPS: Record<string, Row[]> = {
       `${DOWN}; python3 - ${NOTE.replace("print(", "os.rename('a', ")}\n${UP} && mytool`,
     ),
     routed(`${DOWN}; git 'm'v ../../../a ../../../b; ${UP} && mytool`),
+    routed(`${DOWN}; python3 -c 'x("trash", y)'; ${UP} && mytool`),
     routed(`${DOWN}; ln -s x y; ${UP} && mytool`),
+    ...["trash", "trash-put", "gio trash", "gmv"].map((name) =>
+      routed(`${DOWN}; ${name} ../../b; ${UP} && mytool`),
+    ),
   ],
   "a step through a link is routed": [
     routed(`cd out/b/c; ${UP} && mytool`),
@@ -140,6 +179,18 @@ const GROUPS: Record<string, Row[]> = {
     "alias mytool=$X",
     "aliases[mytool]=$X",
     "read 'functions[mytool]' < x",
+    "functions=(mytool $X)",
+    "functions+=(mytool $X)",
+    "aliases=(mytool $X)",
+    "aliases+=(mytool $X)",
+    "set -A $X",
+    "typeset $X",
+    "declare $X",
+    "local $X",
+    "export $X",
+    "readonly $X",
+    "read $X",
+    "zstyle -e x y $X",
     "if x; then $X; fi",
     "trap $X DEBUG",
     "builtin $X",
@@ -147,6 +198,13 @@ const GROUPS: Record<string, Row[]> = {
     "emulate sh -c $X",
     "autoload mytool",
     "mapfile -C $X",
+    "readarray -C $X",
+    "nocorrect $X",
+    "repeat 2 $X",
+    "coproc $X",
+    "exec $X",
+    "command $X",
+    "enable -f x $X",
     "f() { mytool; }",
     "function f { mytool; }",
     "{mytool,x}",
@@ -232,7 +290,7 @@ afterAll(() => {
 
 for (const [name, rows] of Object.entries(GROUPS))
   describe(name, () => {
-    test.each(rows.map((row) => [row.command, row] as const))(
+    test.each(rows.map((row) => [row.command.slice(0, 200), row] as const))(
       "%s",
       (_command, row) => {
         expect(answers.get(row)).toBe(row.expected);
@@ -241,6 +299,6 @@ for (const [name, rows] of Object.entries(GROUPS))
   });
 
 test("a search path for folders in the environment is routed", () => {
-  const command = `${DOWN} && mytool; ${UP} && mytool`;
+  const command = `${DOWN} && cat x; ${UP} && mytool`;
   expect(ask([left(command)], { CDPATH: "/srv" })).toEqual([true]);
 });
