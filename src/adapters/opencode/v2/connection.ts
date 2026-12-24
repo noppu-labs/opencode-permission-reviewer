@@ -108,8 +108,6 @@ export async function connectV2Host(
   return client;
 }
 
-/** Whether reviews run against the server that
- *  OPENCODE_PERMISSION_REVIEWER_HOST_URL names. */
 export function hasExplicitHost(): boolean {
   return process.env.OPENCODE_PERMISSION_REVIEWER_HOST_URL !== undefined;
 }

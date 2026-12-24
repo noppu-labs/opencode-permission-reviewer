@@ -73,7 +73,6 @@ export function holdTimers(delayMs: number): HeldTimers {
   };
 }
 
-/** One-second timers held back from the real clock until a test fires them. */
 export function holdOneSecondTimers(): HeldTimers {
   return holdTimers(1000);
 }
