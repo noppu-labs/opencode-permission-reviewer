@@ -35,10 +35,12 @@ export function isKept(session: SessionInfo, directory: string): boolean {
   );
 }
 
+const NOT_THE_USERS = ["sessionOrigin", "schedule", "automation"];
+
 export function isUsersOwn(metadata: unknown): boolean {
   return (
     !isRecord(metadata) ||
-    (metadata.sessionOrigin === undefined && metadata.schedule === undefined)
+    NOT_THE_USERS.every((key) => metadata[key] === undefined)
   );
 }
 

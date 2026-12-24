@@ -708,7 +708,7 @@ explicit requests supersede conflicting older ones:
     session, recognized credential formats redacted before storage, at most 16,000 characters each.
     Messages the session still holds from before are copied when the plugin first reads the session.
   - Text of slash commands and MCP prompts that the user runs counts as the user's message and is
-    kept as well. Messages that a schedule or another session sent are not kept.
+    kept as well. Messages that a schedule, an automation or another session sent are not kept.
   - Messages covered by a staged undo do not count. They count again when the undo is taken back. If
     the plugin does not know the message an undo starts at, no user message counts until the undo is
     committed or taken back.

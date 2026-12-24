@@ -174,6 +174,7 @@ test("stored text is redacted and cut to 16,000 characters", async () => {
 test.each<[string, SessionMessageUser["metadata"]]>([
   ["another session", { sessionOrigin: "ses_other" }],
   ["a schedule", { schedule: { id: "sch_1" } }],
+  ["an automation", { automation: { id: "aut_1", name: "nightly" } }],
 ])("only messages the user sent are kept: %s", async (_name, metadata) => {
   const host = new FakeHost();
   const plugin = host.start();
@@ -191,6 +192,7 @@ test("only messages the user sent are kept when a review reads the context first
   host.rows = [
     user("m1", GOAL, 1),
     user("m2", APPROVAL, 2, { schedule: { id: "sch_1" } }),
+    user("m3", APPROVAL, 3, { automation: { id: "aut_1" } }),
   ];
   const plugin = host.start();
   await plugin.shown();
