@@ -90,6 +90,10 @@ describe("a text that may still be a path is read as one", () => {
       "a dot after a printed value",
       'cp a "$X y$(printf %s. / $A)$(echo /$Y/b)"',
     ],
+    [
+      "dots after a longer format",
+      'cp a "$X y$(printf /%-s. $A)$(printf %-s. $A)$(echo /opencode/b)"',
+    ],
     ["a slash outside", 'cp a "$X y/$Z"'],
     // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
     ["a slash after the quotes", 'cp a "${X} "/opencode/b'],
@@ -142,6 +146,14 @@ describe("a text whose groups do not end where they seem to is read as one", () 
     [
       "a word that is also quoted as a whole",
       'cp a "$X$(echo \\) \\$\\( >&2; echo /opencode/b)"; echo "$X$(echo ) $( >&2; echo /opencode/b)"',
+    ],
+    [
+      "a line that goes on after a string of two lines",
+      'echo "a\\\\\n"; cp a "$X$(echo \\) \\$\\( \\\n>&2; echo /opencode/b)"',
+    ],
+    [
+      "a word that overlaps the one before",
+      'cp a ""$X$(: a ) c$(: b; echo /opencode/b) $X"$(: a \\) c\\$\\(: b; echo /opencode/b) $X"',
     ],
     [
       "a here-document in a case",

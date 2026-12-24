@@ -34,7 +34,7 @@ const MAX_GROUP_DEPTH = 4;
 const NOT_TEXT = /[/(){}[\]`]|\$[^\s:$]*:[\w&]/;
 /** A comment, a here-document, or a `.` that can be half of a `..` step: before a
  *  sign, or alone or after a value before a blank. */
-const MAYBE_PATH = /#|<<|\.[^\w\s]|(?:\W|[$%]\w+)\.\s/;
+const MAYBE_PATH = /#|<<|\.[^\w\s]|(?:\W|[$%][^\s$%]*)\.\s/;
 /** What ends a word of a command that a text may hold. */
 const WORD_END = /[\s;|&<>=]/;
 const PIECE = /[^\s;|&<>=]+/g;
@@ -62,7 +62,7 @@ export function temporaryFolder(
   if (!PLAIN_TMPDIR.test(value) || typeof command !== "string") return;
   if (parsed === undefined || parsed.analysisTruncated) return;
   const bare = withoutBodies(command, parsed);
-  if (bare === undefined && command.includes("<<")) return;
+  if (bare === undefined && joinContinuedLines(command).includes("<<")) return;
   const shown = joinContinuedLines(bare ?? command);
   const tokens = parsed.segments.flatMap((segment) => segment.tokens);
   const mayChange =
@@ -115,13 +115,24 @@ function textPieces(word: string): string[] {
   );
 }
 
-/** The words of `text` that are the whole of a string in double quotes wherever
- *  they stand. In any other word, a quote or a backslash that is no longer
- *  there may have hidden the end of a group. */
+/** How often `part` stands in `text`, places that overlap included. */
+function countOf(text: string, part: string): number {
+  let count = 0;
+  for (let at = text.indexOf(part); at !== -1; at = text.indexOf(part, at + 1))
+    count++;
+  return count;
+}
+
+/** Tells whether a word is a whole string in double quotes at every place where
+ *  `text` shows it once quotes and backslashes are out. At any other place, or
+ *  when it is found nowhere, a sign that is no longer there may have hidden the
+ *  end of a group. */
 function isOneString(text: string): (word: string) => boolean {
   const bare = withoutQuotes(text);
-  return (word: string): boolean =>
-    bare.split(withoutQuotes(word)).length === text.split(`"${word}"`).length;
+  return (word: string): boolean => {
+    const strings = countOf(text, `"${word}"`);
+    return strings > 0 && strings === countOf(bare, withoutQuotes(word));
+  };
 }
 
 /** Whether a path word of `text`, or `text` itself read as one path when
