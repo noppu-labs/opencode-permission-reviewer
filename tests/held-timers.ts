@@ -27,15 +27,13 @@ export function runEach(callbacks: Iterable<() => void>): void {
   if (errors.length > 1) throw new AggregateError(errors, "callbacks failed");
 }
 
-/** Holds every `setTimeout` of exactly 1000 ms until `fire` runs it, and lets
- *  `clearTimeout` cancel a held one. Other timers run as usual. Throws when
- *  another hold is installed: Bun returns the same spy, so the second hold's
- *  real `setTimeout` would be the mock. */
-export function holdOneSecondTimers(): HeldTimers {
+/** Holds every `setTimeout` of exactly `delayMs` milliseconds until `fire` runs
+ *  it, and lets `clearTimeout` cancel a held one. Other timers run as usual.
+ *  Throws when another hold is installed: Bun returns the same spy, so the
+ *  second hold's real `setTimeout` would be the mock. */
+export function holdTimers(delayMs: number): HeldTimers {
   if (installed)
-    throw new Error(
-      "holdOneSecondTimers: already installed; call restore first",
-    );
+    throw new Error("holdTimers: already installed; call restore first");
   installed = true;
   const setReal = globalThis.setTimeout;
   const clearReal = globalThis.clearTimeout;
@@ -45,7 +43,7 @@ export function holdOneSecondTimers(): HeldTimers {
     ms?: number,
     ...args: unknown[]
   ): Handle => {
-    if (ms !== 1000) return setReal(callback, ms, ...args);
+    if (ms !== delayMs) return setReal(callback, ms, ...args);
     // A real, already-cleared timer, so the handle keeps the Timer methods.
     const handle = setReal(() => {}, 0);
     clearReal(handle);
@@ -73,4 +71,9 @@ export function holdOneSecondTimers(): HeldTimers {
       installed = false;
     },
   };
+}
+
+/** One-second timers held back from the real clock until a test fires them. */
+export function holdOneSecondTimers(): HeldTimers {
+  return holdTimers(1000);
 }

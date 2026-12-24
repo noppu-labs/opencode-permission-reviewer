@@ -1,5 +1,5 @@
 import { afterEach, expect, mock, test } from "bun:test";
-import { holdOneSecondTimers, runEach } from "./held-timers.ts";
+import { holdOneSecondTimers, holdTimers, runEach } from "./held-timers.ts";
 
 let timers: ReturnType<typeof holdOneSecondTimers> | undefined;
 afterEach(() => {
@@ -43,6 +43,19 @@ test("fire runs every held timer when one throws", () => {
   expect(() => timers?.fire()).toThrow("held timer failed");
   expect(second).toHaveBeenCalledTimes(1);
   expect(timers.pending).toBe(0);
+});
+
+test("holdTimers holds only the chosen delay", async () => {
+  timers = holdTimers(2000);
+  const held = mock(() => {});
+  const short = await new Promise<boolean>((resolve) => {
+    setTimeout(() => resolve(true), 1);
+  });
+  expect(short).toBe(true);
+  setTimeout(held, 2000);
+  expect(timers.pending).toBe(1);
+  timers.fire();
+  expect(held).toHaveBeenCalledTimes(1);
 });
 
 test("held and passed-through timers keep their arguments and Timer handle", async () => {

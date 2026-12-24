@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { holdOneSecondTimers } from "./held-timers.ts";
+import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import { holdOneSecondTimers, holdTimers } from "./held-timers.ts";
 import { until } from "./poll-until.ts";
 import {
   type Input,
@@ -7,6 +8,11 @@ import {
   pendingReview,
   type ServerFixture,
 } from "./v2-server-fixture.ts";
+import {
+  compactedAt,
+  event as hostEvent,
+  user,
+} from "./v2-user-message-log-fixture.ts";
 
 const { start, held, release, quietErrors } = lifecycle();
 
@@ -58,6 +64,93 @@ test("v2 reviews read the exact tool input retained by the tool hooks", async ()
   );
   expect(await outcomeOf(harness, "call_0")).toMatchObject(incomplete);
   expect((await outcomeOf(harness, "call_512")).effect).toBe("allow");
+});
+
+test("a review after a compaction sees the earlier user message", async () => {
+  const messages: unknown[] = [user("m1", "Push the branch", 10)];
+  let inspected: ReviewEnvelope | undefined;
+  const harness = await start({
+    context: messages,
+    inspect: (evidence: ReviewEnvelope) => {
+      inspected = evidence;
+    },
+  });
+  harness.send(
+    hostEvent(
+      "session.inbox.enqueued",
+      10,
+      {
+        sessionID: "ses_main",
+        inboxID: "m1",
+        item: { type: "user", payload: { text: "Push the branch" } },
+      },
+      harness.directory,
+    ),
+  );
+  harness.send(
+    hostEvent(
+      "session.inbox.delivered",
+      10,
+      { sessionID: "ses_main", inboxID: "m1" },
+      harness.directory,
+    ),
+  );
+  await until(() => harness.queuedEvents() === 0, "the user message events");
+  await harness.compaction({ sessionID: "ses_main" });
+  harness.send(
+    hostEvent(
+      "session.compaction.ended",
+      30,
+      { sessionID: "ses_main", reason: "auto", text: "summary" },
+      harness.directory,
+    ),
+  );
+  await until(() => harness.queuedEvents() === 0, "the compaction event");
+  messages.splice(0, messages.length, compactedAt(20), user("m2", "go on", 40));
+  const input = harness.input();
+  await harness.evaluate(input);
+  expect(input.effect).toBe("allow");
+  expect(
+    inspected?.intent?.directUserIntent.map((block) => block.text),
+  ).toEqual(["Push the branch", "go on"]);
+});
+
+test("the compaction hook leaves the event untouched and survives a failing context read", async () => {
+  const errors = quietErrors();
+  const harness = await start({
+    hookContextError: new Error("context read failed"),
+  });
+  const event = { sessionID: "ses_main" };
+  await harness.compaction(event);
+  expect(event).toEqual({ sessionID: "ses_main" });
+  expect(errors).toHaveBeenCalledWith(
+    "[opencode-permission-reviewer] Could not sync the user message log on compaction",
+    "Error: context read failed",
+  );
+});
+
+test("shutdown disposes the compaction hook", async () => {
+  const harness = await start();
+  await harness.dispose();
+  expect(harness.registrationDisposals()).toBe(5);
+});
+
+test("a compaction hook with a hanging storage returns after its time limit", async () => {
+  const errors = quietErrors();
+  const harness = await start({ hangStorage: true });
+  const timers = holdTimers(2000);
+  try {
+    const work = harness.compaction({ sessionID: "ses_main" });
+    await until(() => timers.pending === 1, "the compaction sync time limit");
+    timers.fire();
+    await work;
+  } finally {
+    timers.restore();
+  }
+  expect(errors).toHaveBeenCalledWith(
+    "[opencode-permission-reviewer] Could not sync the user message log on compaction",
+    "Error: Reviewer timed out after 2000ms",
+  );
 });
 
 test("v2 reviews deny when the retained tool input is replaced during the review", async () => {

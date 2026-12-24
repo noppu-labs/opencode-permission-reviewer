@@ -4,6 +4,7 @@
 // the reviews of an interrupted or deleted session.
 import type { OpenCodeEvent } from "@opencode/client";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
+import { withTimeout } from "../../../utils/with-timeout.ts";
 import type { Context, ServerState } from "./server-state.ts";
 
 type HostEvents = ReturnType<Context["event"]["subscribe"]>;
@@ -30,6 +31,35 @@ export function exactToolInput(
         toolKey(input.sessionID, input.source.messageID, input.source.id),
       )?.input
     : undefined;
+}
+
+/** Keeps the user message log in line with the session on each compaction.
+ *  Logs a failure and resolves, so a slow or failing store never stops the
+ *  compaction or changes its event. */
+export async function registerCompactionHook(
+  state: ServerState,
+): Promise<void> {
+  state.registrations.push(
+    await state.ctx.session.hook("compaction", async (event) => {
+      await withTimeout(
+        (async () => {
+          const session = await state.ctx.session.get({
+            sessionID: event.sessionID,
+          });
+          const context = await state.ctx.session.context({
+            sessionID: event.sessionID,
+          });
+          await state.userMessages.sync(session, context);
+        })(),
+        2_000,
+      ).catch((error) =>
+        state.log(
+          "Could not sync the user message log on compaction",
+          String(error),
+        ),
+      );
+    }),
+  );
 }
 
 /** The pending action as the review saw it, with the exact tool input the
@@ -78,6 +108,7 @@ export async function registerToolHooks(state: ServerState): Promise<void> {
 }
 
 function observeHostEvent(state: ServerState, event: HostEvent): void {
+  state.userMessages.observe(event);
   // The setup context is typed by the oldest supported host SDK while
   // reviewer events use the client library; the fields read here are
   // stable across the supported range.

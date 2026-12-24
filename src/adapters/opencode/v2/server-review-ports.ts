@@ -27,7 +27,11 @@ async function collectEvidence(
     permission.request,
     defaultEvidenceProviders(),
     {
-      reader: createV2ContextReader(client, run.attempt.signal),
+      reader: createV2ContextReader(
+        client,
+        run.attempt.signal,
+        server.userMessages,
+      ),
       directory: server.directory,
       worktree: server.ctx.location.project.directory,
       config: run.config,

@@ -12,7 +12,11 @@ import { withTimeout } from "../../../utils/with-timeout.ts";
 import { SUPPORTED_V2_RANGE } from "../host-guard.ts";
 import { createV2ReviewerBackend } from "./backend-factory.ts";
 import { resolveV2Host } from "./connection.ts";
-import { registerToolHooks, watchHostEvents } from "./server-events.ts";
+import {
+  registerCompactionHook,
+  registerToolHooks,
+  watchHostEvents,
+} from "./server-events.ts";
 import { registerPermissionHook } from "./server-permission.ts";
 import {
   type Context,
@@ -57,6 +61,8 @@ export async function setupWithServices(
   const server = await registerStatusRpc(createServerState(ctx, services));
   await registerToolHooks(server);
   const eventTask = watchHostEvents(server);
+  // The event stream is live before the first sync, so an event sent in between is not missed.
+  await registerCompactionHook(server);
   await registerPermissionHook(server);
   return () => shutdown(server, eventTask);
 }

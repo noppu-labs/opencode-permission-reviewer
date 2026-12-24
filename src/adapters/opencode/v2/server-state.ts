@@ -19,6 +19,7 @@ import type { Logger } from "../../../utils/logger.ts";
 import type { V2ReviewBackend } from "./backend-factory.ts";
 import type { resolveV2Host } from "./connection.ts";
 import { V2AskDecisions } from "./event-codec.ts";
+import { UserMessageLog } from "./user-message-log.ts";
 
 export type Context = Parameters<Plugin.Plugin["setup"]>[0];
 type Config = ReturnType<typeof loadResolvedConfig>;
@@ -65,6 +66,7 @@ export interface ServerState {
   readonly backend: V2ReviewBackend;
   readonly scriptRegistry: ScriptAnalysisRegistry;
   readonly askDecisions: V2AskDecisions | undefined;
+  readonly userMessages: UserMessageLog;
   readonly requests: Map<string, PendingReview>;
   readonly tools: Map<string, { input: unknown }>;
   readonly notifications: Set<Promise<unknown>>;
@@ -111,6 +113,12 @@ export function createServerState(
     backend,
     scriptRegistry,
     askDecisions,
+    userMessages: new UserMessageLog({
+      storage: ctx.storage,
+      directory,
+      session: (sessionID: string) => ctx.session.get({ sessionID }),
+      log,
+    }),
     requests: new Map(),
     tools: new Map(),
     notifications: new Set(),

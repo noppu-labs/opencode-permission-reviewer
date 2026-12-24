@@ -42,6 +42,7 @@ export interface ServerFixture {
   queuedEvents: () => number;
   failEvents: (error: Error) => void;
   tool: (name: string, event: unknown) => void;
+  compaction: (event: unknown) => Promise<void>;
   dispose: () => Promise<void>;
   records: () => Promise<Record<string, unknown>[]>;
   cleanup: () => Promise<void>;
@@ -53,6 +54,12 @@ export interface FixtureOptions {
   connectionError?: boolean;
   /** Makes the host's session context read fail. */
   contextError?: Error;
+  /** Makes the in-process session context read fail. */
+  hookContextError?: Error;
+  /** Replaces the session messages both context reads return. */
+  context?: unknown[];
+  /** Makes storage calls wait forever. */
+  hangStorage?: boolean;
   budget?: number;
   hostVersion?: string;
   config?: Partial<ReviewerConfig>;
@@ -89,6 +96,51 @@ export async function fixture(
   let reviews = 0;
   let registrationDisposals = 0;
   const toolHooks = new Map<string, (event: unknown) => void>();
+  let compactionHook: ((event: unknown) => Promise<void> | void) | undefined;
+  const stored = new Map<string, unknown>();
+  const blocked = (): Promise<never> => new Promise<never>(() => {});
+  const storage = {
+    get: (key: string): Promise<unknown> =>
+      options.hangStorage ? blocked() : Promise.resolve(stored.get(key)),
+    set: (key: string, value: unknown): Promise<void> => {
+      if (options.hangStorage) return blocked();
+      stored.set(key, structuredClone(value));
+      return Promise.resolve();
+    },
+    remove: (key: string): Promise<void> => {
+      if (options.hangStorage) return blocked();
+      stored.delete(key);
+      return Promise.resolve();
+    },
+    scan: ({
+      prefix,
+      after,
+    }: {
+      prefix: string;
+      after?: string;
+    }): Promise<{ entries: Array<{ key: string; value: unknown }> }> =>
+      options.hangStorage
+        ? blocked()
+        : Promise.resolve({
+            entries: [...stored]
+              .filter(
+                ([key]) =>
+                  key.startsWith(prefix) &&
+                  (after === undefined || key > after),
+              )
+              .sort(([a], [b]) => (a < b ? -1 : 1))
+              .map(([key, value]) => ({ key, value })),
+          }),
+  };
+  const context = async (): Promise<unknown[]> =>
+    options.context ?? [
+      {
+        type: "user",
+        id: "msg_user",
+        text: "Run printf safe",
+        time: { created: 2 },
+      },
+    ];
   const registration = (): { dispose: () => Promise<void> } => ({
     dispose: async (): Promise<void> => {
       registrationDisposals++;
@@ -125,7 +177,19 @@ export async function fixture(
         location: { directory },
         time: { created: 1 },
       }),
+      context: async () => {
+        if (options.hookContextError) throw options.hookContextError;
+        return context();
+      },
+      hook: async (
+        name: string,
+        callback: (event: unknown) => Promise<void> | void,
+      ) => {
+        if (name === "compaction") compactionHook = callback;
+        return registration();
+      },
     },
+    storage,
     event: { subscribe: events.subscribe },
   } as unknown as Parameters<typeof setupWithServices>[0];
   const client = {
@@ -133,14 +197,7 @@ export async function fixture(
       get: ctx.session.get,
       context: async () => {
         if (options.contextError) throw options.contextError;
-        return [
-          {
-            type: "user",
-            id: "msg_user",
-            text: "Run printf safe",
-            time: { created: 2 },
-          },
-        ];
+        return context();
       },
     },
   } as unknown as OpenCodeClient;
@@ -217,6 +274,9 @@ export async function fixture(
     queuedEvents: events.queued,
     failEvents: events.fail,
     tool: (name: string, event: unknown): void => toolHooks.get(name)?.(event),
+    compaction: async (event: unknown): Promise<void> => {
+      await defined(compactionHook, "compaction hook")(event);
+    },
     dispose,
     records: async (): Promise<Record<string, unknown>[]> =>
       (await readFile(auditPath, "utf8"))
