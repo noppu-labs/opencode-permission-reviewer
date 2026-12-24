@@ -235,7 +235,8 @@ Reviewer sessions themselves are stored by OpenCode; `retainReviewSessions` deci
 plugin removes them after the review ([Structured output, retention, and budget](CONFIGURATION.md#structured-output-retention-and-budget)).
 On V2, the default setup also keeps the user's own messages of top-level sessions in OpenCode's
 plugin storage, inside OpenCode's own database rather than a file of the plugin's own, with
-secrets redacted and removed with the session or an undo ([Safety](SAFETY.md#evidence-and-intent)).
+recognized credential formats redacted. They are removed when the session is deleted or a message
+is undone while the plugin is running ([Safety](SAFETY.md#evidence-and-intent)).
 
 ### Network endpoints
 

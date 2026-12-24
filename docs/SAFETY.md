@@ -702,13 +702,14 @@ Long-session user intent is recovered separately from recent operational context
 explicit requests supersede conflicting older ones:
 
 - On V2 in the default setup, the plugin keeps the user's own messages of top-level sessions in
-  OpenCode's plugin storage as they arrive (newest 50 per session, secrets redacted before
-  storage, at most 16,000 characters each, removed with the session or when a message is undone)
-  and uses them as user intent, including before a compaction. With
-  `OPENCODE_PERMISSION_REVIEWER_HOST_URL` set, V2 reads literal user messages from the persisted
-  message API instead. Compaction summaries, synthetic messages and tool output never count as
-  user intent. After a compaction the plugin did not observe, only the messages after it are
-  shown; sessions compacted before this update are not repaired.
+  OpenCode's plugin storage as they arrive (newest 50 per session, recognized credential formats
+  redacted before storage, at most 16,000 characters each) and uses them as user intent, including
+  those from before a compaction. The copy is removed when the session is deleted, or the message
+  undone, while the plugin is running. With `OPENCODE_PERMISSION_REVIEWER_HOST_URL` set, the plugin
+  keeps no copy and V2 reads literal user messages from the persisted message API instead.
+  Compaction summaries, synthetic messages and tool output never count as user intent. After a
+  compaction the plugin did not fully observe, only the messages after it are shown; sessions
+  compacted before this update are not repaired.
 - V1 scans bounded recent-history windows of up to 2,000 messages.
 - Both keep the configured intent count and character budget.
 
