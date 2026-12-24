@@ -9,6 +9,7 @@ import {
   type ServerFixture,
 } from "./v2-server-fixture.ts";
 import {
+  assistant,
   compactedAt,
   event as hostEvent,
   user,
@@ -38,6 +39,35 @@ function edit(harness: ServerFixture, id: string): Input {
     metadata: {},
     source: { type: "tool", messageID: "msg_tool", id },
   };
+}
+
+function sendUserMessage(
+  harness: ServerFixture,
+  id: string,
+  text: string,
+  created: number,
+  directory = harness.directory,
+): void {
+  harness.send(
+    hostEvent(
+      "session.inbox.enqueued",
+      created,
+      {
+        sessionID: "ses_main",
+        inboxID: id,
+        item: { type: "user", payload: { text } },
+      },
+      directory,
+    ),
+  );
+  harness.send(
+    hostEvent(
+      "session.inbox.delivered",
+      created,
+      { sessionID: "ses_main", inboxID: id },
+      directory,
+    ),
+  );
 }
 
 async function outcomeOf(harness: ServerFixture, id: string): Promise<Input> {
@@ -113,6 +143,69 @@ test("a review after a compaction sees the earlier user message", async () => {
   expect(
     inspected?.intent?.directUserIntent.map((block) => block.text),
   ).toEqual(["Push the branch", "go on"]);
+});
+
+test("events feed the user message log between compactions", async () => {
+  const messages: unknown[] = [
+    user("m1", "Push the branch", 10),
+    assistant(15),
+  ];
+  let inspected: ReviewEnvelope | undefined;
+  const harness = await start({
+    context: messages,
+    inspect: (evidence: ReviewEnvelope) => {
+      inspected = evidence;
+    },
+  });
+  sendUserMessage(harness, "m1", "Push the branch", 10);
+  await until(() => harness.queuedEvents() === 0, "the first user message");
+  await harness.compaction({ sessionID: "ses_main" });
+  sendUserMessage(harness, "m2", "Do not push to main", 20);
+  await until(() => harness.queuedEvents() === 0, "the second user message");
+  harness.send(
+    hostEvent(
+      "session.compaction.ended",
+      30,
+      { sessionID: "ses_main", reason: "auto", text: "summary" },
+      harness.directory,
+    ),
+  );
+  await until(() => harness.queuedEvents() === 0, "the compaction event");
+  messages.splice(0, messages.length, compactedAt(25), user("m3", "go on", 40));
+  sendUserMessage(harness, "m3", "go on", 40);
+  await until(() => harness.queuedEvents() === 0, "the third user message");
+  const input = harness.input();
+  await harness.evaluate(input);
+  expect(input.effect).toBe("allow");
+  expect(
+    inspected?.intent?.directUserIntent.map((block) => block.text),
+  ).toEqual(["Push the branch", "Do not push to main", "go on"]);
+});
+
+test("an event from another directory does not enter the user message log", async () => {
+  const messages: unknown[] = [user("m1", "go on", 20)];
+  let inspected: ReviewEnvelope | undefined;
+  const harness = await start({
+    context: messages,
+    inspect: (evidence: ReviewEnvelope) => {
+      inspected = evidence;
+    },
+  });
+  sendUserMessage(
+    harness,
+    "other",
+    "Do not push to main",
+    10,
+    "/another-location",
+  );
+  await until(
+    () => harness.queuedEvents() === 0,
+    "the other directory's event",
+  );
+  await harness.evaluate(harness.input());
+  expect(
+    inspected?.intent?.directUserIntent.map((block) => block.text),
+  ).toEqual(["go on"]);
 });
 
 test("the compaction hook leaves the event untouched and survives a failing context read", async () => {

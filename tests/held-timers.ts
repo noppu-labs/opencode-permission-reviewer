@@ -1,9 +1,9 @@
 import { spyOn } from "bun:test";
 
-/** One-second timers held back from the real clock until a test fires them. */
+/** Timers held back from the real clock until a test fires them. */
 export interface HeldTimers {
   readonly pending: number;
-  /** Runs every pending held timer, as if its second had passed. */
+  /** Runs every pending held timer, as if its held delay had passed. */
   fire(): void;
   /** Puts the real `setTimeout` and `clearTimeout` back and drops what is held. */
   restore(): void;

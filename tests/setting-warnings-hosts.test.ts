@@ -218,6 +218,13 @@ test("V2: the check runs at startup and not when a file is edited", async () => 
     },
     tool: { hook: registered },
     permission: { hook: registered },
+    session: { hook: registered },
+    storage: {
+      get: async () => undefined,
+      set: async () => {},
+      remove: async () => {},
+      scan: async () => ({ entries: [] }),
+    },
     event: { subscribe: events.subscribe },
   } as unknown as Parameters<typeof setup>[0]);
   try {
