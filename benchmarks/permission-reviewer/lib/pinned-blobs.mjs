@@ -91,7 +91,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-reach.ts":
     "17490867bce001eb16e5ac05a13d6f8aee0b4b02",
   "src/modules/review/services/protected-config-text.ts":
-    "b7b32c7e1e5744acddaac16da0d9b55b1dbd25d2",
+    "b40d2db83bb17688d92abee61aeff0b67e16d9e3",
   "src/modules/review/services/shell-path-words.ts":
     "f55100bc4274bc4e70fec8b29770ea12f05ce716",
   "src/modules/review/services/shell-pattern-segments.ts":
