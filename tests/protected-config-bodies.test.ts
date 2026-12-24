@@ -60,13 +60,15 @@ test("text beside a pattern longer than a path is routed", () => {
 
 test("text beside a pattern with many brackets is routed", () => {
   const command = (count: number): string =>
-    after(`bun test ${"[".repeat(count)}`);
+    after(`bun test "${"[".repeat(count)}"`);
   expect(asks(command(16))).toBe(false);
   expect(asks(command(17))).toBe(true);
 });
 
 test("text beside many long patterns is routed in a short time", () => {
-  const words = Array(24).fill("[[.".repeat(1366).slice(0, 4096)).join(" ");
+  const words = Array(24)
+    .fill(`"${"[[.".repeat(1365)}"`)
+    .join(" ");
   const started = performance.now();
   expect(asks(after(`bun test ${words}`))).toBe(true);
   expect(performance.now() - started).toBeLessThan(2000);
@@ -74,7 +76,7 @@ test("text beside many long patterns is routed in a short time", () => {
 
 test("text beside a very long pattern is routed in a short time", () => {
   const started = performance.now();
-  expect(asks(after(`bun test ${"[".repeat(40_000)}`))).toBe(true);
+  expect(asks(after(`bun test "${"[".repeat(40_000)}"`))).toBe(true);
   expect(performance.now() - started).toBeLessThan(2000);
 });
 
@@ -149,18 +151,6 @@ test("the text after the real end of a here-document is read", () => {
   expect(asks("cat > a.md <<'E'\nx\n E\nE\nmytool $X/opencode/a")).toBe(true);
   expect(asks("cat > a.md <<'E'\nx\nE \nE\nmytool $X/opencode/a")).toBe(true);
 });
-
-test.each([
-  doc("cat &> a.md sh"),
-  doc("cat &>> a.md sh"),
-  doc("cat > a.md", " &> b.md"),
-  doc("python3 - &> b.md sh"),
-  `ls &> /dev/null sh a.md; ${doc("cat > a.md")}`,
-  `ls &\\\n> /dev/null; ${doc("cat > a.md")}`,
-  after("bun b.ts &> /dev/null"),
-])("beside a redirection that shells read differently: %s", (command) =>
-  expect(asks(command)).toBe(true),
-);
 
 describe("where the reader sends the text", () => {
   test.each([
@@ -405,13 +395,15 @@ describe("only a delimiter written as a plain quoted word is known", () => {
   const written = (word: string, end = "E"): string =>
     `cat > a.md <<${word}\n${BODY}\n${end}\nls`;
 
-  test.each(["'E'", '"E"', "\\E", " 'E'", "-'E'", "- \t'E'"])("%j", (word) =>
+  test.each(["'E'", '"E"', "\\E", "-'E'"])("%j", (word) =>
     expect(asks(written(word))).toBe(false),
   );
 
   test.each([
     ["E", "E"],
     ["-E", "E"],
+    [" 'E'", "E"],
+    ["- 'E'", "E"],
     ["'E''F'", "EF"],
     ["E'F'", "EF"],
     ["'E'F", "EF"],

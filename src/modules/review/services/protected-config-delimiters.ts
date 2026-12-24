@@ -2,7 +2,7 @@
 
 import type { HeredocExtraction } from "../../analysis/capability/heredoc/heredoc-extractor.ts";
 
-const WRITTEN = /<<(-?)[ \t]*(?:'(\w+)'|"(\w+)"|\\(\w+))/g;
+const WRITTEN = /<<(-?)(?:'(\w+)'|"(\w+)"|\\(\w+))/g;
 const OPENED = /<<(-?)(\w+) (<HEREDOC:sha256:[a-f0-9]{12}>)/g;
 
 /** A line end is added after a here-document that ends the command. */

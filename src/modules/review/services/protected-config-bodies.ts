@@ -9,7 +9,6 @@ import {
   normalizeShellRedirections,
   type ShellRedirection,
 } from "../../analysis/shell/shell-redirections.ts";
-import { isSubstitutionSegment } from "../../analysis/shell/shell-substitution-lex.ts";
 import type {
   ShellSegment,
   ShellToken,
@@ -22,13 +21,10 @@ import {
   TEXT_FILE,
 } from "./protected-config-body-uses.ts";
 import { hasPlainDelimiters } from "./protected-config-delimiters.ts";
+import { hasPlainParts } from "./protected-config-plain-parts.ts";
 
 const MARK = /^<HEREDOC:sha256:[a-f0-9]{12}>$/;
 const OPENED = /<<-?\w+ <HEREDOC:sha256:[a-f0-9]{12}>/g;
-/** What is left of a form that is not modelled: another here-document, a number
- *  pattern of zsh, which looks like two redirections, `{name}>`, which opens a
- *  new descriptor, or `&>`, a redirection that shells read differently. */
-const NOT_MODELLED = /<<|HEREDOC:|<\d*-\d*>|\{\w+\}[<>]|&(?:\\\r?\n)*>/;
 const NOTE = /\.(?:md|txt)$/;
 /** Longer commands are searched in full. */
 const MAX_COMMANDS = 200;
@@ -52,16 +48,14 @@ export interface BareCommand {
   programs: readonly string[];
 }
 
-/** Undefined when one of `redirections` is another input or a descriptor whose
- *  file the text does not show. */
+/** Undefined when one of `redirections` is another input. */
 function writtenFiles(
   redirections: readonly ShellRedirection[],
 ): string[] | undefined {
   const files: string[] = [];
   for (const { operator, target } of redirections) {
-    if (/^0?<<-?$/.test(operator)) continue;
-    if (/^[12]?>&$/.test(operator) && /^[12]$/.test(target)) continue;
-    if (!/^[12]?>[>|]?$/.test(operator)) return undefined;
+    if (/^(?:<<-?|2>&)$/.test(operator)) continue;
+    if (!/^2?>>?$/.test(operator)) return undefined;
     if (target !== "/dev/null") files.push(target);
   }
   return files;
@@ -109,8 +103,6 @@ function knownBodies(
   const bodies: Body[] = [];
   const others: ShellSegment[] = [];
   for (const segment of parsed.segments) {
-    if (/^[()]$/.test(segment.endedBy ?? "") || isSubstitutionSegment(segment))
-      return undefined;
     const mark = segment.tokens.find(({ value }) => MARK.test(value))?.value;
     if (mark === undefined) {
       others.push(segment);
@@ -133,9 +125,8 @@ function knownBodies(
 }
 
 /** Undefined when `command` has no here-document or a shell may read one of
- *  them, and also on Windows, for a form that is not modelled and above the
- *  limits. `parsed` is the parsed
- *  `command`, read as a POSIX shell does. */
+ *  them, and also on Windows, above the limits and when it has a part that is
+ *  not plain. `parsed` is the parsed `command`, read as a POSIX shell does. */
 export function withoutBodies(
   command: string,
   parsed: ParsedCommand | undefined,
@@ -145,11 +136,11 @@ export function withoutBodies(
   if (process.platform === "win32" || parsed.segments.length > MAX_COMMANDS)
     return undefined;
   const read = extractHeredocs(command);
-  if (read.unterminated || read.framed) return undefined;
-  if (read.sanitizedCommand !== parsed.sanitizedCommand) return undefined;
-  if (!hasPlainDelimiters(command, read)) return undefined;
-  const text = read.sanitizedCommand.replace(OPENED, " ");
-  if (NOT_MODELLED.test(text)) return undefined;
+  const { sanitizedCommand } = read;
+  if (sanitizedCommand !== parsed.sanitizedCommand) return undefined;
+  if (!hasPlainDelimiters(command, read) || !hasPlainParts(sanitizedCommand))
+    return undefined;
+  const text = sanitizedCommand.replace(OPENED, " ");
   const programs = knownBodies(parsed, read, text)?.filter(
     ({ isProgram }) => isProgram,
   );
