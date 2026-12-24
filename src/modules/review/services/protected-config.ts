@@ -1,6 +1,7 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
 import type { ParsedCommand } from "../../analysis/capability/models/capability-types.ts";
+import { statedShellWorkdir } from "../../evidence/files/shell-workdir.ts";
 import { baseDirectories } from "./protected-config-bases.ts";
 import { withoutBodies } from "./protected-config-bodies.ts";
 import {
@@ -8,8 +9,10 @@ import {
   namedPlaces,
   type ProtectedPlaces,
 } from "./protected-config-edits.ts";
+import { projectRoots, staysInside } from "./protected-config-folders.ts";
 import { namedIn } from "./protected-config-names.ts";
 import {
+  commandOf,
   isReadingCommand,
   isReadingTool,
   type RequestContext,
@@ -55,12 +58,35 @@ export function protectedConfigMatch(
   const places = { targets, named };
   // The text first: a command that names nothing needs no look at the disk.
   const match = textMatch(request, protectedPaths, context, places);
-  if (match !== undefined && !isReadingCommand(request, context, places))
+  if (
+    match !== undefined &&
+    !isReadingCommand(request, context, places) &&
+    !isMisread(request, context, targets)
+  )
     return match;
   const { directories, parsed } = context;
   return relativeWritesReach(request, targets, directories, parsed)
     ? "It writes to one of those files."
     : undefined;
+}
+
+/** Whether an outside folder is asked for only because the host misread a `cd`;
+ *  see `staysInside`. The command itself is asked for on its own. */
+function isMisread(
+  request: PermissionRequest,
+  { directories, tool }: RequestContext,
+  targets: readonly string[],
+): boolean {
+  const { permission, patterns, always } = request;
+  if (permission !== "external_directory" || process.platform === "win32")
+    return false;
+  const command = commandOf(request, tool);
+  const [session] = directories;
+  if (command === undefined || !session) return false;
+  const start = statedShellWorkdir(request, session);
+  if (start === undefined) return false;
+  const own = projectRoots(directories, targets);
+  return staysInside([...patterns, ...always], command, start, own);
 }
 
 /** Whether a request goes to the user; see `protectedConfigMatch`. */
@@ -129,7 +155,8 @@ function shellTexts(
   ]);
 }
 
-/** The request's shell text: its patterns, always and command. */
+/** The request's patterns, always and command, which are shell text for
+ *  `bash`. */
 function shellStrings(request: PermissionRequest): string[] {
   const found = [...request.patterns, ...request.always];
   pushStrings(found, request.metadata.command);

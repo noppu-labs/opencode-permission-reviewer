@@ -41,7 +41,7 @@ export function isReadingTool(
 }
 
 /** The command a request asks to run, or asks to let out of the project. */
-function commandOf(
+export function commandOf(
   { permission, metadata }: PermissionRequest,
   tool: string | undefined,
 ): string | undefined {
