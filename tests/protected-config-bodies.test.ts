@@ -235,9 +235,17 @@ describe("a project command beside a written file", () => {
     "cargo clippy",
     "go vet ./...",
   ];
-  test.each([...COMMANDS, "bun run lint", "bun test tests/x*.test.ts"])(
-    "that does not name it is known: %s",
-    (command) => expect(asks(after(`${command} 2>&1 | tail -3`))).toBe(false),
+  test.each([
+    ...COMMANDS,
+    "bun run lint",
+    "bun test tests/x*.test.ts",
+    "go test -v -race ./...",
+    "cargo build --release --workspace",
+    'git commit -m "fix(x): y"',
+    "git commit -m 'fix: add (optional) {x}'",
+    "git commit --fixup HEAD~1",
+  ])("that does not name it is known: %s", (command) =>
+    expect(asks(after(`${command} 2>&1 | tail -3`))).toBe(false),
   );
   test.each(COMMANDS)("that names it is not: %s", (command) => {
     expect(asks(after(`${command} a.md`))).toBe(true);
@@ -249,6 +257,14 @@ describe("a project command beside a written file", () => {
     "bunx --package x tsc",
     "bun run lint x",
     "yarn run lint x",
+    "npm run lint -- x",
+    "pnpm test x",
+    "go test -run x",
+    "cargo test --test x",
+    "npx 'tsc x'",
+    'git commit -m "see a.md"',
+    "git commit *~b.md",
+    "PAGER=x bun test",
     "npm test > b",
     "ls | npm test",
     'npm test "$X"',
@@ -295,13 +311,14 @@ describe("a written file is looked for in every word", () => {
     expect(asks(command)).toBe(true),
   );
 
-  test("of a script that starts programs", () => {
+  test("of a script", () => {
     const python = (script: string): boolean =>
       asks(two("python3 -", `${BODY}\n${script}`));
     expect(python("os.system('mytool a.md')")).toBe(true);
     expect(python("create_subprocess_shell('./a.md')")).toBe(true);
     expect(python("os.posix_spawn('./a.md', [], {})")).toBe(true);
-    expect(python("print(open('a.md').read())")).toBe(false);
+    expect(python("print(open('a.md').read())")).toBe(true);
+    expect(python("print(open('b.md').read())")).toBe(false);
   });
 });
 

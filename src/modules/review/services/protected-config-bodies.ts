@@ -39,10 +39,6 @@ interface Body {
   text: string;
 }
 
-/** How a Python or JavaScript program starts another one. */
-const STARTS_PROGRAM =
-  /system|popen|subprocess|child_process|\bpty\b|spawn|exec[lv]|\$`/i;
-
 /** The files that `redirections` write. Undefined when one of them is another
  *  input or a descriptor whose file the text does not show. */
 function writtenFiles(
@@ -92,13 +88,12 @@ const isPlain = (read: HeredocExtraction): boolean =>
   !read.delimiterUnresolved &&
   !read.delimiterShellDependent;
 
-/** Whether a script that starts programs names a file of another body. */
-function mayStart(body: Body, written: readonly string[]): boolean {
-  const { files, text } = body;
+/** Whether a script names a file of another body, which it could then start. */
+function mayStart({ files, text }: Body, written: readonly string[]): boolean {
   const isNote =
     files.length > 0 && files.every((file) => /\.(?:md|txt)$/.test(file));
   const others = written.filter((file) => !files.includes(file));
-  return !isNote && STARTS_PROGRAM.test(text) && holdsName(text, others);
+  return !isNote && holdsName(text, others);
 }
 
 /** Whether the here-documents and all other commands of the line are known.

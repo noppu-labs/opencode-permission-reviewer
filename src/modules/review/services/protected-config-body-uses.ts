@@ -21,34 +21,34 @@ export const TEXT_FILE =
 /** An interpreter with a script file and no option before it. */
 const RUNS_SCRIPT =
   /^(?:python3? ([\w@./][\w@%+:,./=-]*\.py)|(?:node|bun|bun run|bun test) ([\w@./][\w@%+:,./=-]*\.[cm]?[jt]sx?))(?: |$)/;
-/** Tools of a project. None runs a shell file that a here-document may write.
- *  Without a script of that name, `bun run` and `yarn run` start a program, so
- *  they are known only with no word after the name. */
+/** Tools of a project. None runs a shell file that a here-document may write. A
+ *  package script, `go` and `cargo` may start a program with their words, so a
+ *  script is known only alone, and those two only with the words listed. */
 const PROJECT_COMMAND = new RegExp(
   `^(?:${[
-    "(?:bun|npm|pnpm|yarn) test",
-    "(?:bun|yarn) run [\\w:-]+$",
-    "p?npm run [\\w:-]+",
+    "(?:npm|pnpm|yarn) test$",
+    "(?:bun|npm|pnpm|yarn) run \\w[\\w:-]*$",
+    "bun test",
     "git commit",
     "mkdir",
     "(?:npx|pnpm exec|bunx) (?:biome|tsc|eslint|prettier|vitest|jest)",
     "(?:uv run )?pytest",
     "ruff",
-    "cargo (?:build|test|check|clippy)",
-    "go (?:build|test|vet)",
+    "(?:go (?:build|test|vet)|cargo (?:build|test|check|clippy))(?: (?:[\\w./][\\w./@-]*|-v|-race|--release|--workspace|--all-targets|--all-features))*$",
   ].join("|")})(?: |$)`,
 );
-/** Options with which `go` and `cargo` start another program. */
-const STARTS_ANOTHER =
-  /^(?:go|cargo) .*--?(?:exec|toolexec|vettool|extld|config)(?:[= ]|$)/s;
 /** One `d` or `s/x/y/` for all lines, one line or the lines with a pattern. */
 const SED_EDIT =
   /^(?:(?:\d+|\$|\/(?:[^/\\\n]|\\[^\n])+\/)d|\d*s\/(?:[^/\\\n]|\\[^\n])+\/(?:[^/\\\n]|\\[^\n])*\/g?)$/;
 /** A variable of the project before a program. The names left out choose which
  *  program runs or where it finds its settings. */
-const PLAIN_SETTING = /^(?!(?:PATH|ENV|SHELL|HOME)=)[A-Z]+=[\w,-]*$/;
+const PLAIN_SETTING =
+  /^(?!(?:PATH|ENV|SHELL|HOME|CC|CXX|LD|PAGER|EDITOR|BROWSER)=)[A-Z]+=[\w,-]*$/;
 /** A group or a sign of zsh, whose parts cannot be compared one by one. */
 const UNCLEAR_PATTERN = /[{}^#(]|.~/;
+/** A word of `git commit` in which these signs are text: a message wholly in
+ *  quotes, or a commit such as `HEAD~1`. */
+const COMMIT_TEXT = /^(?:'[^']*'|"[^"$`\\]*"|[\w./@-]+~\d*)$/;
 
 export const isPipe = (separator: string | undefined): boolean =>
   separator === "|" || separator === "|&";
@@ -62,11 +62,16 @@ export function holdsName(text: string, files: readonly string[]): boolean {
   return files.some((file) => folded.includes(fold(shellBasename(file))));
 }
 
-/** Whether a word may stand for one of `files`: by its name, by a pattern, or
- *  by a variable. */
-export function mayName(word: ShellToken, files: readonly string[]): boolean {
+/** Whether a word may name one of `files`, also by a pattern or variable. */
+export function mayName(
+  word: ShellToken,
+  files: readonly string[],
+  isCommit = false,
+): boolean {
   if (/[$`]/.test(word.value) && readWord(word)?.literal !== true) return true;
-  const text = word.value.replace(/['"\\]/g, "");
+  let text = word.value.replace(/['"\\]/g, "");
+  if (isCommit && COMMIT_TEXT.test(word.raw))
+    text = text.replace(/[{}^#()|~]/g, " ");
   // A character class holds the same signs that end a name elsewhere.
   const parts = [...text.split(/[\s/]+/), ...text.split(/[\s/=:;|&()<>]+/)];
   return (
@@ -98,19 +103,18 @@ function isKnownWriter(
   tokens: readonly ShellToken[],
   files: readonly string[],
 ): boolean {
-  const line = words.map(({ value }) => value).join(" ");
+  // As written, since a quoted word may hold several.
+  const line = words.map(({ raw }) => raw).join(" ");
   if (/^(?:rm|git (?:add|rm))(?: |$)/.test(line))
     return !words.some((word) => mayName(word, []));
   if (words[0]?.raw === "sed") return editsPlainly(words.slice(1));
-  const [, python, javascript] = RUNS_SCRIPT.exec(line) ?? [];
-  const name = python ?? javascript;
-  if (
-    name === undefined &&
-    (!PROJECT_COMMAND.test(line) || STARTS_ANOTHER.test(line))
-  )
-    return false;
-  const script = words.find(({ value }) => value === name);
-  return !tokens.some((token) => token !== script && mayName(token, files));
+  const name = RUNS_SCRIPT.exec(line)?.slice(1).find(Boolean);
+  if (name === undefined && !PROJECT_COMMAND.test(line)) return false;
+  const script = words.find(({ raw }) => raw === name);
+  const isCommit = line.startsWith("git commit");
+  return !tokens.some(
+    (token) => token !== script && mayName(token, files, isCommit),
+  );
 }
 
 /** Whether `segment` is known to hand none of `files` to a shell or to a
