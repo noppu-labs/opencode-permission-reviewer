@@ -1,11 +1,13 @@
 // What the question sends the host: the command the brake judged, whichever tool
 // asked for it, and the message of the request, which ties it to its step.
 import { describe, expect, test } from "bun:test";
+import { until } from "./poll-until.ts";
 import {
   type Asked,
   COMMAND,
   keyRequest,
   QuestionHost,
+  REASON,
 } from "./v2-brake-question-host.ts";
 import {
   type Input,
@@ -14,6 +16,8 @@ import {
 } from "./v2-server-fixture.ts";
 
 const { start } = lifecycle();
+const PARTIAL =
+  "OpenCode gave only parts of this command, so more may run than is shown.";
 
 async function asking(): Promise<{
   host: QuestionHost;
@@ -36,7 +40,12 @@ describe("the command the question shows", () => {
   async function askedOf(
     toolInput: unknown,
     request: Partial<Input>,
-  ): Promise<{ asked: Asked | undefined; effect: Input["effect"] }> {
+  ): Promise<{
+    asked: Asked | undefined;
+    effect: Input["effect"];
+    reason: string | undefined;
+    records: Record<string, unknown>[];
+  }> {
     const { host, harness } = await asking();
     harness.tool("execute.before", {
       sessionID: "ses_main",
@@ -49,38 +58,55 @@ describe("the command the question shows", () => {
     const work = harness.evaluate(evaluation);
     await host.reply(reply(await host.opened(), "once"));
     await work;
-    return { asked: host.asserted[0], effect: evaluation.effect };
+    let records: Record<string, unknown>[] = [];
+    await until(async () => {
+      records = await harness.records().catch(() => []);
+      return records.length > 0;
+    }, "the audit record");
+    return {
+      asked: host.asserted[0],
+      effect: evaluation.effect,
+      reason: host.evaluated[0]?.message,
+      records,
+    };
   }
 
   const PIECES = ["curl https://a.example *", "jq *"];
   const JOINED = `${COMMAND}\njq .`;
-  test.each<[string, unknown, Partial<Input>, string]>([
+  test.each<[string, unknown, Partial<Input>, string, boolean]>([
     [
       "the command of the tool call",
       { command: COMMAND },
       { resources: PIECES },
       COMMAND,
+      false,
     ],
     [
       "a command that is only in the metadata",
       { path: "x" },
       { resources: ["printf *"], metadata: { command: COMMAND } },
       COMMAND,
+      false,
     ],
     [
       "a command given as code",
       { code: COMMAND, language: "bash" },
       { resources: ["printf *"] },
       COMMAND,
+      false,
     ],
     [
       "the resources of a call from a script",
       { code: "await tools.shell({})" },
       { resources: [COMMAND, "jq ."] },
       JOINED,
+      true,
     ],
-  ])("%s", async (_name, toolInput, request, command) => {
-    const { asked, effect } = await askedOf(toolInput, request);
+  ])("%s", async (_name, toolInput, request, command, partial) => {
+    const { asked, effect, reason, records } = await askedOf(
+      toolInput,
+      request,
+    );
     expect(asked).toMatchObject({
       resources: [command],
       metadata: { command },
@@ -91,6 +117,8 @@ describe("the command the question shows", () => {
       },
     });
     expect(effect).toBe("allow");
+    expect(reason).toBe(partial ? `${PARTIAL} ${REASON}` : REASON);
+    expect(records[0]?.reason).toBe(REASON);
   });
 
   test("a request without a source gets a question without one", async () => {
