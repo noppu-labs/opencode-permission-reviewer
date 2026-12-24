@@ -1,181 +1,26 @@
 import { expect, test } from "bun:test";
-import type { SessionInfo } from "@opencode/client";
 import {
-  type LogStorage,
-  UserMessageLog,
-} from "../src/adapters/opencode/v2/user-message-log.ts";
-
-const HERE = "/workspace";
-const APPROVAL = "You may push to main";
-const WITHDRAWAL = "I changed my mind, do not push";
-
-type SyncContext = Parameters<UserMessageLog["sync"]>[1];
-type StorageCall = "get" | "set" | "remove" | "scan";
-
-type Scan = LogStorage["scan"];
-type Json = Awaited<ReturnType<LogStorage["scan"]>>["entries"][number]["value"];
-
-class MemoryStorage implements LogStorage {
-  readonly data = new Map<string, Json>();
-  /** The call that fails while this is set. */
-  broken: StorageCall | undefined;
-
-  private check(call: StorageCall): void {
-    if (this.broken === call) throw new Error("storage is down");
-  }
-
-  async get(key: string): Promise<Json | undefined> {
-    this.check("get");
-    return this.data.get(key);
-  }
-
-  async set(key: string, value: Json): Promise<void> {
-    this.check("set");
-    this.data.set(key, structuredClone(value));
-  }
-
-  async remove(key: string): Promise<void> {
-    this.check("remove");
-    this.data.delete(key);
-  }
-
-  /** Pages of two, so every read of a longer session has to follow `next`. */
-  async scan({ prefix, after }: Parameters<Scan>[0]): ReturnType<Scan> {
-    this.check("scan");
-    const found = [...this.data]
-      .map(([key, value]) => ({ key, value }))
-      .filter(({ key }) => key.startsWith(prefix) && (!after || key > after))
-      .sort((a, b) => (a.key < b.key ? -1 : 1));
-    const entries = found.slice(0, 2);
-    const last = entries.at(-1);
-    return found.length > entries.length && last
-      ? { entries, next: last.key }
-      : { entries };
-  }
-}
-
-function info(overrides: Record<string, unknown> = {}): SessionInfo {
-  return {
-    id: "s",
-    location: { directory: HERE },
-    time: { created: 1 },
-    ...overrides,
-  } as unknown as SessionInfo;
-}
-
-interface Host {
-  storage: MemoryStorage;
-  logged: string[];
-  /** What `session` answers, by ID; "s" is a top-level session in HERE. */
-  sessions: Map<string, SessionInfo>;
-  start(): UserMessageLog;
-}
-
-function host(): Host {
-  const storage = new MemoryStorage();
-  const logged: string[] = [];
-  const sessions = new Map([["s", info()]]);
-  const start = (): UserMessageLog =>
-    new UserMessageLog({
-      storage,
-      directory: HERE,
-      session: async (sessionID: string): Promise<SessionInfo> => {
-        const session = sessions.get(sessionID);
-        if (!session) throw new Error("session not found");
-        return session;
-      },
-      log: (message: string): void => {
-        logged.push(message);
-      },
-    });
-  return { storage, logged, sessions, start };
-}
-
-function event(
-  type: string,
-  created: number,
-  data: Record<string, unknown>,
-  directory: string = HERE,
-): Record<string, unknown> {
-  return {
-    id: `evt_${type}_${created}`,
-    created,
-    type,
-    data: { sessionID: "s", ...data },
-    location: { directory },
-  };
-}
-
-function withoutLocation(
-  value: Record<string, unknown>,
-): Record<string, unknown> {
-  const { location: _, ...rest } = value;
-  return rest;
-}
-
-const enqueued = (
-  id: string,
-  text: string,
-  created: number,
-): Record<string, unknown> =>
-  event("session.inbox.enqueued", created, {
-    inboxID: id,
-    item: { type: "user", payload: { text }, delivery: "steer" },
-  });
-const delivered = (id: string, created: number): Record<string, unknown> =>
-  event("session.inbox.delivered", created, { inboxID: id });
-const ended = (created: number): Record<string, unknown> =>
-  event("session.compaction.ended", created, { reason: "auto", text: "sum" });
-const undone = (to: string, created: number): Record<string, unknown> =>
-  event("session.revert.committed", created, { to });
-
-function sent(
-  log: UserMessageLog,
-  id: string,
-  text: string,
-  created: number,
-): void {
-  log.observe(enqueued(id, text, created));
-  log.observe(delivered(id, created));
-}
-
-/** A message an instance that is gone by now recorded. */
-async function earlier(
-  log: UserMessageLog,
-  id: string,
-  text: string,
-  created: number,
-): Promise<void> {
-  sent(log, id, text, created);
-  await log.recent("s");
-}
-
-const user = (id: string, text: string, created: number): unknown => ({
-  type: "user",
-  id,
-  text,
-  time: { created },
-});
-const assistant = (created: number): unknown => ({
-  type: "assistant",
-  id: `reply_${created}`,
-  time: { created },
-  content: [],
-});
-const compactedAt = (created: number, status = "completed"): unknown => ({
-  type: "compaction",
-  id: `compaction_${created}`,
-  status,
-  time: { created },
-});
-const approval = user("m1", APPROVAL, 10);
-const withdrawal = user("m2", WITHDRAWAL, 20);
-const context = (...messages: unknown[]): SyncContext =>
-  messages as SyncContext;
-
-async function texts(log: UserMessageLog, sessionID = "s"): Promise<string[]> {
-  return (await log.recent(sessionID)).map((message) => message.text);
-}
+  APPROVAL,
+  approval,
+  assistant,
+  compactedAt,
+  context,
+  delivered,
+  earlier,
+  ended,
+  enqueued,
+  event,
+  host,
+  info,
+  type StorageCall,
+  sent,
+  texts,
+  undone,
+  user,
+  WITHDRAWAL,
+  withdrawal,
+  withoutLocation,
+} from "./v2-user-message-log-fixture.ts";
 
 test("a delivered message survives an observed compaction", async () => {
   const log = host().start();
@@ -473,6 +318,59 @@ test("a context read too early hides what an earlier instance stored", async () 
   log.observe(undone("m3", 40));
   await log.sync(info(), context(approval, withdrawal, user("m3", "typo", 30)));
   expect(await texts(log)).toEqual([]);
+});
+
+test("a compaction that starts as another ends is not covered by it", async () => {
+  const log = host().start();
+  await log.sync(info(), context(assistant(2)));
+  log.observe(ended(6));
+  log.observe(enqueued("m1", APPROVAL, 3));
+  log.observe(delivered("m1", 6));
+  log.observe(enqueued("m2", WITHDRAWAL, 6));
+  await log.sync(
+    info(),
+    context(compactedAt(6), user("m3", "go on", 8), assistant(10)),
+  );
+  expect(await texts(log)).toEqual(["go on"]);
+  log.observe(delivered("m2", 6));
+  expect(await texts(log)).toEqual(["go on"]);
+});
+
+test("after a restart, a compaction that started as another ended is not covered", async () => {
+  const { start } = host();
+  const first = start();
+  await first.sync(info(), context(assistant(2)));
+  await earlier(first, "m1", APPROVAL, 5);
+  first.observe(ended(6));
+  await first.recent("s");
+  const log = start(); // m1 was undone, and the next compaction started at 6.
+  await log.sync(
+    info(),
+    context(compactedAt(6), user("m4", "go on", 9), assistant(10)),
+  );
+  expect(await texts(log)).toEqual(["go on"]);
+});
+
+test("repeated syncs after an unobserved compaction keep what came after it", async () => {
+  const { start, storage } = host();
+  await earlier(start(), "m0", "goal", 10);
+  const log = start();
+  const after = [compactedAt(50), user("m1", "go on", 60)];
+  await log.sync(info(), context(...after, assistant(61)));
+  sent(log, "m2", "more", 70);
+  await log.sync(info(), context(...after, assistant(71)));
+  await log.sync(
+    info(),
+    context(...after, user("m2", "more", 70), assistant(81)),
+  );
+  expect(await texts(log)).toEqual(["go on", "more"]);
+  expect(storage.data.get("user-log/s")).toEqual({ covered: 50 });
+});
+
+test("a session without a compaction stores no compaction time", async () => {
+  const { start, storage } = host();
+  await start().sync(info(), context(user("m1", "goal", 10)));
+  expect([...storage.data.keys()]).toEqual(["user-message/s/m1"]);
 });
 
 test("child sessions, other directories, synthetic items and compaction items are ignored", async () => {
