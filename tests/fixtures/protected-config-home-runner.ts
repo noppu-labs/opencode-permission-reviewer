@@ -1,5 +1,5 @@
-// Reads a JSON array of { command, start, root?, workdir?, folders? } from stdin and prints, for each, whether the protected-config guard routes it.
-// Spawned by the protected-config tests with HOME set at launch, since the guard expands `~` through os.homedir().
+// Reads a JSON array of { command, start, root?, workdir? } from stdin and prints, for each, whether the protected-config guard routes it.
+// Spawned by tests/protected-config-relative.test.ts with HOME set at launch, since the guard expands `~` through os.homedir().
 
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -12,20 +12,9 @@ interface Row {
   /** The worktree root, `start` when it is left out. */
   root?: string;
   workdir?: string;
-  /** Asks whether the command may go to these folders, not to run it. */
-  folders?: string[];
 }
 
-function requestFor({ command, workdir, folders }: Row): PermissionRequest {
-  if (folders !== undefined)
-    return {
-      id: "r",
-      sessionID: "s",
-      permission: "external_directory",
-      patterns: folders,
-      always: [],
-      metadata: { toolInput: { command, workdir } },
-    };
+function requestFor({ command, workdir }: Row): PermissionRequest {
   return {
     id: "r",
     sessionID: "s",
@@ -43,8 +32,6 @@ const answers = rows.map((row) =>
     requestFor(row),
     global,
     row.start === null ? [] : [row.start, row.root ?? row.start],
-    undefined,
-    row.folders === undefined ? undefined : "shell",
   ),
 );
 console.log(JSON.stringify(answers));

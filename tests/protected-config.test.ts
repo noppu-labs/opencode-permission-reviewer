@@ -793,7 +793,7 @@ describe("symlinks, workdir and XDG, in a temp fixture", () => {
       for (const command of ["mytool", "cat <<'E'\nnote\nE"])
         expect(bash({ command, ...more })).toBe(true);
     mkdirSync(join(root, "a b"));
-    expect(bash({ command: "mytool", workdir: join(root, "a b") })).toBe(false);
+    expect(bash({ command: "ls", workdir: join(root, "a b") })).toBe(false);
     const edit = request({ permission: "edit", metadata: { filepath: link } });
     expect(touchesProtectedConfig(edit, protectedFile)).toBe(true);
   });
