@@ -461,22 +461,22 @@ escaped blank kept in it, and cut at each `:`, as in a mount argument. A leading
 each base directory: the session directory, the worktree, and the stated `workdir` from the
 metadata or the tool input (on V1, from the requesting tool call), a relative `workdir` taken from
 the session directory. A string that is not a `bash` command, such as a path field, is checked as
-one path too. Joined to each base under which it stays within 4096 characters and within 64 `..`
-steps, or as it is when absolute and within those limits, it gets every check below, so a path with
-more steps goes to you. Every form of it, however long, is also resolved lexically, without
-following links, and matched by the target and pattern rules. A string too long to check as one path
-is not routed for its length; its path words are still checked one by one. This holds for every
-permission the rule covers.
+one path too. Joined to each base under which it stays within 4096 characters, or as it is when
+absolute and within that limit, it gets every check below. Every form of it, however long, is also
+resolved lexically, without following links, and matched by the target and pattern rules. A string
+too long to check as one path is not routed for its length; its path words are still checked one by
+one. This holds for every permission the rule covers.
 
 A `bash` command is a line of several words, so only its path words are checked. A word that is a
-double-quoted text with blanks is not one path either: its pieces are checked, unless what stands
-outside its substitutions still has the shape of a path, such as a `/`, a brace or a `..` step.
+double-quoted text with blanks is not one path either: its pieces are checked, unless it still has
+the shape of a path, such as a `/` or a brace outside its substitutions or a `..` step anywhere.
 
 In a `bash` command, `$TMPDIR` or `${TMPDIR}` at the start of a path word is read with the value the
-OpenCode process has, when that value is a plain absolute path and the rest of the line shows what
-it does: no other expansion, no pattern that may stand for the variable's name, and no
-here-document that may be run by a program the rule does not know. Otherwise the word is checked
-like any other word that starts with a variable. On V1 this may have no effect.
+OpenCode process has, when that value is a plain absolute path and nothing written in the line
+changes it or may hide a change: no other expansion, no pattern that may stand for the variable's
+name, and no here-document that may be run by a program the rule does not know. Otherwise the word
+is checked like any other word that starts with a variable. A value that a loaded file or the
+shell's own start-up files set is not seen. On V1 this may have no effect.
 
 The text of a here-document that no shell reads is not searched for path patterns and variables.
 This applies when `cat` or `tee` writes it to a text or source file (such as `.md`, `.txt` or
@@ -485,6 +485,11 @@ delimiter is quoted so nothing in it expands, its end is clear, and every other 
 line is known. The config's name anywhere in it still goes to you, and write targets are always
 checked. The text is searched when another command on the line is not known, when a script names
 another file written on the same line, and on Windows.
+
+Three limits keep these two checks fast. When the here-documents of a command write more than 20
+files, the text of all of them is searched. When another word on the line is longer than 4096 characters or has more
+than 16 `[`, it is not compared: the here-documents are searched, and `$TMPDIR` is read like any
+other variable.
 
 The targets are the global config file, its directory, `~/.config/opencode`, and
 `$XDG_CONFIG_HOME/opencode` when that variable is an absolute path, each of these directories also
@@ -512,10 +517,12 @@ and `~/.local/share/opencode/permission-reviewer-isolated-v2`, and `AGENTS.md`, 
   where a write through it would land, and a `..` step in a link's own target is resolved the same
   way.
 
-These go to you without being checked in full:
+These go to you without being checked in full. The text of a here-document that is left out, as
+described above, does not count:
 
 - a string longer than 131072 characters;
-- a string with more than 2000 path words, or a quoted text with more than 2000 different pieces;
+- a string with more than 2000 path words, or quoted texts with more than about 1000 different
+  words;
 - a path word longer than 4096 characters, counting the base directory a relative word is joined
   to;
 - a path with more than 64 `..` steps (in a `bash` command, counted per word);

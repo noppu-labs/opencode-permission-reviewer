@@ -34,8 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The text of a here-document that no shell reads, such as a note or a Python script, is no longer
     searched for path patterns and variables. The config's name in it still goes to you.
   - `cd` steps that go down and up again inside the project no longer count as a folder above it.
-  - `$TMPDIR` at the start of a path is read with the value of the OpenCode process when the line
-    shows that nothing changes it. On V1 this may have no effect.
+  - `$TMPDIR` at the start of a path is read with the value of the OpenCode process when nothing
+    written in the line changes it. On V1 this may have no effect.
   - A whole shell command, or a quoted text with blanks, is no longer read as one path.
 
   What the rule cannot see, such as a path that a script puts together itself, is left to the
