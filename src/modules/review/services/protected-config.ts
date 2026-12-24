@@ -81,7 +81,9 @@ function textMatch(
   { directories, parsed }: RequestContext,
   places: ProtectedPlaces,
 ): string | undefined {
-  const texts = withJoinedLines(candidateStrings(request));
+  const shell = shellStrings(request);
+  const paths = pathStrings(request);
+  const texts = withJoinedLines([...shell, ...paths]);
   const elsewhere = editsElsewhere(request, places);
   const protectedDirs = protectedDirectories(protectedPaths);
   for (const text of texts) {
@@ -92,9 +94,13 @@ function textMatch(
   }
   const bases = baseDirectories(request, directories);
   const command = request.permission === "bash";
-  return (shellTexts(request, parsed) ?? texts).some((text) =>
+  const shellText = shellTexts(request, parsed) ?? withJoinedLines(shell);
+  return shellText.some((text) =>
     textReaches(text, bases, places.targets, command),
-  )
+  ) ||
+    withJoinedLines(paths).some((text) =>
+      textReaches(text, bases, places.targets, false),
+    )
     ? "A path, pattern or variable in it could be one of those files."
     : undefined;
 }
@@ -103,14 +109,14 @@ const withJoinedLines = (texts: readonly string[]): string[] => [
   ...new Set(texts.flatMap((text) => [text, joinContinuedLines(text)])),
 ];
 
-/** The texts of a command's request with the command's here-documents left
- *  out, or undefined when all of its text counts. The patterns that are pieces
- *  of the command add nothing to it; its path fields always count. */
+/** The shell text of a command's request with its here-documents left out,
+ *  or undefined when all of it counts. The patterns that are pieces of the
+ *  command add nothing to it. */
 function shellTexts(
   request: PermissionRequest,
   parsed: ParsedCommand | undefined,
 ): string[] | undefined {
-  const { command, ...fields } = request.metadata;
+  const { command } = request.metadata;
   if (request.permission !== "bash" || typeof command !== "string")
     return undefined;
   const bare = withoutBodies(command, parsed);
@@ -118,23 +124,26 @@ function shellTexts(
   const isElsewhere = (pattern: string): boolean => !command.includes(pattern);
   return withJoinedLines([
     bare,
-    ...candidateStrings({
-      ...request,
-      patterns: request.patterns.filter(isElsewhere),
-      always: request.always.filter(isElsewhere),
-      metadata: fields,
-    }),
+    ...request.patterns.filter(isElsewhere),
+    ...request.always.filter(isElsewhere),
   ]);
 }
 
-/** The request's patterns, the command and the path fields of its metadata:
- *  the host's `filepath`, `path`, `movePath` and `workdir` keys, the same keys
- *  of V2's `toolInput`, and those of each entry of `files`. A diff, content, description or before/after text can say
- *  anything about the config without touching it, so none of them is read. */
-function candidateStrings(request: PermissionRequest): string[] {
+/** The request's shell text: its patterns, always and command. */
+function shellStrings(request: PermissionRequest): string[] {
   const found = [...request.patterns, ...request.always];
+  pushStrings(found, request.metadata.command);
+  return found;
+}
+
+/** The path fields of the request's metadata: the host's `filepath`, `path`,
+ *  `movePath` and `workdir` keys, the same keys of V2's `toolInput`, and those
+ *  of each entry of `files`. A diff, content, description or before/after text
+ *  can say anything about the config without touching it, so none of them is
+ *  read. */
+function pathStrings(request: PermissionRequest): string[] {
+  const found: string[] = [];
   const { metadata } = request;
-  pushStrings(found, metadata.command);
   const toolInput = asObjectLike(metadata.toolInput);
   for (const key of PATH_KEYS) {
     pushStrings(found, metadata[key]);
