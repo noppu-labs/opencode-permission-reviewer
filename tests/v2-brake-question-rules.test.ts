@@ -65,13 +65,19 @@ function storedContext({
   ];
 }
 
-function shellRequest(command: string, resources: string[]): Input {
+function shellRequest(
+  command: string,
+  resources: string[],
+  withSource = true,
+): Input {
   return {
     action: "shell",
     agent: "build",
     resources,
     metadata: { command },
-    source: { type: "tool", messageID: "msg_tool", id: "call_1" },
+    ...(withSource
+      ? { source: { type: "tool", messageID: "msg_tool", id: "call_1" } }
+      : {}),
     sessionID: "ses_main",
     effect: "ask",
   };
@@ -125,6 +131,7 @@ async function refusedOnce(options: {
   resources: string[];
   context: unknown[];
   toolInput?: unknown;
+  withoutSource?: boolean;
   more?: FixtureOptions;
 }): Promise<{ host: QuestionHost; harness: ServerFixture; input: Input }> {
   const host = new QuestionHost();
@@ -138,7 +145,11 @@ async function refusedOnce(options: {
     ),
   );
   storedTool(harness, options.toolInput ?? { command: options.command });
-  const input = shellRequest(options.command, options.resources);
+  const input = shellRequest(
+    options.command,
+    options.resources,
+    !options.withoutSource,
+  );
   await harness.evaluate(input);
   expect(host.asserted).toHaveLength(1);
   expect(input).toMatchObject({
@@ -146,6 +157,49 @@ async function refusedOnce(options: {
     message: REFUSED_BY_RULES,
   });
   return { host, harness, input };
+}
+
+/** A request whose stored-call read is held open after the first refusal. */
+async function heldStoredCallRead(): Promise<{
+  host: QuestionHost;
+  harness: ServerFixture;
+  input: Input;
+  work: Promise<void>;
+  endRead: () => void;
+}> {
+  const host = new QuestionHost();
+  host.rules = RULES;
+  const contextMessages = storedContext({ command: WHOLE });
+  let reading = false;
+  let finishRead!: (value: unknown[]) => void;
+  const read = new Promise<unknown[]>((resolve) => {
+    finishRead = resolve;
+  });
+  const harness = host.attach(
+    await start(
+      host.options({
+        context: contextMessages,
+        sessionContext: () => {
+          if (host.asserted.length === 1) {
+            reading = true;
+            return read;
+          }
+          return Promise.resolve(contextMessages);
+        },
+      }),
+    ),
+  );
+  storedTool(harness, { command: WHOLE });
+  const input = shellRequest(WHOLE, [COMMAND]);
+  const work = harness.evaluate(input);
+  await until(() => reading, "the stored call read");
+  return {
+    host,
+    harness,
+    input,
+    work,
+    endRead: () => finishRead(contextMessages),
+  };
 }
 
 async function settled(work: Promise<void>): Promise<boolean> {
@@ -227,7 +281,7 @@ describe("a question OpenCode's own rules refuse", () => {
     });
   });
 
-  test("asks once when the rules already allow the curl part of a pipeline", async () => {
+  test("asks once when the rules ask about the whole pipeline", async () => {
     const command = `${COMMAND} | jq .`;
     const { host, input, work, requestID } = await secondTry(
       command,
@@ -258,7 +312,7 @@ describe("a question OpenCode's own rules refuse", () => {
     expect(input.effect).toBe("allow");
   });
 
-  test("asks once when the rules already allow a command with a redirect", async () => {
+  test("asks once when the rules ask about a command with a redirect", async () => {
     const command = `${COMMAND} > out.json`;
     const { host, input, work, requestID } = await secondTry(command, [
       COMMAND,
@@ -356,8 +410,23 @@ describe("no second try when the stored call does not show the command", () => {
   }, 5000);
 
   test("the request has no source", async () => {
+    const { host } = await refusedOnce({
+      command: WHOLE,
+      resources: [COMMAND],
+      context: storedContext({ command: WHOLE }),
+      withoutSource: true,
+    });
+    expect(host.asserted[0]).not.toHaveProperty("source");
+  });
+
+  test("the request's action is not shell", async () => {
     const host = new QuestionHost();
     host.rules = RULES;
+    // A refusal by the host's rules, before the hook sees the question.
+    host.assertError = Object.assign(new Error("Permission denied: bash"), {
+      _tag: "Tool.Error",
+      error: { _tag: "Permission.BlockedError" },
+    });
     const harness = host.attach(
       await start(
         host.options({
@@ -365,10 +434,10 @@ describe("no second try when the stored call does not show the command", () => {
         }),
       ),
     );
-    const { source: _, ...input } = shellRequest(WHOLE, [COMMAND]);
+    storedTool(harness, { command: WHOLE });
+    const input = { ...shellRequest(WHOLE, [COMMAND]), action: "bash" };
     await harness.evaluate(input);
     expect(host.asserted).toHaveLength(1);
-    expect(host.asserted[0]).not.toHaveProperty("source");
     expect(input).toMatchObject({
       effect: "deny",
       message: REFUSED_BY_RULES,
@@ -388,36 +457,11 @@ describe("no second try when the stored call does not show the command", () => {
 
 describe("interrupts and changes while the stored call is read", () => {
   test("an interrupt closes the question and no second try follows", async () => {
-    const host = new QuestionHost();
-    host.rules = RULES;
-    const contextMessages = storedContext({ command: WHOLE });
-    let reading = false;
-    let finishRead!: (value: unknown[]) => void;
-    const read = new Promise<unknown[]>((resolve) => {
-      finishRead = resolve;
-    });
-    const harness = host.attach(
-      await start(
-        host.options({
-          context: contextMessages,
-          sessionContext: () => {
-            if (host.asserted.length === 1) {
-              reading = true;
-              return read;
-            }
-            return Promise.resolve(contextMessages);
-          },
-        }),
-      ),
-    );
-    storedTool(harness, { command: WHOLE });
-    const input = shellRequest(WHOLE, [COMMAND]);
-    const work = harness.evaluate(input);
-    await until(() => reading, "the stored call read");
+    const { host, harness, input, work, endRead } = await heldStoredCallRead();
     harness.event("ses_main");
     await work;
     expect(input).toMatchObject({ effect: "deny", message: CLOSED });
-    finishRead(contextMessages);
+    endRead();
     await Bun.sleep(5);
     host.clock.fire();
     await Bun.sleep(5);
@@ -428,34 +472,9 @@ describe("interrupts and changes while the stored call is read", () => {
   });
 
   test("a request whose resources change during the read gets no second try", async () => {
-    const host = new QuestionHost();
-    host.rules = RULES;
-    const contextMessages = storedContext({ command: WHOLE });
-    let reading = false;
-    let finishRead!: (value: unknown[]) => void;
-    const read = new Promise<unknown[]>((resolve) => {
-      finishRead = resolve;
-    });
-    const harness = host.attach(
-      await start(
-        host.options({
-          context: contextMessages,
-          sessionContext: () => {
-            if (host.asserted.length === 1) {
-              reading = true;
-              return read;
-            }
-            return Promise.resolve(contextMessages);
-          },
-        }),
-      ),
-    );
-    storedTool(harness, { command: WHOLE });
-    const input = shellRequest(WHOLE, [COMMAND]);
-    const work = harness.evaluate(input);
-    await until(() => reading, "the stored call read");
+    const { host, input, work, endRead } = await heldStoredCallRead();
     Reflect.set(input, "resources", ["printf safe"]);
-    finishRead(contextMessages);
+    endRead();
     await work;
     expect(host.asserted).toHaveLength(1);
     expect(input).toMatchObject({
