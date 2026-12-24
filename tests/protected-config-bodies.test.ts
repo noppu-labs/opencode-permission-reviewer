@@ -51,6 +51,19 @@ describe("text that no shell reads is not taken for a path", () => {
   ])("%s", (command) => expect(asks(command)).toBe(false));
 });
 
+test("text beside a pattern longer than a path is routed", () => {
+  const command = (length: number): string =>
+    after(`bun test ${"[".repeat(length)}`);
+  expect(asks(command(4096))).toBe(false);
+  expect(asks(command(4097))).toBe(true);
+});
+
+test("text beside a very long pattern is routed in a short time", () => {
+  const started = performance.now();
+  expect(asks(after(`bun test ${"[".repeat(40_000)}`))).toBe(true);
+  expect(performance.now() - started).toBeLessThan(2000);
+});
+
 describe("text that a shell may read is routed", () => {
   test.each([
     doc("bash"),

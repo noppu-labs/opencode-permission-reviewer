@@ -171,6 +171,21 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
     },
   );
 
+  test("beside a pattern longer than a path", () => {
+    const line = (length: number): string =>
+      `mytool ${"[".repeat(length)}; cp a $TMPDIR/opencode/b`;
+    expect(asks(line(4096))).toBe(false);
+    expect(asks(line(4097))).toBe(true);
+  });
+
+  test("beside a very long pattern, in a short time", () => {
+    const started = performance.now();
+    expect(asks(`mytool ${"[".repeat(40_000)}; cp a $TMPDIR/opencode/b`)).toBe(
+      true,
+    );
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
   test("in a quoted text that another program expands", () => {
     expect(asks("mytool 'cp a $TMPDIR/opencode/b'")).toBe(true);
   });

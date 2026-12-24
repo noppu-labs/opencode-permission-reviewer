@@ -42,10 +42,12 @@ describe("a quoted text with blanks is not read as one path", () => {
 });
 
 test("a long text is read up to a number of different words", () => {
-  const long = (word: (index: number) => string): string =>
-    `mytool "$s ${Array.from({ length: 2001 }, (_, index) => word(index)).join(" ")} $(mytool lib/x.ts)"`;
-  expect(asks(long(() => "y"))).toBe(false);
-  expect(asks(long(String))).toBe(true);
+  // Each word counts twice, alone and with the blank after it.
+  const long = (length: number, word: (index: number) => string): string =>
+    `mytool "$s ${Array.from({ length }, (_, index) => word(index)).join(" ")} $(mytool lib/x.ts)"`;
+  expect(asks(long(998, String))).toBe(false);
+  expect(asks(long(999, String))).toBe(true);
+  expect(asks(long(2001, () => "y"))).toBe(false);
 });
 
 describe("each piece of a quoted text is still read", () => {

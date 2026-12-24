@@ -12,6 +12,7 @@ import type {
   ShellSegment,
   ShellToken,
 } from "../../analysis/shell/shell-token.ts";
+import { tooLong } from "./protected-config-reach.ts";
 import { segmentsReach } from "./shell-pattern-segments.ts";
 
 /** A plain name whose ending says that the file holds no shell text. Formats
@@ -63,12 +64,14 @@ export function holdsName(text: string, files: readonly string[]): boolean {
   return files.some((file) => folded.includes(fold(shellBasename(file))));
 }
 
-/** Whether a word may name one of `files`, also by a pattern or variable. */
+/** Whether a word may name one of `files`, also by a pattern or variable. One
+ *  longer than a path is not compared. */
 export function mayName(
   word: ShellToken,
   files: readonly string[],
   isCommit = false,
 ): boolean {
+  if (tooLong(word.value, false)) return true;
   if (/[$`]/.test(word.value) && readWord(word)?.literal !== true) return true;
   let text = word.value.replace(/['"\\]/g, "");
   if (isCommit && COMMIT_TEXT.test(word.raw))
