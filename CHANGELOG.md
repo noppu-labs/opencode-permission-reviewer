@@ -32,9 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `protectedConfigEscalation` asks you about fewer harmless commands
   ([#294](https://github.com/noppu-labs/opencode-permission-reviewer/issues/294)):
   - The text of a here-document that no shell reads, such as a note or a Python script, is no longer
-    searched for path patterns and variables. The config's name in it still goes to you.
-  - `$TMPDIR` at the start of a path is read with the value of the OpenCode process when nothing
-    written in the line changes it or may hide a change. On V1 this may have no effect.
+    searched for path patterns and variables. The config's name in it still goes to you, and so
+    does the full path of a protected file in a script or source file.
+  - On V2, `$TMPDIR` at the start of a path is read with the value of the OpenCode process when
+    every command on the line is known to leave the variable as it is.
   - A whole shell command, or a quoted text with blanks, is no longer read as one path.
 
   What the rule cannot see, such as a path that a script puts together itself, is left to the

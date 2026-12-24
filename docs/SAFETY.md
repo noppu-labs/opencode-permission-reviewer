@@ -465,32 +465,47 @@ one path too. Joined to each base under which it stays within 4096 characters, o
 absolute and within that limit, it gets every check below. Every form of it, however long, is also
 resolved lexically, without following links, and matched by the target and pattern rules. A string
 too long to check as one path is not routed for its length; its path words are still checked one by
-one. This holds for every permission the rule covers.
+one. This holds for the path fields of a `bash` request too.
 
 A `bash` command is a line of several words, so only its path words are checked. A word that is a
-double-quoted text with blanks is not one path either: its pieces are checked, unless it still has
-the shape of a path, such as a `/` or a brace outside its substitutions or a `..` step anywhere.
+double-quoted text with blanks is not one path either: its pieces are checked. It is still read as
+one path when it has the shape of one, such as a `/` or a brace outside its substitutions or a `..`
+step anywhere, when it has a `#`, a `<<` or a bracket, when the end of a substitution in it is not
+clear, when it is longer than 4096 characters, and when a protected path has a blank itself.
 
 In a `bash` command, `$TMPDIR` or `${TMPDIR}` at the start of a path word is read with the value the
-OpenCode process has, when that value is a plain absolute path and nothing written in the line
-changes it or may hide a change: no other expansion, no pattern that may stand for the variable's
-name, and no here-document that may be run by a program the rule does not know. Otherwise the word
-is checked like any other word that starts with a variable. A value that a loaded file or the
-shell's own start-up files set is not seen. On V1 this may have no effect.
+OpenCode process has, when that value is a plain absolute path and every command on the line is
+known to leave the variable as it is. Known are common programs, such as `cat`, `cp`, `git`, `bun`
+or `python3`, a program named by its path, and `cd`, `echo`, `pwd` and `true`. Any other command,
+another expansion or use of the name, a here-string, and a here-document whose text is searched all
+mean that the value is not used. Then the word is checked like any other word that starts with a
+variable. A value that a loaded file or the shell's own start-up files set is not seen. V1 adds a
+pattern such as `cp *` for each command to its request, which is not part of the command, so the
+value is not used there.
 
 The text of a here-document that no shell reads is not searched for path patterns and variables.
-This applies when `cat` or `tee` writes it to a text or source file (such as `.md`, `.txt` or
-`.py`) or to standard output, or it is the program of `python3 -`, `node -` or `bun -`, its
-delimiter is quoted so nothing in it expands, its end is clear, and every other command on the
-line is known. The config's name anywhere in it still goes to you, and write targets are always
-checked. The text is searched when another command on the line is not known, when a script names
-another file written on the same line, and on Windows.
+This applies when all of these hold:
 
-Limits keep these two checks fast. The text of the here-documents is searched when they write more
-than 20 files, counting each time a file is written, or when the command has more than 200 parts. A
-word that has to be compared with a file's name or with the variable's name, and that is longer than
-4096 characters or has more than 16 `[`, counts as a match: the here-documents are searched, or
-`$TMPDIR` is read like any other variable.
+- `cat` or `tee` writes it to a text or source file (such as `.md`, `.txt` or `.py`) or to standard
+  output, or it is the program of `python`, `python3`, `node` or `bun`, with or without a `-`;
+- its delimiter is a word of letters, digits and `_`, written as `'WORD'`, `"WORD"` or `\WORD`;
+- its end is clear, and every other command on the line is known.
+
+The config's name anywhere in it still goes to you, and write targets are always checked. In a script
+or a source file, but not in a `.md` or `.txt` file or a text that is only printed, the full path of
+a target goes to you too, also when it starts with `~/`, `$HOME/` or `${HOME}/`. There a blank, a
+quote, a comma, a bracket or another sign of a programming language ends a path, and no pattern or
+other variable is expanded.
+
+The text is searched in full when it goes to another kind of file, such as JSON, YAML, TOML or a
+shell script, or to one whose name has a blank or a variable, when another command on the line is
+not known, when a script names another file written on the same line, and on Windows.
+
+Limits keep this fast. The text of the here-documents is searched in full when they write more than
+20 files, counting each time a file is written, or when the command has more than 200 parts. A word
+that has to be compared with a file's name, and that is longer than 4096 characters or has more than
+16 `[`, counts as a match, so the text is searched. A script with more than 2000 different full
+paths, or longer than 131072 characters, goes to you.
 
 The targets are the global config file, its directory, `~/.config/opencode`, and
 `$XDG_CONFIG_HOME/opencode` when that variable is an absolute path, each of these directories also
@@ -518,8 +533,8 @@ and `~/.local/share/opencode/permission-reviewer-isolated-v2`, and `AGENTS.md`, 
   where a write through it would land, and a `..` step in a link's own target is resolved the same
   way.
 
-These go to you without being checked in full. The text of a here-document that is left out, as
-described above, does not count:
+These go to you without being checked in full. The text of a here-document that is left out does not
+count, except as described above:
 
 - a string longer than 131072 characters;
 - a string with more than 2000 path words, or quoted texts that may lead to a protected path and
@@ -639,7 +654,8 @@ not show where a substitution ends, as with a subshell or a quoted `)` in it, na
 command count the same way. A `/` inside a substitution at the start of a word is not taken as part of
 the path around it, so `kill $(cat tmp/server.pid)` and `V=$(node -p "require('./package.json').version")`
 do not go to you. When a variable, a brace group or another substitution comes first in the word, as in
-`"$IMAGE:$(cat a/tag)"`, the `/` still counts.
+`"$IMAGE:$(cat a/tag)"`, the `/` still counts, unless the word is a double-quoted text with
+blanks.
 
 - A path that only a substitution yields is not recognized. The text of `echo x > $(cat a/p)` does not
   show which file is written, so the reviewer model decides.

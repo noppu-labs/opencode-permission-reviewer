@@ -160,10 +160,11 @@ edit is judged mainly by where the file is. Set `protectedConfigEscalation: fals
 to send these requests through the normal reviewer instead. Only its patterns, the command and its
 path fields are read, not diffs or file content. It matches the text, expands shell patterns in
 path words, and resolves symlinks on disk. It leaves out the text of a here-document that no shell
-reads, and reads `$TMPDIR` at the start of a path with the OpenCode process's value when nothing
-written in the line changes it or may hide a change (on V1 this may have no effect). A whole shell
-command, or a quoted text with blanks, is not read as one path. It has known false positives, such
-as `webpack.config` and `src/reviewer.js` in a command that may write, sends input too long or too
+reads, except for the config's name in it and, in a script or source file, the full path of a
+protected file. On V2 it reads `$TMPDIR` at the start of a path with the OpenCode process's value
+when every command on the line is known to leave the variable as it is. A whole shell command, or a
+quoted text with blanks, is not read as one path. It has known false positives, such as
+`webpack.config` and `src/reviewer.js` in a command that may write, sends input too long or too
 deeply nested to check in full to you, and leaves forms it cannot see to the reviewer model. See
 [Safety](SAFETY.md#protected-global-config).
 
