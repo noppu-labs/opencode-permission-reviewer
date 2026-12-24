@@ -116,6 +116,13 @@ describe("parseDecisionFromText ambiguity policy", () => {
       JSON.stringify(deny);
     expect(parseDecisionFromText(text)).toBeUndefined();
   });
+
+  test("one decision missing version followed by a deny still escalates", () => {
+    const missingVersion = { ...valid } as Record<string, unknown>;
+    delete missingVersion.version;
+    const text = `${JSON.stringify(missingVersion)}\n${JSON.stringify(deny)}`;
+    expect(parseDecisionFromText(text)).toBeUndefined();
+  });
 });
 
 describe("parseDecisionFromText", () => {
@@ -127,6 +134,24 @@ describe("parseDecisionFromText", () => {
     expect(
       parseDecisionFromText(`\`\`\`json\n${JSON.stringify(valid)}\n\`\`\``),
     ).toEqual(valid);
+  });
+
+  test("parses a decision without a version field as version 2", () => {
+    const missing = { ...valid } as Record<string, unknown>;
+    delete missing.version;
+    expect(parseDecisionFromText(JSON.stringify(missing))).toEqual(valid);
+    expect(
+      parseDecisionFromText(`\`\`\`json\n${JSON.stringify(missing)}\n\`\`\``),
+    ).toEqual(valid);
+  });
+
+  test("a wrong version still fails, and a missing version with another missing field fails", () => {
+    const wrong = { ...valid, version: 1 };
+    expect(parseDecisionFromText(JSON.stringify(wrong))).toBeUndefined();
+    const missingTwo = { ...valid } as Record<string, unknown>;
+    delete missingTwo.version;
+    delete missingTwo.outcome;
+    expect(parseDecisionFromText(JSON.stringify(missingTwo))).toBeUndefined();
   });
 
   test("returns undefined for valid JSON with a wrong schema version", () => {

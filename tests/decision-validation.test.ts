@@ -36,7 +36,6 @@ describe("decision parsing field checks", () => {
     ["a string", "allow"],
     ["a number", 1],
     ["an array", [decision("allow")]],
-    ["no version", without("version")],
     ["version 1", raw({ version: 1 })],
     ["version as a string", raw({ version: "2" })],
     ["no outcome", without("outcome")],
@@ -114,6 +113,10 @@ describe("decision parsing field checks", () => {
     });
   });
 
+  test("accepts a decision with the version field absent and normalizes it to 2", () => {
+    expect(parseDecision(without("version"))).toEqual(decision("allow"));
+  });
+
   test("an explicit undefined script_analysis is accepted and left out", () => {
     const parsed = parseDecision(raw({ script_analysis: undefined }));
     expect(parsed).toEqual(decision("allow"));
@@ -135,6 +138,20 @@ describe("decision parsing field checks", () => {
       "scope_alignment",
       "evidence_completeness",
     ]);
+    const missingVersion = without("version");
+    missingVersion.extra = "ignored";
+    const parsedMissingVersion = parseDecision(missingVersion);
+    expect(Object.keys(parsedMissingVersion ?? {})).toEqual([
+      "version",
+      "outcome",
+      "risk_level",
+      "user_authorization",
+      "rationale",
+      "confidence",
+      "scope_alignment",
+      "evidence_completeness",
+    ]);
+    expect(parsedMissingVersion).not.toHaveProperty("extra");
   });
 });
 

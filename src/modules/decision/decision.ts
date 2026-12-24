@@ -111,10 +111,11 @@ function hasValidAssessment(value: Record<string, unknown>): boolean {
 
 export function parseDecision(value: unknown): ReviewDecision | undefined {
   if (!isRecord(value)) return;
-  // The current schema is version 2. A model output that omits the version
-  // (or carries a different one) is rejected outright and routed to a human;
-  // it never silently degrades to a guessed decision.
-  if (value.version !== DECISION_SCHEMA_VERSION) return;
+  // The current schema is version 2. A missing version counts as version 2;
+  // a different version is rejected outright and routed to a human, never
+  // silently degraded to a guessed decision.
+  if (value.version !== undefined && value.version !== DECISION_SCHEMA_VERSION)
+    return;
   if (!hasValidVerdict(value)) return;
   const rationale = validRationale(value.rationale);
   if (rationale === undefined) return;

@@ -4,7 +4,6 @@ export const DECISION_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: [
-    "version",
     "outcome",
     "risk_level",
     "user_authorization",
@@ -17,7 +16,8 @@ export const DECISION_SCHEMA = {
     version: {
       type: "number",
       enum: [DECISION_SCHEMA_VERSION],
-      description: "Structured-decision schema version. Must be exactly 2.",
+      description:
+        "Structured-decision schema version. Optional; a missing version counts as 2, and any other value is rejected.",
     },
     outcome: {
       type: "string",
