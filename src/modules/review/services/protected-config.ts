@@ -23,7 +23,7 @@ import {
   protectedPathForms,
   reachTargets,
 } from "./protected-config-targets.ts";
-import { textReaches } from "./protected-config-text.ts";
+import { temporaryFolder, textReaches } from "./protected-config-text.ts";
 import { relativeWritesReach } from "./protected-config-writes.ts";
 import { joinContinuedLines } from "./shell-path-words.ts";
 
@@ -121,11 +121,12 @@ function textMatch(
   const bases = baseDirectories(request, directories);
   const command = request.permission === "bash";
   const shellText = shellTexts(request, parsed) ?? withJoinedLines(shell);
+  const folder = temporaryFolder(shellText, parsed);
   return shellText.some((text) =>
-    textReaches(text, bases, places.targets, command),
+    textReaches(text, bases, places.targets, command, folder),
   ) ||
     withJoinedLines(paths).some((text) =>
-      textReaches(text, bases, places.targets, false),
+      textReaches(text, bases, places.targets, false, folder),
     )
     ? "A path, pattern or variable in it could be one of those files."
     : undefined;
