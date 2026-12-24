@@ -13,6 +13,23 @@ export function extractStructured(response: Record<string, unknown>): unknown {
   return (info as Record<string, unknown>).structured;
 }
 
+/**
+ * Whether the reviewer returned more than one structured answer. The V1 host
+ * puts only the last one in `info.structured`, but keeps every call in `parts`.
+ */
+export function hasMultipleStructured(
+  response: Record<string, unknown>,
+): boolean {
+  const parts = response.parts;
+  if (!Array.isArray(parts)) return false;
+  const calls = parts.filter((part: unknown) => {
+    if (typeof part !== "object" || part === null) return false;
+    const record = part as Record<string, unknown>;
+    return record.type === "tool" && record.tool === "StructuredOutput";
+  });
+  return calls.length > 1;
+}
+
 /** Collect the plain-text output parts from a text-format reviewer response. */
 export function extractText(
   response: Record<string, unknown>,

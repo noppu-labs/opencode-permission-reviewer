@@ -283,6 +283,54 @@ test.each([
   expect(run.client.prompts).toHaveLength(1);
 });
 
+const structuredCall = (input: unknown): Record<string, unknown> => ({
+  type: "tool",
+  tool: "StructuredOutput",
+  state: { status: "completed", input },
+});
+
+/** Answer as V1 does: every call stays in `parts`, only the last one is in `info.structured`. */
+function answerWithCalls(
+  client: MockClient,
+  calls: unknown[],
+  ...extraParts: unknown[]
+): void {
+  client.promptImpl = async (): Promise<
+    ClientResponse<Record<string, unknown>>
+  > => ({
+    data: {
+      info: { structured: calls.at(-1) },
+      parts: [...calls.map(structuredCall), ...extraParts],
+    },
+  });
+}
+
+test.each([
+  ["an allow without a version", without("version")],
+  ["an allow with version 2", decision("allow")],
+])("a deny followed by %s in one step escalates", async (_label, last) => {
+  const run = harness();
+  answerWithCalls(run.client, [decision("deny"), last]);
+  const { result } = await run.review();
+  expect(result.kind).toBe("escalate");
+  expect(result.reason).toBe(
+    "Reviewer returned missing or invalid structured output.",
+  );
+  expect(run.client.prompts).toHaveLength(1);
+});
+
+test.each([
+  ["alone", []],
+  ["with a text part", [{ type: "text", text: "Done." }]],
+  ["with another tool's part", [{ type: "tool", tool: "invalid" }]],
+])("one structured call %s is used", async (_label, extraParts) => {
+  const run = harness();
+  answerWithCalls(run.client, [decision("allow")], ...extraParts);
+  const { result } = await run.review();
+  expect(result.kind).toBe("allow");
+  expect(run.client.prompts).toHaveLength(1);
+});
+
 test("a text decision without a version needs no retry", async () => {
   const run = harness({ outputFormat: "text" });
   run.client.nextText = JSON.stringify(without("version"));
