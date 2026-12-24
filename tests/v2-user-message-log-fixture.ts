@@ -15,7 +15,7 @@ type Scan = LogStorage["scan"];
 type Json = Awaited<ReturnType<LogStorage["scan"]>>["entries"][number]["value"];
 
 class MemoryStorage implements LogStorage {
-  readonly data = new Map<string, Json>();
+  readonly data: Map<string, Json> = new Map<string, Json>();
   /** The call that fails while this is set. */
   broken: StorageCall | undefined;
 
