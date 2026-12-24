@@ -6,11 +6,7 @@ import { parseCommand } from "../../analysis/capability/command-parser.ts";
 import { extractHeredocs } from "../../analysis/capability/heredoc/heredoc-extractor.ts";
 import { LEADING_WORD } from "../../analysis/reads/command-lines.ts";
 import { readOnlyCommand } from "../../analysis/reads/read-only-command.ts";
-import { normalizeShellRedirections } from "../../analysis/shell/shell-redirections.ts";
-import type {
-  ShellSegment,
-  ShellToken,
-} from "../../analysis/shell/shell-token.ts";
+import type { ShellSegment } from "../../analysis/shell/shell-token.ts";
 import { nameOnDisk, physicalPath } from "./protected-config-reach.ts";
 import { within } from "./shell-pattern-segments.ts";
 
@@ -40,16 +36,8 @@ const MOVES_FOLDERS = /\b(?:g?mv|ln|trash|move|rename\w*|os\.replace)\b/;
 const SHOWN_PROGRAM =
   /^(?:(?:python3?|node|bun)(?: -)? <<-?\w+ <HEREDOC:sha256:[a-f0-9]{12}>|(?:python3? -c|(?:node|bun) -e) (?:'[^']*'|"[^"$`\\]*"))$/;
 
-/** Whether the first word after the command `name` is an option, or may be one
- *  because a variable, a group or a pattern holds it. */
-function mayHaveOption(tokens: readonly ShellToken[], name: string): boolean {
-  const words = normalizeShellRedirections([...tokens]).tokens;
-  const first = words[words.findIndex(({ raw }) => raw === name) + 1];
-  return /^[-${`*?[]/.test(first?.raw.replace(/['"\\]/g, "") ?? "");
-}
-
 /** Whether `segment` neither moves the shell nor hides what it runs. `print` and
- *  `printf` can set a variable with an option. */
+ *  `printf` set a variable with an option that holds a `v`. */
 function leavesShell({ tokens }: ShellSegment): boolean {
   const name = tokens.find(({ raw }) => !ASSIGNMENT.test(raw))?.raw;
   if (name === undefined) return true;
@@ -58,7 +46,7 @@ function leavesShell({ tokens }: ShellSegment): boolean {
     !LEADING_WORD.has(name) &&
     !RUNS_MORE.has(name) &&
     !tokens.some(({ value }) => MOVES_FOLDERS.test(value)) &&
-    !(/^printf?$/.test(name) && mayHaveOption(tokens, name))
+    !(/^printf?$/.test(name) && tokens.some((t) => /^-\S*v/.test(t.value)))
   );
 }
 
