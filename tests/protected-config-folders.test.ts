@@ -59,6 +59,9 @@ const GROUPS: Record<string, Row[]> = {
     left("cd b/c/d/e; cd ../../../.. && mytool", { workdir: "a" }),
     left(`${DOWN} && cat "$(ls x)"; ${UP} && mytool`),
     left(`${DOWN}; ${UP} && X=1 mytool . "$(mytool a)"`),
+    left(`${DOWN}; ${UP} && printf '%s\\n' x && mytool`),
+    left(`${DOWN}; ${UP} && print v && print -r y && mytool -v`),
+    left(`${DOWN}; ${UP} && printf '%s\\n' "a -v b"`),
   ],
   "a step after a command that the text does not show is routed": [
     ...[
@@ -212,6 +215,13 @@ const GROUPS: Record<string, Row[]> = {
     "function { eval $X }",
     'printf -v "$Y" %s "$X"; mytool',
     'print -v "$Y" "$X"; mytool',
+    'print -r -v "$Y" "$X"; mytool',
+    'print -rv "$Y" "$X"; mytool',
+    'print -rv"$Y" "$X"; mytool',
+    'print -u 1 -v "$Y" "$X"; mytool',
+    'printf "-v" "$Y" %s "$X"; mytool',
+    'printf -"v" "$Y" %s "$X"; mytool',
+    'pr"int" -v "$Y" "$X"; mytool',
     "{mytool,x}",
     "'mytool'",
     "..",
