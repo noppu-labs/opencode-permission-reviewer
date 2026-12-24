@@ -6,7 +6,7 @@ import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import type { BrakeAsk } from "../../analysis/brake/brake-finding.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
 import { applyEscalationDisposition } from "../../decision/escalation.ts";
-import { mayGivePreflightDenial } from "../../evidence/ssh/ssh-evidence.ts";
+import { mayGivePreflightDenial } from "../../evidence/ssh/ssh-preflight.ts";
 import { boundedText } from "../../status/services/ui-status-extras.ts";
 
 const UNCHECKED_POLICY =

@@ -9,24 +9,19 @@ import type { EvidenceScope } from "../providers/provider.ts";
 import { sourceCommand } from "../providers/source-command.ts";
 import { sshCalls } from "./ssh-call.ts";
 import { type CallStdin, callStdin } from "./ssh-call-stdin.ts";
+import type { SshInvocation } from "./ssh-command-segments.ts";
 import {
-  findSshIndex,
-  parseSsh,
-  type SshInvocation,
-} from "./ssh-command-segments.ts";
+  earlierSegments,
+  pipelineProducer,
+  sshInvocation,
+} from "./ssh-preflight.ts";
 import { sshRecord } from "./ssh-record.ts";
 import {
   type RedirectedFile,
   type RedirectedPath,
   redirectedSection,
 } from "./ssh-redirected-files.ts";
-import {
-  deterministicDenial,
-  earlierSegments,
-  needsStdinFile,
-  pipelineProducer,
-  stdinEvidence,
-} from "./ssh-stdin-source.ts";
+import { deterministicDenial, stdinEvidence } from "./ssh-stdin-source.ts";
 
 export interface SshAuditSummary {
   destination: string;
@@ -119,29 +114,6 @@ export async function enrichSshEvidence(
       ? {}
       : { preflightDenial: preflightDenials.join(" ") }),
   };
-}
-
-/** Whether the ssh evidence of `request` could hold a preflight denial. Reads
- *  no file. A command that cannot be read counts as one that could. */
-export function mayGivePreflightDenial(request: PermissionRequest): boolean {
-  if (request.permission !== "bash") return false;
-  try {
-    const segments = startSegments(sourceCommand(request), {
-      directory: undefined,
-    });
-    return segments.some(
-      ({ tokens }, index) =>
-        sshInvocation(tokens) !== undefined && needsStdinFile(segments, index),
-    );
-  } catch {
-    return true;
-  }
-}
-
-function sshInvocation(tokens: string[]): SshInvocation | undefined {
-  const sshIndex = findSshIndex(tokens);
-  if (sshIndex < 0) return;
-  return parseSsh(tokens, sshIndex);
 }
 
 function remoteCommandDigest(parsed: SshInvocation): string | undefined {

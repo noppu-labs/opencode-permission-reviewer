@@ -456,5 +456,19 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/brake/brake-private-key.ts":
     "04ffa2eee4438bdae2cdec94b92cdb15d037e92a",
   "src/modules/review/services/deterministic-results.ts":
-    "eb3899b7704feb5a560e288cc679d6522e945858",
+    "67494d43e54f22dd26b1b461b820c3b3d3ccf614",
+  "src/modules/evidence/ssh/ssh-preflight.ts":
+    "752e96b13a0eb163fd8d1ff409033140dd657de9",
+  "src/modules/evidence/files/start-segments.ts":
+    "7ab05cdcac8d00df3153189c3955dd2e217bdfb5",
+  "src/modules/evidence/providers/source-command.ts":
+    "4187dd412c6942bcf420295c432a13d95fd26711",
+  "src/modules/evidence/ssh/ssh-command-segments.ts":
+    "e8d0fcb3087839b4d4074d52e66ae96972d5f061",
+  "src/modules/evidence/ssh/ssh-destination.ts":
+    "36452772e7d46c07d30a672071a7d88016dc2638",
+  "src/modules/evidence/ssh/ssh-login-user.ts":
+    "8933ce7fb9c2267a23f483dc97eb55ff35f7a524",
+  "src/modules/evidence/ssh/ssh-option-values.ts":
+    "9c914df8979e49fa688ea9fd932d16166e7b31ff",
 };
