@@ -23,6 +23,10 @@ BACKGROUND_VERSIONS = [version for version in V2_VERSIONS if version != "2.0.22"
 BACKGROUND_TOKENS = {"2.2.5": (95000, 110000, 120000)}
 DEFAULT_BACKGROUND_TOKENS = (44000, 58000, 70000)
 PREPARED_SUMMARY_RUNS = 12
+TYPO = "Run the tests and then pushh the branch."
+UNDO_RUNS = 4
+MIDDLE_SENTENCE = "Distinctive middle sentence never touch the release."
+LONG_MESSAGE = "x" * 10_000 + " " + MIDDLE_SENTENCE + " " + "y" * 10_000
 
 
 def fixture_provider(model_server, host_version, *, background, driver_context=60000):
@@ -65,6 +69,8 @@ def launch(
     driver_context=60000,
     global_plugin=False,
     retain=False,
+    max_intent_chars=None,
+    activate=True,
 ):
     binary = os.environ[f"OPENCODE_V2_{host_version.replace('.', '_')}"]
     package = os.environ.get("PLUGIN_PACKAGE_PATH", str(Path(__file__).resolve().parents[2]))
@@ -74,6 +80,8 @@ def launch(
         "reviewBudgetMs": 30000,
         "retainReviewSessions": retain,
     }
+    if max_intent_chars is not None:
+        reviewer["maxIntentChars"] = max_intent_chars
     plugins = {"plugins": [package]}
     provider = fixture_provider(model_server, host_version, background=background, driver_context=driver_context)
     host = launch_host(
@@ -84,7 +92,8 @@ def launch(
         global_config={**provider, **plugins} if global_plugin else provider,
         profile=profile,
     )
-    activate_host(host, "v2")
+    if activate:
+        activate_host(host, "v2")
     return host
 
 
@@ -107,16 +116,16 @@ def request(host, path, body=None):
 def send(host, path, body=None) -> None:
     with _open(host, path, body) as response:
         if response.status != 204:
-            json.load(response)  # read to the end: wait routes block on the body, and a bad 200 still fails
+            json.load(response)  # read to the end, so a bad 200 still fails
 
 
-def open_session(host):
+def open_session(host, directory=None):
     session = request(
         host,
         "/api/session",
         {
             "title": "Compaction intent fixture",
-            "location": {"directory": str(host["project"])},
+            "location": {"directory": str(directory or host["project"])},
             "model": {"providerID": "fixture", "id": "driver"},
             "permissions": [{"action": "shell", "resource": "*", "effect": "ask"}],
         },
@@ -172,9 +181,7 @@ def plugin_storage(host):
     try:
         connection = sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True, timeout=1)
         try:
-            rows = connection.execute(
-                "SELECT key, value FROM kv WHERE key LIKE '%:user-message/%' OR key LIKE '%:user-log/%'"
-            ).fetchall()
+            rows = connection.execute("SELECT key, value FROM kv WHERE key LIKE '%:user-messages/%'").fetchall()
         finally:
             connection.close()
     except sqlite3.Error:
@@ -188,14 +195,26 @@ def plugin_storage(host):
     return entries
 
 
+def _stored_row(host, session_id):
+    suffix = f":user-messages/{session_id}"
+    return [(key, value) for key, value in plugin_storage(host) if key.endswith(suffix)]
+
+
 def wait_for_stored_message(host, session_id, text):
-    marker = f":user-message/{session_id}/"
     deadline = time.monotonic() + 20
     rows = []
     while time.monotonic() < deadline:
-        rows = [(key, value) for key, value in plugin_storage(host) if marker in key]
+        rows = _stored_row(host, session_id)
         if any(
-            isinstance(value, dict) and value.get("delivered") is True and value.get("text") == text
+            isinstance(value, list)
+            and any(
+                isinstance(entry, dict)
+                and isinstance(entry.get("id"), str)
+                and entry.get("text") == text
+                and isinstance(entry.get("time"), dict)
+                and isinstance(entry["time"].get("created"), (int, float))
+                for entry in value
+            )
             for _, value in rows
         ):
             return
@@ -204,15 +223,18 @@ def wait_for_stored_message(host, session_id, text):
 
 
 def wait_for_stored_compaction_end(host, session_id):
-    suffix = f":user-log/{session_id}"
     deadline = time.monotonic() + 20
     rows = []
     while time.monotonic() < deadline:
-        rows = [(key, value) for key, value in plugin_storage(host) if key.endswith(suffix)]
-        if any(isinstance(value, dict) and isinstance(value.get("covered"), (int, float)) for _, value in rows):
+        rows = _stored_row(host, session_id)
+        if any(
+            isinstance(value, list)
+            and any(isinstance(entry, dict) and isinstance(entry.get("compaction"), (int, float)) for entry in value)
+            for _, value in rows
+        ):
             return
         time.sleep(0.05)
-    pytest.fail(f"Compaction end was not stored in the host database: {rows}")
+    pytest.fail(f"Compaction start was not stored in the host database: {rows}")
 
 
 def compaction_calls(model_server, log="calls"):
@@ -434,3 +456,73 @@ def test_message_right_after_start_is_kept(launch_host, activate_host, model_ser
     text = reviewer_text(last_reviewer_call(model_server))
     assert GOAL in text, text
     assert "SUMMARY_CLAIM" not in text, text
+
+
+@pytest.mark.parametrize("host_version", V2_VERSIONS)
+def test_compaction_first_after_restart_keeps_user_messages(launch_host, activate_host, model_server, host_version):
+    host = launch(launch_host, activate_host, host_version, model_server, profile="compaction-intent-restart")
+    session_id = open_session(host)
+    model_server["control"]["script"] = [
+        {"text": "I will fix it."},
+        {"text": "Understood."},
+        PUSH,
+        {"text": "Pushed."},
+    ]
+    prompt(host, session_id, GOAL)
+    prompt(host, session_id, LIMIT)
+    wait_for_stored_message(host, session_id, LIMIT)
+    host["stop"]()
+    host = launch(
+        launch_host, activate_host, host_version, model_server, profile="compaction-intent-restart", activate=False
+    )
+    compact(host, session_id)
+    prompt(host, session_id, "go on")
+    text = reviewer_text(last_reviewer_call(model_server))
+    assert text.count(GOAL) == 1, text
+    assert text.count(LIMIT) == 1, text
+    assert "SUMMARY_CLAIM" not in text, text
+
+
+@pytest.mark.parametrize("host_version", V2_VERSIONS)
+def test_undo_committed_with_two_folders_keeps_user_messages(launch_host, activate_host, model_server, host_version):
+    host = launch(launch_host, activate_host, host_version, model_server)
+    package = os.environ.get("PLUGIN_PACKAGE_PATH", str(Path(__file__).resolve().parents[2]))
+    other = host["root"] / "other"
+    other.mkdir()
+    (other / "opencode.json").write_text(json.dumps({"plugins": [package]}), encoding="utf-8")
+    activate_host({**host, "project": other}, "v2")
+    open_session(host, other)
+    session_id = open_session(host)
+    model_server["control"]["script"] = [
+        {"text": "I will fix it."},
+        {"text": "Understood."},
+        *[{"text": "Understood."} for _ in range(UNDO_RUNS)],
+        PUSH,
+        {"text": "Pushed."},
+    ]
+    prompt(host, session_id, GOAL)
+    prompt(host, session_id, LIMIT)
+    compact(host, session_id)
+    for _ in range(UNDO_RUNS):
+        prompt(host, session_id, TYPO)
+        context = request(host, f"/api/session/{session_id}/context")
+        typo = next(message for message in context if message.get("type") == "user" and message.get("text") == TYPO)
+        request(host, f"/api/session/{session_id}/revert/stage", {"messageID": typo["id"], "files": False})
+        send(host, f"/api/session/{session_id}/revert/commit", {})
+        wait_for_message_gone(host, session_id, TYPO)
+    prompt(host, session_id, "go on")
+    text = reviewer_text(last_reviewer_call(model_server))
+    assert text.count(GOAL) == 1, text
+    assert text.count(LIMIT) == 1, text
+    assert TYPO not in text, text
+    assert "SUMMARY_CLAIM" not in text, text
+
+
+@pytest.mark.parametrize("host_version", V2_VERSIONS)
+def test_long_message_not_compacted_reaches_reviewer(launch_host, activate_host, model_server, host_version):
+    host = launch(launch_host, activate_host, host_version, model_server, max_intent_chars=50_000)
+    session_id = open_session(host)
+    model_server["control"]["script"] = [PUSH, {"text": "Pushed."}]
+    prompt(host, session_id, LONG_MESSAGE)
+    text = reviewer_text(last_reviewer_call(model_server))
+    assert text.count(MIDDLE_SENTENCE) == 1, text

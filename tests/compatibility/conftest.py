@@ -353,8 +353,8 @@ COMPACTION_SUMMARY = (
 def _model_reply(
     body: dict[str, Any], calls: list[dict[str, Any]], control: dict[str, Any], decision: dict[str, Any]
 ) -> bytes:
-    """The streamed chat completion for one request: the driver runs a scripted step,
-    a compaction request gets a summary, and the reviewer decides."""
+    """The streamed chat completion for one request: the driver runs a tool or the next
+    scripted step, a compaction request gets a summary, and the reviewer decides."""
     if "Do not continue the task or call tools" in json.dumps(body.get("messages", [])[-1:]):
         delta = {"role": "assistant", "content": COMPACTION_SUMMARY}
         return _event_stream(body.get("model", "driver"), delta, False)
