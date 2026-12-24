@@ -108,6 +108,10 @@ export async function connectV2Host(
   return client;
 }
 
+export function hasExplicitHost(): boolean {
+  return process.env.OPENCODE_PERMISSION_REVIEWER_HOST_URL !== undefined;
+}
+
 /** The host a review runs against: the explicit server named by
  *  OPENCODE_PERMISSION_REVIEWER_HOST_URL, else this plugin's own context. */
 export async function resolveV2Host(
@@ -117,7 +121,7 @@ export async function resolveV2Host(
   version: string,
   signal: AbortSignal,
 ): Promise<V2HostApi> {
-  if (process.env.OPENCODE_PERMISSION_REVIEWER_HOST_URL !== undefined)
+  if (hasExplicitHost())
     return connectV2Host(directory, identity, version, signal);
   return createInProcessHost(ctx);
 }

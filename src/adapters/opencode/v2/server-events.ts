@@ -78,6 +78,7 @@ export async function registerToolHooks(state: ServerState): Promise<void> {
 }
 
 function observeHostEvent(state: ServerState, event: HostEvent): void {
+  state.userMessages?.observe(event);
   // The setup context is typed by the oldest supported host SDK while
   // reviewer events use the client library; the fields read here are
   // stable across the supported range.

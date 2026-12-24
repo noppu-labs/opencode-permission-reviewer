@@ -36,6 +36,7 @@ export interface ServerFixture {
   /** Resolves once the backend has started `count` reviews. */
   started: (count: number) => Promise<void>;
   registrationDisposals: () => number;
+  storedKeys: () => string[];
   endEvents: () => void;
   event: (sessionID: string, location?: string) => void;
   send: (event: unknown) => void;
@@ -53,6 +54,10 @@ export interface FixtureOptions {
   connectionError?: boolean;
   /** Makes the host's session context read fail. */
   contextError?: Error;
+  /** Replaces the messages of the session context. */
+  context?: unknown[];
+  /** Replaces the plugin's own location; the temporary directory still holds the audit log. */
+  location?: string;
   budget?: number;
   hostVersion?: string;
   config?: Partial<ReviewerConfig>;
@@ -80,8 +85,9 @@ function signal(): { promise: Promise<void>; resolve: () => void } {
 export async function fixture(
   options: FixtureOptions = {},
 ): Promise<ServerFixture> {
-  const directory = await mkdtemp(join(tmpdir(), "reviewer-server-contract-"));
-  const auditPath = join(directory, "audit.jsonl");
+  const temporary = await mkdtemp(join(tmpdir(), "reviewer-server-contract-"));
+  const directory = options.location ?? temporary;
+  const auditPath = join(temporary, "audit.jsonl");
   let evaluate!: (input: Input) => Promise<void>;
   let rpc!: ServerRpc;
   const events = hostEventStream();
@@ -89,6 +95,25 @@ export async function fixture(
   let reviews = 0;
   let registrationDisposals = 0;
   const toolHooks = new Map<string, (event: unknown) => void>();
+  const stored = new Map<string, unknown>();
+  const storage = {
+    get: async (key: string): Promise<unknown> => stored.get(key),
+    set: async (key: string, value: unknown): Promise<void> => {
+      stored.set(key, structuredClone(value));
+    },
+    remove: async (key: string): Promise<void> => {
+      stored.delete(key);
+    },
+  };
+  const context = async (): Promise<unknown[]> =>
+    options.context ?? [
+      {
+        type: "user",
+        id: "msg_user",
+        text: "Run printf safe",
+        time: { created: 2 },
+      },
+    ];
   const registration = (): { dispose: () => Promise<void> } => ({
     dispose: async (): Promise<void> => {
       registrationDisposals++;
@@ -125,7 +150,9 @@ export async function fixture(
         location: { directory },
         time: { created: 1 },
       }),
+      context,
     },
+    storage,
     event: { subscribe: events.subscribe },
   } as unknown as Parameters<typeof setupWithServices>[0];
   const client = {
@@ -133,14 +160,7 @@ export async function fixture(
       get: ctx.session.get,
       context: async () => {
         if (options.contextError) throw options.contextError;
-        return [
-          {
-            type: "user",
-            id: "msg_user",
-            text: "Run printf safe",
-            time: { created: 2 },
-          },
-        ];
+        return context();
       },
     },
   } as unknown as OpenCodeClient;
@@ -206,6 +226,7 @@ export async function fixture(
     started: (count: number): Promise<void> =>
       defined(starts[count - 1], "review start").promise,
     registrationDisposals: (): number => registrationDisposals,
+    storedKeys: (): string[] => [...stored.keys()],
     endEvents: events.end,
     event: (sessionID: string, location = directory): void =>
       events.push({
@@ -225,7 +246,7 @@ export async function fixture(
         .map((line) => JSON.parse(line) as Record<string, unknown>),
     cleanup: async (): Promise<void> => {
       await dispose();
-      await rm(directory, { recursive: true, force: true });
+      await rm(temporary, { recursive: true, force: true });
     },
   };
 }

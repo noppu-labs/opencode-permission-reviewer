@@ -143,6 +143,10 @@ def compact_history(host, generation, version, session_id):
     else:
         send(host, "v2", f"/api/session/{session_id}/compact", {})
         send(host, "v2", f"{wait_prefix(version)}/{session_id}/wait", {})
+        context = request(host, "v2", f"/api/session/{session_id}/context")
+        assert any(
+            message.get("type") == "compaction" and message.get("status") == "completed" for message in context
+        ), context
 
 
 def capture_evidence(source, generation, host, session_id):

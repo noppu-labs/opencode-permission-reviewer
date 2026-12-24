@@ -1,10 +1,7 @@
 import type { SessionInfo } from "@opencode/client";
 import type { MessageWithParts } from "../../../modules/context/models/message.ts";
-import type { V2HostApi } from "./host-api.ts";
+import type { ContextMessage } from "./host-api.ts";
 
-type ContextMessage = Awaited<
-  ReturnType<V2HostApi["session"]["context"]>
->[number];
 type UserMessage = Extract<ContextMessage, { type: "user" }>;
 type AssistantMessage = Extract<ContextMessage, { type: "assistant" }>;
 type AssistantPart = AssistantMessage["content"][number];
@@ -22,21 +19,28 @@ function omittedHistoryNotice(): MessageWithParts {
   };
 }
 
+export function isInherited(
+  session: SessionInfo,
+  message: Pick<UserMessage, "time">,
+): boolean {
+  return (
+    session.fork !== undefined && message.time.created < session.time.created
+  );
+}
+
 /** A user message, demoted to synthetic assistant text when a fork inherited it. */
 export function userMessage(
   session: SessionInfo,
   message: Pick<UserMessage, "id" | "text" | "time">,
 ): MessageWithParts {
-  const fork = session.fork;
-  const inherited =
-    fork !== undefined && message.time.created < session.time.created;
+  const inherited = isInherited(session, message);
   return {
     info: {
       id: message.id,
       role: inherited ? "assistant" : "user",
       time: message.time,
       ...(inherited
-        ? { originSessionID: fork.sessionID, synthetic: true }
+        ? { originSessionID: session.fork?.sessionID, synthetic: true }
         : {}),
     },
     parts: [

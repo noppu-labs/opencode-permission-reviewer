@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import { V2_REVIEWER_BASE } from "../../../kernel/reviewer-locations.ts";
 import { expandHome } from "../../../utils/expand-home.ts";
 import { ensurePrivateDirectory } from "../../../utils/private-directory.ts";
-import { removeAbandonedLocations } from "./abandoned-locations.ts";
+import {
+  REVIEWER_LOCATION_NAME,
+  removeAbandonedLocations,
+} from "./abandoned-locations.ts";
+import { canonical } from "./isolated-contexts.ts";
 
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
 type Activate = (ctx: Context) => Promise<() => Promise<void>>;
@@ -31,6 +35,19 @@ process.once("exit", () => {
     }
   }
 });
+
+/** Whether a plugin of any process made `directory` for its reviewer sessions.
+ *  It goes by the path: the plugin in the global config is also set up there,
+ *  as another module instance or in a later process. */
+export function isReviewerLocation(
+  directory: string,
+  base: string = DEFAULT_REVIEWER_BASE,
+): boolean {
+  return (
+    REVIEWER_LOCATION_NAME.test(basename(directory)) &&
+    canonical(dirname(directory)) === canonical(expandHome(base))
+  );
+}
 
 /** A host-loaded bootstrap registers only this backend's isolated hooks. */
 export async function createIsolatedLocation(

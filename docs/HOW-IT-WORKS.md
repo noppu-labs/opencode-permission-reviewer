@@ -168,6 +168,12 @@ Intent attribution uses a single origin rule:
   initial briefing and every later `task_id` follow-up are agent-authored, and they appear only as
   labeled delegation context.
 
+On OpenCode V2's default setup, the plugin keeps a redacted copy of the user's own messages of
+top-level sessions, so the reviewer still sees them after a compaction. Compaction summaries,
+synthetic messages and tool output never count as user intent.
+[Safety](SAFETY.md#evidence-and-intent) states what is stored, for how long, and when only later
+messages are shown.
+
 Recognized common credential formats are redacted from this evidence: `Bearer`, AWS, GitHub,
 OpenAI, Anthropic, Slack, Google, Stripe, and GitLab keys, JWTs, private keys, URL userinfo,
 cookies, and credential-bearing assignments. Redaction runs on each string before it is serialized

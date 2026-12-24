@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A call that was cut off before it held an answer is not counted if another answer follows it.
 - V2: after a rejected decision call, the reviewer is told which fields were missing or invalid, where
   they can be named. An unknown field is reported without its name.
+- On OpenCode V2's default setup, the reviewer again sees what you asked for before a compaction.
+  Since 3.2.0 it saw only the messages sent after it, which caused needless questions. The plugin
+  keeps a copy of your messages, with recognized credential formats redacted, in OpenCode's own
+  database. The copy is removed when you delete the session while the plugin is running. Sessions
+  compacted before this update are not repaired
+  ([#313](https://github.com/noppu-labs/opencode-permission-reviewer/issues/313)).
 
 ## [3.12.0] - 2026-12-24
 
