@@ -460,14 +460,31 @@ escaped blank kept in it, and cut at each `:`, as in a mount argument. A leading
 `$XDG_CONFIG_HOME` (with or without braces) or `file:` URL is expanded. A relative word is joined to
 each base directory: the session directory, the worktree, and the stated `workdir` from the
 metadata or the tool input (on V1, from the requesting tool call), a relative `workdir` taken from
-the session directory. The whole
-string is checked as one path too. Joined to each base under which it stays within 4096
-characters, and for a `bash` command within 64 `..` steps, or as it is when absolute and within
-those limits, it gets every check below, so any other path with more steps goes to you. Every form
-of it, however long, is also resolved lexically, without following links, and matched by the
-target and pattern rules. A string too long to check as one path is not routed for its length or
-for the `..` steps of a `bash` command; its path words are still checked one by one. This holds
-for every permission the rule covers, not only `bash`.
+the session directory. A string that is not a `bash` command, such as a path field, is checked as
+one path too. Joined to each base under which it stays within 4096 characters and within 64 `..`
+steps, or as it is when absolute and within those limits, it gets every check below, so a path with
+more steps goes to you. Every form of it, however long, is also resolved lexically, without
+following links, and matched by the target and pattern rules. A string too long to check as one path
+is not routed for its length; its path words are still checked one by one. This holds for every
+permission the rule covers.
+
+A `bash` command is a line of several words, so only its path words are checked. A word that is a
+double-quoted text with blanks is not one path either: its pieces are checked, unless what stands
+outside its substitutions still has the shape of a path, such as a `/`, a brace or a `..` step.
+
+In a `bash` command, `$TMPDIR` or `${TMPDIR}` at the start of a path word is read with the value the
+OpenCode process has, when that value is a plain absolute path and the rest of the line shows what
+it does: no other expansion, no pattern that may stand for the variable's name, and no
+here-document that may be run by a program the rule does not know. Otherwise the word is checked
+like any other word that starts with a variable. On V1 this may have no effect.
+
+The text of a here-document that no shell reads is not searched for path patterns and variables.
+This applies when `cat` or `tee` writes it to a text or source file (such as `.md`, `.txt` or
+`.py`) or to standard output, or it is the program of `python3 -`, `node -` or `bun -`, its
+delimiter is quoted so nothing in it expands, its end is clear, and every other command on the
+line is known. The config's name anywhere in it still goes to you, and write targets are always
+checked. The text is searched when another command on the line is not known, when a script names
+another file written on the same line, and on Windows.
 
 The targets are the global config file, its directory, `~/.config/opencode`, and
 `$XDG_CONFIG_HOME/opencode` when that variable is an absolute path, each of these directories also
@@ -498,7 +515,7 @@ and `~/.local/share/opencode/permission-reviewer-isolated-v2`, and `AGENTS.md`, 
 These go to you without being checked in full:
 
 - a string longer than 131072 characters;
-- a string with more than 2000 path words;
+- a string with more than 2000 path words, or a quoted text with more than 2000 different pieces;
 - a path word longer than 4096 characters, counting the base directory a relative word is joined
   to;
 - a path with more than 64 `..` steps (in a `bash` command, counted per word);
@@ -518,6 +535,14 @@ download without an output name is saved under the last segment of its URL. When
 directory is itself a link, its real path is tried as well, because `..` may go up either one. A
 request's `workdir` is tried as well as the session directory, so a session at an ancestor with a
 `workdir` below it can be routed more often than needed.
+
+When an `external_directory` request asks about a folder above the project only because OpenCode
+reads each `cd` from the folder the command starts in, the folder is not routed when the `cd` steps,
+followed one after the other, stay on disk inside the project. This needs every step to surely run,
+no symlink on the way, nothing else on the line that moves the shell, changes where a `cd` goes or
+hides what runs, and what runs between the steps to be a program written out in full or a command
+that only reads. In any other case, and on Windows, the folder is
+checked like any other path.
 
 Files named by `git restore`, `git checkout`, `git rm`, `git mv` and `patch` (its original file,
 `-o` and `-r`) are checked the same way, after `git -C` and `patch -d` are applied, but only from the
@@ -599,8 +624,9 @@ variable or substitution in the middle of a path that stands for several directo
 matched as one level, by its position), a leading variable set outside the command that stands for
 the whole config directory, followed by a name in it, a pattern that names a directory above the
 config directory, a pattern over the name of a symlink, glob forms that need a shell option other
-than `extglob`, and anything else the rule cannot see in the request. Those are left to the reviewer
-model, which reviews the request like any other.
+than `extglob`, a value that a script, a loaded file or a quoted text puts together itself, and
+anything else the rule cannot see in the request. Those are left to the reviewer model, which
+reviews the request like any other.
 
 #### Substitutions in a command
 
