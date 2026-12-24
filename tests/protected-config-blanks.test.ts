@@ -36,8 +36,16 @@ describe("a quoted text with blanks is not read as one path", () => {
     // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
     'mytool "$s ${A:-x} $(mytool lib/x.ts)"',
     'mytool "$s\n$(mytool lib/x.ts)\r\n\t$(mytool lib/y.ts)"',
-    "mytool \"$s $(mytool 'a b' lib/x.ts)\"",
+    'mytool "$s isn\'t in $(mytool lib/x.ts)"',
+    'mytool "$s, e.g. $(mytool lib/x.ts)" && mytool "$s, e.g. $(mytool lib/x.ts)"',
   ])("%s", (command) => expect(asks(command)).toBe(false));
+});
+
+test("a long text is read up to a number of different words", () => {
+  const long = (word: (index: number) => string): string =>
+    `mytool "$s ${Array.from({ length: 2001 }, (_, index) => word(index)).join(" ")} $(mytool lib/x.ts)"`;
+  expect(asks(long(() => "y"))).toBe(false);
+  expect(asks(long(String))).toBe(true);
 });
 
 describe("each piece of a quoted text is still read", () => {
@@ -52,7 +60,13 @@ describe("each piece of a quoted text is still read", () => {
     'cp a "${X:- }$(echo /opencode/my) agent.md"',
     // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
     "bash -c '$A \"${X:- }\"$(echo /opencode/b)'",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
+    "sh -c \"$A ''${X:- }$(echo /opencode/b)\"",
     'cp a "$(printf %s%s $X $(echo /opencode/my)) agent.md"',
+    'cp a "$(printf %s%s $X $(echo /opencode/my)),b c"',
+    'cp a "$(printf %s%s $X $(echo /opencode/my))=b c"',
+    "echo '`'; sh -c \"$A a=$X$(echo `echo /opencode/b`) c\"",
+    "echo '`'; sh -c \"$A a;$X$(echo `echo /opencode/b`) c\"",
     "echo '`'; cp a \"$X$(echo `echo /opencode/my`) agent.md\"",
   ])("%s", (command) => expect(asks(command)).toBe(true));
 });
@@ -67,6 +81,15 @@ describe("a text that may still be a path is read as one", () => {
       "a dot before the end of a group",
       'cp a "$X y$(echo /.)$(echo ./opencode/b)"',
     ],
+    [
+      "two dots with a blank after each",
+      'cp a "$X y$(echo /. )$(echo . )$(echo /$Y/b)"',
+    ],
+    ["dots after variables", 'cp a "$X y$(printf %s /$A. $A. /$Y/b)"'],
+    [
+      "a dot after a printed value",
+      'cp a "$X y$(printf %s. / $A)$(echo /$Y/b)"',
+    ],
     ["a slash outside", 'cp a "$X y/$Z"'],
     // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
     ["a slash after the quotes", 'cp a "${X} "/opencode/b'],
@@ -75,6 +98,8 @@ describe("a text that may still be a path is read as one", () => {
     ["a brace group, no slash", 'cp a $X{" ",}"$(echo /opencode/b)"'],
     ["a character class, no slash", 'cp a $X[" "a]"$(echo /opencode/b)"'],
     ["a modifier", 'cp a "$X:s, ,,$(echo /opencode/b)"'],
+    ["another modifier", 'cp a "$X:&:s, ,,$(echo /opencode/b)"'],
+    ["a subscript", 'cp a "$X[1, 9]$(echo /opencode/b)"'],
     ["a blank only inside", 'cp a "$(echo a b)/opencode/c"'],
     // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
     ["a blank only in a default", 'cp a "${X:-a b}/opencode/c"'],
@@ -103,6 +128,30 @@ describe("a text whose groups do not end where they seem to is read as one", () 
       'cp a "$X`echo \\` \\` >&2; echo /opencode/b`"',
     ],
     ["a comment", 'cp a "$X$(echo # ) $(\necho /opencode/b)"'],
+    [
+      "a comment in a case",
+      'cp a "$X$(case a in a) true # $(\nesac; echo /opencode/b)"',
+    ],
+    ["a quoted dollar", 'cp a "$X$(echo \\) "$"\\( >&2; echo /opencode/b)"'],
+    [
+      "quotes in a default",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
+      'cp a "$X$(echo \\) a"${Y%${Z}\'$(\'}" >&2; echo /opencode/b)}"',
+    ],
+    ["an escape in a string", 'cp a "$X"$\'\\0 \'"$(echo /opencode/b)"'],
+    [
+      "a word that is also quoted as a whole",
+      'cp a "$X$(echo \\) \\$\\( >&2; echo /opencode/b)"; echo "$X$(echo ) $( >&2; echo /opencode/b)"',
+    ],
+    [
+      "a here-document in a case",
+      "cp a \"$X$(case a in a) cat <<'E' >&2\n$(\nE\nesac; echo /opencode/b)\"",
+    ],
+    [
+      "quotes in a group in braces",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: shell text
+      "cp a \"$X${ echo } 'x${' >&2; echo /opencode/b; }\"",
+    ],
     ["a here-document", "cp a \"$X$(cat <<'E'\n) $(\nE\necho /opencode/b)\""],
   ])("%s: %s", (_, command) => expect(asks(command)).toBe(true));
 });
@@ -132,12 +181,12 @@ test("the path of a file tool is read as one", () => {
       ["/srv/project"],
     );
   expect(edit("$X y$(echo /opencode/b)")).toBe(true);
-  expect(edit("a '$X y$(echo /opencode/b)'")).toBe(true);
+  expect(edit('a "$X y$(echo /opencode/b)"')).toBe(true);
   expect(edit(join(GLOBAL, "../my agent.md"))).toBe(true);
   expect(edit("/srv/project/my file.md")).toBe(false);
 });
 
-describe("a protected path with a blank", () => {
+describe("a protected path with a blank or a sign that ends a word", () => {
   let root: string;
 
   beforeEach(() => {
@@ -150,11 +199,13 @@ describe("a protected path with a blank", () => {
 
   test.each([
     ["my home", true],
+    ["my=home", true],
     ["home", false],
   ])("in the folder %s", (name, expected) => {
     const folder = join(root, name, "conf");
     mkdirSync(folder, { recursive: true });
-    const command = 'cp a "$X home$(echo /conf/b)"';
+    const command =
+      'cp a "$X home$(echo /conf/b) c" "$X=home$(echo /conf/b) c"';
     expect(asks(command, join(folder, "guard.jsonc"))).toBe(expected);
   });
 });
