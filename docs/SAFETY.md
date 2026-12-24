@@ -703,23 +703,27 @@ explicit requests supersede conflicting older ones:
 
 - On V2 in the default setup, messages the session still holds since its newest compaction come
   from the session itself.
-  - For messages from before it, the plugin keeps a copy of the user's own messages of top-level
-    sessions in OpenCode's plugin storage: at most the newest 50 per session, recognized
-    credential formats redacted before storage, at most 16,000 characters each.
-  - Messages covered by a staged undo do not count. They count again when the undo is taken back.
+  - So that earlier ones survive a compaction, the plugin copies each of the user's own messages of
+    top-level sessions to OpenCode's plugin storage when it is delivered: at most the newest 50 per
+    session, recognized credential formats redacted before storage, at most 16,000 characters each.
+  - Text of slash commands and MCP prompts that the user runs counts as the user's message and is
+    kept as well.
+  - Messages covered by a staged undo do not count. They count again when the undo is taken back. If
+    the plugin does not know the message an undo starts at, no user message counts until the undo is
+    committed or taken back.
   - The copy is removed when the session is deleted while the plugin is running; otherwise it
-    stays. Undone messages leave it once OpenCode commits the undo, normally with the next
-    message.
+    stays. While the plugin is running, undone messages leave it once OpenCode commits the undo,
+    normally with the next message. Otherwise they leave when the plugin next reads the session.
   - With `OPENCODE_PERMISSION_REVIEWER_HOST_URL` set, the plugin makes no new copies, leaves
     earlier ones in place, and V2 reads literal user messages from the persisted message API
     instead.
   - Compaction summaries, synthetic messages and tool output never count as user intent.
-  - If the plugin did not see a compaction start, only the messages after it are shown. Sessions
-    compacted before this update are not repaired.
+  - If the plugin did not see a compaction start, only the messages after it are shown.
   - Limit: a session used in two OpenCode processes at the same time may miss a message or an undo
     of the other process, so an approval can be shown without its later withdrawal.
-  - Limit: a review at the moment OpenCode swaps in a summary it prepared in the background may
-    miss the messages from before it.
+  - Limit: when OpenCode swaps in a summary it prepared in the background, a review at that moment,
+    or an undo, a plugin reload or a failed write just before it, can drop the messages from before
+    it for good.
 - V1 scans bounded recent-history windows of up to 2,000 messages.
 - Both keep the configured intent count and character budget.
 
