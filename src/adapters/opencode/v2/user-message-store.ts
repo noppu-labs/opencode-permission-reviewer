@@ -95,7 +95,7 @@ export class UserMessageStore {
     await inOrder(stored, ({ key }) => this.storage.remove(key));
   }
 
-  /** The time up to which every compaction of the session was observed. */
+  /** The start of the last compaction before which no message is missing. */
   async covered(sessionID: string): Promise<number> {
     const value = await this.storage.get(stateKey(sessionID));
     return isRecord(value) && typeof value.covered === "number"

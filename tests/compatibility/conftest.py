@@ -288,6 +288,7 @@ def _redacted_log(log: IO[str]) -> str:
 @pytest.fixture
 def model_server():
     calls = []
+    answered = []
     control = {"delay": 0}
     decision = {
         "version": 2,
@@ -316,6 +317,7 @@ def model_server():
                 self.send_header("Content-Length", str(len(encoded)))
                 self.end_headers()
                 self.wfile.write(encoded)
+                answered.append(body)
             except (BrokenPipeError, ConnectionResetError):
                 # Cancellation deliberately closes an in-flight model transport.
                 pass
@@ -323,7 +325,13 @@ def model_server():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    yield {"url": f"http://127.0.0.1:{server.server_port}/v1", "calls": calls, "decision": decision, "control": control}
+    yield {
+        "url": f"http://127.0.0.1:{server.server_port}/v1",
+        "calls": calls,
+        "answered": answered,
+        "decision": decision,
+        "control": control,
+    }
     server.shutdown()
     server.server_close()
     thread.join(timeout=5)

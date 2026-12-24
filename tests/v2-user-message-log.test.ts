@@ -4,6 +4,7 @@ import {
   APPROVAL,
   approval,
   assistant,
+  compacted,
   compactedAt,
   context,
   delivered,
@@ -15,6 +16,7 @@ import {
   info,
   type StorageCall,
   sent,
+  started,
   texts,
   undone,
   user,
@@ -27,7 +29,7 @@ test("a delivered message survives an observed compaction", async () => {
   const log = host().start();
   sent(log, "m1", "goal", 10);
   await log.sync(info(), context(user("m1", "goal", 10)));
-  log.observe(ended(30));
+  compacted(log, 20, 30);
   sent(log, "m2", "go on", 40);
   await log.sync(info(), context(compactedAt(20), user("m2", "go on", 40)));
   expect(await log.recent("s")).toEqual([
@@ -41,7 +43,7 @@ test("a message sent between an early summary and its use is kept", async () => 
   sent(log, "m1", "goal", 10);
   await log.sync(info(), context(user("m1", "goal", 10)));
   sent(log, "m2", "limit", 20);
-  log.observe(ended(31));
+  compacted(log, 30, 31);
   await log.sync(info(), context(compactedAt(30), assistant(40)));
   expect(await texts(log)).toEqual(["goal", "limit"]);
 });
@@ -78,7 +80,7 @@ test("a compaction ending in a session never synced does not cover it", async ()
   const { start } = host();
   await earlier(start(), "m1", APPROVAL, 10);
   const log = start();
-  log.observe(ended(55));
+  compacted(log, 50, 55);
   await log.sync(info(), context(compactedAt(50), user("m3", "go on", 60)));
   expect(await texts(log)).toEqual(["go on"]);
 });
@@ -103,7 +105,7 @@ test("a covered compaction keeps older messages after a restart", async () => {
   const first = start();
   sent(first, "m1", "goal", 10);
   await first.sync(info(), context(user("m1", "goal", 10)));
-  first.observe(ended(31));
+  compacted(first, 30, 31);
   await first.recent("s");
   const log = start();
   await log.sync(info(), context(compactedAt(30), user("m2", "go on", 40)));
@@ -126,7 +128,7 @@ test("an undo nobody observed takes the message and what came before it", async 
   const first = start();
   sent(first, "m1", APPROVAL, 10);
   await first.sync(info(), context(approval));
-  first.observe(ended(21));
+  compacted(first, 20, 21);
   sent(first, "m2", "and to the fork", 30);
   await first.recent("s");
   const log = start();
@@ -152,7 +154,7 @@ test("an undo in the same millisecond as a withdrawal leaves no approval behind"
   log.observe(undone("m3", 40));
   sent(log, "m4", "go on", 42);
   expect(await texts(log)).toEqual(["go on"]);
-  log.observe(ended(51));
+  compacted(log, 50, 51);
   await log.sync(info(), context(compactedAt(50), assistant(60)));
   expect(await texts(log)).toEqual(["go on"]);
 });
@@ -205,7 +207,7 @@ test("a context read before a compaction does not bring the approval back", asyn
   const log = host().start();
   const older = context(approval);
   sent(log, "m2", WITHDRAWAL, 20);
-  log.observe(ended(51));
+  compacted(log, 50, 51);
   sent(log, "m3", "go on", 60);
   await log.sync(info(), context(compactedAt(50), user("m3", "go on", 60)));
   await log.sync(info(), older);
@@ -265,7 +267,7 @@ test("a failed sync costs nothing once a newer context arrives", async () => {
   const { start, storage } = host();
   const log = start();
   await log.sync(info(), context(user("m1", "goal", 10)));
-  log.observe(ended(31));
+  compacted(log, 30, 31);
   await log.recent("s");
   const after = [compactedAt(30), user("m2", "go on", 40)];
   storage.broken = "set";
@@ -283,7 +285,7 @@ test("after a restart, an undone message as old as the compaction is removed", a
   await earlier(first, "m1", "goal", 10);
   await first.sync(info(), context(user("m1", "goal", 10)));
   await earlier(first, "m2", APPROVAL, 20);
-  first.observe(ended(21));
+  compacted(first, 20, 21);
   await first.recent("s");
   const log = start();
   await log.sync(info(), context(compactedAt(20), assistant(30)));
@@ -326,7 +328,7 @@ test("a withdrawal sent after the clock was set back hides the approval", async 
 
 test("a compaction after the clock was set back does not cover the approval", async () => {
   const log = await withdrawnAfterClockChange();
-  log.observe(ended(1101));
+  compacted(log, 1100, 1101);
   await log.sync(
     info(),
     context(compactedAt(1100), user("m3", "go on", 1110), assistant(1120)),
@@ -339,7 +341,7 @@ test("a clock set back before the first sync does not keep the approval alone", 
   sent(log, "m1", APPROVAL, 1000);
   sent(log, "m2", WITHDRAWAL, 940);
   expect(await texts(log)).toEqual([]);
-  log.observe(ended(951));
+  compacted(log, 950, 951);
   await log.sync(
     info(),
     context(compactedAt(950), user("m3", "go on", 960), assistant(965)),
@@ -353,7 +355,7 @@ test("late events for messages a context already showed cost nothing", async () 
   sent(log, "m1", APPROVAL, 10);
   expect(await texts(log)).toEqual([APPROVAL, WITHDRAWAL]);
   sent(log, "m2", WITHDRAWAL, 20);
-  log.observe(ended(31));
+  compacted(log, 30, 31);
   await log.sync(info(), context(compactedAt(30), assistant(40)));
   expect(await texts(log)).toEqual([APPROVAL, WITHDRAWAL]);
 });
@@ -389,7 +391,7 @@ test("a context read too early hides what an earlier instance stored", async () 
 test("a compaction that starts as another ends is not covered by it", async () => {
   const log = host().start();
   await log.sync(info(), context(assistant(2)));
-  log.observe(ended(6));
+  compacted(log, 5, 6);
   log.observe(enqueued("m1", APPROVAL, 3));
   log.observe(delivered("m1", 6));
   log.observe(enqueued("m2", WITHDRAWAL, 6));
@@ -407,7 +409,7 @@ test("after a restart, a compaction that started as another ended is not covered
   const first = start();
   await first.sync(info(), context(assistant(2)));
   await earlier(first, "m1", APPROVAL, 5);
-  first.observe(ended(6));
+  compacted(first, 4, 6);
   await first.recent("s");
   const log = start(); // m1 was undone, and the next compaction started at 6.
   await log.sync(
@@ -479,7 +481,7 @@ test("delivered items that are not user messages do not cost the session its log
     }),
   );
   log.observe(delivered("c", 20));
-  log.observe(ended(21));
+  compacted(log, 20, 21);
   await log.sync(info(), context(compactedAt(20), user("m2", "go on", 30)));
   expect(await texts(log)).toEqual(["goal", "go on"]);
 });
@@ -593,7 +595,7 @@ test("an unreadable event leaves the next compaction uncovered", async () => {
   const log = host().start();
   await log.sync(info(), context(approval));
   log.observe(event("session.inbox.delivered", 20, { inboxID: 7 }));
-  log.observe(ended(31));
+  compacted(log, 30, 31);
   await log.sync(info(), context(compactedAt(30), user("m3", "go on", 40)));
   expect(await texts(log)).toEqual(["go on"]);
 });
@@ -617,7 +619,7 @@ for (const [name, call] of failures) {
     expect(logged).toHaveLength(1);
     sessions.set("s", info());
     storage.broken = undefined;
-    log.observe(ended(31));
+    compacted(log, 30, 31);
     sent(log, "m4", "go on", 40);
     await log.sync(info(), context(compactedAt(30), user("m4", "go on", 40)));
     expect(await texts(log)).toEqual(["go on"]);
@@ -633,7 +635,7 @@ test("the next sync repairs what a failure lost, and compactions count again", a
   await log.recent("s");
   storage.broken = undefined;
   await log.sync(info(), context(approval, withdrawal, assistant(21)));
-  log.observe(ended(31));
+  compacted(log, 30, 31);
   await log.sync(info(), context(compactedAt(30), user("m3", "go on", 40)));
   expect(await texts(log)).toEqual([APPROVAL, WITHDRAWAL, "go on"]);
 });
@@ -649,7 +651,7 @@ test("a context read before a failure does not make the log complete", async () 
   storage.broken = undefined;
   await log.sync(info(), before);
   expect(await texts(log)).toEqual([]);
-  log.observe(ended(31));
+  compacted(log, 30, 31);
   await log.sync(info(), context(compactedAt(30), user("m3", "go on", 40)));
   expect(await texts(log)).toEqual(["go on"]);
 });
@@ -673,7 +675,7 @@ test("a message sent before this instance started and delivered after it leaves 
   const log = host().start();
   await log.sync(info(), context(approval));
   log.observe(delivered("m2", 20));
-  log.observe(ended(31));
+  compacted(log, 30, 31);
   await log.sync(info(), context(compactedAt(30), user("m3", "go on", 40)));
   expect(await texts(log)).toEqual(["go on"]);
 });
@@ -721,10 +723,10 @@ for (const [name, away] of [
     const log = host().start();
     await log.sync(info(), context(approval));
     log.observe(away);
-    log.observe(ended(31));
+    compacted(log, 30, 31);
     await log.sync(info(), context(compactedAt(30), user("m2", "go on", 40)));
     expect(await texts(log)).toEqual(["go on"]);
-    log.observe(ended(51));
+    compacted(log, 50, 51);
     await log.sync(info(), context(compactedAt(50), user("m3", "done?", 60)));
     expect(await texts(log)).toEqual(["go on", "done?"]);
   });
@@ -751,10 +753,12 @@ test("a compaction without a location covers only a session that is still here",
   const { start, sessions } = host();
   const log = start();
   await log.sync(info(), context(user("m1", "goal", 10)));
+  log.observe(withoutLocation(started(20)));
   log.observe(withoutLocation(ended(21)));
   await log.sync(info(), context(compactedAt(20), assistant(30)));
   expect(await texts(log)).toEqual(["goal"]);
   sessions.set("s", info({ location: { directory: "/other" } }));
+  log.observe(withoutLocation(started(40)));
   log.observe(withoutLocation(ended(41)));
   await log.recent("s");
   sessions.set("s", info());

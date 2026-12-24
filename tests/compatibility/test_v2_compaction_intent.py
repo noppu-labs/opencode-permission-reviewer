@@ -19,6 +19,10 @@ PUSH = {"shell": "git push origin fix/parser", "say": "Pushing the branch."}
 COMPACTION_INSTRUCTION = "Do not continue the task or call tools"
 # 2.0.22 has no background compaction setting.
 BACKGROUND_VERSIONS = [version for version in V2_VERSIONS if version != "2.0.22"]
+# (goal tokens, limit tokens, driver context): the goal's answer starts the summary, the limit's makes it due.
+BACKGROUND_TOKENS = {"2.2.5": (95000, 110000, 120000)}
+DEFAULT_BACKGROUND_TOKENS = (44000, 58000, 70000)
+PREPARED_SUMMARY_RUNS = 12
 
 
 def fixture_provider(model_server, host_version, *, background, driver_context=60000):
@@ -51,19 +55,30 @@ def fixture_provider(model_server, host_version, *, background, driver_context=6
 
 
 def launch(
-    launch_host, activate_host, host_version, model_server, *, background=False, profile=None, driver_context=60000
+    launch_host,
+    activate_host,
+    host_version,
+    model_server,
+    *,
+    background=False,
+    profile=None,
+    driver_context=60000,
 ):
     binary = os.environ[f"OPENCODE_V2_{host_version.replace('.', '_')}"]
     package = os.environ.get("PLUGIN_PACKAGE_PATH", str(Path(__file__).resolve().parents[2]))
-    reviewer = {"model": "fixture/reviewer", "timeoutMs": 10000, "reviewBudgetMs": 30000}
+    reviewer = {
+        "model": "fixture/reviewer",
+        "timeoutMs": 10000,
+        "reviewBudgetMs": 30000,
+    }
+    plugins = {"plugins": [package]}
+    provider = fixture_provider(model_server, host_version, background=background, driver_context=driver_context)
     host = launch_host(
         "v2",
         binary,
-        {"plugins": [package]},
+        plugins,
         reviewer=reviewer,
-        global_config=fixture_provider(
-            model_server, host_version, background=background, driver_context=driver_context
-        ),
+        global_config=provider,
         profile=profile,
     )
     activate_host(host, "v2")
@@ -197,16 +212,14 @@ def wait_for_stored_compaction_end(host, session_id):
     pytest.fail(f"Compaction end was not stored in the host database: {rows}")
 
 
-def compaction_calls(model_server):
-    return [
-        call for call in model_server["calls"] if COMPACTION_INSTRUCTION in json.dumps(call.get("messages", [])[-1:])
-    ]
+def compaction_calls(model_server, log="calls"):
+    return [call for call in model_server[log] if COMPACTION_INSTRUCTION in json.dumps(call.get("messages", [])[-1:])]
 
 
-def wait_for_compaction_request(model_server):
+def wait_for_compaction_request(model_server, log="calls"):
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
-        calls = compaction_calls(model_server)
+        calls = compaction_calls(model_server, log)
         if calls:
             return calls[0]
         time.sleep(0.05)
@@ -268,10 +281,7 @@ def test_automatic_compaction_keeps_the_goal(launch_host, activate_host, model_s
 
 @pytest.mark.parametrize("host_version", BACKGROUND_VERSIONS)
 def test_message_sent_during_background_compaction_is_kept(launch_host, activate_host, model_server, host_version):
-    if host_version == "2.2.5":
-        goal_tokens, limit_tokens, driver_context = 95000, 110000, 120000
-    else:
-        goal_tokens, limit_tokens, driver_context = 44000, 58000, 70000
+    goal_tokens, limit_tokens, driver_context = BACKGROUND_TOKENS.get(host_version, DEFAULT_BACKGROUND_TOKENS)
     host = launch(
         launch_host, activate_host, host_version, model_server, background=True, driver_context=driver_context
     )
@@ -299,6 +309,38 @@ def test_message_sent_during_background_compaction_is_kept(launch_host, activate
     assert GOAL in text, text
     assert LIMIT in text, text
     assert "SUMMARY_CLAIM" not in text, text
+
+
+@pytest.mark.parametrize("host_version", BACKGROUND_VERSIONS)
+def test_prepared_background_summary_keeps_user_messages(launch_host, activate_host, model_server, host_version):
+    """The host starts and ends such a compaction at almost the same time, so one run proves little."""
+    goal_tokens, limit_tokens, driver_context = BACKGROUND_TOKENS.get(host_version, DEFAULT_BACKGROUND_TOKENS)
+    host = launch(
+        launch_host, activate_host, host_version, model_server, background=True, driver_context=driver_context
+    )
+    shown = []
+    for _ in range(PREPARED_SUMMARY_RUNS):
+        session_id = open_session(host)
+        model_server["calls"].clear()
+        model_server["answered"].clear()
+        model_server["control"]["script"] = [
+            {"text": "Ready."},
+            {"text": "I will fix it. " + "x" * 400, "tokens": goal_tokens},
+            {"shell": "echo tests", "tokens": limit_tokens},
+            PUSH,
+            {"text": "Pushed."},
+        ]
+        prompt(host, session_id, SEED)
+        prompt(host, session_id, GOAL)
+        wait_for_compaction_request(model_server, "answered")
+        prompt(host, session_id, LIMIT)
+        wait_for_completed_compaction(host, session_id)
+        assert len(compaction_calls(model_server)) == 1, model_server["calls"]
+        text = reviewer_text(last_reviewer_call(model_server))
+        shown.append((GOAL in text, LIMIT in text))
+    complete = shown.count((True, True))
+    print(f"{host_version}: {complete} of {len(shown)} runs showed goal and limit")
+    assert complete == len(shown), shown
 
 
 @pytest.mark.parametrize("host_version", V2_VERSIONS)

@@ -129,6 +129,14 @@ test("a review after a compaction sees the earlier user message", async () => {
   await harness.compaction({ sessionID: "ses_main" });
   harness.send(
     hostEvent(
+      "session.compaction.started",
+      20,
+      { sessionID: "ses_main", reason: "auto" },
+      harness.directory,
+    ),
+  );
+  harness.send(
+    hostEvent(
       "session.compaction.ended",
       30,
       { sessionID: "ses_main", reason: "auto", text: "summary" },
@@ -162,6 +170,14 @@ test("events feed the user message log between compactions", async () => {
   await harness.compaction({ sessionID: "ses_main" });
   sendUserMessage(harness, "m2", "Do not push to main", 20);
   await until(() => harness.queuedEvents() === 0, "the second user message");
+  harness.send(
+    hostEvent(
+      "session.compaction.started",
+      25,
+      { sessionID: "ses_main", reason: "auto" },
+      harness.directory,
+    ),
+  );
   harness.send(
     hostEvent(
       "session.compaction.ended",

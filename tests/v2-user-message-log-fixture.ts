@@ -128,6 +128,10 @@ export const delivered = (
   event("session.inbox.delivered", created, { inboxID: id });
 export const ended = (created: number): Record<string, unknown> =>
   event("session.compaction.ended", created, { reason: "auto", text: "sum" });
+export const started = (created: number): Record<string, unknown> =>
+  event("session.compaction.started", created, { reason: "auto" });
+export const failed = (created: number): Record<string, unknown> =>
+  event("session.compaction.failed", created, { reason: "auto", error: {} });
 export const undone = (to: string, created: number): Record<string, unknown> =>
   event("session.revert.committed", created, { to });
 
@@ -139,6 +143,16 @@ export function sent(
 ): void {
   log.observe(enqueued(id, text, created));
   log.observe(delivered(id, created));
+}
+
+/** A compaction the instance observes from its start to its end. */
+export function compacted(
+  log: UserMessageLog,
+  start: number,
+  end: number,
+): void {
+  log.observe(started(start));
+  log.observe(ended(end));
 }
 
 /** A message an instance that is gone by now recorded. */

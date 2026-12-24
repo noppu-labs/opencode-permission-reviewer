@@ -24,13 +24,18 @@ export type RevertCommitted = Envelope & {
   to: string;
 };
 
-export type CompactionEnded = Envelope & { type: "session.compaction.ended" };
+export type CompactionEvent = Envelope & {
+  type:
+    | "session.compaction.started"
+    | "session.compaction.ended"
+    | "session.compaction.failed";
+};
 
 export type SessionLogEvent =
   | InboxEnqueued
   | InboxSettled
   | RevertCommitted
-  | CompactionEnded
+  | CompactionEvent
   | (Envelope & { type: "session.deleted" })
   /** The session is, or was, in another directory. */
   | (Envelope & { type: "away" })
@@ -72,7 +77,9 @@ function typed(
       return typeof data.to === "string"
         ? { ...envelope, type, to: data.to }
         : { ...envelope, type: "unreadable" };
+    case "session.compaction.started":
     case "session.compaction.ended":
+    case "session.compaction.failed":
     case "session.deleted":
       return { ...envelope, type };
     // The host stops sending a session's events here once it has moved away.

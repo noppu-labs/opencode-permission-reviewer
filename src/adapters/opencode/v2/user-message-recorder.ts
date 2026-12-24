@@ -1,7 +1,7 @@
 import type { SessionInfo } from "@opencode/client";
 import { storedText } from "./user-message-catch-up.ts";
 import type {
-  CompactionEnded,
+  CompactionEvent,
   InboxEnqueued,
   InboxSettled,
   RevertCommitted,
@@ -76,6 +76,12 @@ export class UserMessageRecorder {
         return this.cancelled(watch, event);
       case "session.revert.committed":
         return this.reverted(watch, event);
+      case "session.compaction.started":
+        watch.compacting = event.created;
+        return;
+      case "session.compaction.failed":
+        watch.compacting = undefined;
+        return;
       case "session.compaction.ended":
         return this.compacted(watch, event);
       case "unreadable":
@@ -167,14 +173,16 @@ export class UserMessageRecorder {
 
   private async compacted(
     watch: SessionWatch,
-    event: CompactionEnded,
+    event: CompactionEvent,
   ): Promise<void> {
-    if (watch.log !== "complete") return;
+    const start = watch.compacting;
+    watch.compacting = undefined;
+    if (watch.log !== "complete" || start === undefined) return;
     if (
       !event.located &&
       !this.isHere(await this.options.session(event.sessionID))
     )
       return watch.lose(event.created);
-    await this.store.cover(event.sessionID, event.created);
+    await this.store.cover(event.sessionID, start);
   }
 }

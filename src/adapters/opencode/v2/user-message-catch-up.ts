@@ -82,8 +82,7 @@ function planCatchUp(
     (entry) => entry.delivered && !shown.has(entry.id),
   );
   const compaction = compactionTime(context);
-  // At the same time, it may be the next compaction after the one that ended then.
-  const uncovered = compaction >= log.covered;
+  const uncovered = compaction > log.covered;
   // The context holds every message since its compaction, so one that is absent
   // was undone while nobody watched, unless it is newer than the context.
   const gone = absent.filter(
@@ -93,7 +92,7 @@ function planCatchUp(
   const stored = new Map(log.entries.map((entry) => [entry.id, entry]));
   return {
     drop: absent.filter((entry) => entry.created <= doubtful),
-    cover: compaction > log.covered ? compaction : undefined,
+    cover: uncovered ? compaction : undefined,
     add: own
       .slice(-MAX_DELIVERED)
       .filter((message) => !sameEntry(message, stored.get(message.id))),
