@@ -88,15 +88,17 @@ export function uncheckedAsk(
   return askEscalation(finding, config);
 }
 
-/** An ask finding that no enforced rule has denied. Without a capability no
- *  rule that needs one could match, so the policy counts as unchecked. */
+/** An ask finding that no enforced rule has denied. Without a capability, or
+ *  with only a part of the command analysed, a rule may have missed its match. */
 export function checkedAsk(
   finding: BrakeAsk,
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
   others: readonly (string | undefined)[],
 ): ReviewExecutionResult {
-  return envelope.capability === undefined && mayDenyByPolicy(config)
+  return (envelope.capability === undefined ||
+    envelope.parsedCommand?.analysisTruncated === true) &&
+    mayDenyByPolicy(config)
     ? deny(UNCHECKED_POLICY, true)
     : askEscalation(finding, config, others);
 }
