@@ -265,8 +265,7 @@ When two rule findings are asked about, the question names both rules and shows 
 them the question also says when the command may change the
 [reviewer's own config](#protected-global-config), and gives the reason of an enforced `manual`
 policy rule that matches. When the live settings, the session lookup, the host connection or the
-evidence fails, the question has only the brake's text and says neither. Where an `"ask"` finding
-goes:
+evidence fails, the question says neither. Where an `"ask"` finding goes:
 
 | Situation | Behaviour |
 | --- | --- |
@@ -280,7 +279,7 @@ goes:
 | Session interrupted or deleted, plugin shut down, or its event stream lost | the plugin closes its question and refuses |
 | Another question of the same agent step is open when the plugin closes its own | OpenCode refuses that one too |
 | Global file broken or missing | every rule is on again |
-| The live settings, the session lookup, the host connection or the evidence fails | refused when `enforcementMode` is `"enforce"` and any policy rule has the effect `deny`, also one about something else; refused too when the command pipes a file into `ssh` with `cat` and no earlier command could have created that file. Otherwise still the plugin's own question, with only the brake's text |
+| The live settings, the session lookup, the host connection or the evidence fails | refused when `enforcementMode` is `"enforce"` and any policy rule has the effect `deny`, also one about something else; refused too when the command pipes a file into `ssh` with `cat` and no earlier command could have created that file. Otherwise still the plugin's own question |
 | The analysis of the command stopped at its limit, or gave no result | refused when `enforcementMode` is `"enforce"` and any policy rule has the effect `deny`; otherwise asked |
 | The review's total time runs out first | refused |
 | Older plugin version reads `"ask"` | counts as on; 3.12.0 also gives a warning |
