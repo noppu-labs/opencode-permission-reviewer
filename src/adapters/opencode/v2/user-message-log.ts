@@ -134,7 +134,8 @@ export class UserMessageLog {
         return;
       default:
     }
-    if (isDue && this.states.get(sessionID)?.row === undefined)
+    if (this.states.get(sessionID)?.row !== undefined) return;
+    if (isDue || this.firstReads.isRetryDue(sessionID, action.type))
       await this.reconcile(sessionID);
   }
 

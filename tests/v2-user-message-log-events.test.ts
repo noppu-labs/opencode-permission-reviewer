@@ -304,6 +304,19 @@ describe("the first read of a session", () => {
     expect(host.calls).toEqual([]);
   });
 
+  test("a plain event located in another folder changes nothing", async () => {
+    const host = await withGoal();
+    const plugin = host.instances[0] as Plugin;
+    const calls = host.calls.length;
+    plugin.log.observe(event("session.text.delta", 1, {}, ELSEWHERE));
+    await settled();
+    await host.enqueue("m3", APPROVAL);
+    expect(host.calls).toHaveLength(calls);
+    await host.deliver("m3", APPROVAL);
+    // An append, which needs the row this instance remembers.
+    expect(host.calls.slice(calls)).toEqual(["session", "get", "set"]);
+  });
+
   test("is not repeated by plain events after a failure, but by the next one that counts", async () => {
     const host = await withGoal();
     const plugin = restarted(host);
@@ -320,6 +333,81 @@ describe("the first read of a session", () => {
     expect(host.calls).toHaveLength(9);
     await host.swap();
     expect(await plugin.shown()).toEqual([WITHDRAWAL, GOAL]);
+  });
+
+  test("is repeated for events that came while the failing one ran", async () => {
+    const host = await withGoal();
+    const plugin = restarted(host);
+    const release = host.hold("get");
+    host.broken.add("get");
+    await host.sendSynthetic("n1");
+    await host.publish("session.execution.started");
+    // The first read, held at the storage; all but its own event wait.
+    expect(host.calls).toEqual(["session", "context", "get"]);
+    release();
+    await Promise.resolve();
+    host.broken.clear();
+    await settled();
+    await host.publish("session.step.started");
+    await host.swap();
+    expect(await plugin.shown()).toEqual([WITHDRAWAL, GOAL]);
+  });
+
+  test("is repeated once when several events wait for it", async () => {
+    const host = await withGoal();
+    restarted(host);
+    const release = host.hold("context");
+    host.broken.add("context");
+    await host.sendSynthetic("n1");
+    await host.sendSynthetic("n2");
+    await host.publish("session.execution.started");
+    await host.publish("session.text.delta", { text: "a" });
+    const calls = host.calls.length;
+    release();
+    await Promise.resolve();
+    host.broken.clear();
+    await settled();
+    expect(host.calls.slice(calls)).toEqual(["session", "context", "get"]);
+  });
+
+  test("is repeated once for a session the log does not keep", async () => {
+    const host = new FakeHost();
+    host.located = false;
+    host.session = info({ parentID: "p" });
+    host.start();
+    const release = host.hold("session");
+    host.broken.add("session");
+    await host.sendSynthetic("n1");
+    await host.sendSynthetic("n2");
+    await host.publish("session.execution.started");
+    release();
+    await Promise.resolve();
+    host.broken.clear();
+    await settled();
+    expect(host.calls).toEqual(["session", "session"]);
+  });
+
+  test("is not repeated for a deleted session by events from before", async () => {
+    const host = await withGoal();
+    restarted(host);
+    const release = host.hold("context");
+    await host.sendSynthetic("n1");
+    host.broken.add("session").add("context");
+    await host.publish("session.deleted");
+    const calls = host.calls.length;
+    release();
+    await settled();
+    expect(host.calls.slice(calls)).toEqual(["remove"]);
+  });
+
+  test("is left out when a review has read the row", async () => {
+    const host = await withGoal();
+    const plugin = restarted(host);
+    await plugin.shown();
+    const calls = host.calls.length;
+    await host.publish("session.step.started");
+    await host.sendSynthetic("n1");
+    expect(host.calls).toHaveLength(calls);
   });
 
   test("keeps the text of a message queued by the same event", async () => {

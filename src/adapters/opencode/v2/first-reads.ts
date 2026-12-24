@@ -6,7 +6,7 @@ import type { LogAction } from "./user-message-event.ts";
  *  a failure calls for another read, and `other` events, which come by the
  *  hundred, never ask for that one. */
 export class FirstReads {
-  private readonly sessions = new Map<string, "tried" | "failed">();
+  private readonly sessions = new Map<string, "tried" | "failed" | "deleted">();
 
   /** Whether to read on this event. A yes counts as the attempt. */
   isDue(sessionID: string, type: LogAction["type"]): boolean {
@@ -16,7 +16,7 @@ export class FirstReads {
     }
     if (type === "deleted") {
       // Late events of a deleted session must not ask the host for it.
-      this.failed(sessionID);
+      this.sessions.set(sessionID, "deleted");
       return false;
     }
     const attempt = this.sessions.get(sessionID);
@@ -25,7 +25,17 @@ export class FirstReads {
     return true;
   }
 
+  /** Whether the last read failed since the event was heard. A yes counts as
+   *  the attempt. */
+  isRetryDue(sessionID: string, type: LogAction["type"]): boolean {
+    if (type === "other" || this.sessions.get(sessionID) !== "failed")
+      return false;
+    this.sessions.set(sessionID, "tried");
+    return true;
+  }
+
   failed(sessionID: string): void {
-    this.sessions.set(sessionID, "failed");
+    if (this.sessions.get(sessionID) !== "deleted")
+      this.sessions.set(sessionID, "failed");
   }
 }

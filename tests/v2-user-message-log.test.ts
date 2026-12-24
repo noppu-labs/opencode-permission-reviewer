@@ -82,6 +82,16 @@ test("the newest 50 messages are kept", async () => {
   expect(shown.at(-1)).toBe("message 60");
 });
 
+test("the 51st message pushes the oldest out of the stored list", async () => {
+  const host = new FakeHost();
+  host.start();
+  for (let i = 1; i <= 50; i++) await host.send(`m${i}`, `message ${i}`);
+  expect(host.stored?.[0]).toBe("m1");
+  await host.send("m51", "message 51");
+  expect(host.stored).toHaveLength(50);
+  expect(host.stored?.[0]).toBe("m2");
+});
+
 test("compactions do not push messages out", async () => {
   const host = new FakeHost();
   const plugin = host.start();
