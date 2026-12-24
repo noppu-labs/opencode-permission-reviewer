@@ -468,6 +468,21 @@ describe("shell patterns, against the real-home GLOBAL", () => {
     expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(false);
   });
 
+  test("a command is not read as one path", () => {
+    const command = `$s -c 'echo A/"$"{/../.cu,x}rc'`;
+    expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(false);
+  });
+
+  test("a file path is still read as one path", () => {
+    const pending = request({
+      permission: "edit",
+      patterns: ["~/.c?nfig/opencode/a"],
+      metadata: {},
+      always: [],
+    });
+    expect(touchesProtectedConfig(pending, GLOBAL)).toBe(true);
+  });
+
   test("the same command in patterns, always and command is not routed", () => {
     const command = Array(1500).fill("a/b").join(" ");
     const pending = request({
