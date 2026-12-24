@@ -53,9 +53,23 @@ describe("text that no shell reads is not taken for a path", () => {
 
 test("text beside a pattern longer than a path is routed", () => {
   const command = (length: number): string =>
-    after(`bun test ${"[".repeat(length)}`);
+    after(`bun test ${"?".repeat(length)}`);
   expect(asks(command(4096))).toBe(false);
   expect(asks(command(4097))).toBe(true);
+});
+
+test("text beside a pattern with many brackets is routed", () => {
+  const command = (count: number): string =>
+    after(`bun test ${"[".repeat(count)}`);
+  expect(asks(command(16))).toBe(false);
+  expect(asks(command(17))).toBe(true);
+});
+
+test("text beside many long patterns is routed in a short time", () => {
+  const words = Array(24).fill("[[.".repeat(1366).slice(0, 4096)).join(" ");
+  const started = performance.now();
+  expect(asks(after(`bun test ${words}`))).toBe(true);
+  expect(performance.now() - started).toBeLessThan(2000);
 });
 
 test("text beside a very long pattern is routed in a short time", () => {

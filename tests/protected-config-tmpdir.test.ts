@@ -173,9 +173,23 @@ describe("a command that may set TMPDIR or has another variable is routed", () =
 
   test("beside a pattern longer than a path", () => {
     const line = (length: number): string =>
-      `mytool ${"[".repeat(length)}; cp a $TMPDIR/opencode/b`;
+      `mytool ${"?".repeat(length)}; cp a $TMPDIR/opencode/b`;
     expect(asks(line(4096))).toBe(false);
     expect(asks(line(4097))).toBe(true);
+  });
+
+  test("beside a pattern with many brackets", () => {
+    const line = (count: number): string =>
+      `mytool ${"[".repeat(count)}; cp a $TMPDIR/opencode/b`;
+    expect(asks(line(16))).toBe(false);
+    expect(asks(line(17))).toBe(true);
+  });
+
+  test("beside many long patterns, in a short time", () => {
+    const words = Array(24).fill("[[.".repeat(1366).slice(0, 4096)).join(" ");
+    const started = performance.now();
+    expect(asks(`mytool ${words}; cp a $TMPDIR/opencode/b`)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 
   test("beside a very long pattern, in a short time", () => {

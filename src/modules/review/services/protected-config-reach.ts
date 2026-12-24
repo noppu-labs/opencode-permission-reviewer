@@ -13,6 +13,8 @@ const MAX_LINKS = 8;
 /** Longest path resolved on disk; a longer path word counts as reaching. */
 const MAX_PHYSICAL_LENGTH = 4096;
 const MAX_PARENT_STEPS = 64;
+/** For each `[` a word may be read to its end, so more take too long. */
+const MAX_BRACKETS = 16;
 
 /** Whether a shell word, which may hold glob characters, brace groups, `$`
  *  variables or substitutions, can name `directory` or something below it.
@@ -143,6 +145,11 @@ export function tooLong(path: string, steps = true): boolean {
     path.length > MAX_PHYSICAL_LENGTH ||
     (steps && (path.match(PARENT_STEPS)?.length ?? 0) > MAX_PARENT_STEPS)
   );
+}
+
+/** Whether comparing `word` as a pattern with a name takes too long. */
+export function tooLongToCompare(word: string): boolean {
+  return tooLong(word, false) || word.split("[").length > MAX_BRACKETS + 1;
 }
 
 export function statedPaths(word: string, bases: readonly string[]): string[] {

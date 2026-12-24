@@ -9,6 +9,7 @@ import {
   reachesTarget,
   statedPaths,
   tooLong,
+  tooLongToCompare,
 } from "./protected-config-reach.ts";
 import { joinContinuedLines, pathWords } from "./shell-path-words.ts";
 import { segmentsReach, within } from "./shell-pattern-segments.ts";
@@ -42,9 +43,9 @@ const PIECE = /[^\s;|&<>=]+/g;
 /** Whether `word` is not plain, or may stand for the name TMPDIR by a pattern
  *  or a group. A brace group can hold a blank or follow an option's letters. Of
  *  a group in round brackets, `word` may be only the first or the last part. One
- *  longer than a path is not compared. */
+ *  that takes too long to compare is unclear. */
 function isUnclear(word: string): boolean {
-  if (tooLong(word, false)) return true;
+  if (tooLongToCompare(word)) return true;
   const bare = word.replace(QUOTES, "").replace(TMPDIR_PATH_USE, "");
   if (NOT_PLAIN.test(bare) || /^[^{]*\{.*['"\\]/.test(word)) return true;
   const name = bare.replace(/^-+\w*|=.*/g, "").replace(/^.*\)(?=.)/, "*");
