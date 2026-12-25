@@ -1,93 +1,21 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { access, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkCommand } from "../../benchmarks/fixed-checks/lib/core.ts";
-import {
-  openVersion,
-  PRETEND_HOME,
-} from "../../benchmarks/fixed-checks/lib/open-version.ts";
+import { openVersion } from "../../benchmarks/fixed-checks/lib/open-version.ts";
 import { answerRows } from "../../benchmarks/fixed-checks/lib/run-version.ts";
 import {
   runVersion,
   unpackVersion,
 } from "../../benchmarks/fixed-checks/lib/versions.ts";
+import { GIT_IDENTITY, gitIn, REPO, VERSIONS_DIR } from "./git-repo.ts";
 import { restorePretendHome, setUpPretendHome } from "./pretend-home.ts";
-
-const REPO = resolve(import.meta.dir, "../..");
-const VERSIONS_DIR = join(REPO, "benchmarks/fixed-checks/.versions");
-const GIT_IDENTITY = [
-  "-c",
-  "user.name=Benchmark Fixture",
-  "-c",
-  "user.email=benchmark@example.invalid",
-  "-c",
-  "user.useConfigOnly=true",
-] as const;
+import { makeThrowingVersion } from "./version-fixture.ts";
 
 beforeAll(() => setUpPretendHome());
 afterAll(() => restorePretendHome());
-
-function gitEnv(): Record<string, string | undefined> {
-  const env: Record<string, string | undefined> = {
-    ...process.env,
-    HOME: PRETEND_HOME,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_GLOBAL: "/dev/null",
-  };
-  delete env.GIT_DIR;
-  delete env.GIT_WORK_TREE;
-  delete env.GIT_INDEX_FILE;
-  return env;
-}
-
-function gitIn(repoDir: string, args: readonly string[]): string {
-  const result = Bun.spawnSync(["git", ...args], {
-    cwd: repoDir,
-    env: gitEnv(),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  if (result.exitCode !== 0) {
-    throw new Error(
-      `git ${args.join(" ")} failed: ${result.stderr.toString().trim()}`,
-    );
-  }
-  return result.stdout.toString().trim();
-}
-
-async function makeThrowingVersion(
-  marker: string,
-): Promise<{ root: string; cleanup: () => Promise<void> }> {
-  await mkdir(VERSIONS_DIR, { recursive: true });
-  const root = await mkdtemp(join(VERSIONS_DIR, "throw-"));
-  try {
-    await cp(join(REPO, "src"), join(root, "src"), { recursive: true });
-    await cp(join(REPO, "package.json"), join(root, "package.json"));
-    const engine = `export async function evaluateReview(request: { metadata: { command?: unknown } }) {
-  if (request.metadata.command === ${JSON.stringify(marker)}) {
-    throw new TypeError("failed " + JSON.stringify(request.metadata.command));
-  }
-  if (request.metadata.command === "OWN_ERROR_ROW") {
-    return { kind: "escalate", reason: "stub ask", decisionSource: "deterministic-policy" };
-  }
-  return { kind: "deny", reason: "stub", decisionSource: "emergency-brake" };
-}
-`;
-    await writeFile(
-      join(root, "src/modules/review/services/review-engine.ts"),
-      engine,
-    );
-  } catch (error) {
-    await rm(root, { recursive: true, force: true });
-    throw error;
-  }
-  return {
-    root,
-    cleanup: () => rm(root, { recursive: true, force: true }),
-  };
-}
 
 test("runVersion on the working copy matches checkCommand for three commands", async () => {
   const version = await openVersion(REPO);

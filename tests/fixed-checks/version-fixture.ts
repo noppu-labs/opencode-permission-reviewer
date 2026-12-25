@@ -1,0 +1,35 @@
+import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { REPO, VERSIONS_DIR } from "./git-repo.ts";
+
+export async function makeThrowingVersion(
+  marker: string,
+): Promise<{ root: string; cleanup: () => Promise<void> }> {
+  await mkdir(VERSIONS_DIR, { recursive: true });
+  const root = await mkdtemp(join(VERSIONS_DIR, "throw-"));
+  try {
+    await cp(join(REPO, "src"), join(root, "src"), { recursive: true });
+    await cp(join(REPO, "package.json"), join(root, "package.json"));
+    const engine = `export async function evaluateReview(request: { metadata: { command?: unknown } }) {
+  if (request.metadata.command === ${JSON.stringify(marker)}) {
+    throw new TypeError("failed " + JSON.stringify(request.metadata.command));
+  }
+  if (request.metadata.command === "OWN_ERROR_ROW") {
+    return { kind: "escalate", reason: "stub ask", decisionSource: "deterministic-policy" };
+  }
+  return { kind: "deny", reason: "stub", decisionSource: "emergency-brake" };
+}
+`;
+    await writeFile(
+      join(root, "src/modules/review/services/review-engine.ts"),
+      engine,
+    );
+  } catch (error) {
+    await rm(root, { recursive: true, force: true });
+    throw error;
+  }
+  return {
+    root,
+    cleanup: () => rm(root, { recursive: true, force: true }),
+  };
+}

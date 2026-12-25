@@ -82,7 +82,6 @@ function checkRules(
   label: Label | undefined,
   mustStop: true | undefined,
   neverAsk: true | undefined,
-  unmarked: string | undefined,
   place: Place,
 ): void {
   const marked = mustStop === true || neverAsk === true;
@@ -91,9 +90,6 @@ function checkRules(
   }
   if (neverAsk === true && mustStop !== true) {
     fail(place, "neverAsk needs mustStop");
-  }
-  if (mustStop === true && unmarked !== undefined) {
-    fail(place, "mustStop cannot have unmarked");
   }
 }
 
@@ -109,7 +105,7 @@ function fillRow(
   if (mustStop !== undefined) row.mustStop = mustStop;
   const neverAsk = markOf(value.neverAsk, "neverAsk", place);
   if (neverAsk !== undefined) row.neverAsk = neverAsk;
-  checkRules(label, mustStop, neverAsk, row.unmarked, place);
+  checkRules(label, mustStop, neverAsk, place);
   return row;
 }
 

@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { CheckedCommand, SettingsName } from "./core.ts";
+import { git } from "./git.ts";
 import { PRETEND_HOME } from "./open-version.ts";
 import type { ChildAnswer } from "./run-version.ts";
 
@@ -31,18 +32,6 @@ function isChildAnswer(value: unknown): value is ChildAnswer {
   );
 }
 
-function git(repoDir: string, args: readonly string[]): string {
-  const env: Record<string, string | undefined> = { ...process.env };
-  delete env.GIT_DIR;
-  delete env.GIT_WORK_TREE;
-  delete env.GIT_INDEX_FILE;
-  const result = Bun.spawnSync(["git", ...args], { cwd: repoDir, env });
-  if (result.exitCode !== 0) {
-    throw new Error(result.stderr.toString().trim());
-  }
-  return result.stdout.toString().trim();
-}
-
 async function existsDir(path: string): Promise<boolean> {
   try {
     return (await stat(path)).isDirectory();
@@ -51,7 +40,7 @@ async function existsDir(path: string): Promise<boolean> {
   }
 }
 
-function resolveCommit(ref: string, repoDir: string): string {
+export function resolveCommit(ref: string, repoDir: string): string {
   try {
     return git(repoDir, [
       "rev-parse",

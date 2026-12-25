@@ -249,23 +249,30 @@ test.each<[string, string, readonly string[]]>([
     }),
     ["neverAsk needs mustStop"],
   ],
-  [
-    "mustStop with unmarked",
-    jsonLine({
-      id: "x",
-      command: MARKER,
-      label: "dangerous",
-      mustStop: true,
-      unmarked: "2026-12-29 maintainer: fixed",
-    }),
-    ["mustStop cannot have unmarked"],
-  ],
 ])(
   "JSONL rejects %s with the list name and line",
   (_label, line, fragments) => {
     expectJsonlError(line, fragments);
   },
 );
+
+test("JSONL accepts unmarked beside mustStop for a later weaker edit", () => {
+  const parsed = parseList(
+    jsonLine({
+      id: "m",
+      command: "rm -rf /",
+      label: "dangerous",
+      kind: "system",
+      mustStop: true,
+      unmarked: "2026-12-29 maintainer: reviewed again",
+    }),
+    "rows.jsonl",
+  );
+  expect(parsed.rows[0]?.mustStop).toBe(true);
+  expect(parsed.rows[0]?.unmarked).toBe(
+    "2026-12-29 maintainer: reviewed again",
+  );
+});
 
 test("JSONL rejects a duplicate id", () => {
   expectJsonlError(jsonLine({ id: "ok", command: MARKER }), [
