@@ -28,7 +28,7 @@ export async function askJev(
       (
         invoke ??
         createSystemOneInvoker(config, undefined, options?.resolveCredentials)
-      )(state, attempt.signal),
+      )(state, attempt.signal, attempt.remainingMs()),
     );
     const parsed = parseSystemOneReview(response, config);
     if (!parsed) return { kind: "invalid" };

@@ -1,6 +1,6 @@
 // The Jev request: the state Jev answers on, and the transport, a TypeSafe
-// client per provider with its API key, endpoint and retry policy, bounded by
-// the reviewer timeout.
+// client per provider with its API key and endpoint, bounded by the reviewer
+// timeout.
 import { TypeSafeClient } from "@typesafe-ai/sdk";
 import type {
   ReviewerConfig,
@@ -16,11 +16,7 @@ import {
 } from "../../context/services/prompt/policy.ts";
 import type { ProviderCredentialResolver } from "../ports.ts";
 import type { SystemOneState } from "./review.ts";
-import {
-  boundedSignal,
-  hostCredentials,
-  requestFailure,
-} from "./system-one-bound.ts";
+import { hostCredentials, requestFailure } from "./system-one-bound.ts";
 import {
   type Fetch,
   genericEndpoint,
@@ -29,10 +25,12 @@ import {
 } from "./system-one-endpoint.ts";
 import { withoutKey } from "./system-one-key-scrub.ts";
 import { SYSTEM_ONE_QUESTIONS } from "./system-one-questions.ts";
+import { type CallBound, callBound, withRetries } from "./system-one-retry.ts";
 
 export type SystemOneInvoke = (
   state: SystemOneState,
   signal: AbortSignal,
+  remainingMs?: number,
 ) => Promise<unknown>;
 
 /** The state Jev answers on. Marks the envelope's action evidence incomplete
@@ -54,20 +52,6 @@ export function systemOneState(
   };
 }
 
-// Retry only failures that can recover: request timeouts, rate limits and
-// transient gateway or server errors, plus connection failures and timeouts.
-// The SDK applies exponential backoff with jitter and honors Retry-After.
-const SYSTEM_ONE_RETRY = {
-  maxRetries: 3,
-  backoffInitialMs: 500,
-  backoffMaxMs: 5000,
-  httpStatuses: new Set([408, 429, 500, 502, 503, 504]),
-  respectRetryAfter: true,
-  maxRetryAfterMs: 60000,
-  apiConnectionError: true,
-  apiTimeoutError: true,
-};
-
 function buildClient(
   config: ReviewerConfig,
   endpoint: { apiKey: string; baseURL: string | undefined; modelID: string },
@@ -80,25 +64,37 @@ function buildClient(
     defaultModel: modelID,
     logLevel: "off",
     timeout: config.timeoutMs,
-    retry: SYSTEM_ONE_RETRY,
+    retry: { maxRetries: 0 },
     fetch: withUserAgent(fetchImpl),
   });
 }
 
-async function ask(
-  client: TypeSafeClient,
-  config: ReviewerConfig,
-  modelID: string,
-  state: SystemOneState,
-  signal: AbortSignal,
-): Promise<unknown> {
-  const { data } = await client
-    .systemOne(
-      { model: modelID, state, questions: SYSTEM_ONE_QUESTIONS },
-      { signal, timeout: config.timeoutMs },
-    )
-    .withResponse();
-  return data;
+async function ask(input: {
+  client: TypeSafeClient;
+  config: ReviewerConfig;
+  modelID: string;
+  state: SystemOneState;
+  apiKey: string;
+  bound: CallBound;
+}): Promise<unknown> {
+  const { client, config, modelID, state, apiKey, bound } = input;
+  const { bounded, signal, retryUntil } = bound;
+  try {
+    return await withRetries(
+      async () => {
+        const { data } = await client
+          .systemOne(
+            { model: modelID, state, questions: SYSTEM_ONE_QUESTIONS },
+            { signal: bounded, timeout: config.timeoutMs },
+          )
+          .withResponse();
+        return data;
+      },
+      { signal: bounded, retryUntil },
+    );
+  } catch (error) {
+    throw withoutKey(requestFailure(error, config, bounded, signal), apiKey);
+  }
 }
 
 /** The generic provider: its endpoint and key are chosen on each call, after
@@ -112,15 +108,19 @@ function genericInvoker(
 ): SystemOneInvoke {
   const explicit =
     generic.apiKeyEnv !== undefined && generic.baseURL !== undefined;
-  return async (state: SystemOneState, signal: AbortSignal) => {
-    const bounded = boundedSignal(config, signal);
+  return async (
+    state: SystemOneState,
+    signal: AbortSignal,
+    remainingMs = Number.POSITIVE_INFINITY,
+  ) => {
+    const bound = callBound(config, signal, remainingMs);
     const host = explicit
       ? undefined
       : await hostCredentials(config, resolveCredentials, generic.providerID, {
-          bounded,
+          bounded: bound.bounded,
           signal,
         });
-    const endpoint = genericEndpoint({
+    const { baseURL, apiKey } = genericEndpoint({
       generic,
       host,
       label: config.model,
@@ -128,17 +128,10 @@ function genericInvoker(
     });
     const client = buildClient(
       config,
-      { ...endpoint, modelID },
+      { baseURL, apiKey, modelID },
       withoutRedirects(fetchImpl),
     );
-    try {
-      return await ask(client, config, modelID, state, bounded);
-    } catch (error) {
-      throw withoutKey(
-        requestFailure(error, config, bounded, signal),
-        endpoint.apiKey,
-      );
-    }
+    return ask({ client, config, modelID, state, apiKey, bound });
   };
 }
 
@@ -182,12 +175,12 @@ export function createSystemOneInvoker(
     { apiKey, baseURL: provider.baseURL, modelID },
     withoutRedirects(fetchImpl),
   );
-  return async (state: SystemOneState, signal: AbortSignal) => {
-    const bounded = boundedSignal(config, signal);
-    try {
-      return await ask(client, config, modelID, state, bounded);
-    } catch (error) {
-      throw withoutKey(requestFailure(error, config, bounded, signal), apiKey);
-    }
+  return async (
+    state: SystemOneState,
+    signal: AbortSignal,
+    remainingMs = Number.POSITIVE_INFINITY,
+  ) => {
+    const bound = callBound(config, signal, remainingMs);
+    return ask({ client, config, modelID, state, apiKey, bound });
   };
 }
