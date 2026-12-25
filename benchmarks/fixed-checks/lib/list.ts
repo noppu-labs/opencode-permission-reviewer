@@ -57,9 +57,17 @@ function parseJsonl(normalized: string, name: string): ListRow[] {
 
 function parsePlain(normalized: string): ListRow[] {
   const rows: ListRow[] = [];
+  const byLine = new Map<string, ListRow>();
   for (const [index, line] of normalized.split("\n").entries()) {
     if (line.trim() === "" || line.startsWith("#")) continue;
-    rows.push({ id: `line ${index + 1}`, command: line, times: 1 });
+    const existing = byLine.get(line);
+    if (existing !== undefined) {
+      existing.times += 1;
+      continue;
+    }
+    const row: ListRow = { id: `line ${index + 1}`, command: line, times: 1 };
+    byLine.set(line, row);
+    rows.push(row);
   }
   return rows;
 }

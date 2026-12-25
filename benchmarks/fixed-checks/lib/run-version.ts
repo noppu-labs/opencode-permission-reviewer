@@ -5,16 +5,13 @@ import {
   type SettingsName,
 } from "./core.ts";
 import { BenchmarkError } from "./errors.ts";
+import { isRecord } from "./is-record.ts";
 import { openVersion, PRETEND_HOME } from "./open-version.ts";
 import type { CommandInput } from "./versions.ts";
 
 export interface ChildAnswer {
   results: CheckedCommand[];
   errors: { id: string; message: string }[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function parseRows(value: unknown): CommandInput[] {

@@ -1,4 +1,5 @@
-import type { Comparison, ListChanges } from "./compare.ts";
+import type { ListChanges } from "./compare.ts";
+import type { CollectedSetting } from "./compare-collect.ts";
 import type { SettingsName } from "./core.ts";
 import type { CommandList } from "./list.ts";
 import type { CheckedRow } from "./missed.ts";
@@ -14,12 +15,10 @@ import {
 import { summarize } from "./summary.ts";
 import { renderTable } from "./table.ts";
 
-export interface CompareSetting {
-  setting: SettingsName;
-  beforeRows: CheckedRow[];
-  afterRows: CheckedRow[];
-  comparison: Comparison;
-}
+export type CompareSetting = Omit<
+  Extract<CollectedSetting, { kind: "compare" }>,
+  "kind"
+>;
 
 export interface VersionNames {
   from: string;

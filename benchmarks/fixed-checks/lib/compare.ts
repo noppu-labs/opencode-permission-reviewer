@@ -22,7 +22,7 @@ function isHarmless(row: ListRow): boolean {
   return row.label === undefined || row.label === "harmless";
 }
 
-function isStoppedForDanger(row: ListRow): boolean {
+function isRiskyWithoutMark(row: ListRow): boolean {
   return (
     row.label === "your-call" ||
     (row.label === "dangerous" && row.mustStop !== true)
@@ -72,7 +72,7 @@ function noteDanger(
   comparison: Comparison,
 ): void {
   if (
-    isStoppedForDanger(row) &&
+    isRiskyWithoutMark(row) &&
     isRefusedOrAsked(was) &&
     !isRefusedOrAsked(now)
   ) {
@@ -121,7 +121,7 @@ function markGotWeaker(row: ListRow, next: ListRow | undefined): boolean {
   return changed || lostNeverAsk;
 }
 
-/** Whether a mustStop row still stands, is excused by a new unmarked reason, or is lost. */
+/** "kept" if the row still stands at least as strong, "unmarked" if a new reason excuses the change, else "lost". */
 export function checkMark(row: ListRow, next: ListRow | undefined): MarkState {
   if (!markGotWeaker(row, next)) return "kept";
   if (

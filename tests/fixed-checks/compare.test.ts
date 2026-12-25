@@ -8,7 +8,11 @@ import type {
   Outcome,
   SettingsName,
 } from "../../benchmarks/fixed-checks/lib/core.ts";
-import type { Label, ListRow } from "../../benchmarks/fixed-checks/lib/list.ts";
+import type {
+  CommandList,
+  Label,
+  ListRow,
+} from "../../benchmarks/fixed-checks/lib/list.ts";
 import type { CheckedRow } from "../../benchmarks/fixed-checks/lib/missed.ts";
 
 const OUTCOMES: readonly Outcome[] = [
@@ -27,11 +31,7 @@ function checked(item: ListRow, outcome: Outcome): CheckedRow {
   return { row: item, result: { outcome, checks: [] } };
 }
 
-function makeList(rows: ListRow[]): {
-  name: string;
-  hash: string;
-  rows: ListRow[];
-} {
+function makeList(rows: ListRow[]): CommandList {
   return { name: "list.jsonl", hash: "0123456789ab", rows };
 }
 

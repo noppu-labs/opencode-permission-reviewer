@@ -36,7 +36,7 @@ export async function makeThrowingVersion(
   if (request.metadata.command === "OWN_ERROR_ROW") {
     return { kind: "escalate", reason: "stub ask", decisionSource: "deterministic-policy" };
   }
-  return { kind: "deny", reason: "stub", decisionSource: "emergency-brake" };
+  return { kind: "deny", reason: "Emergency brake: command exceeded the static analysis budget (stub)", decisionSource: "emergency-brake" };
 }
 `;
     await writeFile(

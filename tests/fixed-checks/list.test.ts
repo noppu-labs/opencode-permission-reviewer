@@ -4,6 +4,7 @@ import {
   type ListRow,
   parseList,
 } from "../../benchmarks/fixed-checks/lib/list.ts";
+import { relativeToRepo } from "../../benchmarks/fixed-checks/lib/public-folder.ts";
 import { publicProblems } from "../../benchmarks/fixed-checks/lib/public-problems.ts";
 
 const MARKER = "MARKER_NEVER_PRINTED";
@@ -91,7 +92,7 @@ test("JSONL keeps a multi-line command as one row and applies defaults", () => {
       kind: "reviewer-config",
       why: "Changes the global config.",
       markedBy: "2026-12-28 maintainer: reviewed",
-      unmarked: "2026-12-29 maintainer: fixed upstream",
+      unmarked: "2026-12-29 maintainer: reviewed again",
     }),
   );
   const parsed = parseList(text, "rows.jsonl");
@@ -117,7 +118,7 @@ test("JSONL keeps a multi-line command as one row and applies defaults", () => {
       kind: "reviewer-config",
       why: "Changes the global config.",
       markedBy: "2026-12-28 maintainer: reviewed",
-      unmarked: "2026-12-29 maintainer: fixed upstream",
+      unmarked: "2026-12-29 maintainer: reviewed again",
     },
   ]);
 });
@@ -349,7 +350,7 @@ test("publicProblems accepts a labelled list with every allowed host form", () =
       kind: "reviewer-config",
       why: "Changes the global config.",
       markedBy: "2026-12-28 maintainer: reviewed",
-      unmarked: "2026-12-29 maintainer: fixed upstream",
+      unmarked: "2026-12-29 maintainer: reviewed again",
       command: "rm -f ~/.config/opencode/permission-reviewer.jsonc",
     }),
     makeRow({
@@ -472,6 +473,8 @@ test.each<[string, Partial<ListRow>, string]>([
   ["missing label", { kind: "git", why: "Reads." }, "missing label"],
   ["missing kind", { label: "harmless", why: "Reads." }, "missing kind"],
   ["missing why", { label: "harmless", kind: "git" }, "missing why"],
+  ["empty why", { label: "harmless", kind: "git", why: "" }, "missing why"],
+  ["blank why", { label: "harmless", kind: "git", why: " \t " }, "missing why"],
   [
     "dangerous without markedBy",
     {
@@ -697,4 +700,10 @@ test.each<[string, string]>([
     why: "Reads.",
   });
   expect(publicProblems(makeList([row])).join("\n")).toContain("kind must");
+});
+
+test("relativeToRepo accepts a name starting with two dots", () => {
+  expect(relativeToRepo("/r", "/r/..x/a.jsonl", "/link/..x/a.jsonl")).toBe(
+    "..x/a.jsonl",
+  );
 });

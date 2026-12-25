@@ -8,6 +8,7 @@ import {
 import type { Versions } from "./compare-prepare.ts";
 import type { LoadedList, OlderList } from "./list-loader.ts";
 import { missedRows } from "./missed.ts";
+import { printable } from "./printable.ts";
 import { publicProblems } from "./public-problems.ts";
 import { combinedLookup, type Report, type RowLookup } from "./report.ts";
 
@@ -77,7 +78,7 @@ export function printCannotRun(
   report: Report,
 ): number {
   report.out(
-    `${versions.from.name} cannot be run on this list, so there is nothing to compare: ${reason}`,
+    `${versions.from.name} cannot be run on this list, so there is nothing to compare: ${printable(reason)}`,
   );
   report.out("");
   const missed = printAfterOnlyResults(

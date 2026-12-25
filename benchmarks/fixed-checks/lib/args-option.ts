@@ -54,7 +54,7 @@ export function optionError(
   return undefined;
 }
 
-export function singleOptionProblem(
+export function recordSingleOption(
   state: State,
   arg: string,
 ): string | undefined {

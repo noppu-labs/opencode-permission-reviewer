@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { checkMark, type MarkState } from "./compare.ts";
+import { checkMark, type ListChanges, type MarkState } from "./compare.ts";
 import { gitRaw } from "./git.ts";
 import { type ListRow, parseList } from "./list.ts";
 import { showCommittedFile } from "./list-loader.ts";
@@ -7,11 +7,9 @@ import { PUBLIC_LISTS_REL, readPublicRows } from "./public-folder.ts";
 import { runSequential } from "./run-order.ts";
 import { resolveCommit } from "./versions.ts";
 
-export interface MarkChanges {
-  lostMarks: string[];
-  unmarked: string[];
+export type MarkChanges = Pick<ListChanges, "lostMarks" | "unmarked"> & {
   rows: Map<string, ListRow>;
-}
+};
 
 function emptyChanges(): MarkChanges {
   return { lostMarks: [], unmarked: [], rows: new Map() };

@@ -196,7 +196,6 @@ const SIX_TABLE = [
   "Not covered: the ssh file check, scripts sent over ssh, requests other than shell commands.",
 ].join("\n");
 
-// Two rows exercise all check names in readable order without repeats.
 const ALL_CHECKS_ROWS: CheckedRow[] = [
   checkedRow(
     {

@@ -1,3 +1,4 @@
+import { isRecord } from "./is-record.ts";
 import type { Label, ListRow } from "./list.ts";
 
 const ALLOWED_FIELDS = new Set([
@@ -17,10 +18,6 @@ const ALLOWED_FIELDS = new Set([
 export interface Place {
   readonly name: string;
   readonly line: number;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function fail(place: Place, message: string): never {

@@ -45,7 +45,9 @@ function rowProblems(row: ListRow): string[] {
   else if (!KIND_FORM.test(row.kind)) {
     problems.push("kind must use small letters and -");
   }
-  if (row.why === undefined) problems.push("missing why");
+  if (row.why === undefined || row.why.trim() === "") {
+    problems.push("missing why");
+  }
   if (row.label === "dangerous") {
     problems.push(...dangerousProblems(row));
   }

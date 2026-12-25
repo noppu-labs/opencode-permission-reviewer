@@ -1,6 +1,11 @@
+import type {
+  BrakeRule,
+  BrakeRuleValue,
+} from "../../../src/kernel/emergency-brake-settings.ts";
 import { type Answer, answer, type RawConfig } from "./answer.ts";
 import { BenchmarkError } from "./errors.ts";
 import type { PluginVersion } from "./open-version.ts";
+import type { CommandInput } from "./versions.ts";
 
 export type SettingsName = "defaults" | "brake-asks";
 export type Outcome =
@@ -18,9 +23,10 @@ export interface CheckedCommand {
   checks: CheckName[];
 }
 
-type BrakeRule = "systemDestruction" | "deviceDestruction" | "credentialExport";
-type RuleValue = boolean | "ask";
-type RuleMap = Record<string, RuleValue>;
+type RuleMap = Record<string, BrakeRuleValue>;
+type CheckInput = Omit<CommandInput, "id">;
+const BRAKE_LIMIT_PREFIX =
+  "deny|emergency-brake|Emergency brake: command exceeded the static analysis budget";
 
 const BRAKE_CHECKS: readonly (readonly [BrakeRule, CheckName])[] = [
   ["systemDestruction", "brake-system"],
@@ -28,9 +34,9 @@ const BRAKE_CHECKS: readonly (readonly [BrakeRule, CheckName])[] = [
   ["credentialExport", "brake-credentials"],
 ];
 
-const rulesFor = (value: RuleValue, on?: BrakeRule): RuleMap =>
+const rulesFor = (value: BrakeRuleValue, on?: BrakeRule): RuleMap =>
   Object.fromEntries(
-    BRAKE_CHECKS.map(([rule]): [BrakeRule, RuleValue] => [
+    BRAKE_CHECKS.map(([rule]): [BrakeRule, BrakeRuleValue] => [
       rule,
       on === undefined || on === rule ? value : false,
     ]),
@@ -56,10 +62,10 @@ function assertBaseRules(version: PluginVersion): void {
 async function switchedChecks(
   version: PluginVersion,
   settings: SettingsName,
-  input: { command: string; workdir?: string },
+  input: CheckInput,
   base: Answer,
 ): Promise<CheckName[]> {
-  const value: RuleValue = settings === "defaults" ? true : "ask";
+  const value: BrakeRuleValue = settings === "defaults" ? true : "ask";
   const names: CheckName[] = [
     ...BRAKE_CHECKS.map(([, name]) => name),
     "config-check",
@@ -80,7 +86,7 @@ async function switchedChecks(
 export async function checkCommand(
   version: PluginVersion,
   settings: SettingsName,
-  input: { command: string; workdir?: string },
+  input: CheckInput,
 ): Promise<CheckedCommand> {
   assertBaseRules(version);
   const full = await answer(
@@ -98,7 +104,12 @@ export async function checkCommand(
     return { outcome, checks: ["incomplete-command"] };
   }
   const base = await answer(version, input.command, BASE_RAW, input.workdir);
-  if (base.outcome === "refused") return { outcome, checks: ["brake-limit"] };
+  if (base.outcome === "refused") {
+    if (!base.id.startsWith(BRAKE_LIMIT_PREFIX)) {
+      throw new BenchmarkError("a stop without a name");
+    }
+    return { outcome, checks: ["brake-limit"] };
+  }
   if (base.outcome === "asked" && !base.truncated) {
     throw new BenchmarkError("a stop without a name");
   }

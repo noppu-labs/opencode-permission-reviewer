@@ -3,8 +3,8 @@ import {
   applyOption,
   newState,
   optionError,
+  recordSingleOption,
   type State,
-  singleOptionProblem,
   takeValue,
 } from "./args-option.ts";
 
@@ -31,7 +31,7 @@ function stepOption(
   }
   const badOption = optionError(command, arg);
   if (badOption !== undefined) return { ok: false, message: badOption };
-  const repeated = singleOptionProblem(state, arg);
+  const repeated = recordSingleOption(state, arg);
   if (repeated !== undefined) return { ok: false, message: repeated };
   const taken = takeValue(argv, index, arg);
   if (!taken.ok) return taken;

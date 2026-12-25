@@ -1,4 +1,5 @@
 import type { CheckedRow } from "./missed.ts";
+import { printable } from "./printable.ts";
 import { CHECK_ROWS } from "./table.ts";
 
 function isHarmlessStopped(item: CheckedRow): boolean {
@@ -14,7 +15,7 @@ function showLines(stopped: readonly CheckedRow[]): string[] {
     )
       .map(([, label]) => label)
       .join(" + ");
-    return `  ${item.row.id} (${item.result.outcome}, ${names}): ${JSON.stringify(item.row.command)}`;
+    return `  ${printable(item.row.id)} (${item.result.outcome}, ${names}): ${printable(JSON.stringify(item.row.command))}`;
   });
 }
 
@@ -23,7 +24,7 @@ function groupedLines(stopped: readonly CheckedRow[]): string[] {
   for (const [name, label] of CHECK_ROWS) {
     const ids = stopped
       .filter((item) => item.result.checks.includes(name))
-      .map((item) => item.row.id);
+      .map((item) => printable(item.row.id));
     if (ids.length > 0) lines.push(`  ${label}: ${ids.join(", ")}`);
   }
   return lines;

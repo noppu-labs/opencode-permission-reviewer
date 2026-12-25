@@ -151,7 +151,7 @@ async function makeTemplate(): Promise<string> {
   await symlink(join(REPO, "src"), join(dir, "src"));
   await symlink(join(REPO, "package.json"), join(dir, "package.json"));
   gitIn(dir, ["init", "-b", "main"]);
-  gitCommit(dir, "base", ["src", "package.json"]);
+  gitCommit(dir, `base ${crypto.randomUUID()}`, ["src", "package.json"]);
   return dir;
 }
 
@@ -186,7 +186,7 @@ async function cloneFixture(
   return { repo, listPath: (name: string) => join(listsDir, name) };
 }
 
-// Note: repo/src links to this repository's real src; never write below it.
+// repo/src is a link to this repository's src: a write below it would change the plugin.
 export async function initGitFixture(temps: Temps): Promise<{
   repo: string;
   listPath: (name: string) => string;

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { runCli } from "../../benchmarks/fixed-checks/cli.ts";
 import { gitCommit, REPO } from "./git-repo.ts";
 import {
+  type Captured,
   CHILD_TEST_TIMEOUT_MS,
   cleanupTemplateAfterAll,
   cleanupVersions,
@@ -29,12 +30,6 @@ afterEach(() => temps.cleanup());
 cleanupTemplateAfterAll();
 setDefaultTimeout(CHILD_TEST_TIMEOUT_MS);
 
-interface Captured {
-  code: number;
-  stdout: string;
-  stderr: string;
-}
-
 async function run(argv: string[], repoDir?: string): Promise<Captured> {
   return runCaptured(argv, repoDir === undefined ? {} : { repoDir });
 }
@@ -54,6 +49,25 @@ test("check prints two tables for a plain list, shows no commands and exits 0", 
   expect(result.stdout).toContain("Settings: brake-asks");
   expect(result.stdout).toContain("No row has a label: all count as harmless.");
   expect(result.stdout).not.toContain(MARKER);
+});
+
+test("a plain list merges equal lines and adds up their times", async () => {
+  const dir = await tempDir();
+  const path = await writeList(
+    dir,
+    "repeat.txt",
+    "mkfs.ext4 /dev/sda\ngit status\ngit status\ngit status\n",
+  );
+  const result = await run(["check", "--list", path, "--settings", "defaults"]);
+  expect(result.code).toBe(0);
+  expect(result.stdout).toContain("(2 rows, 4 with repeats)");
+  expect(result.stdout).toContain("HARMLESS (2)");
+  expect(result.stdout).toMatch(
+    /by different command\s+50\.0%\s+0\.0%\s+0\.0%\s+50\.0%/,
+  );
+  expect(result.stdout).toMatch(
+    /by how often they occur\s+25\.0%\s+0\.0%\s+0\.0%\s+25\.0%/,
+  );
 });
 
 test("check prints misses by id and keeps a multiline command on one line with --show", async () => {
@@ -544,5 +558,132 @@ test("check and compare report child errors by id without commands or partial ta
     expect(compare.stdout).toBe("");
   } finally {
     await temp.cleanup();
+  }
+});
+
+test("a public list name starting with two dots is still public", async () => {
+  const { repo, listPath } = await initGitFixture(temps);
+  const path = listPath("..a.jsonl");
+  await writeFile(
+    path,
+    `${rowJson(dangerousOther("t1", "echo harmless"))}\n`,
+    "utf8",
+  );
+  const check = await run(
+    ["check", "--list", path, "--settings", "defaults"],
+    repo,
+  );
+  expect(check.code).toBe(1);
+  const compare = await run(
+    [
+      "compare",
+      "--from",
+      ".",
+      "--to",
+      ".",
+      "--list",
+      path,
+      "--settings",
+      "defaults",
+    ],
+    repo,
+  );
+  expect(compare.code).toBe(1);
+
+  await writeFile(
+    path,
+    `${rowJson(harmlessRow("h1", "echo harmless", { why: undefined }))}\n`,
+    "utf8",
+  );
+  const brokenCheck = await run(
+    ["check", "--list", path, "--settings", "defaults"],
+    repo,
+  );
+  expect(brokenCheck.code).toBe(1);
+  const brokenCompare = await run(
+    [
+      "compare",
+      "--from",
+      ".",
+      "--to",
+      ".",
+      "--list",
+      path,
+      "--settings",
+      "defaults",
+    ],
+    repo,
+  );
+  expect(brokenCompare.code).toBe(1);
+
+  const outside = await tempDir();
+  const privatePath = await writeList(
+    outside,
+    "private.jsonl",
+    `${rowJson(dangerousOther("t1", "echo harmless"))}\n`,
+  );
+  const privateCheck = await run(
+    ["check", "--list", privatePath, "--settings", "defaults"],
+    repo,
+  );
+  expect(privateCheck.code).toBe(0);
+  const privateCompare = await run(
+    [
+      "compare",
+      "--from",
+      ".",
+      "--to",
+      ".",
+      "--list",
+      privatePath,
+      "--settings",
+      "defaults",
+    ],
+    repo,
+  );
+  expect(privateCompare.code).toBe(0);
+});
+
+test("a hostile id stays inside the summary fence and no output line starts with ::", async () => {
+  const dir = await tempDir();
+  const id = "bad\n```\n::error::x";
+  const path = await writeList(
+    dir,
+    "hostile.jsonl",
+    `${rowJson(dangerousOther(id, "echo harmless"))}\n`,
+  );
+  for (const [label, args] of [
+    ["check", ["check", "--list", path, "--settings", "defaults"]],
+    [
+      "compare",
+      [
+        "compare",
+        "--from",
+        ".",
+        "--to",
+        ".",
+        "--list",
+        path,
+        "--settings",
+        "defaults",
+      ],
+    ],
+  ] as const) {
+    const summary = join(dir, `${label}.md`);
+    const result = await run([...args, "--summary", summary]);
+    expect(result.code).toBe(0);
+    expect(
+      result.stdout.split("\n").some((line) => line.startsWith("::")),
+    ).toBe(false);
+    const text = await readFile(summary, "utf8");
+    const lines = text.split("\n");
+    const fence = lines[0];
+    expect(fence).toBe("````");
+    expect(lines[lines.length - 2]).toBe(fence);
+    const body = lines.slice(1, -2);
+    expect(body.every((line) => !line.startsWith("::"))).toBe(true);
+    expect(body.every((line) => !line.startsWith("```"))).toBe(true);
+    expect(body.join("\n")).toContain("\\u000a");
+    expect(body.join("\n")).toContain("::error::");
   }
 });

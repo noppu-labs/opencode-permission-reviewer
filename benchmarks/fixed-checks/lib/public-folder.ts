@@ -21,9 +21,17 @@ function isNotFound(error: unknown): boolean {
   );
 }
 
+function relativeInside(rel: string): boolean {
+  return (
+    rel !== "" &&
+    rel !== ".." &&
+    !rel.startsWith(`..${sep}`) &&
+    !isAbsolute(rel)
+  );
+}
+
 export function insideDirectory(dir: string, target: string): boolean {
-  const rel = relative(dir, target);
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+  return relativeInside(relative(dir, target));
 }
 
 async function walkPublicPath(
@@ -117,7 +125,7 @@ export function relativeToRepo(
   listPath: string,
 ): string {
   const fromReal = relative(repoReal, realPath);
-  if (fromReal !== "" && !fromReal.startsWith("..") && !isAbsolute(fromReal)) {
+  if (relativeInside(fromReal)) {
     return fromReal.split(sep).join("/");
   }
   return relative(repoReal, resolve(listPath)).split(sep).join("/");

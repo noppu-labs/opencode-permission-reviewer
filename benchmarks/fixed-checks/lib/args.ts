@@ -11,15 +11,11 @@ export interface CheckOptions {
   summary: string | undefined;
 }
 
-export interface CompareOptions {
+export type CompareOptions = Omit<CheckOptions, "command" | "version"> & {
   command: "compare";
-  lists: string[];
   from: string;
   to: string;
-  settings: SettingChoice;
-  show: boolean;
-  summary: string | undefined;
-}
+};
 
 export function settingsFor(choice: SettingChoice): SettingsName[] {
   return choice === "both" ? ["defaults", "brake-asks"] : [choice];

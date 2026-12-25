@@ -1,5 +1,6 @@
 import type { CheckName, SettingsName } from "./core.ts";
 import type { CommandList } from "./list.ts";
+import { printable } from "./printable.ts";
 import type { Rate, Summary } from "./summary.ts";
 import {
   countCell,
@@ -83,7 +84,9 @@ function dangerousLines(summary: Summary): string[] {
       ),
     );
     if (must.missed.length > 0) {
-      lines.push(formatText("", `missed: ${must.missed.join(", ")}`));
+      lines.push(
+        formatText("", `missed: ${must.missed.map(printable).join(", ")}`),
+      );
     }
   }
   if (other.rows > 0) {
@@ -118,7 +121,7 @@ function headerLine(
   settings: SettingsName,
 ): string {
   const weighted = list.rows.reduce((total, row) => total + row.times, 0);
-  return `List: ${list.name} (${list.rows.length} rows, ${weighted} with repeats), list ${list.hash}   Version: ${version}   Settings: ${settings}`;
+  return `List: ${printable(list.name)} (${list.rows.length} rows, ${weighted} with repeats), list ${list.hash}   Version: ${version}   Settings: ${settings}`;
 }
 
 function labelLine(unlabelled: number, totalRows: number): string {

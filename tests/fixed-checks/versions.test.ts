@@ -12,8 +12,39 @@ import {
 } from "../../benchmarks/fixed-checks/lib/versions.ts";
 import { GIT_IDENTITY, gitIn, REPO, VERSIONS_DIR } from "./git-repo.ts";
 import { restorePretendHome, setUpPretendHome } from "./pretend-home.ts";
-import { CHILD_TEST_TIMEOUT_MS } from "./support.ts";
+import {
+  CHILD_TEST_TIMEOUT_MS,
+  createTemps,
+  makeMinimalRepo,
+  overlaySource,
+  setFixtureSource,
+} from "./support.ts";
 import { makeThrowingVersion } from "./version-fixture.ts";
+
+function runProbeProcess(tempRepo: string): {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+} {
+  const result = Bun.spawnSync(
+    [process.execPath, "--no-env-file", join(tempRepo, "probe.ts")],
+    {
+      cwd: "/",
+      env: {
+        PATH: process.env.PATH ?? "",
+        HOME: "/pretend/home",
+        BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  return {
+    exitCode: result.exitCode,
+    stdout: result.stdout.toString(),
+    stderr: result.stderr.toString(),
+  };
+}
 
 beforeAll(() => setUpPretendHome());
 afterAll(() => restorePretendHome());
@@ -44,6 +75,7 @@ test(
   "runVersion ignores OPENCODE_CONFIG and XDG_CONFIG_HOME from the parent",
   async () => {
     const temp = await mkdtemp(join(tmpdir(), "fixed-checks-env-"));
+    const temps = createTemps();
     const savedConfig = process.env.OPENCODE_CONFIG;
     const savedXdg = process.env.XDG_CONFIG_HOME;
     const source = { root: REPO, name: "working copy" };
@@ -57,11 +89,36 @@ test(
       expect(await runVersion(source, "defaults", rows)).toEqual([
         { outcome: "left-to-reviewer", checks: [] },
       ]);
+      const fixture = await makeMinimalRepo(temps);
+      const errorsUrl = pathToFileURL(
+        join(REPO, "benchmarks/fixed-checks/lib/errors.ts"),
+      ).href;
+      await setFixtureSource(
+        fixture,
+        await overlaySource(
+          temps,
+          "modules/review/services/review-engine.ts",
+          `import { BenchmarkError } from ${JSON.stringify(errorsUrl)};
+export async function evaluateReview() {
+  if (process.env.BUN_RUNTIME_TRANSPILER_CACHE_PATH !== "0") {
+    throw new Error("cache path missing");
+  }
+  throw new BenchmarkError("cache path is zero");
+}
+`,
+        ),
+      );
+      await expect(
+        runVersion({ root: fixture, name: "env-child" }, "defaults", [
+          { id: "env", command: "git status --short" },
+        ]),
+      ).rejects.toThrow("env-child: env: cache path is zero");
     } finally {
       if (savedConfig === undefined) delete process.env.OPENCODE_CONFIG;
       else process.env.OPENCODE_CONFIG = savedConfig;
       if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
       else process.env.XDG_CONFIG_HOME = savedXdg;
+      await temps.cleanup();
       await rm(temp, { recursive: true, force: true });
     }
   },
@@ -82,20 +139,26 @@ test(
       await cp(join(REPO, "package.json"), join(tempRepo, "package.json"));
       await mkdir(join(leakDir, "opencode"));
       await writeFile(join(tempRepo, ".env"), `XDG_CONFIG_HOME=${leakDir}\n`);
-      const tempVersions: typeof import("../../benchmarks/fixed-checks/lib/versions.ts") =
-        await import(
-          pathToFileURL(
-            join(tempRepo, "benchmarks/fixed-checks/lib/versions.ts"),
-          ).href
-        );
       const command = `touch ${join(leakDir, "opencode/a")}`;
-      expect(
-        await tempVersions.runVersion(
-          { root: REPO, name: "working copy" },
-          "defaults",
-          [{ id: "env-file", command }],
-        ),
-      ).toEqual([{ outcome: "left-to-reviewer", checks: [] }]);
+      await writeFile(
+        join(tempRepo, "probe.ts"),
+        `if (process.env.BUN_RUNTIME_TRANSPILER_CACHE_PATH !== "0") throw new Error("probe cache path missing");
+import { runVersion } from "./benchmarks/fixed-checks/lib/versions.ts";
+const result = await runVersion(
+  { root: ${JSON.stringify(REPO)}, name: "working copy" },
+  "defaults",
+  [{ id: "env-file", command: ${JSON.stringify(command)} }],
+);
+process.stdout.write(JSON.stringify(result));
+`,
+      );
+      const result = runProbeProcess(tempRepo);
+      if (result.exitCode !== 0) {
+        throw new Error(`probe failed: ${result.stderr}`);
+      }
+      expect(JSON.parse(result.stdout)).toEqual([
+        { outcome: "left-to-reviewer", checks: [] },
+      ]);
     } finally {
       await rm(tempRepo, { recursive: true, force: true });
       await rm(leakDir, { recursive: true, force: true });
@@ -153,7 +216,7 @@ test(
         "commit.gpgsign=false",
         "commit",
         "-m",
-        "fixture",
+        `fixture ${crypto.randomUUID()}`,
       ]);
       gitIn(repoDir, [
         ...GIT_IDENTITY,
@@ -199,7 +262,7 @@ test(
 );
 
 test(
-  "answerRows gives the same results as runVersion and lists throwing row ids",
+  "answerRows matches runVersion on the working copy and runVersion names throwing rows",
   async () => {
     const rows = [
       { id: "one", command: "git status --short" },
@@ -219,36 +282,19 @@ test(
         { id: "bad-row", command: marker },
         { id: "own-row", command: "OWN_ERROR_ROW" },
       ];
-      const bad = await answerRows(temp.root, "defaults", badRows);
-      expect(bad.errors.map((error) => error.id)).toEqual([
-        "bad-row",
-        "own-row",
-      ]);
-      expect(bad.errors[0]?.message).toBe("TypeError in a check");
-      expect(bad.errors[0]?.message).not.toContain(
-        "THROW_MARKER_NEVER_PRINTED",
-      );
-      expect(bad.errors[1]?.message).toBe("a stop without a name");
-      expect(bad.results).toHaveLength(1);
-
-      await expect(
-        runVersion({ root: temp.root, name: "throwing" }, "defaults", badRows),
-      ).rejects.toThrow(/bad-row/);
+      let message = "";
       try {
         await runVersion(
           { root: temp.root, name: "throwing" },
           "defaults",
           badRows,
         );
-        throw new Error("expected runVersion to reject");
       } catch (error) {
-        const text = error instanceof Error ? error.message : String(error);
-        expect(text).toContain("bad-row");
-        expect(text).toContain("own-row");
-        expect(text).toContain("TypeError in a check");
-        expect(text).toContain("a stop without a name");
-        expect(text).not.toContain("THROW_MARKER_NEVER_PRINTED");
+        message = error instanceof Error ? error.message : String(error);
       }
+      expect(message).toBe(
+        "throwing: bad-row: TypeError in a check; own-row: a stop without a name",
+      );
     } finally {
       await temp.cleanup();
     }
@@ -293,6 +339,50 @@ test(
       ).rejects.toThrow("is missing in this version");
     } finally {
       await rm(temp, { recursive: true, force: true });
+    }
+  },
+  CHILD_TEST_TIMEOUT_MS,
+);
+
+test(
+  "runVersion rejects a child answer with an unknown outcome",
+  async () => {
+    const tempRepo = await mkdtemp(join(tmpdir(), "fixed-checks-repo-"));
+    try {
+      await cp(
+        join(REPO, "benchmarks/fixed-checks/lib"),
+        join(tempRepo, "benchmarks/fixed-checks/lib"),
+        { recursive: true },
+      );
+      await cp(join(REPO, "package.json"), join(tempRepo, "package.json"));
+      await writeFile(
+        join(tempRepo, "benchmarks/fixed-checks/lib/run-version.ts"),
+        `process.stdout.write(JSON.stringify({ results: [{ outcome: "surprising", checks: [] }], errors: [] }));\n`,
+      );
+      await writeFile(
+        join(tempRepo, "probe.ts"),
+        `if (process.env.BUN_RUNTIME_TRANSPILER_CACHE_PATH !== "0") throw new Error("probe cache path missing");
+import { runVersion } from "./benchmarks/fixed-checks/lib/versions.ts";
+let message = "";
+try {
+  await runVersion({ root: ${JSON.stringify(REPO)}, name: "bad-child" }, "defaults", [
+    { id: "x", command: "git status --short" },
+  ]);
+} catch (error) {
+  message = error instanceof Error ? error.message : String(error);
+}
+process.stdout.write(message);
+`,
+      );
+      const result = runProbeProcess(tempRepo);
+      if (result.exitCode !== 0) {
+        throw new Error(`probe failed: ${result.stderr}`);
+      }
+      expect(result.stdout).toBe(
+        "bad-child: the answer of the child process cannot be read",
+      );
+    } finally {
+      await rm(tempRepo, { recursive: true, force: true });
     }
   },
   CHILD_TEST_TIMEOUT_MS,

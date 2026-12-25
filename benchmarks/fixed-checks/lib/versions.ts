@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { isChildAnswer } from "./child-answer.ts";
 import type { CheckedCommand, SettingsName } from "./core.ts";
 import { git } from "./git.ts";
 import { PRETEND_HOME } from "./open-version.ts";
@@ -20,16 +21,8 @@ const REPO_ROOT = resolve(import.meta.dir, "../../..");
 const VERSIONS_DIR = join(REPO_ROOT, "benchmarks/fixed-checks/.versions");
 const RUN_VERSION = join(import.meta.dir, "run-version.ts");
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function isChildAnswer(value: unknown): value is ChildAnswer {
-  return (
-    isRecord(value) &&
-    Array.isArray(value.results) &&
-    Array.isArray(value.errors)
-  );
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
 }
 
 async function existsDir(path: string): Promise<boolean> {
@@ -90,7 +83,7 @@ export async function unpackVersion(
     ]);
     const tar = Bun.spawnSync(["tar", "-xf", archive, "-C", temp]);
     if (tar.exitCode !== 0) {
-      throw new Error(tar.stderr.toString().trim());
+      throw new Error(oneLine(tar.stderr.toString()));
     }
     await rm(archive, { force: true });
     try {
@@ -116,7 +109,11 @@ export async function runVersion(
     [process.execPath, "--no-env-file", RUN_VERSION, source.root, settings],
     {
       cwd: "/",
-      env: { PATH: process.env.PATH ?? "", HOME: PRETEND_HOME },
+      env: {
+        PATH: process.env.PATH ?? "",
+        HOME: PRETEND_HOME,
+        BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+      },
       stdin: new TextEncoder().encode(JSON.stringify(rows)),
       stdout: "pipe",
       stderr: "pipe",
@@ -127,7 +124,7 @@ export async function runVersion(
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
   ]);
-  const failureMessage = `${source.name}: exit ${code}: ${stderr.trim()}`;
+  const failureMessage = `${source.name}: exit ${code}: ${oneLine(stderr)}`;
   let answer: ChildAnswer | undefined;
   try {
     const parsed: unknown = JSON.parse(stdout);
@@ -142,8 +139,13 @@ export async function runVersion(
       .join("; ");
     throw new Error(`${source.name}: ${detail}`);
   }
-  if (proc.signalCode !== null || code !== 0 || answer === undefined) {
+  if (proc.signalCode !== null || code !== 0) {
     throw new Error(failureMessage);
+  }
+  if (answer === undefined) {
+    throw new Error(
+      `${source.name}: the answer of the child process cannot be read`,
+    );
   }
   if (answer.results.length !== rows.length) {
     throw new Error(

@@ -1,6 +1,7 @@
 import { appendFile } from "node:fs/promises";
 import type { Comparison, ListChanges } from "./compare.ts";
 import type { ListRow } from "./list.ts";
+import { printable } from "./printable.ts";
 
 export type RowLookup = ReadonlyMap<string, ListRow>;
 
@@ -19,10 +20,10 @@ export function combinedLookup(
 
 function describeId(id: string, rows: RowLookup, show: boolean): string {
   const row = rows.get(id);
-  if (row === undefined) return id;
-  const kind = row.kind === undefined ? "" : ` (${row.kind})`;
-  const command = show ? ` ${JSON.stringify(row.command)}` : "";
-  return `${id}${kind}${command}`;
+  if (row === undefined) return printable(id);
+  const kind = row.kind === undefined ? "" : ` (${printable(row.kind)})`;
+  const command = show ? ` ${printable(JSON.stringify(row.command))}` : "";
+  return `${printable(id)}${kind}${command}`;
 }
 
 export function describeIds(
@@ -92,8 +93,12 @@ export function problemLines(problems: readonly string[]): string[] {
   if (problems.length === 0) return [];
   return [
     "Public list problems:",
-    ...problems.map((problem) => `  ${problem}`),
+    ...problems.map((problem) => `  ${printable(problem)}`),
   ];
+}
+
+function noAnnotationStart(text: string): string {
+  return text.replace(/^(\s*)::/gm, "$1\\u003a:");
 }
 
 export class Report {
@@ -107,20 +112,28 @@ export class Report {
   }
 
   out(text: string): void {
-    if (this.#print === undefined) console.log(text);
-    else this.#print(text);
-    this.#pieces.push(text);
+    const safe = noAnnotationStart(text);
+    if (this.#print === undefined) console.log(safe);
+    else this.#print(safe);
+    this.#pieces.push(safe);
   }
 
   error(text: string): void {
-    if (this.#print === undefined) console.error(text);
-    else this.#print(text);
-    this.#pieces.push(text);
+    const escaped = noAnnotationStart(printable(text));
+    if (this.#print === undefined) console.error(escaped);
+    else this.#print(escaped);
+    this.#pieces.push(escaped);
   }
 
   async flush(): Promise<void> {
     if (this.#summary === undefined || this.#pieces.length === 0) return;
-    const body = `\`\`\`\n${this.#pieces.join("\n")}\n\`\`\`\n`;
+    const text = this.#pieces.join("\n");
+    let longest = 0;
+    for (const match of text.matchAll(/`+/g)) {
+      longest = Math.max(longest, match[0].length);
+    }
+    const fence = "`".repeat(Math.max(3, longest + 1));
+    const body = `${fence}\n${text}\n${fence}\n`;
     await appendFile(this.#summary, body, "utf8");
   }
 }
