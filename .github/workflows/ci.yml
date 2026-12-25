@@ -81,6 +81,7 @@ jobs:
   benchmark:
     name: benchmark
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -98,10 +99,11 @@ jobs:
           node --test tests/*.test.mjs
           bun tests/plugin-parity.mjs --repo ../..
       - name: Fixed checks on the public lists
+        id: fixed-checks
         run: |
           bun run fixed-checks check --settings both --summary "$GITHUB_STEP_SUMMARY"
       - name: Fixed checks against the base of the pull request
-        if: github.event_name == 'pull_request'
+        if: ${{ !cancelled() && steps.fixed-checks.outcome != 'skipped' && github.event_name == 'pull_request' }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |

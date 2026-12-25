@@ -363,9 +363,10 @@ OpenCode conversations or execute fixture actions. See its
 
 ## Fixed-checks benchmark
 
-The [fixed-checks benchmark](../benchmarks/fixed-checks/README.md) runs a list of shell commands as
-text and never executes them. It reports which commands the plugin's fixed checks stop, by check,
-for one version or two compared, and runs on every pull request against the base commit.
+The [fixed-checks benchmark](../benchmarks/fixed-checks/README.md) reads a list of shell commands as
+text and never runs them. It reports which commands the plugin's fixed checks stop, by check, for one
+version or two compared. CI runs it on both public lists, and compares a pull request with its base
+commit.
 
 ## OpenRouter decision models
 
