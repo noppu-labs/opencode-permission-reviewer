@@ -87,11 +87,11 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/review-result-gates.ts":
     "5684d5a04c7107ddf9f943689647a7c89712cf12",
   "src/modules/review/services/protected-config.ts":
-    "e20c37f79d856cc9262a6c6889b7ad03923207ee",
+    "f9810135b2a3de7bf0c4f78814b01d1ec1f801b2",
   "src/modules/review/services/protected-config-reach.ts":
     "d46e69621d23ba01d0b46f2265c6c32d8850506e",
   "src/modules/review/services/protected-config-text.ts":
-    "e5acf03d61b7e38309d86ce81fa5d82a8b0672bc",
+    "d9ff6849792134a3562e0fb91358538b12724e1f",
   "src/modules/review/services/shell-path-words.ts":
     "f55100bc4274bc4e70fec8b29770ea12f05ce716",
   "src/modules/review/services/shell-pattern-segments.ts":
@@ -161,15 +161,15 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-plain-reach.ts":
     "50f63818307c21f73474815e03d8ced1e1c06eaf",
   "src/modules/review/services/protected-config-bodies.ts":
-    "f035f8ab5ff77fe6702158c3d929062715b5a2b1",
+    "1a1e80bb0dc8451e1b7fd5c228cea30a87e6d67f",
   "src/modules/review/services/protected-config-body-uses.ts":
-    "2533e3aca59eb99398867740c110fdfcf56be889",
+    "9c67b1ec0b32a98e06f2823ea7624f42058dde50",
   "src/modules/review/services/protected-config-delimiters.ts":
     "33c508f6f662007af3a37aae24e7965ee998b354",
   "src/modules/review/services/protected-config-plain-parts.ts":
-    "4783b516e913fca92478c1b811d0ecb54396c5d0",
+    "a1757bddaa5b334fa4047ba351e327ba8bb0bbdc",
   "src/modules/review/services/protected-config-program-paths.ts":
-    "858e2ab10d9438c0588f7c09179e3a4fa0fdd48c",
+    "b90956a1045a72f9e79a3c3b05e2a60cbdfc6069",
   "src/modules/analysis/brake/emergency-brake.ts":
     "4911d1c1a4c0c40105e68032bc445c5a5c9ff35d",
   "src/modules/analysis/brake/brake-body-commands.ts":
