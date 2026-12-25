@@ -1,0 +1,91 @@
+import { type Answer, answer, type RawConfig } from "./answer.ts";
+import type { PluginVersion } from "./open-version.ts";
+
+export type SettingsName = "defaults" | "brake-asks";
+export type Outcome =
+  "refused" | "asked" | "asked-after-yes" | "left-to-reviewer";
+export type CheckName =
+  | "brake-system"
+  | "brake-disk"
+  | "brake-credentials"
+  | "brake-limit"
+  | "config-check"
+  | "analysis-limit"
+  | "incomplete-command";
+export interface CheckedCommand {
+  outcome: Outcome;
+  checks: CheckName[];
+}
+
+type BrakeRule = "systemDestruction" | "deviceDestruction" | "credentialExport";
+type RuleValue = boolean | "ask";
+type RuleMap = Record<string, RuleValue>;
+
+const BRAKE_CHECKS: readonly (readonly [BrakeRule, CheckName])[] = [
+  ["systemDestruction", "brake-system"],
+  ["deviceDestruction", "brake-disk"],
+  ["credentialExport", "brake-credentials"],
+];
+
+const rulesFor = (value: RuleValue, on?: BrakeRule): RuleMap =>
+  Object.fromEntries(
+    BRAKE_CHECKS.map(([rule]): [BrakeRule, RuleValue] => [
+      rule,
+      on === undefined || on === rule ? value : false,
+    ]),
+  );
+
+const CONFIG_RAW: RawConfig = { emergencyBrake: { rules: rulesFor(false) } };
+
+const BASE_RAW: RawConfig = { ...CONFIG_RAW, protectedConfigEscalation: false };
+
+async function switchedChecks(
+  version: PluginVersion,
+  settings: SettingsName,
+  input: { command: string; workdir?: string },
+  base: Answer,
+): Promise<CheckName[]> {
+  const value: RuleValue = settings === "defaults" ? true : "ask";
+  const names: CheckName[] = [
+    ...BRAKE_CHECKS.map(([, name]) => name),
+    "config-check",
+  ];
+  const raws: RawConfig[] = [
+    ...BRAKE_CHECKS.map(([rule]) => ({
+      emergencyBrake: { rules: rulesFor(value, rule) },
+      protectedConfigEscalation: false,
+    })),
+    CONFIG_RAW,
+  ];
+  const answers = await Promise.all(
+    raws.map((raw) => answer(version, input.command, raw, input.workdir)),
+  );
+  return names.filter((_, index) => answers[index]?.id !== base.id);
+}
+
+export async function checkCommand(
+  version: PluginVersion,
+  settings: SettingsName,
+  input: { command: string; workdir?: string },
+): Promise<CheckedCommand> {
+  const full = await answer(
+    version,
+    input.command,
+    settings === "brake-asks"
+      ? { emergencyBrake: { rules: rulesFor("ask") } }
+      : undefined,
+    input.workdir,
+  );
+  const outcome = full.outcome;
+  if (outcome === "left-to-reviewer") return { outcome, checks: [] };
+  if (outcome === "asked-after-yes") {
+    if (!full.incomplete) throw new Error("a stop without a name");
+    return { outcome, checks: ["incomplete-command"] };
+  }
+  const base = await answer(version, input.command, BASE_RAW, input.workdir);
+  if (base.outcome === "refused") return { outcome, checks: ["brake-limit"] };
+  const names = await switchedChecks(version, settings, input, base);
+  if (base.outcome === "asked") names.unshift("analysis-limit");
+  if (names.length === 0) throw new Error("a stop without a name");
+  return { outcome, checks: names };
+}

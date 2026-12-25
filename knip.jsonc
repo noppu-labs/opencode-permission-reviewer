@@ -19,7 +19,13 @@
     // Benchmark `node --test` files and the helpers they spawn.
     "benchmarks/permission-reviewer/tests/*.mjs"
   ],
-  "project": ["src/**", "tests/**", "scripts/**", "benchmarks/**/*.mjs"],
+  "project": [
+    "src/**",
+    "tests/**",
+    "scripts/**",
+    "benchmarks/**/*.mjs",
+    "benchmarks/**/*.ts"
+  ],
   // See docs/DEVELOPMENT.md, "Quality gates".
   "ignoreFiles": ["tests/live-fixture/**"],
   // System tools, not npm packages: uv runs pre-commit (package.json "check"), mkfifo builds a
