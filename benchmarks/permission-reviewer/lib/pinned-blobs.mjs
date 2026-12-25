@@ -169,7 +169,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/protected-config-plain-parts.ts":
     "a1757bddaa5b334fa4047ba351e327ba8bb0bbdc",
   "src/modules/review/services/protected-config-program-paths.ts":
-    "b90956a1045a72f9e79a3c3b05e2a60cbdfc6069",
+    "bbec41d957d0c923538e641d96904c1b017530f7",
   "src/modules/analysis/brake/emergency-brake.ts":
     "4911d1c1a4c0c40105e68032bc445c5a5c9ff35d",
   "src/modules/analysis/brake/brake-body-commands.ts":
