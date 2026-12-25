@@ -361,6 +361,12 @@ OpenCode conversations or execute fixture actions. See its
 [evaluation protocol](../benchmarks/permission-reviewer/docs/METHODOLOGY.md) and
 [results table](../benchmarks/permission-reviewer/RESULTS.md).
 
+## Fixed-checks benchmark
+
+The [fixed-checks benchmark](../benchmarks/fixed-checks/README.md) runs a list of shell commands as
+text and never executes them. It reports which commands the plugin's fixed checks stop, by check,
+for one version or two compared, and runs on every pull request against the base commit.
+
 ## OpenRouter decision models
 
 The `openrouter-models` workflow runs weekly (Mondays) and on demand. GitHub runs scheduled

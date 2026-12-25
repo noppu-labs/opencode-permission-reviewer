@@ -97,6 +97,16 @@ jobs:
           node cli.mjs validate
           node --test tests/*.test.mjs
           bun tests/plugin-parity.mjs --repo ../..
+      - name: Fixed checks on the public lists
+        run: |
+          bun run fixed-checks check --settings both --summary "$GITHUB_STEP_SUMMARY"
+      - name: Fixed checks against the base of the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          bun run fixed-checks compare --from "$BASE_SHA" --to . --settings both --summary "$GITHUB_STEP_SUMMARY"
 
   hosts:
     name: hosts (${{ matrix.host }}, ${{ matrix.package-manager }})
