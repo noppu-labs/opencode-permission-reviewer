@@ -17,9 +17,17 @@
     "tests/compatibility/*.ts",
     "tests/compatibility/probe/index.js",
     // Benchmark `node --test` files and the helpers they spawn.
-    "benchmarks/permission-reviewer/tests/*.mjs"
+    "benchmarks/permission-reviewer/tests/*.mjs",
+    // Started as a child process by the fixed-checks benchmark.
+    "benchmarks/fixed-checks/lib/run-version.ts"
   ],
-  "project": ["src/**", "tests/**", "scripts/**", "benchmarks/**/*.mjs"],
+  "project": [
+    "src/**",
+    "tests/**",
+    "scripts/**",
+    "benchmarks/**/*.mjs",
+    "benchmarks/**/*.ts"
+  ],
   // See docs/DEVELOPMENT.md, "Quality gates".
   "ignoreFiles": ["tests/live-fixture/**"],
   // System tools, not npm packages: uv runs pre-commit (package.json "check"), mkfifo builds a

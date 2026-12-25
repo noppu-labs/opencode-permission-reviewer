@@ -17,6 +17,7 @@
     "src/**/*.tsx",
     "tests/**/*.ts",
     "tests/**/*.tsx",
-    "scripts/**/*.ts"
+    "scripts/**/*.ts",
+    "benchmarks/fixed-checks/**/*.ts"
   ]
 }
