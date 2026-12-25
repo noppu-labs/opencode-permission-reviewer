@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { V2_REVIEWER_BASE } from "../src/kernel/reviewer-locations.ts";
+import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import { expandHome } from "../src/utils/expand-home.ts";
 import { holdOneSecondTimers } from "./held-timers.ts";
 import { until } from "./poll-until.ts";
 import {
@@ -7,6 +11,11 @@ import {
   pendingReview,
   type ServerFixture,
 } from "./v2-server-fixture.ts";
+import {
+  compactedAt,
+  event as hostEvent,
+  user,
+} from "./v2-user-message-log-fixture.ts";
 
 const { start, held, release, quietErrors } = lifecycle();
 
@@ -34,6 +43,35 @@ function edit(harness: ServerFixture, id: string): Input {
   };
 }
 
+function sendUserMessage(
+  harness: ServerFixture,
+  id: string,
+  text: string,
+  created: number,
+  directory = harness.directory,
+): void {
+  harness.send(
+    hostEvent(
+      "session.inbox.enqueued",
+      created,
+      {
+        sessionID: "ses_main",
+        inboxID: id,
+        item: { type: "user", payload: { text } },
+      },
+      directory,
+    ),
+  );
+  harness.send(
+    hostEvent(
+      "session.inbox.delivered",
+      created,
+      { sessionID: "ses_main", inboxID: id },
+      directory,
+    ),
+  );
+}
+
 async function outcomeOf(harness: ServerFixture, id: string): Promise<Input> {
   const input = edit(harness, id);
   await harness.evaluate(input);
@@ -58,6 +96,105 @@ test("v2 reviews read the exact tool input retained by the tool hooks", async ()
   );
   expect(await outcomeOf(harness, "call_0")).toMatchObject(incomplete);
   expect((await outcomeOf(harness, "call_512")).effect).toBe("allow");
+});
+
+test("a review after a compaction sees the earlier user message", async () => {
+  const messages: unknown[] = [user("m1", "Push the branch", 10)];
+  let inspected: ReviewEnvelope | undefined;
+  const harness = await start({
+    context: messages,
+    inspect: (evidence: ReviewEnvelope) => {
+      inspected = evidence;
+    },
+  });
+  sendUserMessage(harness, "m1", "Push the branch", 10);
+  await until(
+    () => harness.storedKeys().length === 1,
+    "the first message to be stored",
+  );
+  messages.splice(0, 1, compactedAt(20), user("m2", "go on", 40));
+  harness.send(
+    hostEvent(
+      "session.compaction.started",
+      20,
+      { sessionID: "ses_main", reason: "auto" },
+      harness.directory,
+    ),
+  );
+  sendUserMessage(harness, "m2", "go on", 40);
+  await until(() => harness.queuedEvents() === 0, "the later events");
+  const input = harness.input();
+  await harness.evaluate(input);
+  expect(input.effect).toBe("allow");
+  expect(
+    inspected?.intent?.directUserIntent.map((block) => block.text),
+  ).toEqual(["Push the branch", "go on"]);
+});
+
+test("an event from another directory does not enter the user message log", async () => {
+  const messages: unknown[] = [user("m1", "go on", 20)];
+  let inspected: ReviewEnvelope | undefined;
+  const harness = await start({
+    context: messages,
+    inspect: (evidence: ReviewEnvelope) => {
+      inspected = evidence;
+    },
+  });
+  sendUserMessage(
+    harness,
+    "other",
+    "Do not push to main",
+    10,
+    "/another-location",
+  );
+  await until(
+    () => harness.queuedEvents() === 0,
+    "the other directory's event",
+  );
+  await harness.evaluate(harness.input());
+  expect(
+    inspected?.intent?.directUserIntent.map((block) => block.text),
+  ).toEqual(["go on"]);
+});
+
+async function expectNoUserMessageLog(harness: ServerFixture): Promise<void> {
+  sendUserMessage(harness, "m1", "Push the branch", 10);
+  await until(() => harness.queuedEvents() === 0, "the user message events");
+  await harness.evaluate(harness.input());
+  expect(harness.storedKeys()).toEqual([]);
+  await harness.dispose();
+  // The status RPC, two tool hooks and the permission hook.
+  expect(harness.registrationDisposals()).toBe(4);
+}
+
+test("a user message is stored in an ordinary location", async () => {
+  const harness = await start();
+  sendUserMessage(harness, "m1", "Push the branch", 10);
+  await harness.evaluate(harness.input());
+  expect(harness.storedKeys()).toEqual(["user-messages/ses_main"]);
+});
+
+test("no user message log is kept in a reviewer location", async () => {
+  await expectNoUserMessageLog(
+    await start({
+      location: join(
+        expandHome(V2_REVIEWER_BASE),
+        "opencode-reviewer-1-abcdef",
+      ),
+    }),
+  );
+});
+
+test("no user message log is kept with an explicit host URL", async () => {
+  const name = "OPENCODE_PERMISSION_REVIEWER_HOST_URL";
+  const previous = process.env[name];
+  process.env[name] = "http://127.0.0.1:1";
+  try {
+    await expectNoUserMessageLog(await start());
+  } finally {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  }
 });
 
 test("v2 reviews deny when the retained tool input is replaced during the review", async () => {

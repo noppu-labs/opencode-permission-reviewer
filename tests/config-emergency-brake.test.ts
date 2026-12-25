@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import {
   activeBrakeRules,
+  askedBrakeRules,
   DEFAULT_EMERGENCY_BRAKE,
+  type EmergencyBrakeSettings,
   normalizeHostPattern,
   sameBrakeSettings,
+  withoutAsk,
 } from "../src/kernel/emergency-brake-settings.ts";
-import { resolveEmergencyBrake } from "../src/modules/config/models/config-emergency-brake.ts";
+import {
+  resolveEmergencyBrake,
+  withBrakeForHost,
+} from "../src/modules/config/models/config-emergency-brake.ts";
 import { resolveConfig } from "../src/modules/config/services/config.ts";
 
 describe("resolveEmergencyBrake", () => {
@@ -46,6 +52,19 @@ describe("resolveEmergencyBrake", () => {
           `emergencyBrake.trustedHosts[${index}] is not a host pattern and was ignored`,
       ),
     );
+  });
+
+  test("a rule keeps ask, and any other text counts as on", () => {
+    const rules = {
+      systemDestruction: "ask",
+      deviceDestruction: "aks",
+      credentialExport: false,
+    };
+    expect(resolveEmergencyBrake({ rules }).settings.rules).toEqual({
+      systemDestruction: "ask",
+      deviceDestruction: true,
+      credentialExport: false,
+    });
   });
 
   test("wrong types fall back to the defaults for those fields", () => {
@@ -102,9 +121,67 @@ describe("activeBrakeRules", () => {
       }),
     ]).toEqual(["systemDestruction", "credentialExport"]);
   });
+
+  test("counts a rule on ask as on", () => {
+    expect([
+      ...activeBrakeRules({
+        ...DEFAULT_EMERGENCY_BRAKE,
+        rules: { ...DEFAULT_EMERGENCY_BRAKE.rules, deviceDestruction: "ask" },
+      }),
+    ]).toEqual(["systemDestruction", "deviceDestruction", "credentialExport"]);
+  });
+});
+
+describe("askedBrakeRules", () => {
+  test("lists the rules set to ask in menu order", () => {
+    expect(
+      askedBrakeRules({
+        ...DEFAULT_EMERGENCY_BRAKE,
+        rules: {
+          systemDestruction: "ask",
+          deviceDestruction: false,
+          credentialExport: "ask",
+        },
+      }),
+    ).toEqual(["systemDestruction", "credentialExport"]);
+  });
+
+  test("is empty when the brake is disabled", () => {
+    expect(
+      askedBrakeRules({
+        ...DEFAULT_EMERGENCY_BRAKE,
+        enabled: false,
+        rules: { ...DEFAULT_EMERGENCY_BRAKE.rules, credentialExport: "ask" },
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("withoutAsk", () => {
+  test("makes ask on and leaves off alone", () => {
+    const rules = {
+      systemDestruction: "ask",
+      deviceDestruction: false,
+      credentialExport: true,
+    } as const;
+    expect(withoutAsk({ ...DEFAULT_EMERGENCY_BRAKE, rules }).rules).toEqual({
+      systemDestruction: true,
+      deviceDestruction: false,
+      credentialExport: true,
+    });
+  });
 });
 
 describe("sameBrakeSettings", () => {
+  test("sees a rule change from on to ask", () => {
+    const on = resolveEmergencyBrake({}).settings;
+    const ask = resolveEmergencyBrake({
+      rules: { credentialExport: "ask" },
+    }).settings;
+    expect(sameBrakeSettings(on, ask)).toBe(false);
+    expect(sameBrakeSettings(ask, on)).toBe(false);
+  });
+
   test("compares enabled, every rule and the host list", () => {
     const base = resolveEmergencyBrake({ trustedHosts: ["a.b"] }).settings;
     expect(
@@ -123,6 +200,26 @@ describe("sameBrakeSettings", () => {
         sameBrakeSettings(base, resolveEmergencyBrake(other).settings),
       ).toBe(false);
     }
+  });
+});
+
+describe("withBrakeForHost", () => {
+  const base = resolveConfig({});
+  const asking: EmergencyBrakeSettings = {
+    ...DEFAULT_EMERGENCY_BRAKE,
+    rules: { ...DEFAULT_EMERGENCY_BRAKE.rules, credentialExport: "ask" },
+  };
+  const warning =
+    'emergencyBrake.rules.credentialExport "ask" needs OpenCode 2.4.4 or later and counts as on';
+
+  test("a host that cannot ask does not warn about ask rules while the brake is off", () => {
+    const off = withBrakeForHost(base, { ...asking, enabled: false }, false);
+    expect(off.configWarnings ?? []).not.toContain(warning);
+  });
+
+  test("a host that cannot ask warns that an ask rule counts as on", () => {
+    const on = withBrakeForHost(base, asking, false);
+    expect(on.configWarnings).toEqual([warning]);
   });
 });
 

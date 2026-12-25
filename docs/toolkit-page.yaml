@@ -163,9 +163,9 @@ faq:
       TUI overlay is registered too.
   - q: Can an agent edit the reviewer config?
     a: >-
-      By default, requests touching the global config go to you instead of automatic approval. Set
-      `protectedConfigEscalation: false` in trusted global config to send them through the normal
-      reviewer.
+      By default, requests that could change the global config go to you instead of automatic
+      approval. Set `protectedConfigEscalation: false` in trusted global config to send them through
+      the normal reviewer.
 links:
   - label: Configuration
     href: https://github.com/noppu-labs/opencode-permission-reviewer/blob/main/docs/CONFIGURATION.md

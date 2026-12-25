@@ -2,6 +2,7 @@
 import type { Plugin } from "@opencode/plugin/tui";
 import { createSignal, Show } from "solid-js";
 import type { ReviewUiStatus } from "../modules/status/models/ui-protocol.ts";
+import { registerBrakeQuestionReason } from "./brake-question.tsx";
 import {
   ConfigNoticeSlot,
   ReviewProgress,
@@ -68,6 +69,7 @@ export async function setupTuiV2(ctx: Context): Promise<() => void> {
                 dialog: ctx.ui.dialog,
                 toast: ctx.ui.toast,
                 serverSettings: () => feed.brakeSettings(),
+                brakeAsk: () => feed.brakeAsk(),
                 panelSettings: feed.panelSettings,
               }),
             );
@@ -123,6 +125,7 @@ export async function setupTuiV2(ctx: Context): Promise<() => void> {
       return <ConfigNoticeSlot theme={theme} line={line()} />;
     },
   });
+  const reasonSlot = registerBrakeQuestionReason(ctx, theme);
   // Refreshes on a session switch, and follows the routed session's directory.
   const followRoute = (): void => {
     const route = ctx.ui.router.current();
@@ -149,5 +152,6 @@ export async function setupTuiV2(ctx: Context): Promise<() => void> {
     popMode?.();
     slot();
     sidebar();
+    reasonSlot();
   };
 }

@@ -25,6 +25,9 @@ export interface ShellToken {
    *  after text that ends like a redirection operator (`<<<''`), and holds no
    *  character of `value`. */
   spans?: TokenSpan[];
+  /** Where the first unquoted `<`, `>` or `&` after other source text is, in
+   *  `value` and in `raw`. */
+  operatorAt?: { value: number; raw: number };
 }
 
 export interface ShellSegment {
@@ -79,13 +82,18 @@ export function indexSpans(token: ShellToken): SpanIndex {
   return { spans, starts };
 }
 
-/** Return a token slice while preserving quote provenance for each character. */
+/** Return a token slice while preserving quote provenance for each character.
+ *  Its `raw` is the source text for a word cut at its first operator, and the
+ *  value for any other slice. */
 export function sliceToken(
   token: ShellToken,
   start: number,
   end = token.value.length,
 ): ShellToken {
-  return sliceIndexed(token, indexSpans(token), start, end);
+  const slice = sliceIndexed(token, indexSpans(token), start, end);
+  if (start === 0 && end === token.operatorAt?.value)
+    slice.raw = token.raw.slice(0, token.operatorAt.raw);
+  return slice;
 }
 
 /** `sliceToken` over an index built once for the token, so slicing it in a
@@ -165,7 +173,7 @@ function quotedChars(token: ShellToken): boolean[] {
 
 /** For every character of `token.value`, whether it came from a substitution's
  *  text that the lexer kept whole (an `opaque` span). */
-export function opaqueChars(token: ShellToken): boolean[] {
+function opaqueChars(token: ShellToken): boolean[] {
   const opaque: boolean[] = Array.from(
     { length: token.value.length },
     () => false,

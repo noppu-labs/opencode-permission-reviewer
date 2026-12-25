@@ -66,10 +66,16 @@ toast falls back to a fixed sentence.
 | The reasoning reviewer failed | error | Reasoning reviewer unavailable | `gpt-6-luna failed (<kind>). This permission needs your approval. <reason>` |
 | No review time was left for the hand-off | warning | Manual review required | `No review time left for gpt-6-luna after System One (<cause>). <reason>` |
 | The reviewer escalated without a hand-off | warning | Manual review required | the reviewer's reason |
+| An emergency brake rule set to `ask` | warning | Emergency brake: your decision | the question's reason |
 
 Both hosts name the configured reasoning reviewer when no review time was left: V1 from its own
 config, V2 from the reviewer's `status` RPC. When the TUI does not know it, the toast says "the
 reasoning reviewer".
+
+On V2, the emergency brake's question is OpenCode's "Permission required" with "Allow once" and
+"Reject" and no "Always". The reason stands above the prompt while OpenCode shows the question, and
+the warning toast stays for 30 seconds. While several requests are open, the line can be missing: the
+plugin leaves it out when it cannot tell which request OpenCode shows.
 
 ![Toast text for four manual outcomes. "Manual review required" (warning): "gpt-6-luna reviewed this after System One; it needs your approval: The force-push would rewrite a shared branch." "Reasoning reviewer unavailable" (error): "gpt-6-luna failed (timeout). This permission needs your approval." followed by the failure reason. "Manual review required" (warning): "No review time left for gpt-6-luna after System One (System One escalated)." followed by the reason. "Manual review required" (warning) with only the reviewer's reason when there was no hand-off.](images/manual-toasts.svg)
 
@@ -90,8 +96,9 @@ carries up to five warnings and five reasons for a degraded config; when there a
 entry of each says how many.
 
 The sidebar keeps a line for as long as a warning applies. With several warnings it shows the
-count and the first one; `opencode-permission-reviewer doctor` lists them all. A healthy config
-shows no toast and no sidebar line.
+count and the first one. `opencode-permission-reviewer doctor` lists those of the global and the
+project file. For inline plugin options, see [Config warnings](CONFIGURATION.md#config-warnings). A
+healthy config shows no toast and no sidebar line.
 
 ![Config warnings. A warning toast titled "Permission reviewer config": systemOneEscalation "reasoning-first" is inactive because no escalationReviewer is configured, and System One escalations still go to you. An error toast titled "Permission reviewer config degraded": automatic approval is disabled because the global config file is malformed and was ignored. Three sidebar lines: one warning, several warnings, and a degraded config. A healthy config, which shows nothing.](images/config-warnings.svg)
 
@@ -110,23 +117,33 @@ Permission reviewer
   Brake rules
     System destruction  on
     Device destruction  on
-    Credential export  on
+    Credential export  ask
   Credential export exceptions
     Trusted hosts  1 · omniroute.linksy.au
+  Reviewer config
+    Ask before config changes  on
   Settings
     Safety modes ›
 ```
 
-- Choosing a switch opens an on/off select with the current value selected. Choosing the current
-  value writes nothing.
+- Choosing the brake switch opens an on/off select with the current value selected. Choosing a rule
+  opens a select with `on`, `ask` and `off`, each with what it does: `on` is "refuse, nobody can
+  approve", `ask` is "you decide each time", and `off` is "the reviewer decides". Choosing the
+  current value writes nothing.
+- `ask` is offered only on a host that can ask (OpenCode V2 2.4.4 or later). On a host that cannot
+  ask, the file keeps `ask` and the menu shows `on`; the select offers only `on` and `off`.
 - Turning the brake or a rule **off** asks you to confirm, with a sentence on what it stops
-  catching. Turning one on never asks.
+  catching. Turning a rule from **on** to **ask** also asks you to confirm, with a sentence on what
+  is put to you instead of refused. Moving to a stricter choice never asks.
 - While the brake is off, the rule rows end with `· brake off`, for example
   `Credential export  on · brake off`, because they have no effect.
 - "Trusted hosts" lists the hosts and "Add host…". Adding prompts for a host name or `*.` pattern and
   warns on an invalid one. Choosing a host asks to confirm removing it.
+- **Reviewer config › Ask before config changes** edits `protectedConfigEscalation`. Turning it off
+  asks first. The change applies when OpenCode restarts, and the toast says so. The row uses the
+  same `· file: <value>` and `· running value unknown` markers as the Settings rows.
 - After each change the menu reopens with the new values, until you dismiss it. Each write ends
-  with a toast, such as "Credential export check off".
+  with a toast, such as "Credential export check off" or "Credential export check: ask".
 - **Settings › Safety modes** lists `Enforcement mode` and `Escalation mode`. Each row shows the
   value the server is running. When the global file holds a different value, for example because
   a project config tightens it or the file changed after OpenCode started, the row ends with
@@ -178,8 +195,9 @@ Permission reviewer
 - Settings the server reloads at the next review (see
   [Live reload](CONFIGURATION.md#live-reload-v2)) show "Applies to the next review." once the
   server reports the saved value. The others (the models, the audit settings, `askDecisions`,
-  `retainReviewSessions` and the provider) end with the toast "Saved to the global file. Applies
-  when OpenCode restarts, unless a project or inline setting decides it." A project config or an
+  `retainReviewSessions`, `Ask before config changes` and the provider) end with the toast "Saved to
+  the global file. Applies when OpenCode restarts, unless a project or inline setting decides it."
+  A project config or an
   inline option can decide the value, and the menu cannot always tell.
 
 The menu edits `~/.config/opencode/permission-reviewer.jsonc` in place. It changes only

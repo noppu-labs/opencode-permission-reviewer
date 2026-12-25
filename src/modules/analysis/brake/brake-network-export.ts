@@ -4,7 +4,7 @@ import { commandName } from "./brake-arguments.ts";
 import type { BrakeChecks } from "./brake-checks.ts";
 import { requestRedirectsTransport } from "./brake-request-scan.ts";
 import { SECRET_EXPORT_TARGETS } from "./brake-transfer-options.ts";
-import { trustedTransfer } from "./brake-trusted-hosts.ts";
+import { hasNoUrl, trustedTransfer } from "./brake-trusted-hosts.ts";
 
 const SECRET_EXPORT_UTILITIES = new Set([
   "curl",
@@ -32,15 +32,12 @@ export function commandExportsSecret(
 ): boolean {
   const base = commandName(command);
   if (base === undefined || !SECRET_EXPORT_UTILITIES.has(base)) return false;
-  const inputs = redirections
-    .filter((redirection) => redirection.operator.includes("<"))
-    .map((redirection) => redirection.target)
-    .join(" ");
+  if (checks.cutTransfers && hasNoUrl(command)) return false;
   const words = command
     .slice(1)
     .map((token) => token.value)
     .join(" ");
-  if (matchesSecret(inputs)) return true;
+  if (matchesSecret(readInputs(redirections))) return true;
   if (!matchesSecret(words)) return false;
   return !(
     checks.trustedHosts.length > 0 &&
@@ -49,6 +46,14 @@ export function commandExportsSecret(
   );
 }
 
-function matchesSecret(text: string): boolean {
+/** What the command's input redirections read, as one text. */
+export function readInputs(redirections: readonly Redirection[]): string {
+  return redirections
+    .filter((redirection) => redirection.operator.includes("<"))
+    .map((redirection) => redirection.target)
+    .join(" ");
+}
+
+export function matchesSecret(text: string): boolean {
   return SECRET_EXPORT_TARGETS.some((pattern) => pattern.test(text));
 }

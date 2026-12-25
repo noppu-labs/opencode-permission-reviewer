@@ -43,6 +43,13 @@ export function decision(
   };
 }
 
+/** An allow decision as a plain object with one field removed. */
+export function without(key: keyof ReviewDecision): Record<string, unknown> {
+  const value: Record<string, unknown> = { ...decision("allow") };
+  delete value[key];
+  return value;
+}
+
 /** Synthetic Jev scores shaped like a parsed escalation handed to a reasoning reviewer. */
 export function systemOneScores(): SystemOneScores {
   return {

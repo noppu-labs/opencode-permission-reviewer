@@ -2,7 +2,8 @@ import { lstat, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { hasErrorCode } from "../../../utils/errno.ts";
 
-const NAME = /^opencode-reviewer-(\d+)-/;
+/** The name of a reviewer location, with the ID of the process that made it. */
+export const REVIEWER_LOCATION_NAME: RegExp = /^opencode-reviewer-(\d+)-/;
 const MIN_AGE_MS = 24 * 60 * 60 * 1000;
 
 function processIsAlive(pid: number): boolean {
@@ -27,7 +28,7 @@ export async function removeAbandonedLocations(
     const names = await readdir(base);
     await Promise.all(
       names.map(async (name) => {
-        const pid = Number(NAME.exec(name)?.[1]);
+        const pid = Number(REVIEWER_LOCATION_NAME.exec(name)?.[1]);
         // pid 0 would probe this process group. isAlive only sees this PID
         // namespace, so the 24-hour mtime check decides for processes it cannot see.
         if (!Number.isSafeInteger(pid) || pid <= 0 || isAlive(pid)) return;

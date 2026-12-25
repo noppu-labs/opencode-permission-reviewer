@@ -25,6 +25,7 @@ type Read = ReturnType<PermissionsMenuDeps["read"]>;
 const PANEL: PanelSettings = {
   enforcementMode: "observe",
   escalationMode: "manual",
+  protectedConfigEscalation: true,
 };
 
 export interface Script {
@@ -39,6 +40,8 @@ export interface Script {
   /** Successive panel settings the server reports; the last one repeats. The
    *  settings in the file by default, so the server agrees with the file. */
   panel?: Array<PanelSettings | undefined>;
+  /** Makes the panel settings status read reject, like a silent or broken host. */
+  panelRejects?: boolean;
   /** The panel settings in the file. */
   panelFile?: ReturnType<PermissionsMenuDeps["readPanel"]>;
   /** Successive reads of the panel file; the last one repeats. */
@@ -58,6 +61,8 @@ export interface Script {
   providerPreview?: Awaited<ReturnType<PermissionsMenuDeps["previewProvider"]>>;
   /** What a provider write answers; success by default. */
   providerWrite?: Awaited<ReturnType<PermissionsMenuDeps["writeProvider"]>>;
+  /** Whether a rule offers "ask"; true by default. `null` answers undefined; "reject" fails. */
+  brakeAsk?: boolean | null | "reject";
   /** Which keys reload live; none by default. */
   live?: readonly PanelKey[];
 }
@@ -80,6 +85,7 @@ export interface Option {
   title: string;
   value: unknown;
   category?: string;
+  description?: string;
 }
 
 export interface Harness {
@@ -213,12 +219,20 @@ export function harness(script: Script = {}): Harness {
         }
       );
     },
-    panelSettings: async () => (panel.length > 1 ? panel.shift() : panel[0]),
+    panelSettings: async () => {
+      if (script.panelRejects) throw new Error("status failed");
+      return panel.length > 1 ? panel.shift() : panel[0];
+    },
     reloadOf: (key: PanelKey) =>
       script.live?.includes(key) === true ? "live" : "restart",
     serverSettings: async () => {
       serverCalls++;
       return server.length > 1 ? server.shift() : server[0];
+    },
+    brakeAsk: async () => {
+      if (script.brakeAsk === "reject") throw new Error("brakeAsk failed");
+      if (script.brakeAsk === null) return undefined;
+      return script.brakeAsk ?? true;
     },
     wait: async (ms: number) => {
       waits.push(ms);

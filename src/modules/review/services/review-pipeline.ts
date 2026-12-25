@@ -2,10 +2,12 @@
 // collection with its audit bridge, the engine and model call, then the
 // disposition and the approved-script memory.
 
+import { withoutAsk } from "../../../kernel/emergency-brake-settings.ts";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { HandoffInfo } from "../../../kernel/review-handoff.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import { invariant } from "../../../utils/invariant.ts";
+import { brakeFinding } from "../../analysis/brake/brake-finding.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
 import { assembleEvidence } from "../../context/services/evidence-assembler.ts";
 import { rememberEvidence } from "./attempt-evidence.ts";
@@ -26,19 +28,24 @@ export async function processRequest(
   const attempt = state.attempts.get(request.id);
   invariant(attempt, ATTEMPT_REGISTERED);
   await publishReviewStatus(state, request, "reviewing");
-  const result = await evaluateReview(request, state.config, {
-    collect: (pending: PermissionRequest) => collectEnvelope(state, pending),
-    review: (envelope: ReviewEnvelope) => runReviewer(state, envelope),
-    active: () => attempt.active() && !isSuperseded(state, request),
-    auxiliarySession: (sessionID: string) => state.backend.owns(sessionID),
-    observe: (envelope: ReviewEnvelope) => {
-      if (envelope.policyTrace !== undefined) {
-        rememberEvidence(state.attempts, request.id, {
-          policyTrace: envelope.policyTrace,
-        });
-      }
+  const result = await evaluateReview(
+    request,
+    state.config,
+    {
+      collect: (pending: PermissionRequest) => collectEnvelope(state, pending),
+      review: (envelope: ReviewEnvelope) => runReviewer(state, envelope),
+      active: () => attempt.active() && !isSuperseded(state, request),
+      auxiliarySession: (sessionID: string) => state.backend.owns(sessionID),
+      observe: (envelope: ReviewEnvelope) => {
+        if (envelope.policyTrace !== undefined) {
+          rememberEvidence(state.attempts, request.id, {
+            policyTrace: envelope.policyTrace,
+          });
+        }
+      },
     },
-  });
+    () => brakeFinding(request, withoutAsk(state.config.emergencyBrake)),
+  );
   if (!attempt.active()) return supersedeResult();
   const applied = await applyDisposition(state, request, result);
   if (applied.kind === "allow")

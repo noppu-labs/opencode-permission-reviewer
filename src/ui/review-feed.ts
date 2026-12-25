@@ -24,6 +24,9 @@ interface ReviewFeed {
   /** The emergency brake settings the server reports now; undefined without a
    *  directory, on any error, or from a server that predates the field. */
   brakeSettings(): Promise<EmergencyBrakeSettings | undefined>;
+  /** Whether the server can ask the user about a brake rule; undefined on
+   *  any error, from a server that predates the field, or without a directory. */
+  brakeAsk(): Promise<boolean | undefined>;
   /** The panel settings the server reports now; undefined without a
    *  directory, on any error, or from a server that predates or garbles the
    *  field. */
@@ -150,6 +153,12 @@ export function createReviewFeed(
       readStatusField(rpc, directory, (status) =>
         "emergencyBrake" in status
           ? resolveEmergencyBrake(status.emergencyBrake).settings
+          : undefined,
+      ),
+    brakeAsk: (): Promise<boolean | undefined> =>
+      readStatusField(rpc, directory, (status) =>
+        "brakeAsk" in status && typeof status.brakeAsk === "boolean"
+          ? status.brakeAsk
           : undefined,
       ),
     panelSettings: (): Promise<PanelSettings | undefined> =>

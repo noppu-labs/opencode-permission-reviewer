@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
+import { z } from "zod";
+import { resultSchema } from "../src/adapters/opencode/v2/v2-review-pending.ts";
+import { DECISION_SCHEMA } from "../src/modules/decision/decision-schema.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
-import { decision } from "./helpers.ts";
+import { decision, without } from "./helpers.ts";
 import {
   answer,
   cleanUpV2ReviewFixtures,
@@ -281,6 +284,82 @@ test("two captured decisions are ambiguous", async () => {
   expect((await run.review()).reason).toBe(
     "Reviewer returned missing, invalid, or ambiguous output.",
   );
+  expect(promptsOf(run.calls)).toHaveLength(1);
+});
+
+test("a structured decision without a version is used", async () => {
+  const run = v2ReviewFixture();
+  run.stubs["session.prompt"] = async (input: StubInput): Promise<unknown> => {
+    await run.host.tool.execute(run.host.tool.input.parse(without("version")), {
+      sessionID: `${input.sessionID}`,
+    });
+    return { id: "inbox_review" };
+  };
+  const result = await run.review();
+  expect(result.kind).toBe("allow");
+  expect(result.decision?.version).toBe(2);
+  expect(promptsOf(run.calls)).toHaveLength(1);
+});
+
+test.each([
+  ["version 1", { ...decision("allow"), version: 1 }],
+  ["version as a string", { ...decision("allow"), version: "2" }],
+  ["a null version", { ...decision("allow"), version: null }],
+  ["no outcome", without("outcome")],
+  ["an extra key", { ...decision("allow"), extra: "x" }],
+])("the decision tool rejects %s", async (_label, value) => {
+  const run = v2ReviewFixture();
+  let thrown: unknown;
+  run.stubs["session.prompt"] = async (input: StubInput): Promise<unknown> => {
+    let parsed: unknown;
+    try {
+      parsed = run.host.tool.input.parse(value);
+    } catch (error) {
+      thrown = error;
+      return { id: "inbox_review" };
+    }
+    await run.host.tool.execute(parsed, { sessionID: `${input.sessionID}` });
+    return { id: "inbox_review" };
+  };
+  const result = await run.review();
+  expect(result.kind).toBe("escalate");
+  expect(thrown).toBeDefined();
+});
+
+test("the decision tool requires the same fields as DECISION_SCHEMA", () => {
+  expect(new Set(z.toJSONSchema(resultSchema).required)).toEqual(
+    new Set(DECISION_SCHEMA.required),
+  );
+});
+
+test("two decisions, one without a version, are ambiguous", async () => {
+  const run = v2ReviewFixture();
+  run.stubs["session.prompt"] = async (input: StubInput): Promise<unknown> => {
+    const event = { sessionID: `${input.sessionID}` };
+    await run.host.tool.execute(
+      run.host.tool.input.parse(without("version")),
+      event,
+    );
+    await run.host.tool
+      .execute(run.host.tool.input.parse(decision("deny")), event)
+      .catch(() => {});
+    return { id: "inbox_review" };
+  };
+  const result = await run.review();
+  expect(result.kind).toBe("escalate");
+  expect(result.reason).toBe(
+    "Reviewer returned missing, invalid, or ambiguous output.",
+  );
+  expect(promptsOf(run.calls)).toHaveLength(1);
+});
+
+test("a text decision without a version is used", async () => {
+  const run = v2ReviewFixture({ outputFormat: "text" });
+  run.stubs["session.prompt"] = returns({ id: "inbox_review" });
+  run.stubs["session.context"] = async (): Promise<unknown> =>
+    answer({ type: "text", text: JSON.stringify(without("version")) });
+  const result = await run.review();
+  expect(result.kind).toBe("allow");
   expect(promptsOf(run.calls)).toHaveLength(1);
 });
 

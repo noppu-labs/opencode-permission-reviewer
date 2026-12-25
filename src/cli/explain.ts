@@ -58,7 +58,7 @@ function usage(): string {
   return `Usage:
   opencode-permission-reviewer init [--project <dir>] [--global] [--tui] [--dry-run] [--print] [--yes]
   opencode-permission-reviewer explain [--event <file>] [--project <dir>]
-  opencode-permission-reviewer doctor [--project <dir>] [--json]
+  opencode-permission-reviewer doctor [--project <dir>] [--endpoint <url>] [--binary <path>] [--json]
   opencode-permission-reviewer config print-effective [--project <dir>]
   opencode-permission-reviewer audit report [--path <file>] [--project <dir>] [--json]
   opencode-permission-reviewer script command --file <path> --host <host> [--port <port>] [--shell bash|sh]`;

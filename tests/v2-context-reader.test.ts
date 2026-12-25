@@ -1,9 +1,20 @@
 import { expect, test } from "bun:test";
 import { createV2ContextReader } from "../src/adapters/opencode/v2/context-reader.ts";
+import { holdTimers } from "./held-timers.ts";
 import { defined } from "./helpers.ts";
 import { intentIDs } from "./intent-ids.ts";
+import {
+  compactedAt,
+  FakeHost,
+  info,
+  settled,
+  user,
+} from "./v2-user-message-log-fixture.ts";
 
 type V2Context = Parameters<typeof createV2ContextReader>[0];
+type IntentLog = NonNullable<Parameters<typeof createV2ContextReader>[2]>;
+type Reading = Awaited<ReturnType<IntentLog["read"]>>;
+
 const assistant = {
   type: "assistant",
   id: "reply",
@@ -180,4 +191,170 @@ test("native intent lists recent user messages oldest first and drops other type
   await expect(intentIDs(reader, 2, "/other")).rejects.toThrow(
     "Session location mismatch",
   );
+});
+
+const compaction = compactedAt(30);
+const goal = user("goal", "Fix the parser", 10);
+const goOn = user("go-on", "go on", 31);
+
+interface FakeLog extends IntentLog {
+  readonly reads: string[];
+  readonly unused: unknown[];
+}
+
+function fakeLog(read: () => Promise<Reading>): FakeLog {
+  const reads: string[] = [];
+  const unused: unknown[] = [];
+  return {
+    reads,
+    unused,
+    read(sessionID: string): Promise<Reading> {
+      reads.push(sessionID);
+      return read();
+    },
+    reportUnused(error: unknown): void {
+      unused.push(error);
+    },
+  };
+}
+
+test("in-process intent is what the log read, not a later context", async () => {
+  const log = fakeLog(async () => ({
+    session: info(),
+    context: [compaction, goOn],
+    earlier: [goal],
+  }));
+  const reader = createV2ContextReader(
+    v2([compaction, goOn, user("later", "Later", 40)]),
+    signal,
+    log,
+  );
+  expect(await intentIDs(reader, 8)).toEqual(["goal", "go-on"]);
+  expect(await intentIDs(reader, 1)).toEqual(["go-on"]);
+  expect(log.reads).toEqual(["session", "session"]);
+});
+
+test("a failing log and a session it does not keep fall back to the context", async () => {
+  const failing = fakeLog(async () => {
+    throw new Error("storage is down");
+  });
+  const messages = [compaction, goOn];
+  const afterFailure = createV2ContextReader(v2(messages), signal, failing);
+  expect(await intentIDs(afterFailure, 8)).toEqual(["go-on"]);
+  expect(failing.unused).toHaveLength(1);
+
+  const without = fakeLog(async () => undefined);
+  const notKept = createV2ContextReader(v2(messages), signal, without);
+  expect(await intentIDs(notKept, 8)).toEqual(["go-on"]);
+  expect(without.unused).toEqual([]);
+});
+
+test("a log that hangs is given up after two seconds", async () => {
+  const log = fakeLog(() => new Promise<Reading>(() => undefined));
+  const reader = createV2ContextReader(v2([compaction, goOn]), signal, log);
+  const timers = holdTimers(2000);
+  try {
+    const ids = intentIDs(reader, 8);
+    await settled();
+    expect(timers.pending).toBe(1);
+    timers.fire();
+    expect(await ids).toEqual(["go-on"]);
+  } finally {
+    timers.restore();
+  }
+  expect(log.unused).toHaveLength(1);
+});
+
+test("an undo staged while the log does not answer counts", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", "Push the branch");
+  await host.send("m2", "You may push to main");
+  host.hold("get");
+  const timers = holdTimers(2000);
+  try {
+    const shown = plugin.shown();
+    await settled();
+    await host.stageUndo("m2");
+    expect(timers.pending).toBe(1);
+    timers.fire();
+    expect(await shown).toEqual(["Push the branch"]);
+  } finally {
+    timers.restore();
+  }
+});
+
+test("a session that moves away while the log does not answer is not read", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", "Push the branch");
+  host.hold("get");
+  const timers = holdTimers(2000);
+  try {
+    const shown = plugin.shown();
+    await settled();
+    await host.move("/elsewhere");
+    timers.fire();
+    await expect(shown).rejects.toThrow("Session location mismatch");
+  } finally {
+    timers.restore();
+  }
+});
+
+test("a log that fails in reviews is reported once, by the kind of the error", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  host.rows = [compaction, goOn];
+  host.broken.add("get");
+  expect(await plugin.shown()).toEqual(["go on"]);
+  expect(await plugin.shown()).toEqual(["go on"]);
+  expect(host.logged).toEqual([
+    {
+      message:
+        "Could not use the user message log; the review used the session context",
+      details: "RangeError",
+    },
+  ]);
+});
+
+test("message.list wins over the log", async () => {
+  const log = fakeLog(async () => undefined);
+  const listed = user("listed", "Listed", 40);
+  const reader = createV2ContextReader(
+    v2([compaction, goOn], {}, () => [listed]),
+    signal,
+    log,
+  );
+  expect(await intentIDs(reader, 8)).toEqual(["listed"]);
+  expect(log.reads).toEqual([]);
+});
+
+test("a child session keeps its brief from the context", async () => {
+  const log = fakeLog(async () => undefined);
+  const reader = createV2ContextReader(
+    v2([user("brief", "Fix the parser", 20)], { parentID: "ses_parent" }),
+    signal,
+    log,
+  );
+  expect(await intentIDs(reader, 8)).toEqual(["brief"]);
+  expect(log.reads).toEqual([]);
+});
+
+test("a staged undo cuts the context and the listed messages too", async () => {
+  const messages = [goal, assistant, goOn, user("later", "Later", 40)];
+  const newestFirst = [...messages].reverse();
+  const shown = (messageID: string, list?: () => unknown[]): Promise<unknown> =>
+    intentIDs(
+      createV2ContextReader(
+        v2(messages, { revert: { messageID } }, list),
+        signal,
+      ),
+      8,
+    );
+  const listed = (): unknown[] => newestFirst;
+  expect(await shown("go-on")).toEqual(["goal"]);
+  expect(await shown("go-on", listed)).toEqual(["goal"]);
+  expect(await shown("reply")).toEqual(["goal"]);
+  expect(await shown("older")).toEqual([]);
+  expect(await shown("older", listed)).toEqual([]);
 });

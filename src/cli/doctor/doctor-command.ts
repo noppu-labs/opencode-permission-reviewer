@@ -32,7 +32,9 @@ export async function runDoctor(argv: string[]): Promise<number> {
     allowPositionals: false,
   });
   if (values.help) {
-    console.error("Usage: doctor [--project <dir>] [--json]");
+    console.error(
+      "Usage: doctor [--project <dir>] [--endpoint <url>] [--binary <path>] [--json]",
+    );
     return 0;
   }
   const report = await buildReport(

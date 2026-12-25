@@ -63,11 +63,15 @@ function statusHandlers(state: ServerState): RpcHandlers<typeof ReviewerRpc> {
         revision: state.revision,
         outputFormat: systemOneReviewer ? "system_one" : config.outputFormat,
         model: reviewer.model,
-        escalationReviewerModel: config.escalationReviewer?.model,
+        // OpenCode rejects a reply that holds undefined.
+        ...(config.escalationReviewer === undefined
+          ? {}
+          : { escalationReviewerModel: config.escalationReviewer.model }),
         variant: reviewer.variant,
         configDegraded: live.configDegraded ?? [],
-        configWarnings: config.configWarnings ?? [],
+        configWarnings: live.configWarnings ?? [],
         emergencyBrake: live.emergencyBrake,
+        brakeAsk: state.canAskBrake,
         settings: panelSettingsOf(live),
         effectiveConfigHash: reviewConfigHash(live),
         connection: state.connectionState,

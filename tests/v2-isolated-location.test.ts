@@ -15,6 +15,7 @@ import { basename, dirname, join } from "node:path";
 import {
   createIsolatedLocation,
   DEFAULT_REVIEWER_BASE,
+  isReviewerLocation,
   REFRESH_INTERVAL_MS,
 } from "../src/adapters/opencode/v2/isolated-location.ts";
 
@@ -56,6 +57,20 @@ test("the location is a pid-named directory directly under the base", async () =
   expect(basename(directory)).toMatch(
     new RegExp(`^opencode-reviewer-${process.pid}-`),
   );
+});
+
+test("a reviewer location is recognized by its path, also through a link", async () => {
+  const { directory } = await create();
+  const link = join(home, "link");
+  symlinkSync(home, link);
+  expect(isReviewerLocation(directory, base)).toBe(true);
+  expect(
+    isReviewerLocation(join(link, "base", basename(directory)), base),
+  ).toBe(true);
+  expect(isReviewerLocation(directory)).toBe(false);
+  expect(isReviewerLocation(base, base)).toBe(false);
+  expect(isReviewerLocation(join(directory, "sub"), base)).toBe(false);
+  expect(isReviewerLocation(join(base, "project"), base)).toBe(false);
 });
 
 test("the base and the location are mode 0700", async () => {

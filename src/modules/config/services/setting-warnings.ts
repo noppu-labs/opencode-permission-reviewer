@@ -1,6 +1,6 @@
-import { closestName, MAX_NAME_CHARS } from "../../../utils/closest-name.ts";
-import { redactSecrets } from "../../../utils/redact.ts";
+import { closestName } from "../../../utils/closest-name.ts";
 import { SETTING_NAMES } from "../models/config-schema.ts";
+import { canShowName, HIDDEN_NAME } from "../models/setting-name.ts";
 import type { SettingsLayer } from "./loader.ts";
 import {
   droppedUntrustedRules,
@@ -17,14 +17,6 @@ const MAX_LINES: Readonly<Record<SettingsLayer, number>> = {
   "inline options": 3,
   "project config": 3,
 };
-
-/** No setting name has a digit and nearly every API key does, so an API key
- *  pasted as a name is not shown. */
-const SHOWN_NAME = /^[A-Za-z_$-]+$/;
-
-/** For a layer that others may write: "-" or "_" could join words into a
- *  sentence. */
-const SHOWN_UNTRUSTED_NAME = /^[A-Za-z]+$/;
 
 /** Honored in a file but not documented, so neither offered nor unknown. */
 const INTERNAL_KEY = "configDegraded";
@@ -48,21 +40,12 @@ const UNTRUSTED_VALUES: ReadonlyMap<unknown, string> = new Map([
 
 type Path = readonly PropertyKey[];
 
-function canShow(name: string, trusted: boolean): boolean {
-  const shown = trusted ? SHOWN_NAME : SHOWN_UNTRUSTED_NAME;
-  return (
-    name.length <= MAX_NAME_CHARS &&
-    shown.test(name) &&
-    redactSecrets(name) === name
-  );
-}
-
 function settingLabel(path: Path, trusted: boolean): string {
   return path
     .map((step) =>
       typeof step === "number"
         ? `[${step}]`
-        : `.${canShow(String(step), trusted) ? String(step) : "(name not shown)"}`,
+        : `.${canShowName(String(step), trusted) ? String(step) : HIDDEN_NAME}`,
     )
     .join("")
     .slice(1);
@@ -70,7 +53,7 @@ function settingLabel(path: Path, trusted: boolean): string {
 
 function unknownText(parent: Path, name: string, trusted: boolean): string {
   const objectPath = parent.filter((step) => typeof step === "string");
-  const near = canShow(name, trusted)
+  const near = canShowName(name, trusted)
     ? closestName(name, SETTING_NAMES.get(objectPath.join(".")) ?? [])
     : undefined;
   const isUseful =
@@ -85,6 +68,14 @@ function expectedValue(
   issue: SettingIssue,
   trusted: boolean,
 ): string | undefined {
+  if (issue.code === "invalid_union") {
+    const [key, child] = issue.path;
+    return key === "emergencyBrake" &&
+      child === "rules" &&
+      issue.path.length === 3
+      ? 'true, false or "ask"'
+      : undefined;
+  }
   if (issue.code !== "invalid_type" && issue.code !== "invalid_value") return;
   const only = trusted ? undefined : UNTRUSTED_VALUES.get(issue.path[0]);
   if (only !== undefined) return only;

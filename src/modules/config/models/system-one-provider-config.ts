@@ -2,6 +2,7 @@
 // Reads no environment variable: `apiKeyEnv` is a name, never resolved here.
 import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
 import { isRecord } from "../../../utils/is-record.ts";
+import { quotedTrustedName } from "./setting-name.ts";
 import { SYSTEM_ONE_PROVIDERS } from "./system-one-providers.ts";
 
 export const SYSTEM_ONE_PROVIDER_KEYS = [
@@ -92,7 +93,7 @@ export const systemOneProviderIssue = (value: unknown): string | undefined => {
   if (!isRecord(value)) return "systemOneProvider must be an object";
   for (const key of Object.keys(value))
     if (!(SYSTEM_ONE_PROVIDER_KEYS as readonly string[]).includes(key))
-      return `systemOneProvider has an unknown key "${key}"`;
+      return `systemOneProvider has an unknown key ${quotedTrustedName(key)}`;
   const { providerID, apiKeyEnv, allowInsecureHTTP } = value;
   if (typeof providerID !== "string" || !PROVIDER_ID.test(providerID))
     return "systemOneProvider.providerID must be a string of letters, digits, '.', '_' and '-', not starting with '.'";

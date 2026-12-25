@@ -1,9 +1,14 @@
 // The host hooks a review depends on besides the permission hook: the tool
 // hooks that retain each call's exact input (and the action snapshot that
-// reads it), and the host event stream that feeds ask decisions and cancels
-// the reviews of an interrupted or deleted session.
+// reads it), and the host event stream that feeds ask decisions, answers the
+// brake's questions, and cancels the reviews and questions of an interrupted
+// or deleted session.
 import type { OpenCodeEvent } from "@opencode/client";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
+import {
+  closeBrakeQuestions,
+  observeBrakeQuestion,
+} from "./server-brake-events.ts";
 import type { Context, ServerState } from "./server-state.ts";
 
 type HostEvents = ReturnType<Context["event"]["subscribe"]>;
@@ -78,6 +83,7 @@ export async function registerToolHooks(state: ServerState): Promise<void> {
 }
 
 function observeHostEvent(state: ServerState, event: HostEvent): void {
+  state.userMessages?.observe(event);
   // The setup context is typed by the oldest supported host SDK while
   // reviewer events use the client library; the fields read here are
   // stable across the supported range.
@@ -87,8 +93,10 @@ function observeHostEvent(state: ServerState, event: HostEvent): void {
   );
   if ("location" in event && event.location?.directory !== state.directory)
     return;
+  observeBrakeQuestion(state, event);
   if (!CANCELLING_EVENTS.has(event.type)) return;
   const data = (event as unknown as { data?: { sessionID?: string } }).data;
+  if (data?.sessionID) closeBrakeQuestions(state, data.sessionID);
   for (const request of state.requests.values()) {
     if (request.sessionID === data?.sessionID)
       request.attempt.close("cancelled");
@@ -114,5 +122,6 @@ export function watchHostEvents(state: ServerState): Promise<void> {
       if (!state.disposed)
         for (const { attempt } of state.requests.values())
           attempt.close("cancelled");
+      closeBrakeQuestions(state);
     });
 }

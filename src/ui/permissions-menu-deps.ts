@@ -29,7 +29,7 @@ type Context = Parameters<Plugin.Definition["setup"]>[0];
 export function hostPermissionsDeps(
   base: Pick<
     PermissionsMenuDeps,
-    "dialog" | "serverSettings" | "panelSettings"
+    "dialog" | "serverSettings" | "brakeAsk" | "panelSettings"
   > & {
     toast: Context["ui"]["toast"];
   },
@@ -40,6 +40,7 @@ export function hostPermissionsDeps(
     toast: (options: Parameters<PermissionsMenuDeps["toast"]>[0]) =>
       base.toast.show(options),
     serverSettings: base.serverSettings,
+    brakeAsk: base.brakeAsk,
     panelSettings: base.panelSettings,
     readPanel: () => readSettingsFile(path),
     writePanel: (edit: PanelEdit, expected?: PanelSettings) =>

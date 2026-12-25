@@ -4,10 +4,12 @@ import json
 import os
 import shutil
 import subprocess
+import urllib.parse
 from pathlib import Path
 
 import pytest
 from hosts import V2_VERSIONS
+from test_v2_reviewer import request, reviewer_provider
 
 
 @pytest.mark.parametrize("host_version", V2_VERSIONS)
@@ -66,3 +68,23 @@ def test_native_context_fork_and_form_contracts(launch_host, model_server, host_
     expected = Path(__file__).parent / "fixtures" / "v2-native.json"
     assert contract == json.loads(expected.read_text())
     (host["root"] / "native-contracts.json").write_text(json.dumps(contract, indent=2))
+
+
+@pytest.mark.parametrize("host_version", V2_VERSIONS)
+def test_reviewer_rpc_answers_without_an_escalation_reviewer(launch_host, activate_host, model_server, host_version):
+    """The host answers 500 when a reply holds a value that is not JSON."""
+    package = os.environ.get("PLUGIN_PACKAGE_PATH", str(Path(__file__).resolve().parents[2]))
+    host = launch_host(
+        "v2",
+        os.environ[f"OPENCODE_V2_{host_version.replace('.', '_')}"],
+        {"plugins": [package]},
+        reviewer={"model": "fixture/reviewer"},
+        global_config=reviewer_provider(model_server),
+    )
+    activate_host(host, "v2")
+    query = urllib.parse.urlencode({"location[directory]": str(host["project"])})
+    replies = {
+        method: request(host, f"/api/rpc/opencode-permission-reviewer/{method}?{query}", {"input": {}})
+        for method in ("identity", "snapshot", "status")
+    }
+    assert "fixture/reviewer" in json.dumps(replies["status"]), replies

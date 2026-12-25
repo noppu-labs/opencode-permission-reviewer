@@ -18,7 +18,7 @@ function fresh(): void {
 const USAGE = `Usage:
   opencode-permission-reviewer init [--project <dir>] [--global] [--tui] [--dry-run] [--print] [--yes]
   opencode-permission-reviewer explain [--event <file>] [--project <dir>]
-  opencode-permission-reviewer doctor [--project <dir>] [--json]
+  opencode-permission-reviewer doctor [--project <dir>] [--endpoint <url>] [--binary <path>] [--json]
   opencode-permission-reviewer config print-effective [--project <dir>]
   opencode-permission-reviewer audit report [--path <file>] [--project <dir>] [--json]
   opencode-permission-reviewer script command --file <path> --host <host> [--port <port>] [--shell bash|sh]`;
@@ -339,6 +339,7 @@ version
 config
   global:     <TMP>/home/.config/opencode/permission-reviewer.jsonc  exists=no  sha256=-
   project:    <TMP>/proj/.opencode/permission-reviewer.jsonc  exists=no  sha256=-
+  options:    inline plugin options are not read here; warnings about them are on OpenCode's stderr, and on V2 in doctor --endpoint <url> --json
   model:      openai/gpt-6-luna
   mode:       observe (declarative rules audited only; reviewer auto-allow/deny remains active)
   trust:      unknown
@@ -431,6 +432,33 @@ audit
     writeFileSync(
       join(global, "permission-reviewer.jsonc"),
       JSON.stringify({ emergencyBrake: { enabled: false } }),
+    );
+    expect((await cli(["doctor"])).stderr).toContain(
+      "\n  emergency brake: off; rules off: none; trusted hosts: 0\n",
+    );
+  }, 15_000);
+
+  test("the human report names rules on ask", async () => {
+    fresh();
+    const global = join(home, ".config", "opencode");
+    mkdirSync(global, { recursive: true });
+    writeFileSync(
+      join(global, "permission-reviewer.jsonc"),
+      JSON.stringify({
+        emergencyBrake: { rules: { credentialExport: "ask" } },
+      }),
+    );
+    expect((await cli(["doctor"])).stderr).toContain(
+      "\n  emergency brake: on; rules off: none; rules on ask: credentialExport (on before OpenCode 2.4.4); trusted hosts: 0\n",
+    );
+    writeFileSync(
+      join(global, "permission-reviewer.jsonc"),
+      JSON.stringify({
+        emergencyBrake: {
+          enabled: false,
+          rules: { credentialExport: "ask" },
+        },
+      }),
     );
     expect((await cli(["doctor"])).stderr).toContain(
       "\n  emergency brake: off; rules off: none; trusted hosts: 0\n",

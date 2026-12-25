@@ -60,4 +60,6 @@ export interface WalkLevel {
   remote: boolean;
   reading: EnvOptionsReading;
   tail: WalkTail;
+  /** A wrapper joined the level's words, so no empty one is left. */
+  joined?: true;
 }

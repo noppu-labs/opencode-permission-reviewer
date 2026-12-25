@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseCommand } from "../src/modules/analysis/capability/command-parser.ts";
 import { touchesProtectedConfig } from "../src/modules/review/services/protected-config.ts";
 import { request } from "./helpers.ts";
 
@@ -246,7 +247,7 @@ describe("touchesProtectedConfig", () => {
     "p=permission; sed -i '' s/true/false/ ~/.config/opencode/$p-reviewer.jsonc",
     "cd ~/.config/opencode && sed -i '' s/true/false/ *reviewer*",
     "cd $HOME/.config/opencode && sed -i '' s/true/false/ *reviewer*",
-    `cd "$\{HOME}/.config/opencode" && ls`,
+    `cd "$\{HOME}/.config/opencode" && touch x`,
     "mv ~/.config/opencode ~/x",
     "cd ~/.config && mv opencode x",
     "cd ~/.config; sed -i '' s/true/false/ op*/perm*",
@@ -424,7 +425,7 @@ describe("shell patterns, against the real-home GLOBAL", () => {
     "cp x ~/.config/opencode/plugins/",
     "echo x > ~/.CONFIG/OpenCode/a",
     "echo x > ~/.config/../.config/opencode/a",
-    "cat ~/.config/opencode/opencode.json",
+    "cp ~/.config/opencode/opencode.json /tmp/x",
   ])("%s stays routed", (command) => {
     expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(true);
   });
@@ -468,6 +469,11 @@ describe("shell patterns, against the real-home GLOBAL", () => {
     expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(false);
   });
 
+  test("a command is not read as one path", () => {
+    const command = `$s -c 'echo A/"$"{/../.cu,x}rc'`;
+    expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(false);
+  });
+
   test("the same command in patterns, always and command is not routed", () => {
     const command = Array(1500).fill("a/b").join(" ");
     const pending = request({
@@ -494,11 +500,11 @@ describe("substitutions and leading variables, against the real-home GLOBAL", ()
 
   test("substitutions nested deeper than three levels are routed", () => {
     expect(
-      touchesProtectedConfig(bashRequest(": $(: $(: $(echo hi)))"), GLOBAL),
+      touchesProtectedConfig(bashRequest(": $(: $(: $(mytool hi)))"), GLOBAL),
     ).toBe(false);
     expect(
       touchesProtectedConfig(
-        bashRequest(": $(: $(: $(: $(echo hi))))"),
+        bashRequest(": $(: $(: $(: $(mytool hi))))"),
         GLOBAL,
       ),
     ).toBe(true);
@@ -768,5 +774,27 @@ describe("symlinks, workdir and XDG, in a temp fixture", () => {
         protectedFile,
       ),
     ).toBe(true);
+  });
+  test("a linked path with a blank holding the protected folder is routed", () => {
+    const link = join(root, "my link");
+    symlinkSync(join(root, ".config", "opencode"), link);
+    const bash = (metadata: Record<string, unknown>): boolean =>
+      touchesProtectedConfig(
+        request({ permission: "bash", metadata }),
+        protectedFile,
+        [],
+        parseCommand(String(metadata.command)),
+      );
+    for (const more of [
+      { workdir: link },
+      { toolInput: { workdir: link } },
+      { filepath: link },
+    ])
+      for (const command of ["mytool", "cat <<'E'\nnote\nE"])
+        expect(bash({ command, ...more })).toBe(true);
+    mkdirSync(join(root, "a b"));
+    expect(bash({ command: "mytool", workdir: join(root, "a b") })).toBe(false);
+    const edit = request({ permission: "edit", metadata: { filepath: link } });
+    expect(touchesProtectedConfig(edit, protectedFile)).toBe(true);
   });
 });

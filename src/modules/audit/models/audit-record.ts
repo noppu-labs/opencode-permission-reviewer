@@ -82,7 +82,8 @@ export interface ReviewAuditRecord {
   /** Present when a System One result was handed to a reasoning reviewer;
    *  `trigger` says why. */
   reviewerEscalatedFrom?: EscalatedFrom;
-  /** How an escalation from the System One backend was reached. */
+  /** How an escalation from the System One backend, or a brake rule set to ask,
+   *  was reached. */
   resolution?: ManualResolution;
   /** Warnings on the resolved config (inert or invalid settings); present
    *  only when there are any. Not the evidence `warnings` below. */

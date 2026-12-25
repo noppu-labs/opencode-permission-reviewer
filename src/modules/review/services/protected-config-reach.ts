@@ -3,11 +3,9 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withoutTrailingSlashes } from "../../../utils/trailing-slashes.ts";
-import {
-  leadReaches,
-  segmentsReach,
-  within,
-} from "./shell-pattern-segments.ts";
+import { leadReaches } from "./shell-lead-reach.ts";
+import { segmentsReach, within } from "./shell-pattern-segments.ts";
+import type { CommandText } from "./shell-written-paths.ts";
 
 const PARENT_STEP = /\/\.\.(?=\/|$)/;
 const PARENT_STEPS = /\/\.\.(?=\/|$)/g;
@@ -15,6 +13,8 @@ const MAX_LINKS = 8;
 /** Longest path resolved on disk; a longer path word counts as reaching. */
 const MAX_PHYSICAL_LENGTH = 4096;
 const MAX_PARENT_STEPS = 64;
+/** For each `[` a word may be read to its end, so more take too long. */
+const MAX_BRACKETS = 16;
 
 /** Whether a shell word, which may hold glob characters, brace groups, `$`
  *  variables or substitutions, can name `directory` or something below it.
@@ -23,9 +23,20 @@ export function patternReaches(path: string, directory: string): boolean {
   return segmentsReach(path, directory);
 }
 
+/** Where macOS keeps the user's files; `/Users` and others are a second name
+ *  for what is in it. */
+const DATA_VOLUME = /^\/System\/Volumes\/Data(?=\/)/;
+
+/** The one name on disk of an existing `path`, whatever other spelling macOS
+ *  takes for it. Bun gives that name by itself. Node needs `native` for letters
+ *  and case, and leaves the data volume in. Throws when nothing is there. */
+export function nameOnDisk(path: string): string {
+  return realpathSync.native(path).replace(DATA_VOLUME, "");
+}
+
 function physicalDirectory(path: string): string {
   try {
-    return realpathSync(dirname(path));
+    return nameOnDisk(dirname(path));
   } catch {
     return dirname(path);
   }
@@ -45,7 +56,7 @@ function readLink(path: string): string | undefined {
 
 function realPath(path: string): string | undefined {
   try {
-    return realpathSync(path);
+    return nameOnDisk(path);
   } catch {
     return undefined;
   }
@@ -136,6 +147,10 @@ export function tooLong(path: string, steps = true): boolean {
   );
 }
 
+export function tooLongToCompare(word: string): boolean {
+  return tooLong(word, false) || word.split("[").length > MAX_BRACKETS + 1;
+}
+
 export function statedPaths(word: string, bases: readonly string[]): string[] {
   const expanded = expandStart(word);
   return isAbsolute(expanded)
@@ -162,11 +177,13 @@ function linkedForms(path: string): string[] | undefined {
 /** Whether a command word could reach any of `targets` by name, pattern,
  *  link or `..` step. Relative words are tried against each base. A path
  *  longer than `MAX_PHYSICAL_LENGTH`, with more than `MAX_PARENT_STEPS` `..`
- *  steps, or needing more than `MAX_LINKS` links counts as reaching. */
+ *  steps, or needing more than `MAX_LINKS` links counts as reaching. `command` is
+ *  the text that the word is from. */
 export function reachesTarget(
   word: string,
   bases: readonly string[],
   targets: readonly string[],
+  command?: CommandText,
 ): boolean {
   const expanded = expandStart(word);
   for (const path of statedPaths(word, bases)) {
@@ -182,8 +199,5 @@ export function reachesTarget(
     );
     if (hit) return true;
   }
-  return (
-    !isAbsolute(expanded) &&
-    targets.some((target) => leadReaches(expanded, target))
-  );
+  return !isAbsolute(expanded) && leadReaches(expanded, targets, command);
 }

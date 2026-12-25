@@ -57,9 +57,10 @@ Reviewer config that cannot take effect, such as `systemOneEscalation: "reasonin
 example `⚠ reviewer: reasoning-first inactive (no escalationReviewer)`. A degraded config raises an
 error toast and an `✕` line, since automatic approval stays off until it is fixed and, for some
 problems from startup, OpenCode is restarted. With several warnings the line shows the count and the
-first; `doctor` lists them all. A healthy config shows no line. V2 reads these lists from the
-reviewer's `status` RPC each time the TUI connects or the directory changes, so they appear before the
-first review. V1 reads them from each review status, so they first appear when a review starts.
+first. `doctor` lists those of the global and the project file. For inline plugin options, see
+[Config warnings](CONFIGURATION.md#config-warnings). A healthy config shows no line. V2 reads these lists
+from the reviewer's `status` RPC each time the TUI connects or the directory changes, so they appear
+before the first review. V1 reads them from each review status, so they first appear when a review starts.
 
 ## The review pipeline
 
@@ -72,7 +73,9 @@ plugins and reviews only requests that remain `ask`.
 ### 2. Emergency brake
 
 A deterministic emergency brake rejects unmistakable root destruction and direct credential export
-before any model call.
+before any model call. A rule set to `"ask"` puts the finding to you instead, on OpenCode V2 2.4.4
+or later, except for the findings that stay refused. On V2 the brake decides before the session
+lookup and connection to the host, so a refused command ends the review there.
 
 The brake is wrapper-aware (`sudo`, `doas`, `env`, `command`, `nice`, `nohup`, `systemd-run`,
 `strace`, `ltrace`, `script -c`, …), including clustered value-taking options (`sudo -nu root …`).
@@ -93,6 +96,14 @@ A `#` right after `$(…)`, `$((…))`, `<(…)`, `>(…)` or an array (`x=(…)
 stops the command if either reading gives a reason. Parentheses are paired by counting them, so with
 unpaired ones in quotes or `case` patterns a `#` can be read the wrong way round.
 
+A script that a shell or `ssh` reads from a heredoc, a here-string or a `cat` before the pipe is judged
+line by line, like a command of its own. When more than one input is written on the command, as in
+`bash <<E <file`, zsh reads them all, and bash and dash read only the last one. The brake does not know
+which shell runs the command, so it judges every one of them.
+
+For the same reason it reads `&>` in two ways: as one operator, and as `&` followed by `>`, which is how
+dash and other POSIX shells read it.
+
 A live root glob (`rm -rf /*`) and redirections onto real block devices (`> /dev/sda`,
 `tee /dev/sda`) count as root destruction.
 
@@ -103,8 +114,8 @@ detected destruction, and tells the agent to split the command into smaller step
 #### Rule groups and switches
 
 The brake's checks fall into three groups, and the trusted
-[`emergencyBrake`](CONFIGURATION.md#emergency-brake) key can turn each one off, or all of them with
-the master switch:
+[`emergencyBrake`](CONFIGURATION.md#emergency-brake) key can turn each one off, set it to `"ask"`,
+or turn all of them off with the master switch:
 
 | Group               | What it catches                                                                             |
 | ------------------- | ------------------------------------------------------------------------------------------- |
@@ -112,10 +123,14 @@ the master switch:
 | `deviceDestruction` | `mkfs`, `dd of=/dev/…`, and other writes onto block devices                                 |
 | `credentialExport`  | `curl`, `wget`, `nc`, `ncat`, `netcat` or `socat` with credential material in the arguments |
 
-A group that is off skips only its own detectors. The readings and the heredoc-body walk still run
-for the groups that remain on, and they still run with every group off: the analysis limit above is
-not a group, so even with the brake off a command too large to analyze is denied. What each switch
-stops catching is in [Safety](SAFETY.md#emergency-brake-settings).
+A group that is off skips only its own detectors. A rule set to `"ask"` puts some of what it finds
+to you, after the preflight denial and an enforced policy `deny`, and keeps refusing the rest.
+[Safety](SAFETY.md#emergency-brake-settings) describes the question and lists what stays refused.
+
+The readings and the heredoc-body walk still run for the groups that remain on, and they still run
+with every group off: the analysis limit above is not a group, so even with the brake off a command
+too large to analyze is denied. What each switch stops catching is in
+[Safety](SAFETY.md#emergency-brake-settings).
 
 On V2 the server re-reads the setting when the global config changes, so a change applies to the
 next request. V1 reads it at startup.
@@ -127,23 +142,30 @@ The credential-export group can skip a `curl` or `wget` that sends a credential 
 allowlist, every operand is a literal `http(s)` URL with a clean host, its wrappers only run the next
 word, curl redirects and wget `--max-redirect` cannot carry the secret to another host, and the
 whole request text holds no proxy or config variable, `eval`, `source`, function or alias for
-`curl`/`wget`, brace expansion, `$'…'`, or unquoted glob. `nc`, `ncat`, `netcat` and `socat` always
-fire. A trusted host only stops the brake from firing: the command still goes through policy and
-the reviewer. [Safety](SAFETY.md#trusted-hosts) has the full conditions, the option tables, and
-the cases the scan leaves to the reviewer. `~/.curlrc`, `~/.wgetrc` and proxies already in your
-shell are trusted by design.
+`curl`/`wget`, `$'…'`, unquoted glob, or a lone `.` or brace the parsed words do not settle as
+read-only. A quoted JSON body, or a lone `.` as an argument of a reading program, can keep the
+trust, but not when a shell, `sudo` or another program that runs programs takes part in the request.
+`nc`, `ncat`, `netcat` and `socat` always fire. A trusted host only stops the brake from firing:
+the command still goes through policy and the reviewer. [Safety](SAFETY.md#trusted-hosts) has the
+full conditions, the option tables, and the cases the scan leaves to the reviewer. `~/.curlrc`,
+`~/.wgetrc` and proxies already in your shell are trusted by design.
 
 #### Protected global config
 
 After the brake, the preflight denial and any enforce-mode deny or manual route, and before the
-reviewer call, a request that touches the reviewer's global config file or its directory (any
-permission but `read`, `glob`, `grep` and `list`) is escalated, so it reaches you or, under
-`escalationMode: "deny"`, is denied. Set `protectedConfigEscalation: false` in the global config to
-send these requests through the normal reviewer instead. Only its patterns, the command and its
+reviewer call, a request that could change the reviewer's global config file or its directory is
+escalated, so it reaches you or, under `escalationMode: "deny"`, is denied. Requests that only read
+are left out: the read and web tools, and commands made only of known tools that write nothing. An
+edit is judged mainly by where the file is. Set `protectedConfigEscalation: false` in the global config
+to send these requests through the normal reviewer instead. Only its patterns, the command and its
 path fields are read, not diffs or file content. It matches the text, expands shell patterns in
-path words, and resolves symlinks on disk. It has known false positives, such as `webpack.config`
-and `src/reviewer.js`, sends input too long or too deeply nested to check in full to you, and
-leaves forms it cannot see to the reviewer model. See [Safety](SAFETY.md#protected-global-config).
+path words, and resolves symlinks on disk. It leaves out the text of a here-document that no shell
+reads, except for the config's name in it and a full path of a protected file in a script;
+[Safety](SAFETY.md#protected-global-config) says when it is searched in full. A whole
+shell command, or a quoted text with blanks, is not read as one path. It has known false
+positives, such as `webpack.config` and `src/reviewer.js` in a command that may write, sends input
+too long or too deeply nested to check in full to you, and leaves forms it cannot see to the
+reviewer model.
 
 ### 3. Evidence
 
@@ -157,6 +179,12 @@ Intent attribution uses a single origin rule:
 - In a delegated (subagent) session, no user-role message counts as human authorization. The
   initial briefing and every later `task_id` follow-up are agent-authored, and they appear only as
   labeled delegation context.
+
+On OpenCode V2's default setup, the plugin keeps a redacted copy of the user's own messages of
+top-level sessions, so the reviewer still sees them after a compaction. Compaction summaries,
+synthetic messages and tool output never count as user intent.
+[Safety](SAFETY.md#evidence-and-intent) states what is stored, for how long, and when only later
+messages are shown.
 
 Recognized common credential formats are redacted from this evidence: `Bearer`, AWS, GitHub,
 OpenAI, Anthropic, Slack, Google, Stripe, and GitLab keys, JWTs, private keys, URL userinfo,

@@ -4,15 +4,24 @@ import type {
   PolicyTrace,
   ReviewerConfig,
 } from "../../../kernel/reviewer-config.ts";
-import { emergencyBrakeReason } from "../../analysis/brake/emergency-brake.ts";
+import {
+  type BrakeAsk,
+  type BrakeFinding,
+  brakeFinding,
+} from "../../analysis/brake/brake-finding.ts";
 import { globalConfigPath } from "../../config/services/loader.ts";
 import { noModelReason } from "../../config/services/startup-reasons.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
-import { applyEscalationDisposition } from "../../decision/escalation.ts";
 import { evaluatePolicy } from "../../policy/policy-engine.ts";
 import {
+  checkedAsk,
+  deny,
+  escalate,
+  uncheckedAsk,
+} from "./deterministic-results.ts";
+import {
   PROTECTED_CONFIG_REASON,
-  touchesProtectedConfig,
+  protectedConfigMatch,
 } from "./protected-config.ts";
 import { gateReviewedResult } from "./review-result-gates.ts";
 
@@ -24,26 +33,35 @@ export interface ReviewEnginePorts {
   observe(envelope: ReviewEnvelope): void;
 }
 
-/** Evaluate policy and evidence without applying a permission or publishing UI. */
+/** Evaluate policy and evidence without applying a permission or publishing UI.
+ *  `brake` gives the brake's finding when the caller already has it. */
 export async function evaluateReview(
   request: PermissionRequest,
   config: ReviewerConfig,
   ports: ReviewEnginePorts,
+  brake: () => BrakeFinding | undefined = () =>
+    brakeFinding(request, config.emergencyBrake),
 ): Promise<ReviewExecutionResult> {
-  const early = beforeCollect(request, config, ports);
-  if (early !== undefined) return early;
-  const envelope = await ports.collect(request);
-  const routed = beforeReview(envelope, config, ports);
-  if (routed !== undefined) return routed;
-  // With an unusable global file or an invalid model, at startup or now, the
-  // model in `config` may not be the user's choice, so it must not get the
-  // review context. The deterministic denials and routes above still apply.
-  const noModel = noModelReason(config);
-  if (noModel !== undefined)
-    return escalate(`No model reviewed this request: ${noModel}`, config);
-  const result = await ports.review(envelope);
-  if (!ports.active()) return superseded();
-  return gateReviewedResult(request, config, envelope, result);
+  const before = beforeCollect(request, ports, brake);
+  if (before.stop) return before.result;
+  const { ask } = before;
+  try {
+    const envelope = await ports.collect(request);
+    const routed = beforeReview(envelope, config, ports, ask);
+    if (routed !== undefined) return routed;
+    // With an unusable global file or an invalid model, at startup or now, the
+    // model in `config` may not be the user's choice, so it must not get the
+    // review context. The deterministic denials and routes above still apply.
+    const noModel = noModelReason(config);
+    if (noModel !== undefined)
+      return escalate(`No model reviewed this request: ${noModel}`, config);
+    const result = await ports.review(envelope);
+    if (!ports.active()) return superseded();
+    return gateReviewedResult(request, config, envelope, result);
+  } catch (error) {
+    if (ask !== undefined) return uncheckedAsk(ask, request, config);
+    throw error;
+  }
 }
 
 function superseded(): ReviewExecutionResult {
@@ -54,62 +72,46 @@ function superseded(): ReviewExecutionResult {
   };
 }
 
-function deny(reason: string, emergency: boolean): ReviewExecutionResult {
-  return {
-    kind: "deny",
-    reason,
-    decision: {
-      version: 2,
-      outcome: "deny",
-      risk_level: emergency ? "critical" : "high",
-      user_authorization: "unknown",
-      scope_alignment: "unknown",
-      evidence_completeness: "unknown",
-      rationale: reason,
-      confidence: 1,
-    },
-    decisionSource: emergency ? "emergency-brake" : "deterministic-policy",
-  };
-}
+export const REVIEWER_SESSION_REFUSAL =
+  "Automatic reviewer sessions may not request additional permissions.";
 
-function escalate(
-  reason: string,
-  config: ReviewerConfig,
-): ReviewExecutionResult {
-  return applyEscalationDisposition(
-    { kind: "escalate", reason, decisionSource: "deterministic-policy" },
-    config,
-    "general",
-  );
-}
+type BeforeCollect =
+  | { readonly stop: true; readonly result: ReviewExecutionResult }
+  | { readonly stop: false; readonly ask: BrakeAsk | undefined };
 
 /** The supersede, reviewer-session and emergency-brake checks that run before
- *  any evidence is collected. */
+ *  any evidence is collected. An ask finding is kept for `beforeReview`. */
 function beforeCollect(
   request: PermissionRequest,
-  config: ReviewerConfig,
   ports: ReviewEnginePorts,
-): ReviewExecutionResult | undefined {
-  if (!ports.active()) return superseded();
-  if (ports.auxiliarySession(request.sessionID)) {
-    return deny(
-      "Automatic reviewer sessions may not request additional permissions.",
-      true,
-    );
-  }
-  const brake = emergencyBrakeReason(request, config.emergencyBrake);
-  if (brake) return deny(brake, true);
-  return undefined;
+  brake: () => BrakeFinding | undefined,
+): BeforeCollect {
+  if (!ports.active()) return { stop: true, result: superseded() };
+  if (ports.auxiliarySession(request.sessionID))
+    return {
+      stop: true,
+      result: deny(REVIEWER_SESSION_REFUSAL, true),
+    };
+  const finding = brake();
+  if (finding?.action === "deny")
+    return { stop: true, result: deny(finding.reason, true) };
+  return {
+    stop: false,
+    ask: finding?.action === "ask" ? finding : undefined,
+  };
 }
 
 /** The preflight denial, the policy trace (observed before any route returns),
  *  the protected-config escalation and the static-analysis gate, in that
  *  order, before the model runs. The escalation comes after the denials so a
- *  deterministic deny still denies. */
+ *  deterministic deny still denies. An ask finding waits for the preflight
+ *  denial and an enforced deny route. It takes the place of a manual route and
+ *  of the protected-config escalation, and names them in its question. */
 function beforeReview(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
   ports: ReviewEnginePorts,
+  ask: BrakeAsk | undefined,
 ): ReviewExecutionResult | undefined {
   if (envelope.preflightDenial) return deny(envelope.preflightDenial, false);
   if (!ports.active()) return superseded();
@@ -122,19 +124,17 @@ function beforeReview(
   envelope.policyTrace = trace;
   ports.observe(envelope);
   const routed = enforcedRoute(trace, config);
-  if (routed !== undefined) return routed;
+  if (routed !== undefined && (trace.finalRoute === "deny" || !ask))
+    return routed;
   if (!ports.active()) return superseded();
-  if (
-    config.protectedConfigEscalation &&
-    touchesProtectedConfig(
-      envelope.request,
-      globalConfigPath(),
-      [envelope.directory, envelope.worktree],
-      envelope.parsedCommand,
-    )
-  ) {
-    return escalate(PROTECTED_CONFIG_REASON, config);
-  }
+  const match = configMatch(envelope, config);
+  if (ask !== undefined)
+    return checkedAsk(ask, envelope, config, [
+      match === undefined ? undefined : PROTECTED_CONFIG_REASON,
+      routed?.reason,
+    ]);
+  if (match !== undefined)
+    return escalate(`${PROTECTED_CONFIG_REASON} ${match}`, config);
   // Static-analysis limits gate BEFORE the model runs: a command whose
   // structure could not be fully analyzed must not spend a review (and a
   // simulated model allow must not bypass the protection). The reviewer is
@@ -146,6 +146,21 @@ function beforeReview(
     );
   }
   return undefined;
+}
+
+/** How the request may change the reviewer's own config, if it may and the
+ *  check is on. */
+function configMatch(
+  envelope: ReviewEnvelope,
+  config: ReviewerConfig,
+): string | undefined {
+  return config.protectedConfigEscalation
+    ? protectedConfigMatch(envelope.request, globalConfigPath(), {
+        directories: [envelope.directory, envelope.worktree],
+        parsed: envelope.parsedCommand,
+        tool: envelope.requestingTool,
+      })
+    : undefined;
 }
 
 /** In enforce mode a deny or manual route is final; review and allow routes

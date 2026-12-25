@@ -64,6 +64,7 @@ for (const [version, integrity] of releases) {
         "pytest",
         "tests/compatibility/test_opencode_v2.py",
         "tests/compatibility/test_v2_reviewer.py",
+        "tests/compatibility/test_v2_brake_question.py",
         "tests/compatibility/test_tui.py",
         "-k",
         "v2",

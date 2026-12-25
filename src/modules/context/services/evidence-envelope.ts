@@ -18,6 +18,7 @@ import { scopedAskDecisions } from "./evidence-sources.ts";
 import { buildIntentHistory, buildTranscript } from "./prompt/context.ts";
 
 export interface GatheredEvidence {
+  requestingTool: string | undefined;
   request: PermissionRequest;
   ctx: EvidenceAssemblyContext;
   messages: MessageWithParts[];
@@ -86,6 +87,9 @@ export function envelopeFrom(gathered: GatheredEvidence): ReviewEnvelope {
       capability: capability !== undefined,
       reasons: completeness.reasons,
     },
+    ...(gathered.requestingTool === undefined
+      ? {}
+      : { requestingTool: gathered.requestingTool }),
     ...(parsed === undefined ? {} : { parsedCommand: parsed }),
     ...(capability === undefined ? {} : { capability }),
     ...(askDecisions === undefined || askDecisions.length === 0

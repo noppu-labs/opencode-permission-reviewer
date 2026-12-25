@@ -109,7 +109,7 @@ const POLICY_RULE: ShapeOf<PolicyRule> = {
 
 const BRAKE_SWITCHES: ShapeOf<EmergencyBrakeSettings["rules"]> = flags(
   BRAKE_RULES,
-  () => z.boolean(),
+  () => z.union([z.boolean(), z.literal("ask")]),
 );
 
 const EMERGENCY_BRAKE: ShapeOf<EmergencyBrakeSettings> = {
@@ -182,7 +182,7 @@ const SETTINGS: ShapeOf<
     "Whether a final escalation goes to you or is denied",
   ),
   protectedConfigEscalation: flag(
-    "Send requests that touch the global config to you without a review",
+    "Send requests that could change the global config to you without a review",
   ),
   ...knobs(z.int, LINEAGE_LIMITS, {
     maxSessionDepth: "How far parent sessions are followed",

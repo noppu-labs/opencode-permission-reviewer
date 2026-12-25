@@ -8,7 +8,12 @@ import {
 import { DECISION_SCHEMA } from "../../../modules/decision/decision-schema.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
-import { extractStructured, extractText, responseData } from "../transport.ts";
+import {
+  extractStructured,
+  extractText,
+  hasMultipleStructured,
+  responseData,
+} from "../transport.ts";
 import type { ClientResponse, OpenCodeClientLike } from "../types.ts";
 
 /** Corrective note for the single text-mode retry; `promptForDecision`
@@ -55,9 +60,10 @@ export function parseReviewerResponse(
   outputFormat: ReviewerConfig["outputFormat"],
 ): ReviewDecision | undefined {
   const data = responseData(response, "session.prompt");
-  return outputFormat === "text"
-    ? parseDecisionFromText(extractText(data) ?? "")
-    : parseDecision(extractStructured(data));
+  if (outputFormat === "text")
+    return parseDecisionFromText(extractText(data) ?? "");
+  if (hasMultipleStructured(data)) return;
+  return parseDecision(extractStructured(data));
 }
 
 /**

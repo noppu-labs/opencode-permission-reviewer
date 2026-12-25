@@ -145,7 +145,8 @@ const ROWS: Row[] = [
   left("echo x > notes.md", { start: "lnk" }),
   routed("echo x > opencode.json", { start: "none" }),
   // Not named by an earlier-directory check; the existing rules own these.
-  routed("cd ~/.config/opencode && cat tui.json"),
+  routed("cd ~/.config/opencode && mytool tui.json"),
+  left("cd ~/.config/opencode && cat tui.json"),
   left(`${UP}cat tui.json`),
   left("cd .. && echo x > AGENTS.md"),
   left(`${UP}cat opencode.json`),

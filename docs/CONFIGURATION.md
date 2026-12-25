@@ -172,7 +172,7 @@ back to the default with a [warning](#config-warnings), with three exceptions:
 | `debug`                                          | `false`                                                            | boolean                             | Verbose logs to stderr                                                                                                          |
 | `enforcementMode`                                | `observe`                                                          | `observe` / `enforce`               | `enforce` applies declarative policy routes; `observe` audits them only                                                         |
 | `escalationMode`                                 | `manual`                                                           | `manual` / `deny`                   | How final escalations are disposed (`manual` = human; `deny` = fail-closed reject)                                              |
-| `protectedConfigEscalation`                      | `true`                                                             | boolean                             | Force human escalation for requests touching global config; `false` uses the normal reviewer                                    |
+| `protectedConfigEscalation`                      | `true`                                                             | boolean                             | Send requests that could change the global config to you; `false` uses the normal reviewer                                      |
 | `maxSessionDepth`                                | `8`                                                                | `1` to `32`                         | Parent-session lineage walk depth                                                                                               |
 | `maxParentSessions`                              | `8`                                                                | `0` to `32`                         | Max parent sessions resolved for actor context                                                                                  |
 | `actorProfiles`                                  | `{}`                                                               | name → profile map                  | Trusted agent name → profile (`read-only`, `validation`, `workspace`, …)                                                        |
@@ -268,9 +268,9 @@ missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
 
 ## Emergency brake
 
-The [emergency brake](HOW-IT-WORKS.md#2-emergency-brake) rejects a few command shapes before any
-policy or model sees them. The trusted `emergencyBrake` key decides how much of it you want. Put it
-in the global file `~/.config/opencode/permission-reviewer.jsonc`:
+By default, the [emergency brake](HOW-IT-WORKS.md#2-emergency-brake) rejects a few command shapes
+before any policy or model sees them. The trusted `emergencyBrake` key decides how much of it you
+want. Put it in the global file `~/.config/opencode/permission-reviewer.jsonc`:
 
 ```jsonc
 {
@@ -294,6 +294,25 @@ in the global file `~/.config/opencode/permission-reviewer.jsonc`:
 | `rules.credentialExport`  | `true`  | A network utility with credential material in its arguments                                         |
 | `trustedHosts`            | `[]`    | Hosts the credential-export rule lets a `curl` or `wget` reach; see [Trusted hosts](#trusted-hosts) |
 
+Each rule takes `true`, `"ask"` or `false`. `true` refuses the command and nobody can approve it;
+`"ask"` raises the plugin's own question with `Allow once` and `Reject` and no `Always`, and the
+command runs only after your yes to that question; `false` turns the rule off and sends the command
+to the reviewer. An editor connected over ACP may answer by itself; see
+[Compatibility](COMPATIBILITY.md#v2-permission-evaluation). The defaults keep every rule `true`. A
+value that is not `true`, `false` or `"ask"` counts as `true` and gives a
+[config warning](#config-warnings) at the next start; after a live edit there is no warning, as for
+other settings.
+
+`"ask"` needs OpenCode V2 2.4.4 or later. On V1 and earlier V2 it counts as `true` and gives a config
+warning; the file keeps `"ask"`, and on V2 the menu shows `on`. Some commands stay refused under
+`"ask"`, such as `rm -rf /`, a fork bomb, or an upload of `~/.ssh/id_rsa` to a host you did not list.
+An enforced policy `deny` or a preflight denial refuses before any question. If they cannot be
+checked, the command is refused when `enforcementMode` is `"enforce"` and any policy rule has the
+effect `deny`, or when it pipes a file into `ssh` with `cat` and no earlier command could have
+created that file. Otherwise you are asked. In observe mode a policy `deny` does not stop the
+question. An unanswered question is refused after 30 minutes.
+[Safety](SAFETY.md#emergency-brake-settings) lists what is asked and what stays refused.
+
 Every field is optional. A missing or wrong-typed field takes its default and an unknown name has no
 effect, so a malformed `emergencyBrake` never loosens the brake. A wrong type and an unknown name
 each give a [config warning](#config-warnings). A global config file that cannot be parsed gives the
@@ -311,12 +330,13 @@ defaults too (everything on).
   restart. The settings listed under [Live reload](#live-reload-v2) apply at the next review; the
   rest of the config loads once at startup. V1 reads `emergencyBrake` at startup like every other
   setting.
-- **Where to see it.** `config print-effective` and `doctor` show the resolved value, and on V2
-  the `status` RPC reports the live one.
+- **Where to see it.** `config print-effective` and `doctor` show the resolved value; `doctor` also
+  lists the rules on `ask`. On V2 the `status` RPC reports the live value and whether the host can
+  ask (`brakeAsk`).
 - **Editing.** Edit the file by hand, or use [`/permission-reviewer`](TUI.md#permissions-menu-v2) on V2.
   The menu writes only the global file, keeps its comments and other keys, and says on saving
   whether a setting applies at the next review or when OpenCode restarts.
-  With `protectedConfigEscalation: true` (the default), an agent request that touches the global
+  With `protectedConfigEscalation: true` (the default), an agent request that could change the global
   config goes to you; see [Safety](SAFETY.md#protected-global-config).
 
 ### Trusted hosts
@@ -495,10 +515,13 @@ can only add restrictions, so losing it never loosens the trusted config.
 ## Config warnings
 
 A config warning reports a setting that cannot do what it says. Warnings never change a decision
-and never degrade the run. The plugin writes each one to stderr when it loads the config, `doctor`
-lists them under `warning:`, and `config print-effective` shows them as `configWarnings`. A message
-about an invalid value names the setting and leaves the value out, because audit records copy these
-messages.
+and never degrade the run. The plugin writes each one to stderr when it loads the config. `doctor`
+lists those of the global and the project file under `warning:`, and `config print-effective` shows
+them as `configWarnings`. Neither command reads the inline options that OpenCode passes to the plugin.
+Warnings about those are on the stderr of the process that runs the plugin. The V2 background service
+does not show its stderr, so there use `doctor --endpoint <url> --json` with `OPENCODE_PASSWORD` set:
+`host.runtime.configWarnings` is the running server's list, inline options included. A message about an invalid value names the setting and leaves the value out, because
+audit records copy these messages.
 
 You get a warning when:
 
@@ -510,6 +533,11 @@ You get a warning when:
 - An `emergencyBrake.trustedHosts` entry in the global config is not a valid
   [host pattern](#trusted-hosts). The entry is ignored.
   The warning gives its position: `emergencyBrake.trustedHosts[0]` is the first entry.
+- An `emergencyBrake` rule is `"ask"` on a host that cannot ask (V1, or V2 before 2.4.4). The rule counts
+  as on. This warning is added after the config is loaded and is not written to stderr on either host:
+  it is in the TUI and the audit log and, on V2, in the `status` RPC, which
+  `doctor --endpoint <url> --json` shows. Plain `doctor` and `config print-effective` do not know the
+  host and leave it out.
 - `systemOneProvider` has no `modelIDs` (every model on the provider is then a System One model),
   its `apiKeyEnv` names the key variable of a built-in provider, or `model` is not a System One
   model on the provider (another provider, a model `modelIDs` leaves out, or one a built-in provider
@@ -534,18 +562,18 @@ You get a warning when:
 The first two cases cover the global file, the project file and inline options, and the text names
 which one. They follow these rules:
 
-- The check runs when OpenCode starts and in `doctor` and `config print-effective`. A
-  [live reload](#live-reload-v2) does not repeat it.
+- The check runs when OpenCode starts and, for the two files, in `doctor` and
+  `config print-effective`. A [live reload](#live-reload-v2) does not repeat it.
 - The global file gives at most 8 of these warnings, and the project file and inline options 3 each.
   When there are more, the last one is a count.
 - The text never holds the value. A name with a digit, a space or another unusual character, or over
-  50 characters, shows as `(name not shown)`. In a project file or inline options, so does a name that
-  is not all letters.
-- A setting that already has its own warning or degrades the run is not reported twice. One that a
-  project file or inline options can never set, such as `model` or `enforcementMode`, is not reported
-  there, and an unknown name close to one of those gets no suggestion. The text gives only the values
-  that the file can set, for example `project config: repositoryTrust is not valid; expected
-  "untrusted"`.
+  50 characters, shows as `(name not shown)`, also in the message about an unknown key in
+  `systemOneProvider`. In a project file or inline options, so does a name that is not all letters.
+- The value of a setting that already has its own warning or degrades the run is not reported twice. An
+  unknown name inside `escalationReviewer` has its own line even so. A setting that a project file or
+  inline options can never set, such as `model` or `enforcementMode`, is not reported there, and an
+  unknown name close to one of those gets no suggestion. The text gives only the values that the file
+  can set, for example `project config: repositoryTrust is not valid; expected "untrusted"`.
 - `policyRules` entries in inline options that are not valid give one line with their count, for
   example `inline options: 2 policyRules entries are not valid and were ignored`.
 - A file or inline options with more than 65,536 characters of JSON, not counting comments and
@@ -681,9 +709,12 @@ before it receives new records. Each record (`schemaVersion: 3`) contains:
 - Optional `reviewerEscalatedFrom.trigger`, naming why a System One result went to the reasoning
   reviewer: `jev-escalate`, `jev-uncertain-allow`, `jev-gate`, `jev-invalid`, `jev-failure`, or
   `jev-uncertain-deny`.
-- Optional `resolution` on an escalation from the System One backend: `reviewer`,
-  `reasoning-escalated`, `reasoning-unavailable`, or `budget-exhausted`. It is kept when
-  `escalationMode: "deny"` turns the escalation into a deny.
+- Optional `resolution` on an escalation: `reviewer`, `reasoning-escalated`,
+  `reasoning-unavailable` or `budget-exhausted` from the System One backend, or `brake-question`
+  for a brake rule set to `"ask"`. It is kept when `escalationMode: "deny"` turns the escalation
+  into a deny. A brake question is recorded once, when it opens: outcome `escalate`, decision
+  source `emergency-brake`, application `human-pending`. Your answer is not recorded. Under
+  `escalationMode: "deny"` the record is a deny with application `evaluation-returned`.
 - Optional `configWarnings`, present only when the resolved config has warnings (see
   [Config warnings](#config-warnings)), bounded and redacted like other free text.
 - A bounded SSH summary.

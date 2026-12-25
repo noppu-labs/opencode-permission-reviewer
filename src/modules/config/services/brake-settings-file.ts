@@ -1,5 +1,6 @@
 import {
   type BrakeRule,
+  type BrakeRuleValue,
   DEFAULT_EMERGENCY_BRAKE,
   type EmergencyBrakeSettings,
 } from "../../../kernel/emergency-brake-settings.ts";
@@ -25,7 +26,7 @@ import {
 
 export type BrakeSettingsEdit =
   | { kind: "enabled"; value: boolean }
-  | { kind: "rule"; rule: BrakeRule; value: boolean }
+  | { kind: "rule"; rule: BrakeRule; value: BrakeRuleValue }
   | { kind: "addHost"; host: string }
   | { kind: "removeHost"; host: string };
 

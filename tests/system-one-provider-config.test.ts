@@ -6,7 +6,10 @@ import {
   systemOneProviderIssue,
   systemOneProviderWarnings,
 } from "../src/modules/config/models/system-one-provider-config.ts";
-import { LIQUID_KEY } from "./fixtures/synthetic-secrets.ts";
+import {
+  GITHUB_PAT_ALPHANUMERIC,
+  LIQUID_KEY,
+} from "./fixtures/synthetic-secrets.ts";
 
 describe("normalizeSystemOneBaseURL", () => {
   test.each([
@@ -62,6 +65,28 @@ describe("systemOneProviderIssue", () => {
       "apiKeyEnv",
       "allowInsecureHTTP",
     ]));
+
+  test.each([
+    ["a digit", "sk-1a"],
+    ["a space", "ignore this"],
+    ["an unusual character", "extra\u202e"],
+    ["over 50 characters", "a".repeat(51)],
+    ["a key", GITHUB_PAT_ALPHANUMERIC],
+    ["a key of letters only", `ghp_${"a".repeat(36)}`],
+    ["the text of another issue", "x.apiKeyEnv y"],
+  ])("leaves out an unknown name with %s", (_what, name) => {
+    expect(systemOneProviderIssue({ providerID: "a", [name]: 1 })).toBe(
+      "systemOneProvider has an unknown key (name not shown)",
+    );
+  });
+
+  test.each(["extra", "api_key-env", "a".repeat(50)])(
+    "names the unknown key %s",
+    (name) =>
+      expect(systemOneProviderIssue({ providerID: "a", [name]: 1 })).toBe(
+        `systemOneProvider has an unknown key "${name}"`,
+      ),
+  );
 
   test("issues", () => {
     expect(systemOneProviderIssue({ providerID: "omniroute" })).toBeUndefined();

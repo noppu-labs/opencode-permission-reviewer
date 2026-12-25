@@ -206,6 +206,7 @@ const DEFAULTS: PanelSettings = {
   variant: "medium",
   systemOneEscalation: "standard",
   systemOneDenialReview: false,
+  protectedConfigEscalation: true,
   confidenceThreshold: 0.7,
   systemOneConfidenceThreshold: 0.4,
   systemOneReasoningThreshold: 0.38,
@@ -521,6 +522,21 @@ test("an unset budget is absent from the resolved settings", () => {
   );
 });
 
+test("protectedConfigEscalation going off loosens, going on does not", () => {
+  const exact =
+    "Requests that could change the reviewer's own config will go to the reviewer model instead of to you. A change there can switch protections off.";
+  expect(
+    looseningOf(setEdit("protectedConfigEscalation", false), {
+      protectedConfigEscalation: true,
+    }),
+  ).toBe(exact);
+  expect(
+    looseningOf(setEdit("protectedConfigEscalation", true), {
+      protectedConfigEscalation: false,
+    }),
+  ).toBeUndefined();
+});
+
 test("audit going off loosens, going on does not", () => {
   expect(looseningOf(setEdit("audit", false), { audit: true })).toContain(
     "no longer be recorded",
@@ -696,7 +712,10 @@ test("the menu sections and the table name the same keys, none under a refused r
   const rows = SECTIONS.flatMap((section) =>
     section.rows.map((row) => row.key),
   );
-  expect([...rows].sort()).toEqual([...KEYS].sort());
+  expect([...rows, "protectedConfigEscalation"].sort()).toEqual(
+    [...KEYS].sort(),
+  );
+  expect(rows).not.toContain("protectedConfigEscalation");
   expect(new Set(rows).size).toBe(rows.length);
   for (const key of KEYS) {
     const [first] = PANEL_KEYS[key].path;

@@ -511,7 +511,7 @@ describe("evaluateReview", () => {
         );
         expect(result).toMatchObject({
           kind,
-          reason: PROTECTED_CONFIG_REASON,
+          reason: `${PROTECTED_CONFIG_REASON} It names the config file.`,
           escalationDisposition: escalationMode,
           decisionSource: "deterministic-policy",
         });
@@ -535,7 +535,7 @@ describe("evaluateReview", () => {
       );
       expect(result).toMatchObject({
         kind: "escalate",
-        reason: PROTECTED_CONFIG_REASON,
+        reason: `${PROTECTED_CONFIG_REASON} It names the config file.`,
         decisionSource: "deterministic-policy",
       });
       expect(log).not.toContain("review review");
@@ -552,7 +552,7 @@ describe("evaluateReview", () => {
         kind: "deny",
         decisionSource: "deterministic-policy",
       });
-      expect(result.reason).not.toBe(PROTECTED_CONFIG_REASON);
+      expect(result.reason).not.toContain(PROTECTED_CONFIG_REASON);
       expect(log).toContain("observe deny");
       expect(log.some((entry) => entry.startsWith("review "))).toBe(false);
     });
@@ -595,7 +595,7 @@ describe("evaluateReview", () => {
         loggedPorts(log),
       );
       expect(result).toEqual(ALLOW);
-      expect(result.reason).not.toBe(PROTECTED_CONFIG_REASON);
+      expect(result.reason).not.toContain(PROTECTED_CONFIG_REASON);
       expect(log).toContain("collect");
       expect(log).toContain("review review");
     });
@@ -617,7 +617,29 @@ describe("evaluateReview", () => {
         kind: "escalate",
         decisionSource: "deterministic-policy",
       });
-      expect(result.reason).not.toBe(PROTECTED_CONFIG_REASON);
+      expect(result.reason).not.toContain(PROTECTED_CONFIG_REASON);
+    });
+
+    test("the read tool's request to leave the project is reviewed as usual", async () => {
+      const external = request({
+        permission: "external_directory",
+        patterns: [`${configPath}/../*`],
+        metadata: { filepath: configPath },
+        always: [],
+      });
+      const evaluate = (requestingTool?: string): Promise<{ kind: string }> =>
+        evaluateReview(
+          external,
+          DEFAULT_CONFIG,
+          loggedPorts([], {
+            ...(requestingTool !== undefined && {
+              envelope: { requestingTool },
+            }),
+          }),
+        );
+      expect(await evaluate("read")).toEqual(ALLOW);
+      expect(await evaluate("edit")).toMatchObject({ kind: "escalate" });
+      expect(await evaluate()).toMatchObject({ kind: "escalate" });
     });
 
     test("a read of it is reviewed as usual", async () => {

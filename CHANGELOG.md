@@ -9,9 +9,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- An emergency brake rule can now be `"ask"`, besides `true` and `false`. The command waits and you
+  choose `Allow once` or `Reject`; there is no `Always`. The reason stands above the question, unless
+  several requests are open and the plugin cannot tell which one OpenCode shows, and a toast shows it
+  for 30 seconds. After 30 minutes without an answer the command is refused. Some
+  commands stay refused, such as `rm -rf /`, a fork bomb, or an upload of `~/.ssh/id_rsa` to a host
+  you did not list. With `enforcementMode: "enforce"` and any `deny` rule, the command is also
+  refused when the policy could not be checked. Every rule stays on by default. `"ask"` needs
+  OpenCode V2 2.4.4 or later; elsewhere it counts as on, with a warning. `doctor` lists the rules on
+  `ask`, and the audit log marks these questions with `resolution: "brake-question"`. See
+  [Safety](docs/SAFETY.md#emergency-brake-settings).
+
+### Changed
+
+- Trusted hosts: `grep -r x .`, `jq .` or `git add .` in the same request, or a quoted JSON body such
+  as `-d '{"a":1,"b":2}'`, no longer by itself makes the brake refuse a `curl` or `wget` to a host
+  you listed. The command goes to policy and the reviewer. It is still refused when the request also
+  runs a shell, `sudo` or `xargs`, or has an unquoted `*`.
+- The `/permission-reviewer` menu on V2 offers `on`, `ask` and `off` for each brake rule where
+  OpenCode can ask, and has a new row, `Ask before config changes`, for
+  `protectedConfigEscalation`.
+- `protectedConfigEscalation` asks you about fewer harmless commands
+  ([#294](https://github.com/noppu-labs/opencode-permission-reviewer/issues/294)):
+  - The text of a here-document that no shell reads, such as a note or a Python script, is no longer
+    searched for path patterns and variables, unless a file is written more than once on the line,
+    a script names a written file, or another here-document of the line is a program or is written
+    to a file that does not end in `.md` or `.txt`. The config's name in it still goes to you, and
+    so does the full path of a protected file in a script, a source file, or any other file that
+    does not end in `.md` or `.txt`, such as a `.csv`, `.html`, `.css` or `.sql` file; when the
+    whole line is searched in full, some spellings of it are left to the reviewer model.
+  - A whole shell command, or a quoted text with blanks, is no longer read as one path.
+
+  What the rule cannot see, such as a path that a script puts together itself, is left to the
+  reviewer model, which gets the whole command.
+
+### Fixed
+
+- V2: a command the emergency brake refuses now stays refused when the plugin cannot look up the
+  session or connect to OpenCode. Before, such a failure put the command to you.
+- A reviewer decision that leaves out `version` now counts as version 2, on V1 and V2 and in both
+  output formats; any other version is still rejected. Before, V1 structured output sent the request
+  to you at once, and V2 and text mode asked the reviewer again. On V2, a valid structured answer
+  after three rejected calls is still not used, but a missing `version` no longer causes those
+  rejections. Seen with `opencode-go/deepseek-v4.1-flash`
+  ([#315](https://github.com/noppu-labs/opencode-permission-reviewer/issues/315)).
+- V1: a reviewer that gives more than one structured answer in a step now sends the request to you.
+  A call that was cut off before it held an answer is not counted if another answer follows it.
+- V2: after a rejected decision call, the reviewer is told which fields were missing or invalid, where
+  they can be named. An unknown field is reported without its name.
+- On OpenCode V2's default setup, the reviewer again sees what you asked for before a compaction.
+  Since 3.2.0 it saw only the messages sent after it, which caused needless questions. The plugin
+  keeps a copy of your messages, with recognized credential formats redacted, in OpenCode's own
+  database. The copy is removed when you delete the session while the plugin is running. Sessions
+  compacted before this update are not repaired
+  ([#313](https://github.com/noppu-labs/opencode-permission-reviewer/issues/313)).
+
+## [3.12.0] - 2026-12-24
+
+### Added
+
 - `protectedConfigEscalation` (default `true`) controls the deterministic human escalation for
-  requests touching the reviewer's global config or `~/.config/opencode`. Set it to `false` in
-  trusted global config to send those requests through the normal reviewer. Project config and
+  requests that could change the reviewer's global config or `~/.config/opencode`. Set it to `false`
+  in trusted global config to send those requests through the normal reviewer. Project config and
   untrusted inline options cannot disable it.
 - A config warning reports unknown settings, with a known name when one is close, and settings whose
   value has the wrong type or is not one of their options: at most 8 for the global file, and 3 each for
@@ -19,7 +78,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   config file may now show warnings after you upgrade. The warnings change no setting and no decision.
   On V1, the config hash in the audit changes for a config with such a mistake.
   Invalid `policyRules` in inline options, which were dropped without a word, are counted too. A file
-  with more than 65,536 characters of JSON is not checked, and a warning says so.
+  with more than 65,536 characters of JSON is not checked, and a warning says so. `doctor` and
+  `config print-effective` show these warnings for the two files. They do not read the plugin options,
+  which `doctor` now says; [Configuration](docs/CONFIGURATION.md#config-warnings) says where to see
+  warnings about those.
 - The package ships a JSON Schema for the config file, `dist/config.schema.json`. Point `$schema` at it
   and your editor can complete and check the settings; see
   [Configuration](docs/CONFIGURATION.md#shared-reviewer-settings).
@@ -51,7 +113,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Messages about an invalid setting name the setting and no longer print its value:
   `emergencyBrake.trustedHosts` entries (now given by position), `enforcementMode`, `escalationMode`,
   `systemOneEscalation`, `systemOneDenialReview` and `auditPath`. A message about a malformed config
-  file no longer repeats the text that the parser quotes from it.
+  file no longer repeats the text that the parser quotes from it. The message about an unknown key in
+  `systemOneProvider` leaves out a name with a digit, a space or another unusual character, or over 50
+  characters.
 - The "Missing credentials" message and `doctor` show the variable in `systemOneProvider.apiKeyEnv`
   whole only when it is plainly a name, such as `OPENAI_API_KEY`. Otherwise they show the first four
   characters, or none of a short value. The host settings in `doctor --endpoint --json` follow the
@@ -74,6 +138,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one loaded at startup still reviewed them. If the file breaks while OpenCode V2 runs, reviews resume
   once it is fixed. If it was broken at startup, restart OpenCode after you fix it, unless its startup
   settings are the ones already in use.
+- Bumped the runtime dependency `@opencode/client` and the dev dependency `@opencode/plugin` to
+  2.6.7.
 
 ### Fixed
 
@@ -119,6 +185,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   package script is left unresolved. So do npm's directory and workspace options written with one
   dash, such as `npm -prefix app`, and `-C` or `-w` run together with other flags, such as `-sC app`.
   Options after `npm run --` belong to the script and no longer count.
+- Requests that cannot change the reviewer's global config no longer go to you because they mention it
+  (`protectedConfigEscalation`). They go to the reviewer like any other request:
+  - commands that only read, such as `cat ~/.config/opencode/opencode.json`,
+    `find ~/.config -iname '*x*' | head` or a loop that prints files. A command with a part whose effect
+    the check does not know still goes to you;
+  - an edit of a repository file that only has a name like the config, such as
+    `modules/opencode/permission-reviewer.jsonc`. A file that a link in the config directory leads to
+    still goes to you, and so do a file that the global `opencode.json` names, such as a local plugin,
+    and an edit that V2 states with a relative path;
+  - `webfetch` and `websearch`, and the `external_directory` request of a `read`, `glob`, `grep` or `list`
+    call or of a command that only reads.
+- A `/` inside a `$(...)` or backtick substitution at the start of a word no longer counts as part of a
+  config path, so commands such as `kill $(cat tmp/server.pid)` and
+  `V=$(node -p "require('./package.json').version")` go to the reviewer instead of to you. After a
+  variable or another substitution in the same word (`"$IMAGE:$(cat a/tag)"`) it still counts. A config
+  path written out inside the substitution still goes to you, also when it goes on after the end
+  (`$(echo ~/)AGENTS.md`), and so does a relative path in it that ends like one. A bare file name in it
+  counts only when the command changes directory. A path that only the
+  substitution yields (`echo x > $(cat a/p)`) is not recognized and goes to the reviewer. So does a
+  command in a substitution that names only a parent folder of the config, as it does outside one.
+- The question for a request that could change the global config says what matched, for example
+  `It names ".config/opencode".`, and no longer mentions the emergency brake.
 - `git restore`, `git checkout`, `git rm`, `git mv` and `patch` commands that reach a protected config
   file outside the project through a directory change, `git -C` or `patch -d`
   (`cd ~ && git restore AGENTS.md`) now go to you, as `rm` and `cp` do. A command that names the file
@@ -133,6 +221,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When a degraded config blocks an approval, the request reason and the warning on stderr now say when
   OpenCode has to be restarted. The warning for an unusable global config file says that no model
   reviews.
+- A redirection operator right after a quoted or escaped character is now read where the shell reads
+  it. In `cat "notes">>log` the word is `notes` and the operator is `>>`, as with a space before the
+  operator. Before, a two- or three-character operator there took the last character of the word.
+  `>"a">b` now keeps both of its targets. The emergency brake, the capability facts and the SSH, Git
+  and script evidence all read commands this way.
+- A redirection target with a space before it now ends at the next operator, with or without quotes.
+  `> a>>b` has the targets `a` and `b`, as in the shell. Before, it was one target, `a>>b`.
+- A quoted or escaped number, or an empty quoted word, right before a redirection operator is now a
+  word of the command. In `echo "2">log` the word is `2`. Only a bare number, as in `echo 2>log`, is a
+  descriptor.
+- `ssh host ""` is now read as an ssh with no remote command, and `node ""`, `perl ""` and `ruby ""` as an
+  interpreter with no script file. All of them read their script from stdin.
+  A shell with an empty script name, as in `bash ""`, also counts as reading stdin.
+- `sudo` with `-i` or `-s`, and `run0` with `-i` or `--via-shell`, join their words into one command
+  line. An empty word is gone there, so `sudo -i "" ls` is now read as `ls`.
+- An empty word after a shell's `-s` now ends its options, and a `cat` with `-` among its files now
+  counts as passing its stdin on, whatever the other files are.
+- Every heredoc, here-string and piped `cat` written on a shell or interpreter now counts as a script it
+  may run, also when another input follows, as in `bash <<E <file`. zsh reads all of them, bash and dash
+  only the last one, so some commands are judged more strictly than those two need. An input that a
+  command only inherits does not count when it has its own, as in `sh -c 'bash <file' <<E`. For
+  this rule a file `/dev/stdin` or `/dev/fd/3` counts as the descriptor it stands for.
+- A quoted word right before an operator keeps its source text. `touch "$HOME/x">log` is now an external
+  write, as it is with a space before the `>`.
+- The emergency brake also reads `&>` as `&` and `>`, because dash and other POSIX shells have no `&>`. In
+  `echo a &>log ls` they run `ls`. This includes a `&>` that a command string gets from quotes, or from
+  an escape as newer bash, bash 3.2 or zsh reads it.
+- V2: the reviewer's `status` call no longer fails with HTTP 500 when no `escalationReviewer` is set. The
+  TUI reads the settings in force and the config warnings from it, and `doctor --endpoint` its report.
 
 ## [3.11.0] - 2026-12-22
 

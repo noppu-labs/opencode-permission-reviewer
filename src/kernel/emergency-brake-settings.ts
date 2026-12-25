@@ -2,6 +2,9 @@
 export type BrakeRule =
   "systemDestruction" | "deviceDestruction" | "credentialExport";
 
+/** A rule is on (`true`), puts the command to the user (`"ask"`), or is off. */
+export type BrakeRuleValue = boolean | "ask";
+
 export const BRAKE_RULES: readonly BrakeRule[] = [
   "systemDestruction",
   "deviceDestruction",
@@ -10,7 +13,7 @@ export const BRAKE_RULES: readonly BrakeRule[] = [
 
 export interface EmergencyBrakeSettings {
   enabled: boolean;
-  rules: Readonly<Record<BrakeRule, boolean>>;
+  rules: Readonly<Record<BrakeRule, BrakeRuleValue>>;
   /** Normalized host patterns (see normalizeHostPattern) whose network
    *  destinations the credential-export rule does not flag. */
   trustedHosts: readonly string[];
@@ -41,13 +44,37 @@ export function normalizeHostPattern(text: string): string | undefined {
   return ALL_DIGITS.test(lastLabel) ? undefined : host;
 }
 
-/** The rules in force: none while the brake is off. */
+/** The rules in force: none while the brake is off. A rule on `"ask"` is on. */
 export function activeBrakeRules(
   settings: EmergencyBrakeSettings,
 ): ReadonlySet<BrakeRule> {
   return new Set(
-    settings.enabled ? BRAKE_RULES.filter((rule) => settings.rules[rule]) : [],
+    settings.enabled
+      ? BRAKE_RULES.filter((rule) => settings.rules[rule] !== false)
+      : [],
   );
+}
+
+/** The rules set to ask, in menu order; none while the brake is off. */
+export function askedBrakeRules(
+  settings: EmergencyBrakeSettings,
+): readonly BrakeRule[] {
+  return settings.enabled
+    ? BRAKE_RULES.filter((rule) => settings.rules[rule] === "ask")
+    : [];
+}
+
+/** The settings with every "ask" turned into true. */
+export function withoutAsk(
+  settings: EmergencyBrakeSettings,
+): EmergencyBrakeSettings {
+  const isOn = (rule: BrakeRule): boolean => settings.rules[rule] !== false;
+  const rules: Record<BrakeRule, boolean> = {
+    systemDestruction: isOn("systemDestruction"),
+    deviceDestruction: isOn("deviceDestruction"),
+    credentialExport: isOn("credentialExport"),
+  };
+  return { ...settings, rules };
 }
 
 export function sameBrakeSettings(
