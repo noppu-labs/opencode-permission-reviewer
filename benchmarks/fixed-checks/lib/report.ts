@@ -98,7 +98,12 @@ export function problemLines(problems: readonly string[]): string[] {
 }
 
 function noAnnotationStart(text: string): string {
-  return text.replace(/^([^\S\n]*)::/gm, "$1\\u003a:");
+  return text
+    .split(/([\n\r\u2028\u2029])/)
+    .map((line) =>
+      line.trimStart().startsWith("::") ? line.replace(":", "\\u003a") : line,
+    )
+    .join("");
 }
 
 export class Report {
