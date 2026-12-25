@@ -3,11 +3,13 @@ import {
   APIConnectionError,
   APIError,
   APITimeoutError,
+  APIUserAbortError,
   RateLimitError,
 } from "@typesafe-ai/sdk";
 import { resolveConfig } from "../../src/modules/config/services/config.ts";
 import { formatFailureReason } from "../../src/modules/decision/failure-reason.ts";
 import { SystemOneReviewerBackend } from "../../src/modules/reviewer/services/backend.ts";
+import { requestFailure } from "../../src/modules/reviewer/services/system-one-bound.ts";
 import type { Fetch } from "../../src/modules/reviewer/services/system-one-endpoint.ts";
 import { createSystemOneInvoker } from "../../src/modules/reviewer/services/system-one-invoker.ts";
 import {
@@ -137,7 +139,7 @@ describe("System One retry policy", () => {
           if (next === undefined) throw new Error("unexpected request");
           throw next;
         },
-        { signal, retryUntil: 30_000 },
+        { bounded: signal, retryUntil: 30_000 },
         clock,
       ),
     );
@@ -152,7 +154,7 @@ describe("System One retry policy", () => {
     expect(error).toBe(errors[3]);
   });
 
-  test("retries only passing failures", async () => {
+  test("tries again after a temporary failure and after no other", async () => {
     const passing: Array<() => unknown> = [
       ...[408, 429, 500, 502, 503, 504, 529].map(
         (status) => (): unknown => failed(status),
@@ -167,7 +169,7 @@ describe("System One retry policy", () => {
           if (requests === 1) throw makeError();
           return "value";
         },
-        { signal, retryUntil: 30_000 },
+        { bounded: signal, retryUntil: 30_000 },
         fakeClock(),
       );
       expect(requests).toBe(2);
@@ -189,7 +191,7 @@ describe("System One retry policy", () => {
             requests++;
             throw error;
           },
-          { signal, retryUntil: 30_000 },
+          { bounded: signal, retryUntil: 30_000 },
           fakeClock(),
         ),
       );
@@ -207,7 +209,7 @@ describe("System One retry policy", () => {
         if (requests === 1) throw failed(429, { "Retry-After": "10" });
         return "value";
       },
-      { signal, retryUntil: 30_000 },
+      { bounded: signal, retryUntil: 30_000 },
       clock,
     );
     expect(value).toBe("value");
@@ -222,7 +224,7 @@ describe("System One retry policy", () => {
           refusedRequests++;
           throw error;
         },
-        { signal, retryUntil: 30_000 },
+        { bounded: signal, retryUntil: 30_000 },
         refusedClock,
       ),
     );
@@ -240,7 +242,7 @@ describe("System One retry policy", () => {
         if (requests === 1) throw failed(503, { "retry-after-ms": "1000" });
         return "value";
       },
-      { signal, retryUntil: 1_000 },
+      { bounded: signal, retryUntil: 1_000 },
       clock,
     );
     expect(value).toBe("value");
@@ -254,7 +256,7 @@ describe("System One retry policy", () => {
           refusedRequests++;
           throw error;
         },
-        { signal, retryUntil: 1_000 },
+        { bounded: signal, retryUntil: 1_000 },
         fakeClock(),
       ),
     );
@@ -278,7 +280,7 @@ describe("System One retry policy", () => {
             throw last;
           },
           {
-            signal,
+            bounded: signal,
             retryUntil: retryWindowMs(
               resolveConfig({}),
               Number.POSITIVE_INFINITY,
@@ -310,7 +312,7 @@ describe("System One retry policy", () => {
           });
         return "value";
       },
-      { signal, retryUntil: 30_000 },
+      { bounded: signal, retryUntil: 30_000 },
       clock,
     );
     expect(clock.waits).toHaveLength(1);
@@ -328,7 +330,7 @@ describe("System One retry policy", () => {
           });
         return "value";
       },
-      { signal, retryUntil: 30_000 },
+      { bounded: signal, retryUntil: 30_000 },
       pastClock,
     );
     expect(pastClock.waits).toEqual([0]);
@@ -347,7 +349,7 @@ describe("System One retry policy", () => {
           if (next === undefined) throw new Error("unexpected request");
           throw next;
         },
-        { signal, retryUntil: 30_000 },
+        { bounded: signal, retryUntil: 30_000 },
         clock,
       ),
     );
@@ -356,12 +358,18 @@ describe("System One retry policy", () => {
     expect(error).toBe(errors[3]);
   });
 
-  test("a blank or unreadable delay uses the own pause", async () => {
+  test("a blank, repeated or unreadable delay uses the own pause", async () => {
+    const repeatedDate = new Date(Date.now() + 5_000).toUTCString();
     const delays: HeadersInit[] = [
       { "Retry-After": "" },
       { "Retry-After": "-5" },
       { "Retry-After": "abc" },
+      { "Retry-After": "12, 12" },
+      { "Retry-After": "60, 60" },
+      { "Retry-After": "in 5" },
+      { "Retry-After": `${repeatedDate}, ${repeatedDate}` },
       { "retry-after-ms": "" },
+      { "retry-after-ms": "5, 5" },
     ];
     for (const headers of delays) {
       const clock = fakeClock();
@@ -372,7 +380,7 @@ describe("System One retry policy", () => {
           if (requests === 1) throw failed(429, headers);
           return "value";
         },
-        { signal, retryUntil: 30_000 },
+        { bounded: signal, retryUntil: 30_000 },
         clock,
       );
       expect(clock.waits).toHaveLength(1);
@@ -391,10 +399,24 @@ describe("System One retry policy", () => {
           });
         return "value";
       },
-      { signal, retryUntil: 30_000 },
+      { bounded: signal, retryUntil: 30_000 },
       clock,
     );
     expect(clock.waits).toEqual([5_000]);
+
+    const fractionalClock = fakeClock();
+    let fractionalRequests = 0;
+    await withRetries(
+      async () => {
+        fractionalRequests++;
+        if (fractionalRequests === 1)
+          throw failed(429, { "retry-after-ms": "250.5" });
+        return "value";
+      },
+      { bounded: signal, retryUntil: 30_000 },
+      fractionalClock,
+    );
+    expect(fractionalClock.waits).toEqual([250.5]);
   });
 
   test("a late timeout is not tried again", async () => {
@@ -408,12 +430,43 @@ describe("System One retry policy", () => {
           clock.advance(5_000);
           throw error;
         },
-        { signal, retryUntil: 4_000 },
+        { bounded: signal, retryUntil: 4_000 },
         clock,
       ),
     );
     expect(requests).toBe(1);
     expect(thrown).toBe(error);
+  });
+
+  test("a timeout after a connection failure names both", async () => {
+    const controller = new AbortController();
+    const clock = fakeClock();
+    let requests = 0;
+    const error = await caught(
+      withRetries(
+        async () => {
+          requests++;
+          if (requests === 1)
+            throw new APIConnectionError("Connection error: fetch failed");
+          controller.abort(
+            new DOMException("The operation timed out.", "TimeoutError"),
+          );
+          throw new APIUserAbortError();
+        },
+        { bounded: controller.signal, retryUntil: 30_000 },
+        clock,
+      ),
+    );
+    const failure = requestFailure(
+      error,
+      { ...resolveConfig({ model: JEV_MODEL }), timeoutMs: 3_000 },
+      controller.signal,
+      signal,
+    );
+    expect(requests).toBe(2);
+    expect(formatFailureReason("System One reviewer", failure)).toBe(
+      "System One reviewer failed (Error): System One request timed out after 3000 ms; caused by: Connection error: fetch failed",
+    );
   });
 
   test("a delay that does not fit fails at once with the server's error", async () => {
@@ -435,7 +488,7 @@ describe("System One retry policy", () => {
   });
 
   test("time running out in a retry names the last error, without the key", async () => {
-    const config = { ...resolveConfig({ model: JEV_MODEL }), timeoutMs: 1_500 };
+    const config = { ...resolveConfig({ model: JEV_MODEL }), timeoutMs: 3_000 };
     let requests = 0;
     const invoke = createSystemOneInvoker(config, async (url, init) => {
       requests++;
@@ -449,13 +502,13 @@ describe("System One retry policy", () => {
     const error = await caught(invoke(state, signal));
     expect(requests).toBe(2);
     const reason = formatFailureReason("System One reviewer", error);
-    expect(reason).toContain("timed out after 1500 ms");
+    expect(reason).toContain("timed out after 3000 ms");
     expect(reason).toContain("503");
     expect(failureKind(reason)).toBe("timeout");
     expect(`${reason}\n${surfacedText(error)}`).not.toContain(KEY);
   });
 
-  test("a redirect keeps its text and its word", async () => {
+  test("a redirect is sent once and reported as a transport failure", async () => {
     const config = resolveConfig({ model: JEV_MODEL });
     const expected =
       "System One reviewer failed (APIConnectionError): Connection error: System One endpoint answered with a redirect; redirects are not followed; caused by: System One endpoint answered with a redirect; redirects are not followed";
@@ -564,7 +617,7 @@ describe("System One retry policy", () => {
     expect(requests).toBe(2);
   });
 
-  test("the host lookup counts", async () => {
+  test("the host lookup uses up time from the retry window", async () => {
     const config = {
       ...resolveConfig({
         model: "omniroute/decision-1",
@@ -598,7 +651,7 @@ describe("System One retry policy", () => {
     expect(error).toMatchObject({ status: 503 });
   });
 
-  test("a request that never gets an answer keeps today's exact text", async () => {
+  test("a request that never gets an answer is reported as a plain timeout without a cause", async () => {
     const config = { ...resolveConfig({ model: JEV_MODEL }), timeoutMs: 50 };
     let requests = 0;
     const invoke = createSystemOneInvoker(config, async (url, init) => {

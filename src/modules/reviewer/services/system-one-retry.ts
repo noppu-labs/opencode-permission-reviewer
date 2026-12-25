@@ -18,10 +18,11 @@ const RETRY_PAUSES_MS = [500, 1000, 2000];
 const BACKOFF_JITTER = 0.25;
 /** A server that asks for a longer pause ends the call with its own error. */
 const LONGEST_PAUSE_MS = 10_000;
-/** No try starts later than this after the call began. */
+/** No retry starts later than this after the call began. */
 const LAST_START_MS = 30_000;
 /** Time a try needs at least for its answer. */
 const ANSWER_MS = 1_000;
+const PLAIN_DELAY = /^(?:\d+(?:\.\d+)?|[A-Z][a-z]{2}, [\w :]+ GMT)$/;
 
 /** How long after its start a call may begin another try. Leaves the
  *  reasoning reviewer's time free when that try begins; a slow answer can
@@ -39,11 +40,11 @@ export function retryWindowMs(
 }
 
 export interface CallBound {
-  /** The review's signal or the reviewer timeout. */
+  /** Aborts when the review's signal does, or on the reviewer timeout. */
   bounded: AbortSignal;
   /** The review's own signal. */
   signal: AbortSignal;
-  /** performance.now() time after which no try starts. */
+  /** performance.now() time after which no retry starts. */
   retryUntil: number;
 }
 
@@ -84,11 +85,11 @@ function retryable(error: unknown): boolean {
   );
 }
 
-// The SDK's delay parser is private; RateLimitError exposes it. Blank headers
-// are dropped first because the parser reads them as 0.
+// The SDK's parser is private and RateLimitError exposes it; it misreads
+// blank and repeated headers, so only one plain number or date gets through.
 function serverDelay(error: APIError): number | undefined {
   const headers = new Headers(
-    [...error.headers].filter(([, value]) => value !== ""),
+    [...error.headers].filter(([, value]) => PLAIN_DELAY.test(value)),
   );
   return new RateLimitError(429, undefined, headers).retryAfterMs;
 }
@@ -113,12 +114,12 @@ function abortedAfter(error: unknown, last: unknown): unknown {
     : error;
 }
 
-/** Sends until an answer comes, the failure is not a passing one, or the
- *  next pause does not fit; then throws the last error. An abort after a
- *  failure carries that failure as its cause. */
+/** Sends until an answer comes. Throws the last error when it is not a
+ *  temporary one, after three retries, or when the next pause does not fit.
+ *  An abort after a failure carries that failure as its cause. */
 export async function withRetries<T>(
   send: () => Promise<T>,
-  limits: { signal: AbortSignal; retryUntil: number },
+  limits: Pick<CallBound, "bounded" | "retryUntil">,
   clock: Clock = realClock,
 ): Promise<T> {
   let last: unknown;
@@ -127,12 +128,12 @@ export async function withRetries<T>(
       // biome-ignore lint/performance/noAwaitInLoops: each try waits for the previous one to fail, and the pause must end before the next request
       return await send();
     } catch (error) {
-      if (limits.signal.aborted) throw abortedAfter(error, last);
+      if (limits.bounded.aborted) throw abortedAfter(error, last);
       const pause = pauseFor(error, attempt, limits.retryUntil - clock.now());
       if (pause === undefined) throw error;
       last = error;
-      await clock.pause(pause, limits.signal);
-      if (limits.signal.aborted)
+      await clock.pause(pause, limits.bounded);
+      if (limits.bounded.aborted)
         throw new APIUserAbortError(undefined, { cause: last });
     }
   }

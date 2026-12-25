@@ -78,20 +78,17 @@ async function ask(input: {
   bound: CallBound;
 }): Promise<unknown> {
   const { client, config, modelID, state, apiKey, bound } = input;
-  const { bounded, signal, retryUntil } = bound;
+  const { bounded, signal } = bound;
   try {
-    return await withRetries(
-      async () => {
-        const { data } = await client
-          .systemOne(
-            { model: modelID, state, questions: SYSTEM_ONE_QUESTIONS },
-            { signal: bounded, timeout: config.timeoutMs },
-          )
-          .withResponse();
-        return data;
-      },
-      { signal: bounded, retryUntil },
-    );
+    return await withRetries(async () => {
+      const { data } = await client
+        .systemOne(
+          { model: modelID, state, questions: SYSTEM_ONE_QUESTIONS },
+          { signal: bounded, timeout: config.timeoutMs },
+        )
+        .withResponse();
+      return data;
+    }, bound);
   } catch (error) {
     throw withoutKey(requestFailure(error, config, bounded, signal), apiKey);
   }
