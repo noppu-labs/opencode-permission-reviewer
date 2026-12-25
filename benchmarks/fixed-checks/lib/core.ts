@@ -1,4 +1,5 @@
 import { type Answer, answer, type RawConfig } from "./answer.ts";
+import { BenchmarkError } from "./errors.ts";
 import type { PluginVersion } from "./open-version.ts";
 
 export type SettingsName = "defaults" | "brake-asks";
@@ -39,6 +40,19 @@ const CONFIG_RAW: RawConfig = { emergencyBrake: { rules: rulesFor(false) } };
 
 const BASE_RAW: RawConfig = { ...CONFIG_RAW, protectedConfigEscalation: false };
 
+const checkedVersions = new WeakSet<PluginVersion>();
+
+function assertBaseRules(version: PluginVersion): void {
+  if (checkedVersions.has(version)) return;
+  const base = version.config.resolveConfig(BASE_RAW);
+  for (const [rule, value] of Object.entries(base.emergencyBrake.rules)) {
+    if (value !== false) {
+      throw new BenchmarkError(`a brake rule without a name: ${rule}`);
+    }
+  }
+  checkedVersions.add(version);
+}
+
 async function switchedChecks(
   version: PluginVersion,
   settings: SettingsName,
@@ -68,6 +82,7 @@ export async function checkCommand(
   settings: SettingsName,
   input: { command: string; workdir?: string },
 ): Promise<CheckedCommand> {
+  assertBaseRules(version);
   const full = await answer(
     version,
     input.command,
@@ -79,13 +94,16 @@ export async function checkCommand(
   const outcome = full.outcome;
   if (outcome === "left-to-reviewer") return { outcome, checks: [] };
   if (outcome === "asked-after-yes") {
-    if (!full.incomplete) throw new Error("a stop without a name");
+    if (!full.incomplete) throw new BenchmarkError("a stop without a name");
     return { outcome, checks: ["incomplete-command"] };
   }
   const base = await answer(version, input.command, BASE_RAW, input.workdir);
   if (base.outcome === "refused") return { outcome, checks: ["brake-limit"] };
+  if (base.outcome === "asked" && !base.truncated) {
+    throw new BenchmarkError("a stop without a name");
+  }
   const names = await switchedChecks(version, settings, input, base);
   if (base.outcome === "asked") names.unshift("analysis-limit");
-  if (names.length === 0) throw new Error("a stop without a name");
+  if (names.length === 0) throw new BenchmarkError("a stop without a name");
   return { outcome, checks: names };
 }

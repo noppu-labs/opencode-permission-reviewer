@@ -1,6 +1,7 @@
 import type { PermissionRequest } from "../../../src/kernel/permission-request.ts";
 import type { ReviewEnvelope } from "../../../src/modules/context/models/review-envelope.ts";
 import type { Outcome } from "./core.ts";
+import { BenchmarkError } from "./errors.ts";
 import { type PluginVersion, PRETEND_PROJECT } from "./open-version.ts";
 
 export type RawConfig = Parameters<PluginVersion["config"]["resolveConfig"]>[0];
@@ -9,6 +10,7 @@ export interface Answer {
   outcome: Outcome;
   id: string;
   incomplete: boolean;
+  truncated: boolean;
 }
 
 export async function answer(
@@ -34,6 +36,12 @@ export async function answer(
     { directory: PRETEND_PROJECT, worktree: PRETEND_PROJECT },
     { directory: version.workdir.statedShellWorkdir(request, PRETEND_PROJECT) },
   );
+  if (
+    command.trim() !== "" &&
+    (parsed === undefined || capability === undefined)
+  ) {
+    throw new BenchmarkError("command analysis failed");
+  }
   const envelope: ReviewEnvelope = {
     request,
     directory: PRETEND_PROJECT,
@@ -87,5 +95,6 @@ export async function answer(
     outcome,
     id: `${result.kind}|${result.decisionSource}|${result.reason}`,
     incomplete: envelope.actionEvidenceComplete === false,
+    truncated: envelope.parsedCommand?.analysisTruncated === true,
   };
 }

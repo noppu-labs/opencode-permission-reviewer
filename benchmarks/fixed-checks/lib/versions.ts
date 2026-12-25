@@ -70,7 +70,8 @@ function tagPointsTo(ref: string, commit: string, repoDir: string): boolean {
 
 function nameFor(ref: string, commit: string, repoDir: string): string {
   const short = git(repoDir, ["rev-parse", "--short", commit]);
-  if (ref.toLowerCase() === commit) return short;
+  const lower = ref.toLowerCase();
+  if (/^[0-9a-f]+$/.test(lower) && commit.startsWith(lower)) return short;
   if (tagPointsTo(ref, commit, repoDir)) return ref;
   return `${ref} ${short}`;
 }
@@ -123,9 +124,9 @@ export async function runVersion(
   rows: readonly CommandInput[],
 ): Promise<CheckedCommand[]> {
   const proc = Bun.spawn(
-    [process.execPath, RUN_VERSION, source.root, settings],
+    [process.execPath, "--no-env-file", RUN_VERSION, source.root, settings],
     {
-      cwd: REPO_ROOT,
+      cwd: "/",
       env: { PATH: process.env.PATH ?? "", HOME: PRETEND_HOME },
       stdin: new TextEncoder().encode(JSON.stringify(rows)),
       stdout: "pipe",

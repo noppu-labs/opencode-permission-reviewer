@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { access, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { checkCommand } from "../../benchmarks/fixed-checks/lib/core.ts";
 import {
   openVersion,
@@ -66,7 +67,10 @@ async function makeThrowingVersion(
     await cp(join(REPO, "package.json"), join(root, "package.json"));
     const engine = `export async function evaluateReview(request: { metadata: { command?: unknown } }) {
   if (request.metadata.command === ${JSON.stringify(marker)}) {
-    throw new Error("check failed: " + String(request.metadata.command));
+    throw new TypeError("failed " + JSON.stringify(request.metadata.command));
+  }
+  if (request.metadata.command === "OWN_ERROR_ROW") {
+    return { kind: "escalate", reason: "stub ask", decisionSource: "deterministic-policy" };
   }
   return { kind: "deny", reason: "stub", decisionSource: "emergency-brake" };
 }
@@ -108,18 +112,53 @@ test("runVersion ignores OPENCODE_CONFIG and XDG_CONFIG_HOME from the parent", a
   const savedConfig = process.env.OPENCODE_CONFIG;
   const savedXdg = process.env.XDG_CONFIG_HOME;
   const source = { root: REPO, name: "working copy" };
-  const rows = [{ id: "env", command: 'touch "$XDG_CONFIG_HOME/opencode/a"' }];
+  const rows = [{ id: "env", command: `touch ${join(temp, "opencode/a")}` }];
   try {
-    const baseline = await runVersion(source, "defaults", rows);
+    expect(await runVersion(source, "defaults", rows)).toEqual([
+      { outcome: "left-to-reviewer", checks: [] },
+    ]);
     process.env.OPENCODE_CONFIG = join(temp, "opencode.jsonc");
     process.env.XDG_CONFIG_HOME = temp;
-    expect(await runVersion(source, "defaults", rows)).toEqual(baseline);
+    expect(await runVersion(source, "defaults", rows)).toEqual([
+      { outcome: "left-to-reviewer", checks: [] },
+    ]);
   } finally {
     if (savedConfig === undefined) delete process.env.OPENCODE_CONFIG;
     else process.env.OPENCODE_CONFIG = savedConfig;
     if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
     else process.env.XDG_CONFIG_HOME = savedXdg;
     await rm(temp, { recursive: true, force: true });
+  }
+});
+
+test("runVersion does not load a .env from its working directory", async () => {
+  const tempRepo = await mkdtemp(join(tmpdir(), "fixed-checks-repo-"));
+  const leakDir = await mkdtemp(join(tmpdir(), "fixed-checks-leak-"));
+  try {
+    await cp(
+      join(REPO, "benchmarks/fixed-checks/lib"),
+      join(tempRepo, "benchmarks/fixed-checks/lib"),
+      { recursive: true },
+    );
+    await cp(join(REPO, "package.json"), join(tempRepo, "package.json"));
+    await mkdir(join(leakDir, "opencode"));
+    await writeFile(join(tempRepo, ".env"), `XDG_CONFIG_HOME=${leakDir}\n`);
+    const tempVersions: typeof import("../../benchmarks/fixed-checks/lib/versions.ts") =
+      await import(
+        pathToFileURL(join(tempRepo, "benchmarks/fixed-checks/lib/versions.ts"))
+          .href
+      );
+    const command = `touch ${join(leakDir, "opencode/a")}`;
+    expect(
+      await tempVersions.runVersion(
+        { root: REPO, name: "working copy" },
+        "defaults",
+        [{ id: "env-file", command }],
+      ),
+    ).toEqual([{ outcome: "left-to-reviewer", checks: [] }]);
+  } finally {
+    await rm(tempRepo, { recursive: true, force: true });
+    await rm(leakDir, { recursive: true, force: true });
   }
 });
 
@@ -190,6 +229,10 @@ test("unpackVersion names a small repository's tag, branch and full commit", asy
       root: expectedRoot,
       name: short,
     });
+    expect(await unpackVersion(short, repoDir)).toEqual({
+      root: expectedRoot,
+      name: short,
+    });
     await access(join(expectedRoot, "src/index.ts"));
   } finally {
     if (savedGitDir === undefined) delete process.env.GIT_DIR;
@@ -212,17 +255,19 @@ test("answerRows gives the same results as runVersion and lists throwing row ids
     await runVersion({ root: REPO, name: "working copy" }, "defaults", rows),
   );
 
-  const marker = "THROW_MARKER_NEVER_PRINTED";
+  const marker = 'THROW_MARKER_NEVER_PRINTED\n"quoted"';
   const temp = await makeThrowingVersion(marker);
   try {
     const badRows = [
       { id: "ok-row", command: "git status --short" },
       { id: "bad-row", command: marker },
+      { id: "own-row", command: "OWN_ERROR_ROW" },
     ];
     const bad = await answerRows(temp.root, "defaults", badRows);
-    expect(bad.errors.map((error) => error.id)).toEqual(["bad-row"]);
-    expect(bad.errors[0]?.message).toContain("check failed");
-    expect(bad.errors[0]?.message).not.toContain(marker);
+    expect(bad.errors.map((error) => error.id)).toEqual(["bad-row", "own-row"]);
+    expect(bad.errors[0]?.message).toBe("TypeError in a check");
+    expect(bad.errors[0]?.message).not.toContain("THROW_MARKER_NEVER_PRINTED");
+    expect(bad.errors[1]?.message).toBe("a stop without a name");
     expect(bad.results).toHaveLength(1);
 
     await expect(
@@ -238,11 +283,27 @@ test("answerRows gives the same results as runVersion and lists throwing row ids
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
       expect(text).toContain("bad-row");
-      expect(text).toContain("check failed");
-      expect(text).not.toContain(marker);
+      expect(text).toContain("own-row");
+      expect(text).toContain("TypeError in a check");
+      expect(text).toContain("a stop without a name");
+      expect(text).not.toContain("THROW_MARKER_NEVER_PRINTED");
     }
   } finally {
     await temp.cleanup();
+  }
+});
+
+test("answerRows rejects an existing pretend home", async () => {
+  const tempHome = await mkdtemp(join(tmpdir(), "fixed-checks-home-"));
+  try {
+    const { assertPretendHome } = await import(
+      "../../benchmarks/fixed-checks/lib/run-version.ts"
+    );
+    expect(() => assertPretendHome(tempHome)).toThrow(
+      `${tempHome} exists on this machine`,
+    );
+  } finally {
+    await rm(tempHome, { recursive: true, force: true });
   }
 });
 

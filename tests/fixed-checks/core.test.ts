@@ -118,3 +118,49 @@ test("an asked-after-yes with complete evidence throws", async () => {
     checkCommand(escalated, "defaults", { command: "git status --short" }),
   ).rejects.toThrow("a stop without a name");
 });
+
+test("a failed command analysis throws", async () => {
+  const noAnalysis: PluginVersion = {
+    ...v,
+    commandEvidence: {
+      ...v.commandEvidence,
+      analyzeBashCommand: () => ({}),
+    },
+  };
+  await expect(
+    checkCommand(noAnalysis, "defaults", { command: "git status --short" }),
+  ).rejects.toThrow("command analysis failed");
+});
+
+test("a brake rule we do not switch throws before naming", async () => {
+  const withExtraRule: PluginVersion = {
+    ...v,
+    config: {
+      ...v.config,
+      resolveConfig: (raw: Parameters<typeof v.config.resolveConfig>[0]) => {
+        const config = v.config.resolveConfig(raw);
+        const rules = { ...config.emergencyBrake.rules, futureRule: true };
+        return {
+          ...config,
+          emergencyBrake: { ...config.emergencyBrake, rules },
+        };
+      },
+    },
+  };
+  await expect(
+    checkCommand(withExtraRule, "defaults", {
+      command: "git status --short",
+    }),
+  ).rejects.toThrow("a brake rule without a name: futureRule");
+});
+
+test("an ask without truncated analysis throws instead of analysis-limit", async () => {
+  const asking = withEngine(async () => ({
+    kind: "escalate",
+    reason: "new ask",
+    decisionSource: "deterministic-policy",
+  }));
+  await expect(
+    checkCommand(asking, "defaults", { command: "git status --short" }),
+  ).rejects.toThrow("a stop without a name");
+});

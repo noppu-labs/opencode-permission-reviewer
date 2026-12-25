@@ -1,8 +1,10 @@
+import { existsSync } from "node:fs";
 import {
   type CheckedCommand,
   checkCommand,
   type SettingsName,
 } from "./core.ts";
+import { BenchmarkError } from "./errors.ts";
 import { openVersion, PRETEND_HOME } from "./open-version.ts";
 import type { CommandInput } from "./versions.ts";
 
@@ -35,11 +37,15 @@ function parseRows(value: unknown): CommandInput[] {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  if (error instanceof BenchmarkError) return error.message;
+  const name = error instanceof Error ? error.name : "Error";
+  return `${name} in a check`;
 }
 
-function withoutCommand(message: string, command: string): string {
-  return command === "" ? message : message.split(command).join("<command>");
+export function assertPretendHome(home: string = PRETEND_HOME): void {
+  if (existsSync(home)) {
+    throw new BenchmarkError(`${home} exists on this machine`);
+  }
 }
 
 export async function answerRows(
@@ -47,6 +53,7 @@ export async function answerRows(
   settings: SettingsName,
   rows: readonly CommandInput[],
 ): Promise<ChildAnswer> {
+  assertPretendHome();
   const version = await openVersion(root);
   version.loader.setGlobalConfigPathForTests(
     `${PRETEND_HOME}/.config/opencode/permission-reviewer.jsonc`,
@@ -64,10 +71,7 @@ export async function answerRows(
         }),
       );
     } catch (error) {
-      errors.push({
-        id: row.id,
-        message: withoutCommand(errorMessage(error), row.command),
-      });
+      errors.push({ id: row.id, message: errorMessage(error) });
     }
     await runFrom(index + 1);
   };
