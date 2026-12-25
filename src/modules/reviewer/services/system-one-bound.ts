@@ -1,5 +1,6 @@
 // The reviewer timeout around a System One call: the signal that carries it,
 // and the failure text when it, rather than a cancelled review, ended the call.
+import { APIConnectionError, APIError } from "@typesafe-ai/sdk";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import type {
   ProviderCredentialResolver,
@@ -19,16 +20,32 @@ const timedOut = (bounded: AbortSignal, signal: AbortSignal): boolean =>
   bounded.reason instanceof Error &&
   bounded.reason.name === "TimeoutError";
 
+type Failure = APIError | APIConnectionError;
+
+const isFailure = (value: unknown): value is Failure =>
+  value instanceof APIError || value instanceof APIConnectionError;
+
+/** The real error behind a timeout: the error itself or its cause. */
+function knownFailure(error: unknown): Failure | undefined {
+  if (isFailure(error)) return error;
+  const cause = error instanceof Error ? error.cause : undefined;
+  return isFailure(cause) ? cause : undefined;
+}
+
 /** The error to surface for a failed request: a timeout reads as one. */
 export const requestFailure = (
   error: unknown,
   config: ReviewerConfig,
   bounded: AbortSignal,
   signal: AbortSignal,
-): unknown =>
-  timedOut(bounded, signal)
-    ? new Error(`System One request timed out after ${config.timeoutMs} ms`)
-    : error;
+): unknown => {
+  if (!timedOut(bounded, signal)) return error;
+  const message = `System One request timed out after ${config.timeoutMs} ms`;
+  const cause = knownFailure(error);
+  return cause === undefined
+    ? new Error(message)
+    : new Error(message, { cause });
+};
 
 /** Waits for a host lookup, or fails when the bound ends first, so a lookup
  *  that ignores its signal cannot outlast the reviewer timeout. */
