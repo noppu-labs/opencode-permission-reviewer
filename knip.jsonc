@@ -17,7 +17,9 @@
     "tests/compatibility/*.ts",
     "tests/compatibility/probe/index.js",
     // Benchmark `node --test` files and the helpers they spawn.
-    "benchmarks/permission-reviewer/tests/*.mjs"
+    "benchmarks/permission-reviewer/tests/*.mjs",
+    // Started as a child process by the fixed-checks benchmark.
+    "benchmarks/fixed-checks/lib/run-version.ts"
   ],
   "project": [
     "src/**",
