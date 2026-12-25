@@ -1,18 +1,19 @@
 import { readFile, realpath } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { gitRaw } from "./git.ts";
 import { type CommandList, parseList } from "./list.ts";
+import {
+  insideDirectory,
+  lexicalInsideLists,
+  PUBLIC_LISTS_REL,
+  relativeToRepo,
+} from "./public-folder.ts";
+import { messageOf } from "./report.ts";
 
 export interface LoadedList {
-  realPath: string;
   relPath: string;
   isPublic: boolean;
   list: CommandList;
-}
-
-function insideDirectory(dir: string, target: string): boolean {
-  const rel = relative(dir, target);
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 }
 
 async function repoRealPath(repoDir: string): Promise<string> {
@@ -25,14 +26,10 @@ async function repoRealPath(repoDir: string): Promise<string> {
 
 async function listsRealPath(repoDir: string): Promise<string | undefined> {
   try {
-    return await realpath(join(repoDir, "benchmarks/fixed-checks/lists"));
+    return await realpath(join(repoDir, PUBLIC_LISTS_REL));
   } catch {
     return undefined;
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 export async function loadList(
@@ -43,23 +40,23 @@ export async function loadList(
   try {
     realPath = await realpath(listPath);
   } catch (error) {
-    throw new Error(`Cannot read list ${listPath}: ${errorMessage(error)}`);
+    throw new Error(`Cannot read list ${listPath}: ${messageOf(error)}`);
   }
   let text: string;
   try {
     text = await readFile(realPath, "utf8");
   } catch (error) {
-    throw new Error(`Cannot read list ${listPath}: ${errorMessage(error)}`);
+    throw new Error(`Cannot read list ${listPath}: ${messageOf(error)}`);
   }
   const list = parseList(text, basename(listPath));
   const repoReal = await repoRealPath(repoDir);
   const listsReal = await listsRealPath(repoReal);
-  const isPublic =
+  const listedPublic = lexicalInsideLists(listPath, repoDir);
+  const realPublic =
     listsReal !== undefined && insideDirectory(listsReal, realPath);
   return {
-    realPath,
-    relPath: relative(repoReal, realPath).split(sep).join("/"),
-    isPublic,
+    relPath: relativeToRepo(repoReal, realPath, listPath),
+    isPublic: listedPublic || realPublic,
     list,
   };
 }

@@ -1,78 +1,22 @@
 import { type CompareOptions, settingsFor } from "./args.ts";
-import { compareLists, compareRuns, type ListChanges } from "./compare.ts";
-import {
-  type CompareSetting,
-  printListWarnings,
-  printSetting,
-} from "./compare-output.ts";
+import type { ListChanges } from "./compare.ts";
+import { collectCompare } from "./compare-collect.ts";
+import { printListWarnings } from "./compare-output.ts";
 import {
   loadForCompare,
   resolveVersions,
   type Versions,
 } from "./compare-prepare.ts";
+import { printCannotRun, printCompared } from "./compare-report.ts";
 import type { SettingsName } from "./core.ts";
-import { type GoneListChanges, goneListChanges } from "./gone-lists.ts";
-import type { LoadedList } from "./list-loader.ts";
-import { publicProblems } from "./public-problems.ts";
+import { checkMarks, type MarkChanges } from "./marks.ts";
 import {
-  combinedLookup,
-  messageOf,
-  type Report,
-  type RowLookup,
-  rowLookup,
-} from "./report.ts";
-import { checkedRows, commandInputs, runSequential } from "./run-order.ts";
-import { runVersion } from "./versions.ts";
-
-async function collectCompare(
-  loaded: LoadedList,
-  versions: Versions,
-  settingsList: readonly SettingsName[],
-): Promise<{ results: CompareSetting[]; errors: string[] }> {
-  const inputs = commandInputs(loaded.list.rows);
-  const results: CompareSetting[] = [];
-  const errors: string[] = [];
-  await runSequential(settingsList, async (setting) => {
-    try {
-      const fromResults = await runVersion(versions.from, setting, inputs);
-      const toResults = await runVersion(versions.to, setting, inputs);
-      const beforeRows = checkedRows(loaded.list.rows, fromResults);
-      const afterRows = checkedRows(loaded.list.rows, toResults);
-      results.push({
-        setting,
-        beforeRows,
-        afterRows,
-        comparison: compareRuns(beforeRows, afterRows, setting),
-      });
-    } catch (error) {
-      errors.push(messageOf(error));
-    }
-  });
-  return { results, errors };
-}
-
-function printResults(
-  loaded: LoadedList,
-  versions: Versions,
-  results: readonly CompareSetting[],
-  show: boolean,
-  lookup: RowLookup,
-  report: Report,
-): boolean {
-  let missedPublic = false;
-  for (const result of results) {
-    const missed = printSetting(
-      loaded.list,
-      { from: versions.from.name, to: versions.to.name },
-      result,
-      show,
-      lookup,
-      report,
-    );
-    if (missed && loaded.isPublic) missedPublic = true;
-  }
-  return missedPublic;
-}
+  PUBLIC_LISTS_REL,
+  type PublicListFile,
+  publicListFiles,
+} from "./public-folder.ts";
+import { messageOf, type Report, rowLookup } from "./report.ts";
+import { runSequential } from "./run-order.ts";
 
 async function compareOneList(
   listPath: string,
@@ -89,39 +33,39 @@ async function compareOneList(
   }
   const { loaded, older } = loadedResult;
   if (older.missing) report.out("No older list to compare with.");
-  const { results, errors } = await collectCompare(
+  const { results, fromErrors, toErrors } = await collectCompare(
     loaded,
     versions,
     settingsList,
   );
-  if (errors.length > 0) {
-    for (const message of errors) {
+  if (toErrors.length > 0) {
+    for (const message of toErrors) {
       report.error(`${loaded.list.name}: ${message}`);
     }
     return 2;
   }
   const lookup = rowLookup(loaded.list.rows);
-  const changes = compareLists(older.list, loaded.list);
-  const problems = publicProblems(loaded.list);
-  const missedPublic = printResults(
+  if (fromErrors.length > 0) {
+    return printCannotRun(
+      loaded,
+      older,
+      results,
+      versions,
+      fromErrors[0] ?? "unknown error",
+      options.show,
+      lookup,
+      report,
+    );
+  }
+  return printCompared(
     loaded,
-    versions,
+    older,
     results,
+    versions,
     options.show,
     lookup,
     report,
   );
-  printListWarnings(
-    problems,
-    changes,
-    combinedLookup(older.list.rows, loaded.list.rows),
-    options.show,
-    report,
-  );
-  const failedPublic =
-    loaded.isPublic &&
-    (missedPublic || problems.length > 0 || changes.lostMarks.length > 0);
-  return failedPublic ? 1 : 0;
 }
 
 export async function runCompare(
@@ -129,25 +73,40 @@ export async function runCompare(
   repoDir: string,
   report: Report,
 ): Promise<number> {
+  let publicFiles: PublicListFile[];
+  try {
+    publicFiles = await publicListFiles(repoDir);
+  } catch (error) {
+    report.error(messageOf(error));
+    return 2;
+  }
+  const lists =
+    options.lists.length > 0
+      ? options.lists
+      : publicFiles.map((file) => file.path);
+  if (lists.length === 0) {
+    report.error(`No public lists in ${PUBLIC_LISTS_REL}`);
+    return 2;
+  }
   const resolved = await resolveVersions(options, repoDir);
   if (typeof resolved === "string") {
     report.error(resolved);
     return 2;
   }
-  let gone: GoneListChanges | undefined;
-  let goneError: string | undefined;
+  let marks: MarkChanges | undefined;
+  let marksError: string | undefined;
   try {
-    gone = await goneListChanges(options.from, repoDir);
+    marks = await checkMarks(options.from, repoDir);
   } catch (error) {
-    goneError = messageOf(error);
+    marksError = messageOf(error);
   }
   let code = 0;
-  if (goneError !== undefined) {
-    report.error(goneError);
+  if (marksError !== undefined) {
+    report.error(marksError);
     code = 2;
   }
   const settingsList = settingsFor(options.settings);
-  await runSequential(options.lists, async (listPath) => {
+  await runSequential(lists, async (listPath) => {
     const listCode = await compareOneList(
       listPath,
       options,
@@ -158,15 +117,15 @@ export async function runCompare(
     );
     code = Math.max(code, listCode);
   });
-  if (gone !== undefined) {
+  if (marks !== undefined) {
     const changes: ListChanges = {
-      lostMarks: gone.lostMarks,
-      unmarked: gone.unmarked,
+      lostMarks: marks.lostMarks,
+      unmarked: marks.unmarked,
       newMarks: [],
       relabelled: [],
     };
-    printListWarnings([], changes, gone.rows, options.show, report);
-    if (gone.lostMarks.length > 0) code = Math.max(code, 1);
+    printListWarnings([], changes, marks.rows, options.show, report);
+    if (marks.lostMarks.length > 0) code = Math.max(code, 1);
   }
   return code;
 }

@@ -56,3 +56,16 @@ export function gitCommit(
   ]);
   return gitIn(repoDir, ["rev-parse", "HEAD"]);
 }
+export function gitCloneLocal(source: string, target: string): void {
+  const result = Bun.spawnSync(
+    ["git", "clone", "--local", "--no-hardlinks", "--quiet", source, target],
+    {
+      env: gitEnv(),
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  if (result.exitCode !== 0) {
+    throw new Error(`git clone failed: ${result.stderr.toString().trim()}`);
+  }
+}

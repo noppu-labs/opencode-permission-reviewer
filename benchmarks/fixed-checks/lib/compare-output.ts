@@ -109,3 +109,26 @@ export function printListWarnings(
     report.out("");
   }
 }
+export function printAfterOnly(
+  list: CommandList,
+  versionName: string,
+  setting: SettingsName,
+  afterRows: readonly CheckedRow[],
+  missed: readonly string[],
+  show: boolean,
+  lookup: RowLookup,
+  report: Report,
+): void {
+  report.out(
+    renderTable(summarize([...afterRows], setting), {
+      list,
+      version: versionName,
+      settings: setting,
+    }),
+  );
+  report.out("");
+  if (missed.length > 0) {
+    report.out(missNotice(missed, lookup, show));
+    report.out("");
+  }
+}

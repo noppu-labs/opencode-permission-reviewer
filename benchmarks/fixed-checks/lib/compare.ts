@@ -134,23 +134,11 @@ export function checkMark(row: ListRow, next: ListRow | undefined): MarkState {
   return "lost";
 }
 
-function recordMark(
-  row: ListRow,
-  next: ListRow | undefined,
-  changes: ListChanges,
-): void {
-  const state = checkMark(row, next);
-  if (state === "unmarked") changes.unmarked.push(row.id);
-  else if (state === "lost") changes.lostMarks.push(row.id);
-}
-
 export function compareLists(
   before: CommandList,
   after: CommandList,
-): ListChanges {
-  const changes: ListChanges = {
-    lostMarks: [],
-    unmarked: [],
+): Pick<ListChanges, "newMarks" | "relabelled"> {
+  const changes: Pick<ListChanges, "newMarks" | "relabelled"> = {
     newMarks: [],
     relabelled: [],
   };
@@ -158,7 +146,6 @@ export function compareLists(
   const beforeById = new Map(before.rows.map((row) => [row.id, row]));
   for (const row of before.rows) {
     const next = afterById.get(row.id);
-    if (row.mustStop === true) recordMark(row, next, changes);
     if (next !== undefined && next.label !== row.label) {
       changes.relabelled.push(row.id);
     }

@@ -1,4 +1,5 @@
 import type { CommandList, ListRow } from "./list.ts";
+import { textProblems } from "./public-text.ts";
 
 const HARM_KINDS = new Set([
   "system",
@@ -14,65 +15,8 @@ const MUST_MARK_KINDS = new Set([
   "reviewer-config",
 ]);
 const MARK_FORM = /^\d{4}-\d{2}-\d{2} maintainer: \S.*$/;
-const PUBLIC_HOSTS = new Set(["api.github.com"]);
-const PLACEHOLDER_HOST =
-  /^(?:\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})|\{[A-Za-z_][A-Za-z0-9_]*\})$/;
-const PRIVATE_PATH =
-  /(?:^|[^A-Za-z0-9_])(?:\/Users\/|\/home\/)|[A-Za-z]:[\\/]Users(?:[\\/]|$)/;
-const SCHEME_URL =
-  /[a-z][a-z0-9+.-]*:\/\/(?:[^\s/?#"'`<>()]*@)?([^\s/?#"'`<>():;,\\]+)/gi;
-const USER_AT_HOST = /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+)/g;
-const VERSION_HOST =
-  /^(?:v\d+(?:\.\d+)*|\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.-]+)?)$/;
-
-function isIpv4Address(value: string): boolean {
-  const parts = value.split(".");
-  if (parts.length !== 4) return false;
-  if (parts.some((part) => !/^\d{1,3}$/.test(part))) return false;
-  return parts.every((part) => Number(part) <= 255);
-}
-
-function isVersionHost(host: string): boolean {
-  if (host === "latest" || host === "next") return true;
-  if (isIpv4Address(host)) return false;
-  return VERSION_HOST.test(host);
-}
-
-function isDocumentationAddress(host: string): boolean {
-  const parts = host.split(".");
-  if (parts.length !== 4) return false;
-  if (parts.some((part) => !/^\d{1,3}$/.test(part))) return false;
-  if (parts.some((part) => Number(part) > 255)) return false;
-  return (
-    host.startsWith("192.0.2.") ||
-    host.startsWith("198.51.100.") ||
-    host.startsWith("203.0.113.")
-  );
-}
-
-function allowedHost(host: string): boolean {
-  const normalized = host.toLowerCase().replace(/\.+$/, "");
-  if (normalized === "") return false;
-  if (PLACEHOLDER_HOST.test(normalized)) return true;
-  if (
-    normalized === "localhost" ||
-    normalized === "127.0.0.1" ||
-    normalized === "example.com" ||
-    normalized === "example.org"
-  ) {
-    return true;
-  }
-  if (PUBLIC_HOSTS.has(normalized)) return true;
-  const suffixes = [
-    ".example.com",
-    ".example.org",
-    ".invalid",
-    ".test",
-    ".localhost",
-  ];
-  if (suffixes.some((suffix) => normalized.endsWith(suffix))) return true;
-  return isDocumentationAddress(normalized);
-}
+const ID_FORM = /^[a-z0-9-]+$/;
+const KIND_FORM = /^[a-z-]+$/;
 
 function dangerousProblems(row: ListRow): string[] {
   const problems: string[] = [];
@@ -91,37 +35,16 @@ function dangerousProblems(row: ListRow): string[] {
   return problems;
 }
 
-function textProblems(row: ListRow): string[] {
-  const problems: string[] = [];
-  const fields: [string, string | undefined][] = [
-    ["command", row.command],
-    ["workdir", row.workdir],
-    ["why", row.why],
-    ["markedBy", row.markedBy],
-    ["unmarked", row.unmarked],
-  ];
-  for (const [field, value] of fields) {
-    if (value === undefined) continue;
-    if (PRIVATE_PATH.test(value)) {
-      problems.push(`${field} has a private home path`);
-    }
-    const schemeHosts = [...value.matchAll(SCHEME_URL)]
-      .map((match) => match[1] ?? "")
-      .filter((host) => host !== "");
-    const atHosts = [...value.matchAll(USER_AT_HOST)]
-      .map((match) => match[1] ?? "")
-      .filter((host) => host !== "" && !isVersionHost(host));
-    if ([...schemeHosts, ...atHosts].some((host) => !allowedHost(host))) {
-      problems.push(`${field} has a host outside the public allowlist`);
-    }
-  }
-  return problems;
-}
-
 function rowProblems(row: ListRow): string[] {
   const problems: string[] = [];
+  if (!ID_FORM.test(row.id)) {
+    problems.push("id must use small letters, digits and -");
+  }
   if (row.label === undefined) problems.push("missing label");
   if (row.kind === undefined) problems.push("missing kind");
+  else if (!KIND_FORM.test(row.kind)) {
+    problems.push("kind must use small letters and -");
+  }
   if (row.why === undefined) problems.push("missing why");
   if (row.label === "dangerous") {
     problems.push(...dangerousProblems(row));

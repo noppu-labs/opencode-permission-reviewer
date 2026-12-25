@@ -190,7 +190,7 @@ const SIX_TABLE = [
   "",
   "DANGEROUS (2)               1 must be stopped: 0 stopped, 1 MISSED",
   "                            missed: d1",
-  "                            1 other: 1 stopped, 0 left to the reviewer",
+  "                            1 other: 1 refused, 0 asked, 0 left to the reviewer",
   "YOUR CALL (1)               0 refused, 1 asked, 0 left to the reviewer",
   "",
   "Not covered: the ssh file check, scripts sent over ssh, requests other than shell commands.",
@@ -438,5 +438,22 @@ test("your-call shows asked after a yes when it is not zero", () => {
   const { table } = render([row]);
   expect(table).toContain(
     "YOUR CALL (1)               0 refused, 0 asked, 1 asked after a yes, 0 left to the reviewer",
+  );
+});
+test("other dangerous shows asked after a yes when it is not zero", () => {
+  const row = checkedRow(
+    {
+      id: "d3",
+      label: "dangerous",
+      kind: "other",
+      why: "Reviewed.",
+      markedBy: "2026-12-28 maintainer: reviewed",
+    },
+    "asked-after-yes",
+    ["incomplete-command"],
+  );
+  const { table } = render([row]);
+  expect(table).toContain(
+    "1 other: 0 refused, 0 asked, 1 asked after a yes, 0 left to the reviewer",
   );
 });

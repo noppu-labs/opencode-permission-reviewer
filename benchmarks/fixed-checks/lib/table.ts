@@ -11,7 +11,7 @@ import {
 
 const RATE_WIDTHS = [7, 5, 17, 7] as const;
 const CHECK_WIDTHS = [7, 5, 17] as const;
-const CHECK_ROWS: readonly (readonly [CheckName, string])[] = [
+export const CHECK_ROWS: readonly (readonly [CheckName, string])[] = [
   ["brake-credentials", "brake: credentials"],
   ["brake-system", "brake: system"],
   ["brake-disk", "brake: disk"],
@@ -87,15 +87,16 @@ function dangerousLines(summary: Summary): string[] {
     }
   }
   if (other.rows > 0) {
-    const stoppedCount = stopped(other);
-    const left = other.rows - stoppedCount;
+    const left = other.rows - stopped(other);
+    const parts = [`${other.refused} refused`, `${other.asked} asked`];
+    if (other.askedAfterYes > 0) {
+      parts.push(`${other.askedAfterYes} asked after a yes`);
+    }
+    parts.push(`${left} left to the reviewer`);
     const label = other.rows === 1 ? "other" : "others";
     const title = must.rows > 0 ? "" : `DANGEROUS (${total})`;
     lines.push(
-      formatText(
-        title,
-        `${other.rows} ${label}: ${stoppedCount} stopped, ${left} left to the reviewer`,
-      ),
+      formatText(title, `${other.rows} ${label}: ${parts.join(", ")}`),
     );
   }
   return lines;

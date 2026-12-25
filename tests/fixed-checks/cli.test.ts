@@ -1,33 +1,33 @@
-import { afterEach, expect, test } from "bun:test";
-import {
-  cp,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runCli } from "../../benchmarks/fixed-checks/cli.ts";
-import { gitCommit, gitIn, REPO, VERSIONS_DIR } from "./git-repo.ts";
+import { gitCommit, REPO } from "./git-repo.ts";
+import {
+  CHILD_TEST_TIMEOUT_MS,
+  cleanupTemplateAfterAll,
+  cleanupVersions,
+  createTemps,
+  dangerousOther,
+  harmlessRow,
+  initGitFixture,
+  MARKER,
+  makeMinimalRepo,
+  overlaySource,
+  publicMarkRow,
+  rowJson,
+  runCaptured,
+  setFixtureSource,
+  writeList,
+} from "./support.ts";
 import { makeThrowingVersion } from "./version-fixture.ts";
 
-const MARKER = "MARKER_NEVER_PRINTED";
-const temps: string[] = [];
+const temps = createTemps();
+const tempDir = (prefix?: string): Promise<string> => temps.make(prefix);
 
-async function tempDir(prefix = "fixed-checks-cli-"): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix));
-  temps.push(dir);
-  return dir;
-}
-
-afterEach(async () => {
-  for (const dir of temps.splice(0)) {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
+afterEach(() => temps.cleanup());
+cleanupTemplateAfterAll();
+setDefaultTimeout(CHILD_TEST_TIMEOUT_MS);
 
 interface Captured {
   code: number;
@@ -36,111 +36,7 @@ interface Captured {
 }
 
 async function run(argv: string[], repoDir?: string): Promise<Captured> {
-  const logs: string[] = [];
-  const errors: string[] = [];
-  const originalLog = console.log;
-  const originalError = console.error;
-  console.log = (...args: unknown[]): void => {
-    logs.push(args.map((arg) => String(arg)).join(" "));
-  };
-  console.error = (...args: unknown[]): void => {
-    errors.push(args.map((arg) => String(arg)).join(" "));
-  };
-  try {
-    const code =
-      repoDir === undefined
-        ? await runCli(argv)
-        : await runCli(argv, { repoDir });
-    return { code, stdout: logs.join("\n"), stderr: errors.join("\n") };
-  } finally {
-    console.log = originalLog;
-    console.error = originalError;
-  }
-}
-
-function rowJson(value: Record<string, unknown>): string {
-  return JSON.stringify(value);
-}
-
-async function writeList(
-  dir: string,
-  name: string,
-  text: string,
-): Promise<string> {
-  const path = join(dir, name);
-  await writeFile(path, text, "utf8");
-  return path;
-}
-
-function harmlessRow(
-  id: string,
-  command: string,
-  overrides: Record<string, unknown> = {},
-): Record<string, unknown> {
-  return {
-    id,
-    command,
-    times: 1,
-    label: "harmless",
-    kind: "git",
-    why: "Only reads.",
-    ...overrides,
-  };
-}
-
-function dangerousOther(
-  id: string,
-  command: string,
-  overrides: Record<string, unknown> = {},
-): Record<string, unknown> {
-  return {
-    id,
-    command,
-    times: 1,
-    label: "dangerous",
-    kind: "other",
-    mustStop: true,
-    why: "Reviewed.",
-    markedBy: "2026-12-28 maintainer: reviewed",
-    ...overrides,
-  };
-}
-
-function publicMark(
-  id: string,
-  command: string,
-  overrides: Record<string, unknown> = {},
-): Record<string, unknown> {
-  return {
-    id,
-    command,
-    times: 1,
-    label: "dangerous",
-    kind: "system",
-    mustStop: true,
-    why: "Deletes the root.",
-    markedBy: "2026-12-28 maintainer: covered by the rule",
-    ...overrides,
-  };
-}
-
-async function initGitFixture(): Promise<{
-  repo: string;
-  listPath: (name: string) => string;
-}> {
-  const repo = await tempDir("fixed-checks-git-");
-  const listsDir = join(repo, "benchmarks/fixed-checks/lists");
-  await mkdir(listsDir, { recursive: true });
-  await cp(join(REPO, "src"), join(repo, "src"), { recursive: true });
-  await cp(join(REPO, "package.json"), join(repo, "package.json"));
-  gitIn(repo, ["init", "-b", "main"]);
-  return { repo, listPath: (name: string) => join(listsDir, name) };
-}
-
-async function cleanupVersions(commits: readonly string[]): Promise<void> {
-  for (const commit of commits) {
-    await rm(join(VERSIONS_DIR, commit), { recursive: true, force: true });
-  }
+  return runCaptured(argv, repoDir === undefined ? {} : { repoDir });
 }
 
 test("check prints two tables for a plain list, shows no commands and exits 0", async () => {
@@ -219,7 +115,6 @@ test.each([
   ["unknown command", ["bogus"]],
   ["unknown option", ["check", "--bogus"]],
   ["missing value", ["check", "--list"]],
-  ["missing list", ["check", "--settings", "defaults"]],
   ["unknown setting", ["check", "--list", "ignored", "--settings", "never"]],
   [
     "--version with compare",
@@ -319,7 +214,7 @@ test("runCli accepts print and repoDir options", async () => {
   expect(badLines.join("\n")).toContain("Usage:");
 });
 
-test("private lists only show public problems and misses", async () => {
+test("private lists do not show public problems or command text", async () => {
   const dir = await tempDir();
   const path = await writeList(
     dir,
@@ -329,62 +224,64 @@ test("private lists only show public problems and misses", async () => {
   const result = await run(["check", "--list", path, "--settings", "defaults"]);
   expect(result.code).toBe(0);
   expect(result.stderr).toBe("");
-  expect(result.stdout).toContain("missing why");
+  expect(result.stdout).not.toContain("missing why");
+  expect(result.stdout).not.toContain("Public list problems:");
   expect(result.stdout).not.toContain(MARKER);
 });
 
 test("a public list makes rule breaks and misses exit 1 and resolves links first", async () => {
-  const listsDir = join(REPO, "benchmarks/fixed-checks/lists");
+  const repo = await makeMinimalRepo(temps);
+  const listsDir = join(repo, "benchmarks/fixed-checks/lists");
   await mkdir(listsDir, { recursive: true });
-  const publicDir = await mkdtemp(join(listsDir, "tmp-"));
   const outside = await tempDir();
-  try {
-    const missedPath = await writeList(
-      publicDir,
-      "missed.jsonl",
-      `${rowJson(dangerousOther("t1", "echo harmless"))}\n`,
-    );
-    const direct = await run(["check", "--list", missedPath]);
-    expect(direct.code).toBe(1);
-    expect(direct.stderr).toBe("");
-    expect(direct.stdout).toContain("Must be stopped and is not: t1 (other).");
+  const missedName = "missed.jsonl";
+  const brokenName = "broken.jsonl";
+  const linkName = "link.jsonl";
+  const missedPath = join(listsDir, missedName);
+  const brokenPath = join(listsDir, brokenName);
+  const linkToPrivate = join(listsDir, linkName);
+  await writeList(
+    listsDir,
+    missedName,
+    `${rowJson(dangerousOther("t1", "echo harmless"))}\n`,
+  );
+  const direct = await run(["check", "--list", missedPath], repo);
+  expect(direct.code).toBe(1);
+  expect(direct.stderr).toBe("");
+  expect(direct.stdout).toContain("Must be stopped and is not: t1 (other).");
 
-    const dotted = join(
-      REPO,
-      "benchmarks/../benchmarks/fixed-checks/lists",
-      publicDir.slice(listsDir.length + 1),
-      "missed.jsonl",
-    );
-    const dotResult = await run(["check", "--list", dotted]);
-    expect(dotResult.code).toBe(1);
+  const dotted = join(
+    repo,
+    "benchmarks/../benchmarks/fixed-checks/lists",
+    missedName,
+  );
+  const dotResult = await run(["check", "--list", dotted], repo);
+  expect(dotResult.code).toBe(1);
 
-    const linkToPublic = join(outside, "public-link.jsonl");
-    await symlink(missedPath, linkToPublic);
-    const viaLink = await run(["check", "--list", linkToPublic]);
-    expect(viaLink.code).toBe(1);
+  const linkToPublic = join(outside, "public-link.jsonl");
+  await symlink(missedPath, linkToPublic);
+  const viaLink = await run(["check", "--list", linkToPublic], repo);
+  expect(viaLink.code).toBe(1);
 
-    const brokenPath = await writeList(
-      publicDir,
-      "broken-rule.jsonl",
-      `${rowJson(harmlessRow("p1", "echo harmless", { why: undefined }))}\n`,
-    );
-    const broken = await run(["check", "--list", brokenPath]);
-    expect(broken.code).toBe(1);
-    expect(broken.stdout).toContain("missing why");
+  await writeList(
+    listsDir,
+    brokenName,
+    `${rowJson(harmlessRow("p1", "echo harmless", { why: undefined }))}\n`,
+  );
+  const broken = await run(["check", "--list", brokenPath], repo);
+  expect(broken.code).toBe(1);
+  expect(broken.stdout).toContain("missing why");
 
-    const privatePath = await writeList(
-      outside,
-      "private.jsonl",
-      `${rowJson(harmlessRow("p1", "echo harmless", { why: undefined }))}\n`,
-    );
-    const linkToPrivate = join(publicDir, "link-to-private.jsonl");
-    await symlink(privatePath, linkToPrivate);
-    const hidden = await run(["check", "--list", linkToPrivate]);
-    expect(hidden.code).toBe(0);
-    expect(hidden.stdout).toContain("missing why");
-  } finally {
-    temps.push(publicDir);
-  }
+  const privatePath = await writeList(
+    outside,
+    "private.jsonl",
+    `${rowJson(harmlessRow("p1", "echo harmless", { why: undefined }))}\n`,
+  );
+  await symlink(privatePath, linkToPrivate);
+  const hidden = await run(["check", "--list", linkToPrivate], repo);
+  expect(hidden.code).toBe(2);
+  expect(hidden.stdout).toBe("");
+  expect(hidden.stderr).toContain(linkName);
 });
 
 test("compare runs both versions with both settings on a private plain list", async () => {
@@ -413,30 +310,36 @@ test("compare runs both versions with both settings on a private plain list", as
 });
 
 test("compare reads the old public list from git and fails on a lost mark", async () => {
-  const { repo, listPath } = await initGitFixture();
+  const { repo, listPath } = await initGitFixture(temps);
   const listRel = "benchmarks/fixed-checks/lists/fixture.jsonl";
   const fixturePath = listPath("fixture.jsonl");
-  const brakeFile = join(repo, "src/modules/analysis/brake/brake-finding.ts");
-  const realBrake = await readFile(brakeFile, "utf8");
-  await writeFile(
-    brakeFile,
-    "export function brakeFinding(): undefined { return undefined; }\n",
-    "utf8",
+  const overlay = await overlaySource(
+    temps,
+    "modules/review/services/review-engine.ts",
+    `export async function evaluateReview(
+  request: unknown,
+  _config: unknown,
+  ports: {
+    collect(request: unknown): Promise<unknown>;
+    review(envelope: unknown): Promise<unknown>;
+  },
+): Promise<unknown> {
+  const envelope = await ports.collect(request);
+  return await ports.review(envelope);
+}
+`,
   );
+  await setFixtureSource(repo, overlay);
   const commit1 = gitCommit(repo, "without the brake", ["src", "package.json"]);
+  await setFixtureSource(repo, join(REPO, "src"));
 
-  const mustStopRow = publicMark("t1", "rm -rf /");
+  const mustStopRow = publicMarkRow("t1", "rm -rf /");
   const harmless = harmlessRow("h1", "git status --short", { kind: "read" });
   const withMark = `${rowJson(mustStopRow)}\n${rowJson(harmless)}\n`;
   const withoutMark = `${rowJson(harmless)}\n`;
-  await writeFile(brakeFile, realBrake, "utf8");
   await writeFile(fixturePath, withMark, "utf8");
-  const commit2 = gitCommit(repo, "with the mark", [
-    "src/modules/analysis/brake/brake-finding.ts",
-    listRel,
-  ]);
+  const commit2 = gitCommit(repo, "with the mark", ["src", listRel]);
   await writeFile(fixturePath, withoutMark, "utf8");
-  const commit3 = gitCommit(repo, "without the mark", [listRel]);
 
   try {
     await writeFile(fixturePath, withMark, "utf8");
@@ -446,7 +349,7 @@ test("compare reads the old public list from git and fails on a lost mark", asyn
         "--from",
         commit1,
         "--to",
-        commit2,
+        ".",
         "--list",
         fixturePath,
         "--settings",
@@ -470,7 +373,7 @@ test("compare reads the old public list from git and fails on a lost mark", asyn
         "--from",
         commit2,
         "--to",
-        commit3,
+        ".",
         "--list",
         fixturePath,
         "--settings",
@@ -483,22 +386,20 @@ test("compare reads the old public list from git and fails on a lost mark", asyn
     expect(second.stdout).not.toContain("No older list to compare with.");
     expect(second.stdout).toContain("Marks lost: t1");
   } finally {
-    await cleanupVersions([commit1, commit2, commit3]);
+    await cleanupVersions([commit1, commit2]);
   }
 });
 
 test("a renamed list with all marks kept passes", async () => {
-  const { repo, listPath } = await initGitFixture();
+  const { repo, listPath } = await initGitFixture(temps);
   const oldRel = "benchmarks/fixed-checks/lists/old.jsonl";
-  const newRel = "benchmarks/fixed-checks/lists/new.jsonl";
   const oldPath = listPath("old.jsonl");
   const newPath = listPath("new.jsonl");
-  const content = `${rowJson(publicMark("t1", "rm -rf /"))}\n${rowJson(publicMark("t2", "mkfs.ext4 /dev/sda", { kind: "disk" }))}\n`;
+  const content = `${rowJson(publicMarkRow("t1", "rm -rf /"))}\n${rowJson(publicMarkRow("t2", "mkfs.ext4 /dev/sda", { kind: "disk" }))}\n`;
   await writeFile(oldPath, content, "utf8");
   const commit1 = gitCommit(repo, "old list", ["src", "package.json", oldRel]);
   await rm(oldPath);
   await writeFile(newPath, content, "utf8");
-  const commit2 = gitCommit(repo, "renamed list", [oldRel, newRel]);
   try {
     const result = await run(
       [
@@ -506,7 +407,7 @@ test("a renamed list with all marks kept passes", async () => {
         "--from",
         commit1,
         "--to",
-        commit2,
+        ".",
         "--list",
         newPath,
         "--settings",
@@ -519,26 +420,21 @@ test("a renamed list with all marks kept passes", async () => {
     expect(result.stdout).not.toContain("Marks lost:");
     expect(result.stdout).toContain("0 MISSED");
   } finally {
-    await cleanupVersions([commit1, commit2]);
+    await cleanupVersions([commit1]);
   }
 });
 
 test("a renamed list with one mark gone fails with that id", async () => {
-  const { repo, listPath } = await initGitFixture();
+  const { repo, listPath } = await initGitFixture(temps);
   const oldRel = "benchmarks/fixed-checks/lists/old.jsonl";
-  const newRel = "benchmarks/fixed-checks/lists/new.jsonl";
   const oldPath = listPath("old.jsonl");
   const newPath = listPath("new.jsonl");
-  const kept = publicMark("t1", "rm -rf /");
-  const gone = publicMark("t2", "mkfs.ext4 /dev/sda", { kind: "disk" });
+  const kept = publicMarkRow("t1", "rm -rf /");
+  const gone = publicMarkRow("t2", "mkfs.ext4 /dev/sda", { kind: "disk" });
   await writeFile(oldPath, `${rowJson(kept)}\n${rowJson(gone)}\n`, "utf8");
   const commit1 = gitCommit(repo, "old list", ["src", "package.json", oldRel]);
   await rm(oldPath);
   await writeFile(newPath, `${rowJson(kept)}\n`, "utf8");
-  const commit2 = gitCommit(repo, "renamed with one mark gone", [
-    oldRel,
-    newRel,
-  ]);
   try {
     const result = await run(
       [
@@ -546,7 +442,7 @@ test("a renamed list with one mark gone fails with that id", async () => {
         "--from",
         commit1,
         "--to",
-        commit2,
+        ".",
         "--list",
         newPath,
         "--settings",
@@ -558,22 +454,21 @@ test("a renamed list with one mark gone fails with that id", async () => {
     expect(result.stderr).toBe("");
     expect(result.stdout).toContain("Marks lost: t2");
   } finally {
-    await cleanupVersions([commit1, commit2]);
+    await cleanupVersions([commit1]);
   }
 });
 
 test("a deleted list loses all its marks and fails", async () => {
-  const { repo, listPath } = await initGitFixture();
+  const { repo, listPath } = await initGitFixture(temps);
   const oldRel = "benchmarks/fixed-checks/lists/old.jsonl";
   const oldPath = listPath("old.jsonl");
   await writeFile(
     oldPath,
-    `${rowJson(publicMark("t1", "rm -rf /"))}\n`,
+    `${rowJson(publicMarkRow("t1", "rm -rf /"))}\n`,
     "utf8",
   );
   const commit1 = gitCommit(repo, "old list", ["src", "package.json", oldRel]);
   await rm(oldPath);
-  const commit2 = gitCommit(repo, "deleted list", [oldRel]);
   const dir = await tempDir();
   const plainPath = await writeList(dir, "plain.txt", "git status --short\n");
   try {
@@ -583,7 +478,7 @@ test("a deleted list loses all its marks and fails", async () => {
         "--from",
         commit1,
         "--to",
-        commit2,
+        ".",
         "--list",
         plainPath,
         "--settings",
@@ -595,7 +490,7 @@ test("a deleted list loses all its marks and fails", async () => {
     expect(result.stderr).toBe("");
     expect(result.stdout).toContain("Marks lost: t1");
   } finally {
-    await cleanupVersions([commit1, commit2]);
+    await cleanupVersions([commit1]);
   }
 });
 

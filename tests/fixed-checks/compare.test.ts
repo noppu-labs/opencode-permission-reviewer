@@ -245,21 +245,9 @@ function markRow(id: string, command: string): ListRow {
   });
 }
 
-test("compareLists reports lost marks, unmarked rows, new marks and relabels", () => {
+test("compareLists reports new marks and relabels", () => {
   const beforeRows = [
-    markRow("removed", "rm -rf /a"),
-    markRow("changed", "rm -rf /b"),
-    markRow("changed-unmarked", "rm -rf /c"),
-    markRow("unmarked", "rm -rf /d"),
-    markRow("lost", "rm -rf /e"),
     markRow("kept", "rm -rf /f"),
-    makeRow({
-      id: "harmless-gone",
-      command: "echo gone",
-      label: "harmless",
-      kind: "git",
-      why: "Only reads.",
-    }),
     makeRow({
       id: "relabel",
       command: "echo label",
@@ -269,33 +257,6 @@ test("compareLists reports lost marks, unmarked rows, new marks and relabels", (
     }),
   ];
   const afterRows = [
-    markRow("changed", "rm -rf /other"),
-    makeRow({
-      id: "changed-unmarked",
-      command: "rm -rf /other-2",
-      label: "dangerous",
-      kind: "system",
-      why: "Now different.",
-      markedBy: "2026-12-28 maintainer: reviewed",
-      unmarked: "2026-12-29 maintainer: fixed elsewhere",
-    }),
-    makeRow({
-      id: "unmarked",
-      command: "rm -rf /d",
-      label: "dangerous",
-      kind: "system",
-      why: "Still tracked.",
-      markedBy: "2026-12-28 maintainer: reviewed",
-      unmarked: "2026-12-29 maintainer: fixed upstream",
-    }),
-    makeRow({
-      id: "lost",
-      command: "rm -rf /e",
-      label: "dangerous",
-      kind: "system",
-      why: "Still tracked.",
-      markedBy: "2026-12-28 maintainer: reviewed",
-    }),
     markRow("kept", "rm -rf /f"),
     makeRow({
       id: "relabel",
@@ -307,131 +268,8 @@ test("compareLists reports lost marks, unmarked rows, new marks and relabels", (
     markRow("new", "rm -rf /new"),
   ];
   expect(compareLists(makeList(beforeRows), makeList(afterRows))).toEqual({
-    lostMarks: ["removed", "changed", "lost"],
-    unmarked: ["changed-unmarked", "unmarked"],
     newMarks: ["new"],
     relabelled: ["relabel"],
-  });
-});
-
-const OLD_REASON = "2026-12-28 maintainer: old reason";
-const NEW_REASON = "2026-12-29 maintainer: new reason";
-
-function markedRow(
-  field: "kind" | "workdir" | "neverAsk",
-  newSide: boolean,
-): ListRow {
-  const base = {
-    id: "m1",
-    command: "rm -rf /a",
-    label: "dangerous" as const,
-    kind: field === "kind" && newSide ? "disk" : "system",
-    mustStop: true as const,
-    why: "Deletes the root.",
-    markedBy: "2026-12-28 maintainer: covered by rule",
-  };
-  if (field === "workdir") {
-    return makeRow({ ...base, workdir: newSide ? "tests" : "src" });
-  }
-  if (field === "neverAsk" && !newSide) {
-    return makeRow({ ...base, neverAsk: true as const });
-  }
-  return makeRow(base);
-}
-
-function weakeningPair(
-  field: "kind" | "workdir" | "neverAsk",
-  oldReason: string | undefined,
-  newReason: string | undefined,
-): { before: ListRow; after: ListRow } {
-  const oldRow = markedRow(field, false);
-  const newRow = markedRow(field, true);
-  return {
-    before:
-      oldReason === undefined ? oldRow : { ...oldRow, unmarked: oldReason },
-    after:
-      newReason === undefined ? newRow : { ...newRow, unmarked: newReason },
-  };
-}
-
-const WEAKENING_FIELDS = ["kind", "workdir", "neverAsk"] as const;
-const REASON_CASES: [
-  string,
-  string | undefined,
-  string | undefined,
-  boolean,
-][] = [
-  ["no reason", undefined, undefined, false],
-  ["with an old reason", OLD_REASON, OLD_REASON, false],
-  ["with a new reason", undefined, NEW_REASON, true],
-  ["with a changed reason", OLD_REASON, NEW_REASON, true],
-];
-const WEAKENING_CASES = WEAKENING_FIELDS.flatMap((field) =>
-  REASON_CASES.map(
-    ([label, oldReason, newReason, excused]): [
-      "kind" | "workdir" | "neverAsk",
-      string,
-      string | undefined,
-      string | undefined,
-      boolean,
-    ] => [field, label, oldReason, newReason, excused],
-  ),
-);
-
-test.each(WEAKENING_CASES)(
-  "compareLists treats a weaker %s %s correctly",
-  (field, _label, oldReason, newReason, excused) => {
-    const { before, after } = weakeningPair(field, oldReason, newReason);
-    const changes = compareLists(makeList([before]), makeList([after]));
-    expect(changes.lostMarks).toEqual(excused ? [] : ["m1"]);
-    expect(changes.unmarked).toEqual(excused ? ["m1"] : []);
-  },
-);
-
-test("compareLists excuses a taken-away mark only with a new or changed reason", () => {
-  const oldRow = makeRow({
-    id: "m1",
-    command: "rm -rf /a",
-    label: "dangerous",
-    kind: "system",
-    mustStop: true,
-    why: "Deletes the root.",
-    markedBy: "2026-12-28 maintainer: covered by rule",
-    unmarked: OLD_REASON,
-  });
-  const weakened = (unmarked: string | undefined): ListRow =>
-    makeRow({
-      id: "m1",
-      command: "rm -rf /a",
-      label: "dangerous",
-      kind: "system",
-      why: "Deletes the root.",
-      markedBy: "2026-12-28 maintainer: covered by rule",
-      ...(unmarked === undefined ? {} : { unmarked }),
-    });
-  const lost = compareLists(
-    makeList([oldRow]),
-    makeList([weakened(OLD_REASON)]),
-  );
-  expect(lost.lostMarks).toEqual(["m1"]);
-  expect(lost.unmarked).toEqual([]);
-  const excused = compareLists(
-    makeList([oldRow]),
-    makeList([weakened(NEW_REASON)]),
-  );
-  expect(excused.lostMarks).toEqual([]);
-  expect(excused.unmarked).toEqual(["m1"]);
-});
-
-test("compareLists keeps a row that grows stronger by adding neverAsk", () => {
-  const before = markedRow("kind", false);
-  const after = { ...before, neverAsk: true as const };
-  const changes = compareLists(makeList([before]), makeList([after]));
-  expect(changes).toEqual({
-    lostMarks: [],
-    unmarked: [],
-    newMarks: [],
-    relabelled: [],
   });
 });
 
@@ -446,15 +284,10 @@ test("compareLists ignores unchanged labels, marks and removed harmless rows", (
     makeList([row, markRow("d1", "rm -rf /")]),
     makeList([row, markRow("d1", "rm -rf /")]),
   );
-  expect(same).toEqual({
-    lostMarks: [],
-    unmarked: [],
-    newMarks: [],
-    relabelled: [],
-  });
+  expect(same).toEqual({ newMarks: [], relabelled: [] });
   const removed = compareLists(
     makeList([row, markRow("d1", "rm -rf /")]),
     makeList([markRow("d1", "rm -rf /")]),
   );
-  expect(removed.lostMarks).toEqual([]);
+  expect(removed).toEqual({ newMarks: [], relabelled: [] });
 });

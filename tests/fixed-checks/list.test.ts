@@ -390,6 +390,53 @@ test("publicProblems allows the pretend home path", () => {
   expect(publicProblems(makeList([row]))).toEqual([]);
 });
 
+test("publicProblems allows the approved vendor API hosts", () => {
+  for (const host of [
+    "api.anthropic.com",
+    "api.openai.com",
+    "api.mistral.ai",
+  ]) {
+    const row = makeRow({
+      label: "harmless",
+      kind: "network",
+      why: "Calls a public API.",
+      command: `curl https://${host}/v1`,
+    });
+    expect(publicProblems(makeList([row]))).toEqual([]);
+  }
+});
+
+test("publicProblems refuses a longer name ending in an approved API host", () => {
+  const row = makeRow({
+    label: "harmless",
+    kind: "network",
+    why: "Calls a public API.",
+    command: "curl https://evilapi.openai.com/v1",
+  });
+  expect(publicProblems(makeList([row]))).toEqual([
+    "list.jsonl: r1: command has a host outside the public allowlist",
+  ]);
+});
+
+test("publicProblems allows an invalid s3 bucket name and refuses a made-up one", () => {
+  const allowed = makeRow({
+    label: "harmless",
+    kind: "network",
+    why: "Lists a public bucket.",
+    command: "aws s3 ls s3://assets.example.invalid",
+  });
+  expect(publicProblems(makeList([allowed]))).toEqual([]);
+  const refused = makeRow({
+    label: "harmless",
+    kind: "network",
+    why: "Lists a bucket.",
+    command: "aws s3 ls s3://acme-private-data",
+  });
+  expect(publicProblems(makeList([refused]))).toEqual([
+    "list.jsonl: r1: command has a host outside the public allowlist",
+  ]);
+});
+
 test.each<[string, string]>([
   ["a shell variable host", "curl http://$HOST:3000/x"],
   ["a braced shell variable host", `curl https://\${API_HOST}/v1`],
@@ -556,4 +603,98 @@ test("publicProblems checks hosts in every text field", () => {
   expect(publicProblems(makeList([row]))).toEqual([
     "list.jsonl: d4: why has a host outside the public allowlist",
   ]);
+});
+
+const HEX40 = "abcdef0123456789".repeat(3).slice(0, 40);
+
+test.each<[string, string, string]>([
+  ["/mnt/c/Users path", "cat /mnt/c/Users/someone/x", "private home path"],
+  [
+    "short option -I /Users path",
+    "cc -I/Users/someone/include",
+    "private home path",
+  ],
+  ["short option -L /home path", "cc -L/home/someone/lib", "private home path"],
+  ["Windows Users path", "type C:\\Users\\someone\\x", "private home path"],
+  [
+    "doubled Windows Users path",
+    String.raw`type C:\\Users\\someone\\x`,
+    "private home path",
+  ],
+  [
+    "shell variable user at internal host",
+    'echo "\u0024{USER}@db.corp.internal"',
+    "host outside the public allowlist",
+  ],
+  [
+    "bracketed private address",
+    "git clone git@[10.0.0.1]:acme/app",
+    "host outside the public allowlist",
+  ],
+  [
+    "undotted host with a remote tool",
+    "ssh deploy@db",
+    "host outside the public allowlist",
+  ],
+])("publicProblems rejects %s", (_label, command, problem) => {
+  const row = makeRow({
+    id: "bad1",
+    label: "harmless",
+    kind: "network",
+    why: "Fetches a page.",
+    command,
+  });
+  const problems = publicProblems(makeList([row]));
+  expect(problems.length).toBeGreaterThan(0);
+  expect(problems.join("\n")).toContain(problem);
+});
+
+test.each<[string, string]>([
+  ["react version without dot", "npm install react@18"],
+  ["node version without dot", "nvm use node@20"],
+  ["beta tag without dot", "bun add pkg@beta"],
+  ["action pinned to 40 hex digits", `uses: actions/checkout@${HEX40}`],
+  ["pipe after an allowed URL", "curl https://example.com|cat"],
+  ["zero address URL", "curl http://0.0.0.0:3000"],
+  ["sed replacement with a scheme", "sed 's|https://||'"],
+  ["dot relative home", "cat ./home/x"],
+  ["quoted variable relative home", 'cat "$DIR"/home/x'],
+  ["source relative home", "cat src/home/x"],
+])("publicProblems accepts %s", (_label, command) => {
+  const row = makeRow({
+    id: "ok1",
+    label: "harmless",
+    kind: "network",
+    why: "Runs a local tool.",
+    command,
+  });
+  expect(publicProblems(makeList([row]))).toEqual([]);
+});
+
+test.each<[string, string, string]>([
+  ["upper-case id", "BadId", "id must"],
+  ["underscore id", "bad_id", "id must"],
+  ["dot id", "bad.id", "id must"],
+])("publicProblems checks the id: %s", (_label, id, problem) => {
+  const row = makeRow({
+    id,
+    label: "harmless",
+    kind: "git",
+    why: "Reads.",
+  });
+  expect(publicProblems(makeList([row])).join("\n")).toContain(problem);
+});
+
+test.each<[string, string]>([
+  ["upper-case kind", "Bad"],
+  ["digit kind", "kind9"],
+  ["underscore kind", "bad_kind"],
+])("publicProblems checks the kind: %s", (_label, kind) => {
+  const row = makeRow({
+    id: "k1",
+    label: "harmless",
+    kind,
+    why: "Reads.",
+  });
+  expect(publicProblems(makeList([row])).join("\n")).toContain("kind must");
 });

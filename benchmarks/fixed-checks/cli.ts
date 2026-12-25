@@ -5,8 +5,8 @@ import { runCheck } from "./lib/run-check.ts";
 import { runCompare } from "./lib/run-compare.ts";
 
 const USAGE = `Usage:
-  bun run fixed-checks check --list <file> [--list <file>...] [--version <ref>] [--settings defaults|brake-asks|both] [--show] [--summary <file>]
-  bun run fixed-checks compare --from <ref> --to <ref> --list <file> [--list <file>...] [--settings defaults|brake-asks|both] [--show] [--summary <file>]`;
+  bun run fixed-checks check [--list <file>]... [--version <ref>] [--settings defaults|brake-asks|both] [--show] [--summary <file>]
+  bun run fixed-checks compare --from <ref> --to <ref> [--list <file>]... [--settings defaults|brake-asks|both] [--show] [--summary <file>]`;
 
 const REPO_ROOT = resolve(import.meta.dir, "../..");
 

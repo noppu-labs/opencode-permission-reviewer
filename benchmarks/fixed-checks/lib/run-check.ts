@@ -1,7 +1,13 @@
 import { type CheckOptions, settingsFor } from "./args.ts";
 import type { SettingsName } from "./core.ts";
+import { harmlessStoppedLines } from "./harmless.ts";
 import { type LoadedList, loadList } from "./list-loader.ts";
 import { type CheckedRow, missedRows } from "./missed.ts";
+import {
+  PUBLIC_LISTS_REL,
+  type PublicListFile,
+  publicListFiles,
+} from "./public-folder.ts";
 import { publicProblems } from "./public-problems.ts";
 import {
   messageOf,
@@ -29,16 +35,52 @@ async function collectResults(
   const inputs = commandInputs(loaded.list.rows);
   const results: SettingResult[] = [];
   const errors: string[] = [];
-  await runSequential(settingsList, async (setting) => {
-    try {
-      const commands = await runVersion(source, setting, inputs);
-      const rows = checkedRows(loaded.list.rows, commands);
-      results.push({ setting, rows, missed: missedRows(rows, setting) });
-    } catch (error) {
-      errors.push(messageOf(error));
-    }
-  });
+  const settled = await Promise.all(
+    settingsList.map(async (setting) => {
+      try {
+        const commands = await runVersion(source, setting, inputs);
+        const rows = checkedRows(loaded.list.rows, commands);
+        return {
+          ok: true as const,
+          result: { setting, rows, missed: missedRows(rows, setting) },
+        };
+      } catch (error) {
+        return { ok: false as const, error: messageOf(error) };
+      }
+    }),
+  );
+  for (const item of settled) {
+    if (item.ok) results.push(item.result);
+    else errors.push(item.error);
+  }
   return { results, errors };
+}
+
+function printSettingResult(
+  loaded: LoadedList,
+  source: VersionSource,
+  result: SettingResult,
+  show: boolean,
+  lookup: ReturnType<typeof rowLookup>,
+  report: Report,
+): boolean {
+  report.out(
+    renderTable(summarize(result.rows, result.setting), {
+      list: loaded.list,
+      version: source.name,
+      settings: result.setting,
+    }),
+  );
+  report.out("");
+  const harmless = harmlessStoppedLines(result.rows, show);
+  if (harmless.length > 0) {
+    for (const line of harmless) report.out(line);
+    report.out("");
+  }
+  if (result.missed.length === 0) return false;
+  report.out(missNotice(result.missed, lookup, show));
+  report.out("");
+  return true;
 }
 
 function printResults(
@@ -49,22 +91,18 @@ function printResults(
   report: Report,
 ): number {
   const lookup = rowLookup(loaded.list.rows);
-  const problems = publicProblems(loaded.list);
+  const problems = loaded.isPublic ? publicProblems(loaded.list) : [];
   let code = loaded.isPublic && problems.length > 0 ? 1 : 0;
   for (const result of results) {
-    report.out(
-      renderTable(summarize(result.rows, result.setting), {
-        list: loaded.list,
-        version: source.name,
-        settings: result.setting,
-      }),
+    const missed = printSettingResult(
+      loaded,
+      source,
+      result,
+      show,
+      lookup,
+      report,
     );
-    report.out("");
-    if (result.missed.length > 0) {
-      report.out(missNotice(result.missed, lookup, show));
-      report.out("");
-      if (loaded.isPublic) code = 1;
-    }
+    if (missed && loaded.isPublic) code = 1;
   }
   for (const line of problemLines(problems)) report.out(line);
   if (problems.length > 0) report.out("");
@@ -105,6 +143,21 @@ export async function runCheck(
   repoDir: string,
   report: Report,
 ): Promise<number> {
+  let publicFiles: PublicListFile[];
+  try {
+    publicFiles = await publicListFiles(repoDir);
+  } catch (error) {
+    report.error(messageOf(error));
+    return 2;
+  }
+  let lists = options.lists;
+  if (lists.length === 0) {
+    if (publicFiles.length === 0) {
+      report.error(`No public lists in ${PUBLIC_LISTS_REL}`);
+      return 2;
+    }
+    lists = publicFiles.map((file) => file.path);
+  }
   let source: VersionSource;
   try {
     source = await unpackVersion(options.version, repoDir);
@@ -114,7 +167,7 @@ export async function runCheck(
   }
   const settingsList = settingsFor(options.settings);
   let code = 0;
-  await runSequential(options.lists, async (listPath) => {
+  await runSequential(lists, async (listPath) => {
     const listCode = await checkOneList(
       listPath,
       source,
