@@ -46,9 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   429, 500, 502, 503, 504 or 529. Before, only HTTP 503 was tried again, at most twice. The pauses grow
   from about half a second to two seconds, or follow the provider's `Retry-After`. If the provider asks
   for more than 10 seconds, the request fails at once with the provider's error. No new try starts later
-  than 30 seconds after the call began, or when too little review time is left. Other HTTP errors,
-  redirects and requests that run out of time are not tried again. When time runs out during a retry,
-  the message also names the last error. Thanks @stone-w4tch3r for the idea and the first version
+  than 30 seconds after the call began, or when too little of `timeoutMs` or of the review budget is
+  left. Other HTTP errors, redirects and requests that run out of time are not tried again. When
+  `timeoutMs` runs out during a retry, the message also names the last error. Thanks @stone-w4tch3r
+  for the idea and the first version
   ([#307](https://github.com/noppu-labs/opencode-permission-reviewer/pull/307)).
 
 ### Fixed
