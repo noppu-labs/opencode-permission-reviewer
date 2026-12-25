@@ -57,7 +57,7 @@ function isAllowedIpv4(address: string): boolean {
 }
 
 function allowedHost(host: string): boolean {
-  const normalized = host.toLowerCase().replace(/\.+$/, "");
+  const normalized = host.toLowerCase().replace(/(?<!\.)\.+$/, "");
   if (normalized === "") return false;
   if (PLACEHOLDER_HOST.test(normalized)) return true;
   if (

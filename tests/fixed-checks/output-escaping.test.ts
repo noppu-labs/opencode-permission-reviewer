@@ -1,6 +1,7 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { Report } from "../../benchmarks/fixed-checks/lib/report.ts";
 import { gitCommit, REPO } from "./git-repo.ts";
 import {
   type Captured,
@@ -261,4 +262,11 @@ test("a :: file name and an indented :: id never start a line with ::", async ()
     expectNoColonLines(result.stderr);
     expectNoColonLines(await readFile(summary, "utf8"));
   }
+});
+
+test("Report.out handles 100,000 line breaks quickly", () => {
+  const report = new Report(undefined, () => {});
+  const start = performance.now();
+  report.out(`${"\n".repeat(100_000)}x`);
+  expect(performance.now() - start).toBeLessThan(1000);
 });

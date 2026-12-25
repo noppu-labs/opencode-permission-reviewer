@@ -98,7 +98,7 @@ export function problemLines(problems: readonly string[]): string[] {
 }
 
 function noAnnotationStart(text: string): string {
-  return text.replace(/^(\s*)::/gm, "$1\\u003a:");
+  return text.replace(/^([^\S\n]*)::/gm, "$1\\u003a:");
 }
 
 export class Report {
