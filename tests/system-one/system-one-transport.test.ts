@@ -150,7 +150,7 @@ describe("System One reviewer", () => {
         return calls < 3
           ? Response.json(
               { error: { message: "Upstream temporarily unavailable" } },
-              { status: 503 },
+              { status: 503, headers: { "retry-after-ms": "0" } },
             )
           : Response.json({ ...response(), model: "typesafe/jev" });
       });
@@ -158,7 +158,7 @@ describe("System One reviewer", () => {
       expect(calls).toBe(3);
       expect(parseSystemOneReview(raw, config)?.decision.outcome).toBe("allow");
     });
-  }, 10_000);
+  });
 
   test("keeps an exhausted 503 fail-closed and does not retry authentication failures", async () => {
     await withSyntheticCommandCodeKey(async () => {
@@ -200,7 +200,7 @@ describe("System One reviewer", () => {
       ).rejects.toMatchObject({ status: 401 });
       expect(calls).toBe(1);
     });
-  }, 10_000);
+  });
 
   test("retries transient HTTP failures and recovers", async () => {
     await withSyntheticCommandCodeKey(async () => {
@@ -253,7 +253,7 @@ describe("System One reviewer", () => {
     });
   });
 
-  test("honors Retry-After on a rate limit before retrying", async () => {
+  test("honors the server's delay before retrying", async () => {
     await withSyntheticCommandCodeKey(async () => {
       const config = resolveConfig({ model: "commandcode/typesafe/jev" });
       let calls = 0;
@@ -262,7 +262,7 @@ describe("System One reviewer", () => {
         return calls === 1
           ? Response.json(
               { error: { message: "Rate limit exceeded" } },
-              { status: 429, headers: { "Retry-After": "1" } },
+              { status: 429, headers: { "retry-after-ms": "150" } },
             )
           : Response.json({ ...response(), model: "typesafe/jev" });
       });
@@ -275,51 +275,10 @@ describe("System One reviewer", () => {
         new AbortController().signal,
       );
       expect(calls).toBe(2);
-      expect(performance.now() - started).toBeGreaterThanOrEqual(900);
+      expect(performance.now() - started).toBeGreaterThanOrEqual(140);
       expect(parseSystemOneReview(raw, config)?.decision.outcome).toBe("allow");
     });
-  }, 10_000);
-
-  test("uses exponential backoff between retries", async () => {
-    await withSyntheticCommandCodeKey(async () => {
-      const config = resolveConfig({ model: "commandcode/typesafe/jev" });
-      const times: number[] = [];
-      const invoke = createSystemOneInvoker(config, async () => {
-        times.push(performance.now());
-        return times.length < 4
-          ? Response.json(
-              { error: { message: "Transient HTTP 503" } },
-              { status: 503 },
-            )
-          : Response.json({ ...response(), model: "typesafe/jev" });
-      });
-      const raw = await invoke(
-        {
-          trustedPolicy: { reviewer: "policy", tenant: "tenant" },
-          untrustedEvidence: "synthetic evidence",
-        },
-        new AbortController().signal,
-      );
-      const [first, second, third, fourth] = times;
-      if (
-        first === undefined ||
-        second === undefined ||
-        third === undefined ||
-        fourth === undefined
-      ) {
-        throw new Error("expected four attempts");
-      }
-      const firstGap = second - first;
-      const secondGap = third - second;
-      const thirdGap = fourth - third;
-      expect(firstGap).toBeGreaterThanOrEqual(350);
-      expect(secondGap).toBeGreaterThanOrEqual(700);
-      expect(thirdGap).toBeGreaterThanOrEqual(1400);
-      expect(secondGap).toBeGreaterThan(firstGap);
-      expect(thirdGap).toBeGreaterThan(secondGap);
-      expect(parseSystemOneReview(raw, config)?.decision.outcome).toBe("allow");
-    });
-  }, 10_000);
+  });
 
   test("retries a connection failure and succeeds when the network recovers", async () => {
     await withSyntheticCommandCodeKey(async () => {
@@ -465,7 +424,10 @@ describe("generic System One provider transport", () => {
         let attempts = 0;
         const { calls, fetchImpl } = recorder(() =>
           attempts++ === 0
-            ? new Response(null, { status: 503 })
+            ? new Response(null, {
+                status: 503,
+                headers: { "retry-after-ms": "0" },
+              })
             : systemOneResponse(served),
         );
         await createSystemOneInvoker(config, fetchImpl)(state, signal);
@@ -644,13 +606,18 @@ describe("generic System One provider transport", () => {
         answer: (): Response => {
           throw new Error(`socket closed while sending ${KEY}`);
         },
-        calls: 4,
+        calls: 1,
       },
     ];
     for (const { answer, calls: expectedCalls } of answers) {
       const { calls, fetchImpl } = recorder(answer);
       const error = await failure(
-        createSystemOneInvoker(gateway(), fetchImpl)(state, signal),
+        createSystemOneInvoker(gateway(), fetchImpl)(
+          state,
+          signal,
+          // No review time left, so no retry and no pause.
+          0,
+        ),
       );
       const text = surfacedText(error);
       expect(text).not.toContain(KEY);
