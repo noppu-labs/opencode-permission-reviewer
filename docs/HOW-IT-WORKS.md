@@ -160,11 +160,12 @@ edit is judged mainly by where the file is. Set `protectedConfigEscalation: fals
 to send these requests through the normal reviewer instead. Only its patterns, the command and its
 path fields are read, not diffs or file content. It matches the text, expands shell patterns in
 path words, and resolves symlinks on disk. It leaves out the text of a here-document that no shell
-reads, except for the config's name in it and, in a script or source file, the full path of a
-protected file. A whole shell command, or a quoted text with blanks, is not read as one path. It has
-known false positives, such as `webpack.config` and `src/reviewer.js` in a command that may write,
-sends input too long or too deeply nested to check in full to you, and leaves forms it cannot see to
-the reviewer model. See [Safety](SAFETY.md#protected-global-config).
+reads, except for the config's name in it and a full path of a protected file in a script;
+[Safety](SAFETY.md#protected-global-config) says when it is searched in full. A whole
+shell command, or a quoted text with blanks, is not read as one path. It has known false
+positives, such as `webpack.config` and `src/reviewer.js` in a command that may write, sends input
+too long or too deeply nested to check in full to you, and leaves forms it cannot see to the
+reviewer model.
 
 ### 3. Evidence
 

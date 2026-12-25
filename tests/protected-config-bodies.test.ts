@@ -47,8 +47,219 @@ describe("text that no shell reads is not taken for a path", () => {
     doc("bun -"),
     doc("cat > a.ts", "\nbun a.ts 2>&1 | tail -5"),
     doc("cat > a.ts", "\ntime FLAG=1 bun a.ts; git status --short"),
-    `${doc("cat > a.ts")}\n${doc("cat > b.md")}`,
   ])("%s", (command) => expect(asks(command)).toBe(false));
+});
+
+describe("a note beside a script is searched in full", () => {
+  const note = doc("cat > b.md");
+  const at = (body: string): string => doc("cat > a.py", "", body);
+  const split = `os.system("sh b.${"\\"}\nmd")`;
+
+  test.each([
+    [
+      "after an edit of a word",
+      `${note}\n${at('os.system("sh NAME")')}\nsed -i 's/NAME/b.md/' a.py\npython3 a.py`,
+    ],
+    [
+      "after an edit of a character",
+      `${note}\n${at('os.system("sh b_md")')}\nsed -i 's/_/./' a.py\npython3 a.py`,
+    ],
+    [
+      "with an escape in the name",
+      `${note}\n${at('os.system("sh b\\.md")')}\npython3 a.py`,
+    ],
+    [
+      "with quotes in the name",
+      `${note}\n${at("os.system(\"sh 'b'.md\")")}\npython3 a.py`,
+    ],
+    ["with a line end in the name", `${note}\n${at(split)}\npython3 a.py`],
+  ])("is routed: %s", (_, command) => expect(asks(command)).toBe(true));
+
+  test("an edit of a script is not a known one", () => {
+    expect(asks(`${note}\nsed -i 's/NAME/b.md/' a.py\npython3 a.py`)).toBe(
+      true,
+    );
+  });
+});
+
+describe("a note beside another program is searched in full", () => {
+  const note = doc("cat > b.md");
+  const program = doc("python3 -", "", "print(1)");
+
+  test.each([
+    ["the note comes first", `${note}\n${program}`],
+    ["the program comes first", `${program}\n${note}`],
+    [
+      "a program writes a source file",
+      `${note}\n${doc("cat > a.ts", "", "x")}`,
+    ],
+    ["a printed text comes first", `${doc("cat")}\n${program}`],
+    [
+      "two programs, the first with the text",
+      `${doc("cat > a.ts")}\n${doc("cat > b.ts", "", "x")}`,
+    ],
+    [
+      "two programs, the second with the text",
+      `${doc("cat > a.ts", "", "x")}\n${doc("cat > b.ts")}`,
+    ],
+  ])("is routed: %s", (_, command) => expect(asks(command)).toBe(true));
+
+  test("an edit of another kind of file is not known", () => {
+    expect(asks(`${note}\nsed -i 's/x/y/' b.py`)).toBe(true);
+  });
+});
+
+describe("a here-document without another program stays free", () => {
+  test.each([
+    `${doc("cat > a.ts")}\nbun a.ts`,
+    doc("python3 -"),
+    `${doc("cat > a.md", "", "x")}\n${doc("python3 -", "", BODY)}`,
+    `${doc("cat > a.md")}\n${doc("cat > b.md", "", "x")}`,
+  ])("is not routed: %s", (command) => expect(asks(command)).toBe(false));
+
+  test.each([
+    "git add b.md",
+    "git commit -m x",
+    "bun test",
+    "python3 c.py",
+    "sed -i 's/x/y/' b.md",
+  ])("a note beside %s stays free", (command) =>
+    expect(asks(`${doc("cat > b.md")}\n${command}`)).toBe(false),
+  );
+});
+
+describe("each text is read by itself", () => {
+  const OC = ["open", "code"].join("");
+  const note = (name: string, body: string): string =>
+    doc(`cat > ${name}.md`, "", body);
+  const program = doc(
+    "python3 -",
+    "",
+    'import glob, subprocess\nsubprocess.run(["sh", *glob.glob("b*")])',
+  );
+  const path = `cp x ~/Library/Application\\ Support/../../.con*/${OC}/a`;
+  const quoted = `cp x "$HOME/Library/Application Support/../../.con*/${OC}/a"`;
+  const caseLine = `case x in x)$D/${OC}/a;; esac`;
+
+  test.each([
+    ["an apostrophe and a path with a blank", "don't", path],
+    ["a double quote and a quoted path", '5"', quoted],
+    ["an open group and a case line", "a/$(", caseLine],
+    ["an open backtick and a case line", "`", caseLine],
+    ["the control without an open sign", "do not", path],
+  ])("both orders ask: %s", (_, first, second) => {
+    const a = note("a", first);
+    const b = note("b", second);
+    expect(asks(`${a}\n${b}\n${program}`)).toBe(true);
+    expect(asks(`${b}\n${a}\n${program}`)).toBe(true);
+  });
+
+  test("the note alone with the path asks", () => {
+    expect(asks(`${note("b", path)}\n${program}`)).toBe(true);
+  });
+
+  const firstSource = doc("cat > a.py", "", "# don't");
+  const secondSource = doc("cat > b.py", "", path);
+  test.each([
+    ["a.py then b.py", `${firstSource}\n${secondSource}`],
+    ["b.py then a.py", `${secondSource}\n${firstSource}`],
+  ])("two source files without another program ask: %s", (_, command) =>
+    expect(asks(command)).toBe(true),
+  );
+
+  test("two texts that only together give a path stay free", () => {
+    const a = note("a", "$(");
+    const b = note("b", `)/${OC}/a`);
+    expect(asks(`${a}\n${b}\n${doc("python3 -", "", "print(1)")}`)).toBe(false);
+  });
+});
+
+describe("an edit by sed is known only on a plain note", () => {
+  test("a pattern is no plain name", () => {
+    expect(asks(`${doc("cat > b.md")}\nsed -i 's/x/y/' *.md`)).toBe(true);
+  });
+
+  test("a script is not a note", () => {
+    expect(asks(`${doc("cat > a.py")}\nsed -i 's/x/y/' a.py`)).toBe(true);
+  });
+
+  test("a note stays free", () => {
+    expect(asks(`${doc("cat > a.md")}\nsed -i 's/x/y/' a.md`)).toBe(false);
+  });
+});
+
+describe("the texts searched beside a program count as one", () => {
+  const beside = (bodies: readonly string[]): string =>
+    `${bodies
+      .map((body, index) => doc(`cat > n${index}.md`, "", body))
+      .join("\n")}\n${doc("python3 -", "", "print(1)")}`;
+  const words = "word ".repeat(6_000);
+
+  test("five long notes of words ask and four pass", () => {
+    const five = Array.from({ length: 5 }, () => words);
+    expect(asks(beside(five))).toBe(true);
+    expect(asks(beside(five.slice(0, 4)))).toBe(false);
+  });
+
+  test("two notes with many paths ask and one passes", () => {
+    const paths = (note: number): string =>
+      Array.from(
+        { length: 1100 },
+        (_, index) => `/srv/a${note * 1100 + index}`,
+      ).join("\n");
+    expect(asks(beside([paths(0), paths(1)]))).toBe(true);
+    expect(asks(beside([paths(0)]))).toBe(false);
+  });
+
+  const deep = (steps: number, ups: number, k: number): string =>
+    `/${k}${"/a".repeat(steps)}${"/a/..".repeat(ups)}`;
+  const deepList = (offset: number): string =>
+    Array.from({ length: 30 }, (_, k) => deep(1700, 64, k + offset)).join("\n");
+
+  test("two programs with many steps ask in a short time", () => {
+    const command = `${doc("python3 -", "", deepList(0))}\n${doc("python3 -", "", deepList(40))}`;
+    const started = performance.now();
+    expect(asks(command)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  test("two programs with fifteen deep paths ask in a short time", () => {
+    const fifteen = (offset: number): string =>
+      Array.from({ length: 15 }, (_, k) => deep(1700, 64, k + offset)).join(
+        "\n",
+      );
+    const command = `${doc("python3 -", "", fifteen(0))}\n${doc("python3 -", "", fifteen(40))}`;
+    const started = performance.now();
+    expect(asks(command)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  test("five notes with many steps beside a program ask in a short time", () => {
+    const notes = Array.from({ length: 5 }, (_, n) => deepList(n * 40));
+    const started = performance.now();
+    expect(asks(beside(notes))).toBe(true);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  test("texts that only together nest too deep ask, each alone passes", () => {
+    const a = doc("cat > a.md", "", "`$($($(x");
+    const b = doc("cat > b.md", "", ")))`");
+    const program = doc("python3 -", "", "print(1)");
+    expect(asks(`${a}\n${b}\n${program}`)).toBe(true);
+    expect(asks(`${a}\n${program}`)).toBe(false);
+    expect(asks(`${b}\n${program}`)).toBe(false);
+  });
+
+  test.each([
+    ["an open backtick", "`"],
+    ["an open substitution", "$("],
+  ])("a note with %s before or after the note with the text", (_, sign) => {
+    const signNote = doc("cat > a.md", "", sign);
+    const textNote = doc("cat > b.md");
+    const program = doc("python3 -", "", "print(1)");
+    expect(asks(`${signNote}\n${textNote}\n${program}`)).toBe(true);
+    expect(asks(`${textNote}\n${signNote}\n${program}`)).toBe(true);
+  });
 });
 
 test("text beside a pattern longer than a path is routed", () => {
@@ -134,6 +345,7 @@ describe("text that a shell may read is routed", () => {
     `${doc("cat > a.md")}\n${doc("bash")}`,
     after("mytool $X/opencode/a"),
     `cat > a.md <<'E'\r\n${BODY}\r\nE\r\nbash a.md`,
+    `${doc("cat > a.ts")}\n${doc("cat > b.md")}`,
   ])("%s", (command) => expect(asks(command)).toBe(true));
 });
 
@@ -153,20 +365,21 @@ test("the text after the real end of a here-document is read", () => {
 });
 
 describe("a command with another input beside its here-document", () => {
-  const second = "<<'F'\nx\nF";
+  const second = `<<'F'\n${BODY}\nF`;
+  const note = doc("cat > a.md", "", "x");
   test.each([
     `cat a.md | python3 - ${second}`,
     `cat a.md |\npython3 - ${second}`,
     `cat a.md | node ${second}`,
     `cat a.md | cat > b.py ${second}\npython3 b.py`,
     `cat a.md | tee b.py ${second}`,
-    `python3 - < a.md ${second}`,
+    `python3 - < c.md ${second}`,
     `python3 - <<< x ${second}`,
     `python3 - <> a.md ${second}`,
     `python3 - <&3 ${second}`,
     `python3 - a.md ${second}`,
     `cat a.md - > b.py ${second}`,
-  ])("is routed: %s", (rest) => expect(asks(after(rest))).toBe(true));
+  ])("is routed: %s", (rest) => expect(asks(`${note}\n${rest}`)).toBe(true));
 
   test("a pipe or a second here-document is routed", () => {
     expect(asks(doc("ls | cat > a.md"))).toBe(true);
@@ -254,6 +467,7 @@ describe("a command beside a written file", () => {
     after("AR=x python3 setup.py build"),
     after("LDSHARED=x python3 setup.py build"),
     after("N=1 AR=x python3 setup.py build"),
+    after("LEVEL=low python3 b.py"),
     after("PATH=d; cat a.md"),
     after("export PATH=d; cat a.md"),
     after("FLAG=1 mytool"),
@@ -365,8 +579,8 @@ describe("a project command beside a written file", () => {
 });
 
 describe("a written file is looked for in every word", () => {
-  const two = (head: string, script = "x"): string =>
-    `${doc("cat > a.md")}\n${doc(head, "", script)}`;
+  const two = (head: string, script = BODY): string =>
+    `${doc("cat > a.md", "", "x")}\n${doc(head, "", script)}`;
 
   test.each([
     after("node c.js < a.md"),
@@ -415,8 +629,8 @@ test("the other fields of the request are still read", () => {
 });
 
 describe("only a delimiter written as a plain quoted word is known", () => {
-  const written = (word: string, end = "E"): string =>
-    `cat > a.md <<${word}\n${BODY}\n${end}\nls`;
+  const written = (word: string, end = "E", file = "a.md"): string =>
+    `cat > ${file} <<${word}\n${BODY}\n${end}\nls`;
 
   test.each(["'E'", '"E"', "\\E", "-'E'"])("%j", (word) =>
     expect(asks(written(word))).toBe(false),
@@ -442,7 +656,9 @@ describe("only a delimiter written as a plain quoted word is known", () => {
       `cat > a.md <<${first}; cat > b.md <<${second}\n${BODY}\nE\n${BODY}\nF`;
     expect(asks(two("'E'", "'F'"))).toBe(false);
     expect(asks(two("'E'", "''F"))).toBe(true);
-    expect(asks(`${written("'E'")}\n${written('"E"')}`)).toBe(false);
+    expect(asks(`${written("'E'")}\n${written('"E"', "E", "b.md")}`)).toBe(
+      false,
+    );
     expect(asks(`${written("'E'")}\n${written("''E")}`)).toBe(true);
   });
 
@@ -458,4 +674,47 @@ describe("only a delimiter written as a plain quoted word is known", () => {
     const body = `1 << 2\ncat <<''E\n E\n${BODY}`;
     expect(asks(doc("cat > a.md", "\nls", body))).toBe(false);
   });
+});
+
+describe("a file written twice in one line", () => {
+  const note = doc("cat > a.md", "", "x");
+
+  test.each(["python3 - >> a.md", "python3 - 2>> a.md", "node - 2>> a.md"])(
+    "is routed: %s",
+    (head) => {
+      expect(asks(`${note}\n${doc(head, "", BODY)}`)).toBe(true);
+    },
+  );
+
+  test("a tee beside a script that is started is routed", () => {
+    const command = [
+      note,
+      doc("tee -a a.md b.py", "", BODY),
+      "python3 b.py",
+    ].join("\n");
+    expect(asks(command)).toBe(true);
+  });
+
+  test.each(["a.md", "./a.md", "A.md", "x/a.md"])(
+    "another writer of %s is routed",
+    (file) => {
+      expect(
+        asks(`${doc("cat > a.md")}\n${doc(`cat >> ${file}`, "", "x")}`),
+      ).toBe(true);
+    },
+  );
+
+  test.each([
+    `${doc("cat > a.md")}\n${doc("cat > b.md", "", "x")}`,
+    doc("cat > a.md", "", `${BODY}\nsee a.md`),
+    doc("cat > a.ts", "\nbun a.ts"),
+    doc("python3 -"),
+  ])("stays free: %s", (command) => expect(asks(command)).toBe(false));
+});
+
+describe("a script that names a file written in the same line", () => {
+  test.each([
+    doc("cat > a.py", "", `${BODY}\nprint(open("a.py").read())`),
+    doc("tee a.md b.py", "", `${BODY}\nprint(open("a.md").read())`),
+  ])("is routed: %s", (command) => expect(asks(command)).toBe(true));
 });

@@ -32,8 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `protectedConfigEscalation` asks you about fewer harmless commands
   ([#294](https://github.com/noppu-labs/opencode-permission-reviewer/issues/294)):
   - The text of a here-document that no shell reads, such as a note or a Python script, is no longer
-    searched for path patterns and variables. The config's name in it still goes to you, and so
-    does the full path of a protected file in a script or source file.
+    searched for path patterns and variables, unless a file is written more than once on the line,
+    a script names a written file, or another here-document of the line is a program or is written
+    to a file that does not end in `.md` or `.txt`. The config's name in it still goes to you, and
+    so does the full path of a protected file in a script, a source file, or any other file that
+    does not end in `.md` or `.txt`, such as a `.csv`, `.html`, `.css` or `.sql` file; when the
+    whole line is searched in full, some spellings of it are left to the reviewer model.
   - A whole shell command, or a quoted text with blanks, is no longer read as one path.
 
   What the rule cannot see, such as a path that a script puts together itself, is left to the

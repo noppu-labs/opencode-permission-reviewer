@@ -91,6 +91,14 @@ function isOneString(text: string): (word: string) => boolean {
   };
 }
 
+/** Whether `text` is too long, has too many path words, or nests substitutions
+ *  too deep, to read in full. */
+export function tooMuchText(text: string): boolean {
+  if (text.length > MAX_TEXT_LENGTH) return true;
+  const words = pathWords(text);
+  return words === undefined || words.length > MAX_PATH_WORDS;
+}
+
 /** Whether a path word of `text`, or `text` itself read as one path when
  *  it is not a command, reaches a target. A string or word list too long
  *  or too deeply nested to read in full counts as reaching. `command`

@@ -84,6 +84,7 @@ describe("each piece of a quoted text is still read", () => {
 
 describe("a text that may still be a path is read as one", () => {
   test.each([
+    ["a variable", "cp a $TMPDIR/opencode/b"],
     ["a parent step", 'cp a "$X y/../opencode/b"'],
     ["a parent step in a substitution", 'cp a "$X $(echo /../$Y/b)"'],
     ["a parent step with quotes in it", "cp a \"$X $(echo /.'.'/$Y/b)\""],

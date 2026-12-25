@@ -5,6 +5,7 @@ import {
   type HeredocExtraction,
 } from "../../analysis/capability/heredoc/heredoc-extractor.ts";
 import type { ParsedCommand } from "../../analysis/capability/models/capability-types.ts";
+import { shellBasename } from "../../analysis/shell/shell-lexer.ts";
 import {
   normalizeShellRedirections,
   type ShellRedirection,
@@ -14,10 +15,12 @@ import type {
   ShellToken,
 } from "../../analysis/shell/shell-token.ts";
 import {
+  foldName,
   holdsName,
   isKnownUse,
   isPipe,
   mayName,
+  NOTE,
   TEXT_FILE,
 } from "./protected-config-body-uses.ts";
 import { hasPlainDelimiters } from "./protected-config-delimiters.ts";
@@ -25,7 +28,6 @@ import { hasPlainParts } from "./protected-config-plain-parts.ts";
 
 const MARK = /^<HEREDOC:sha256:[a-f0-9]{12}>$/;
 const OPENED = /<<-?\w+ <HEREDOC:sha256:[a-f0-9]{12}>/g;
-const NOTE = /\.(?:md|txt)$/;
 /** Longer commands are searched in full. */
 const MAX_COMMANDS = 200;
 /** With more, comparing every word with every written file takes too long. */
@@ -37,7 +39,8 @@ interface Body {
   /** The other words that its reader gets. */
   words: readonly ShellToken[];
   text: string;
-  /** A script or a source file, not a note or a text that is only shown. */
+  /** True for every written file that is no `.md` or `.txt`, `.csv` and
+   *  `.html` included, and for the program of an interpreter. */
   isProgram: boolean;
 }
 
@@ -46,6 +49,8 @@ export interface BareCommand {
   text: string;
   /** The left-out texts that are a script or a source file. */
   programs: readonly string[];
+  /** The left-out texts that are searched beside a program, each by itself. */
+  searched: readonly string[];
 }
 
 /** Undefined when one of `redirections` is another input. */
@@ -61,13 +66,14 @@ function writtenFiles(
   return files;
 }
 
-/** With another first word, the text is the input of a program not shown. */
+/** With another first argument, the text is the input of a program not shown. */
 const isInterpreter = ([name, option]: readonly ShellToken[]): boolean =>
   /^(?:python3?|node|bun)$/.test(name?.raw ?? "") &&
   (option?.raw ?? "-") === "-";
 
-/** Undefined when the reader is not a known one, has another input, hands the
- *  text to a program, or writes it to another kind of file. */
+/** Undefined when the reader is not a known one, gets another input from a
+ *  pipe or a redirection, hands the text to a program, or writes it to another
+ *  kind of file. */
 function readBody(segment: ShellSegment, text: string): Body | undefined {
   if (isPipe(segment.precededBy)) return undefined;
   const { tokens, redirections } = normalizeShellRedirections(segment.tokens);
@@ -85,18 +91,23 @@ function readBody(segment: ShellSegment, text: string): Body | undefined {
     : undefined;
 }
 
-/** Whether a script names a file of another body, which it could then start. */
+/** Whether each written file has its own name. */
+function oneWriter(files: readonly string[]): boolean {
+  const names = files.map((file) => foldName(shellBasename(file)));
+  return new Set(names).size === names.length;
+}
+
+/** Whether a script or a text that is only printed names a written file, which
+ *  it could then start. */
 function mayStart(
   { files, text, isProgram }: Body,
   written: readonly string[],
 ): boolean {
   const isNote = files.length > 0 && !isProgram;
-  const others = written.filter((file) => !files.includes(file));
-  return !isNote && holdsName(text, others);
+  return !isNote && holdsName(text, written);
 }
 
-/** The here-documents of a line on which all commands are known. A group or a
- *  substitution is not. */
+/** The here-documents of a line on which all commands are known. */
 function knownBodies(
   parsed: ParsedCommand,
   read: HeredocExtraction,
@@ -118,6 +129,7 @@ function knownBodies(
   const isKnown =
     bodies.length === read.heredocs.length &&
     files.length <= MAX_WRITTEN_FILES &&
+    oneWriter(files) &&
     !bodies.some(
       (body) =>
         mayStart(body, files) || body.words.some((w) => mayName(w, files)),
@@ -143,8 +155,16 @@ export function withoutBodies(
   if (!hasPlainDelimiters(command, read) || !hasPlainParts(sanitizedCommand))
     return undefined;
   const text = sanitizedCommand.replace(OPENED, " ");
-  const programs = knownBodies(parsed, read, text)?.filter(
-    ({ isProgram }) => isProgram,
+  const bodies = knownBodies(parsed, read, text);
+  if (bodies === undefined) return undefined;
+  const programs = bodies.filter(({ isProgram }) => isProgram);
+  // The other program may read or start what this one writes.
+  const searched = bodies.filter((body) =>
+    bodies.some((other) => other !== body && other.isProgram),
   );
-  return programs && { text, programs: programs.map((body) => body.text) };
+  return {
+    text,
+    programs: programs.map((body) => body.text),
+    searched: searched.map((body) => body.text),
+  };
 }

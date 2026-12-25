@@ -19,6 +19,7 @@ import { segmentsReach } from "./shell-pattern-segments.ts";
  *  that may hold commands, such as JSON and YAML, are not among them. */
 export const TEXT_FILE =
   /^[\w@./][\w@%+:,./=-]*\.(?:md|txt|csv|html|css|sql|[cm]?[jt]sx?|py|rb|go|rs)$/;
+export const NOTE = /\.(?:md|txt)$/;
 /** An interpreter with a script file and no option before it. */
 const RUNS_SCRIPT =
   /^(?:python3? ([\w@./][\w@%+:,./=-]*\.py)|(?:node|bun|bun run|bun test) ([\w@./][\w@%+:,./=-]*\.[cm]?[jt]sx?))(?: |$)/;
@@ -44,7 +45,7 @@ const SED_EDIT =
   /^(?:(?:\d+|\$|\/(?:[^/\\\n]|\\[^\n])+\/)d|\d*s\/(?:[^/\\\n]|\\[^\n])+\/(?:[^/\\\n]|\\[^\n])*\/g?)$/;
 /** A variable of the project before a program. The names left out choose which
  *  program runs or where it finds its settings. Another may name a tool of a
- *  build, so its value is a number or a yes or no. */
+ *  build, so its value is a number, `true` or `false`. */
 const PLAIN_SETTING =
   /^(?:(?!(?:PATH|ENV|SHELL|HOME|CC|CXX|LD|PAGER|EDITOR|BROWSER)=)[A-Z]+=(?:\d+|true|false))$/;
 /** A group or a sign of zsh, whose parts cannot be compared one by one. */
@@ -56,13 +57,14 @@ const COMMIT_TEXT = /^(?:'[^']*'|"[^"$`\\]*"|[\w./@-]+~\d*)$/;
 export const isPipe = (separator: string | undefined): boolean =>
   separator === "|" || separator === "|&";
 
+export const foldName = (name: string): string =>
+  name.normalize("NFKC").toUpperCase().toLowerCase();
+
 /** Whether `text` holds the name of one of `files`, in any letter case or
  *  Unicode form. */
 export function holdsName(text: string, files: readonly string[]): boolean {
-  const fold = (name: string): string =>
-    name.normalize("NFKC").toUpperCase().toLowerCase();
-  const folded = fold(text);
-  return files.some((file) => folded.includes(fold(shellBasename(file))));
+  const folded = foldName(text);
+  return files.some((file) => folded.includes(foldName(shellBasename(file))));
 }
 
 /** Whether a word may name one of `files`, also by a pattern or variable. */
@@ -87,7 +89,7 @@ export function mayName(
   );
 }
 
-/** `sed -i` with one plain edit of one text file. */
+/** `sed -i` with one plain edit of one `.md` or `.txt` file. */
 function editsPlainly([option, ...rest]: readonly ShellToken[]): boolean {
   const [script, file, ...more] = rest[0]?.value === "" ? rest.slice(1) : rest;
   return (
@@ -96,6 +98,7 @@ function editsPlainly([option, ...rest]: readonly ShellToken[]): boolean {
     readWord(script)?.literal === true &&
     SED_EDIT.test(script.value) &&
     TEXT_FILE.test(file?.value ?? "") &&
+    NOTE.test(file?.value ?? "") &&
     more.length === 0
   );
 }

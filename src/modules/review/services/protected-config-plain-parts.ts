@@ -1,4 +1,5 @@
-// Whether a command consists of nothing but plain parts, which all shells read alike.
+// Whether a command consists of nothing but plain parts, which bash, dash, zsh
+// and ksh split into commands and words alike.
 
 /** What a text in double quotes may hold: a variable, a `$` that starts none,
  *  and a backslash with the sign after it, but no substitution. A name is read

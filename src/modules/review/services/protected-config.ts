@@ -21,7 +21,7 @@ import {
   protectedPathForms,
   reachTargets,
 } from "./protected-config-targets.ts";
-import { textReaches } from "./protected-config-text.ts";
+import { textReaches, tooMuchText } from "./protected-config-text.ts";
 import { relativeWritesReach } from "./protected-config-writes.ts";
 import { joinContinuedLines } from "./shell-path-words.ts";
 
@@ -97,13 +97,16 @@ function textMatch(
   const command = request.permission === "bash";
   const bare = command ? bareCommand(request, parsed) : undefined;
   const shellText = bare ? bareTexts(request, bare) : withJoinedLines(shell);
-  return shellText.some((text) =>
-    textReaches(text, bases, places.targets, command),
-  ) ||
+  // The limits come first and count over all scripts, and over all `searched`
+  // texts, since the check blocks the host.
+  return namesTarget(bare?.programs ?? [], places.targets) ||
+    tooMuchText(bare?.searched.join("\n") ?? "") ||
+    shellText.some((text) =>
+      textReaches(text, bases, places.targets, command),
+    ) ||
     withJoinedLines(paths).some((text) =>
       textReaches(text, bases, places.targets),
-    ) ||
-    bare?.programs.some((text) => namesTarget(text, places.targets))
+    )
     ? "A path, pattern or variable in it could be one of those files."
     : undefined;
 }
@@ -125,12 +128,13 @@ function bareCommand(
  *  that are pieces of the command add nothing to it. */
 function bareTexts(
   request: PermissionRequest,
-  { text }: BareCommand,
+  { text, searched }: BareCommand,
 ): string[] {
   const command = String(request.metadata.command);
   const isElsewhere = (pattern: string): boolean => !command.includes(pattern);
   return withJoinedLines([
     text,
+    ...searched,
     ...request.patterns.filter(isElsewhere),
     ...request.always.filter(isElsewhere),
   ]);

@@ -477,13 +477,15 @@ The text of a here-document that no shell reads is not searched for path pattern
 This applies when all of these hold:
 
 - `cat` or `tee` writes it to a text or source file (such as `.md`, `.txt` or `.py`) or to standard
-  output, or it is the program of `python`, `python3`, `node` or `bun`, with or without a `-`,
-  and it is the only input of that command;
+  output, or it is the program of `python`, `python3`, `node` or `bun`, with or without a `-`, and
+  no pipe, no `<` and no second here-document gives that command another input; `cat` may also name
+  files, but none that the line writes and none by a variable;
 - its delimiter is a word of letters, digits and `_`, written directly after `<<` or `<<-` as
   `'WORD'`, `"WORD"` or `\WORD`;
-- its end is clear, the line that it starts on does not go on in the next one, and every other
-  command is known;
-- the rest of the command has only plain parts, which all shells read alike.
+- its end is clear, the line that it starts on does not go on by a backslash at its end or by an
+  open quote, and every other command is known;
+- the rest of the command has only plain parts, which bash, dash, zsh and ksh split into commands
+  and words alike.
 
 Plain parts are:
 
@@ -491,25 +493,43 @@ Plain parts are:
 - texts in single quotes, and texts in double quotes without a substitution, in which `$NAME` and
   `${NAME}` may stand;
 - `;`, `&&`, `||`, `|` and line ends between commands;
-- the redirections `>`, `>>`, `2>`, `2>>` and `<` with a file name on the same line, and `2>&1`.
+- the redirections `>`, `>>`, `2>`, `2>>` and `<` with a file name on the same line, and `2>&1`,
+  counting only after a blank, an operator or at the start of a line.
 
-The config's name anywhere in it still goes to you, and write targets are always checked. In a script
-or a source file, but not in a `.md` or `.txt` file or a text that is only printed, the full path of
-a target goes to you too, also when it starts with `~/`, `$HOME/` or `${HOME}/`. There a blank, a
-quote, a comma, a bracket or another sign of a programming language ends a path, and no pattern or
-other variable is expanded.
+The config's name anywhere in it still goes to you, and write targets are always checked. In every
+file that does not end in `.md` or `.txt`, such as a script, a source file, a `.csv`, `.html`,
+`.css` or `.sql` file, and in the program of `python`, `python3`, `node` or `bun`, with or without
+a `-`, the full path of a target goes to you too, also when it starts with `~/`, `$HOME/` or
+`${HOME}/`; the home part may stand in quotes of its own before the `/`, as in `"$HOME"/`. There
+a blank, a quote, a comma, a bracket or another sign of a programming language ends a path, and no
+pattern or other variable is expanded. Outside a full search as below, a `.md` or `.txt` file and
+a text that is only printed are not read for it. A script with the sign U+0000 or U+0001 goes to
+you. Both hold only when the line is known; when the whole line is searched in full, such as
+beside an unknown command or a `sed -i` edit of a script, the script is read as shell text, in
+which a path may end elsewhere, so some spellings of it can be left to the reviewer model. A full
+path still goes to you when a script is searched beside another script. A line that ends in a
+backslash is joined with the next one. Other spellings of the same path are left to the reviewer
+model.
 
 The text is searched in full when it goes to another kind of file, such as JSON, YAML, TOML or a
-shell script, or to one whose name has a blank or a variable, when another command on the line is
-not known, when a script names another file written on the same line, and on Windows.
+shell script, or to one whose name has a blank or a variable, starts with `~`, has a letter such
+as `ü` or has an ending in capitals, when another command on the line is not known, when a file is
+written more than once on the line, compared by its name without the folder, when a script names a
+written file, its own included, when a text that is only printed names another written file, and
+on Windows. When one here-document of the line is a program or is written to a file that does not
+end in `.md` or `.txt`, every other here-document of the line is searched in full too, so a note
+beside a script is. A `sed -i` edit counts as known only on a `.md` or `.txt` file.
 
 Limits keep this fast. The text of the here-documents is searched in full when they write more than
-20 files, counting each time a file is written, or when the command has more than 200 parts. A word
-that has to be compared with a file's name, and that is longer than 4096 characters or has more than
-16 `[`, counts as a match, so the text is searched. A script with more than 2000 different full
-paths, or longer than 131072 characters, goes to you, and so does one with a path that is too long or
-has too many `..` steps, as listed below. Long encoded data with a `/` in it can look like such a
-path.
+20 files, counting each time a file is written, or when the command has more than 200 commands.
+The texts that are searched beside a script are searched one by one; together they may hold
+131072 characters, 2000 path words and substitutions three levels deep. More goes to you. A word
+that has to be compared with a file's name, and that is longer than 4096 characters or has more
+than 16 `[`, counts as a match, so the text is searched. All scripts of a command together go to
+you when they hold more than 2000 different full paths, more than 131072 characters, or more than
+50000 path steps, where each `/` counts once, and once more for each `..` step in the path; and a
+script with a path that is too long or has too many `..` steps goes to you too, as listed below.
+Long encoded data with a `/` in it can look like such a path.
 
 The targets are the global config file, its directory, `~/.config/opencode`, and
 `$XDG_CONFIG_HOME/opencode` when that variable is an absolute path, each of these directories also
@@ -650,16 +670,18 @@ reviews the request like any other.
 #### Substitutions in a command
 
 The text of a `$(...)` or backtick substitution is checked for config paths like the rest of the
-command, in every spelling described above, and so is a relative path in it that ends like a config
-path (`$(cd ~; echo .c?nfig/opencode/x)`) and a path in it that goes on after its end
-(`$(echo ~/)AGENTS.md`). Such a path is also read with its `..` steps taken. A bare file name such as
-`AGENTS.md` or `./AGENTS.md` in it counts only when the command changes directory. When the text does
-not show where a substitution ends, as with a subshell or a quoted `)` in it, names in the rest of the
-command count the same way. A `/` inside a substitution at the start of a word is not taken as part of
-the path around it, so `kill $(cat tmp/server.pid)` and `V=$(node -p "require('./package.json').version")`
-do not go to you. When a variable, a brace group or another substitution comes first in the word, as in
-`"$IMAGE:$(cat a/tag)"`, the `/` still counts, unless the word is a double-quoted text with
-blanks.
+command, in every spelling described above, and so is a relative path in it that ends like a
+config path (`$(cd ~; echo .c?nfig/opencode/x)`) and a path in it that goes on after its end
+(`$(echo ~/)AGENTS.md`). Such a path is also read with its `..` steps taken. A bare file name
+such as `AGENTS.md` or `./AGENTS.md` in it counts only when the command changes directory. A
+here-document that is read by itself counts only a change of directory in its own text. When
+the text does not show where a substitution ends, as with a subshell or a quoted `)` in it, names
+in the rest of the command count the same way. A `/` inside a substitution at the start of a word
+is not taken as part of the path around it, so `kill $(cat tmp/server.pid)` and
+`V=$(node -p "require('./package.json').version")` do not go to you. When a variable, a brace
+group or another substitution comes first in the word, as in `"$IMAGE:$(cat a/tag)"`, the `/`
+still counts. In a double-quoted text with blanks, each piece between two blanks is looked at by
+itself: `"$IMAGE is $(cat a/tag)"` does not count, `"a b $IMAGE:$(cat a/tag)"` does.
 
 - A path that only a substitution yields is not recognized. The text of `echo x > $(cat a/p)` does not
   show which file is written, so the reviewer model decides.
