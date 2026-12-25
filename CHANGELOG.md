@@ -42,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   What the rule cannot see, such as a path that a script puts together itself, is left to the
   reviewer model, which gets the whole command.
+- A failed System One request is sent again up to three times after a connection failure or HTTP 408,
+  429, 500, 502, 503, 504 or 529. Before, only HTTP 503 was tried again, at most twice. The pauses grow
+  from about half a second to two seconds, or follow the provider's `Retry-After`. If the provider asks
+  for more than 10 seconds, the request fails at once with the provider's error. No new try starts later
+  than 30 seconds after the call began, or when too little review time is left. Other HTTP errors,
+  redirects and requests that run out of time are not tried again. When time runs out during a retry,
+  the message also names the last error
+  ([#307](https://github.com/noppu-labs/opencode-permission-reviewer/pull/307)).
 
 ### Fixed
 
@@ -88,10 +96,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- System One requests retry transient failures with exponential backoff and jitter: connection
-  failures, timeouts, and HTTP 408, 429, 500, 502, 503 and 504. `Retry-After` is honored up to 60
-  seconds. Other HTTP errors, such as 400, 401, 403, 404, 409, 422 and 501, are not retried. The
-  reviewer timeout bounds the whole call, retries included.
 - The README opens with a link to a [demo video](https://youtu.be/LaF6-S0e88c), and "How it works" shows
   screenshots of real sessions. The hand-off progress image is now only in the
   [TUI guide](docs/TUI.md#progress-strip-v2).

@@ -126,9 +126,10 @@ System One timeout. An explicit `reviewBudgetMs` under that line raises a
 ## Cost
 
 Every `ask` action makes one reviewer call, which can take up to `timeoutMs`. Normal models use an
-extra child session, and System One uses a direct typed request. Your model spend scales with how much
-your policy `ask`s. To reduce it, lower the reasoning `variant` where the model supports it, or
-raise `confidenceThreshold`.
+extra child session, and System One uses a direct typed request. After some failures that request is
+sent up to three more times ([details](ARCHITECTURE.md#network-endpoints)), and the provider may bill
+each one. Your model spend scales with how much your policy `ask`s. To reduce it, lower the reasoning
+`variant` where the model supports it, or raise `confidenceThreshold`.
 
 ## All configuration options
 
@@ -238,7 +239,7 @@ missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
 - Keys stored through `/connect` are kept in the host's credential store. On V2 the plugin cannot
   read them, so set `apiKeyEnv`; on V1 they may not be visible either. When no key can be read, the
   failure says so and names `apiKeyEnv`.
-- The host lookup and the request are each bounded by the reviewer `timeoutMs` (on V1 each host
+- The host lookup and the request, retries included, share the reviewer `timeoutMs` (on V1 each host
   call is also capped at 10 seconds); a call that runs out of time fails with "timed out after N
   ms".
 - Requests carry the user agent `noppu-permission-reviewer/<version>`, as they do for built-in
