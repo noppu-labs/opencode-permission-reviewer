@@ -309,10 +309,11 @@ describe("System One reviewer", () => {
         calls++;
         return Response.json(
           { error: { message: "Unavailable" } },
-          { status: 503 },
+          { status: 503, headers: { "retry-after-ms": "5000" } },
         );
       });
       const controller = new AbortController();
+      const started = performance.now();
       const pending = invoke(
         {
           trustedPolicy: { reviewer: "policy", tenant: "tenant" },
@@ -323,8 +324,9 @@ describe("System One reviewer", () => {
       setTimeout(() => controller.abort(new Error("Review cancelled")), 20);
       await expect(pending).rejects.toThrow(/aborted/);
       expect(calls).toBe(1);
+      expect(performance.now() - started).toBeLessThan(1_000);
     });
-  });
+  }, 10_000);
 });
 
 describe("generic System One provider transport", () => {
@@ -585,31 +587,19 @@ describe("generic System One provider transport", () => {
   });
 
   test("the key never appears in error text, for a body echo, a redirect Location and a thrown transport error", async () => {
-    const answers: Array<{
-      answer: () => Response | Promise<Response>;
-      calls: number;
-    }> = [
-      {
-        answer: (): Response =>
-          Response.json({ error: `bad key ${KEY}` }, { status: 401 }),
-        calls: 1,
-      },
-      {
-        answer: (): Response =>
-          new Response(null, {
-            status: 307,
-            headers: { Location: `https://evil.example.com/steal?k=${KEY}` },
-          }),
-        calls: 1,
-      },
-      {
-        answer: (): Response => {
-          throw new Error(`socket closed while sending ${KEY}`);
-        },
-        calls: 1,
+    const answers: Array<() => Response | Promise<Response>> = [
+      (): Response =>
+        Response.json({ error: `bad key ${KEY}` }, { status: 401 }),
+      (): Response =>
+        new Response(null, {
+          status: 307,
+          headers: { Location: `https://evil.example.com/steal?k=${KEY}` },
+        }),
+      (): Response => {
+        throw new Error(`socket closed while sending ${KEY}`);
       },
     ];
-    for (const { answer, calls: expectedCalls } of answers) {
+    for (const answer of answers) {
       const { calls, fetchImpl } = recorder(answer);
       const error = await failure(
         createSystemOneInvoker(gateway(), fetchImpl)(
@@ -622,7 +612,7 @@ describe("generic System One provider transport", () => {
       const text = surfacedText(error);
       expect(text).not.toContain(KEY);
       expect(text).not.toContain("evil.example.com");
-      expect(calls).toHaveLength(expectedCalls);
+      expect(calls).toHaveLength(1);
     }
   });
 

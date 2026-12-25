@@ -23,8 +23,9 @@ const LAST_START_MS = 30_000;
 /** Time a try needs at least for its answer. */
 const ANSWER_MS = 1_000;
 
-/** How long after its start a call may begin another try. Keeps the time
- *  the reasoning reviewer needs, when there is one. */
+/** How long after its start a call may begin another try. Leaves the
+ *  reasoning reviewer's time free when that try begins; a slow answer can
+ *  still use it up. */
 export function retryWindowMs(
   config: ReviewerConfig,
   remainingMs: number,

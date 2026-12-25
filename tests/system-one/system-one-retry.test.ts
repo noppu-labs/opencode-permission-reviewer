@@ -435,7 +435,7 @@ describe("System One retry policy", () => {
   });
 
   test("time running out in a retry names the last error, without the key", async () => {
-    const config = { ...resolveConfig({ model: JEV_MODEL }), timeoutMs: 1_100 };
+    const config = { ...resolveConfig({ model: JEV_MODEL }), timeoutMs: 1_500 };
     let requests = 0;
     const invoke = createSystemOneInvoker(config, async (url, init) => {
       requests++;
@@ -449,7 +449,7 @@ describe("System One retry policy", () => {
     const error = await caught(invoke(state, signal));
     expect(requests).toBe(2);
     const reason = formatFailureReason("System One reviewer", error);
-    expect(reason).toContain("timed out after 1100 ms");
+    expect(reason).toContain("timed out after 1500 ms");
     expect(reason).toContain("503");
     expect(failureKind(reason)).toBe("timeout");
     expect(`${reason}\n${surfacedText(error)}`).not.toContain(KEY);
