@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseCommand } from "../src/modules/analysis/capability/command-parser.ts";
 import { touchesProtectedConfig } from "../src/modules/review/services/protected-config.ts";
 import { request } from "./helpers.ts";
 
@@ -468,6 +469,11 @@ describe("shell patterns, against the real-home GLOBAL", () => {
     expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(false);
   });
 
+  test("a command is not read as one path", () => {
+    const command = `$s -c 'echo A/"$"{/../.cu,x}rc'`;
+    expect(touchesProtectedConfig(bashRequest(command), GLOBAL)).toBe(false);
+  });
+
   test("the same command in patterns, always and command is not routed", () => {
     const command = Array(1500).fill("a/b").join(" ");
     const pending = request({
@@ -768,5 +774,27 @@ describe("symlinks, workdir and XDG, in a temp fixture", () => {
         protectedFile,
       ),
     ).toBe(true);
+  });
+  test("a linked path with a blank holding the protected folder is routed", () => {
+    const link = join(root, "my link");
+    symlinkSync(join(root, ".config", "opencode"), link);
+    const bash = (metadata: Record<string, unknown>): boolean =>
+      touchesProtectedConfig(
+        request({ permission: "bash", metadata }),
+        protectedFile,
+        [],
+        parseCommand(String(metadata.command)),
+      );
+    for (const more of [
+      { workdir: link },
+      { toolInput: { workdir: link } },
+      { filepath: link },
+    ])
+      for (const command of ["mytool", "cat <<'E'\nnote\nE"])
+        expect(bash({ command, ...more })).toBe(true);
+    mkdirSync(join(root, "a b"));
+    expect(bash({ command: "mytool", workdir: join(root, "a b") })).toBe(false);
+    const edit = request({ permission: "edit", metadata: { filepath: link } });
+    expect(touchesProtectedConfig(edit, protectedFile)).toBe(true);
   });
 });
