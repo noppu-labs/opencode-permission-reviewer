@@ -22,7 +22,6 @@ const PATH_START: string = String.raw`(?:${NUL}|${NOT_AFTER_PATH}\/)`;
 const PATHS = new RegExp(`${PATH_START}${PATH_BODY}`, "gu");
 const HOME_VARIABLE = /\$(?:HOME|\{HOME\})(?:\\*["'])?(?=\/)/g;
 const MARKS = new RegExp(`${MARK}(\\d+)${MARK}`, "g");
-const NULS = new RegExp(NUL, "g");
 
 const escapeRegex = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -101,7 +100,7 @@ function restorePath(
     .replace(MARKS, (_match: string, digits: string) =>
       String(names[Number(digits)] ?? ""),
     )
-    .replace(NULS, () => home);
+    .replaceAll(NUL, () => home);
 }
 
 function collectPaths(
