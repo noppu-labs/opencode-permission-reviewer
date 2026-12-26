@@ -81,6 +81,7 @@ jobs:
   benchmark:
     name: benchmark
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -97,6 +98,17 @@ jobs:
           node cli.mjs validate
           node --test tests/*.test.mjs
           bun tests/plugin-parity.mjs --repo ../..
+      - name: Fixed checks on the public lists
+        id: fixed-checks
+        run: |
+          bun run fixed-checks check --settings both --summary "$GITHUB_STEP_SUMMARY"
+      - name: Fixed checks against the base of the pull request
+        if: ${{ !cancelled() && steps.fixed-checks.outcome != 'skipped' && github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          bun run fixed-checks compare --from "$BASE_SHA" --to . --settings both --summary "$GITHUB_STEP_SUMMARY"
 
   hosts:
     name: hosts (${{ matrix.host }}, ${{ matrix.package-manager }})
@@ -149,7 +161,9 @@ jobs:
             uv run --frozen --no-build pytest \
               tests/compatibility/test_opencode_v2.py \
               tests/compatibility/test_v2_reviewer.py \
+              tests/compatibility/test_v2_compaction_intent.py \
               tests/compatibility/test_v2_analysis_regressions.py \
+              tests/compatibility/test_v2_brake_question.py \
               tests/compatibility/test_rollback.py \
               tests/compatibility/test_evidence_recovery.py \
               tests/compatibility/test_local_evidence.py \

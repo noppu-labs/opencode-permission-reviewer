@@ -22,7 +22,7 @@
 // intended reminder rather than a flake.
 export const PINNED_BLOBS = {
   "src/modules/context/services/prompt/policy.ts":
-    "679d436176b2a3b781a058d31c51f7d0fd77f287",
+    "3428ef08be8310bbe719b4c940ddf56e8fdbe4a0",
   "src/modules/context/services/prompt/context.ts":
     "d0e3077d17634fc712b7f1e5539bb641e3ccf0d0",
   "src/modules/context/services/evidence-sections.ts":
@@ -68,12 +68,12 @@ export const PINNED_BLOBS = {
   "src/modules/config/models/system-one-providers.ts":
     "2313c78aa6b0109d0f29bd66b5040d70a023c249",
   "src/modules/decision/decision.ts":
-    "5be4072b5621cefb276291d866089364df31cdc7",
+    "a2aa369fc5d8d7a7ee2c28c99558d0232aef6db0",
   "src/utils/is-record.ts": "e659b433eacbe23c2a76e43b22c02be146df74ba",
   "src/modules/decision/decision-gates.ts":
     "7cb92a403c9ca5a7c8b9b5ffc3b962887c3088f6",
   "src/modules/decision/decision-schema.ts":
-    "e60339d6fb71ac232b79c1261a02aae265f05852",
+    "50d70e66f5e0b59c2737be566037bba759e355b2",
   "src/modules/policy/policy-engine.ts":
     "8bf7a30ec8dcdfd2ba88b83863cbaaa3aac564e5",
   "src/modules/policy/policy-conditions.ts":
@@ -83,15 +83,15 @@ export const PINNED_BLOBS = {
   "src/modules/decision/escalation.ts":
     "e9a41ff84b4127a30e08d4582a57a4b2531c4dcd",
   "src/modules/review/services/review-engine.ts":
-    "d985b035bbb304bd7349b438f6c5f30c5ecaf97c",
+    "2a355d87c269fe3a7cd791d4815e80644a7ee2ba",
   "src/modules/review/services/review-result-gates.ts":
     "5684d5a04c7107ddf9f943689647a7c89712cf12",
   "src/modules/review/services/protected-config.ts":
-    "d9c7f3c5e73e71e87b27a89f97fb2b56ce149013",
+    "f9810135b2a3de7bf0c4f78814b01d1ec1f801b2",
   "src/modules/review/services/protected-config-reach.ts":
-    "17490867bce001eb16e5ac05a13d6f8aee0b4b02",
+    "d46e69621d23ba01d0b46f2265c6c32d8850506e",
   "src/modules/review/services/protected-config-text.ts":
-    "6f97c6767ab2629930a727b6dc90b25b1a87fe2f",
+    "d9ff6849792134a3562e0fb91358538b12724e1f",
   "src/modules/review/services/shell-path-words.ts":
     "f55100bc4274bc4e70fec8b29770ea12f05ce716",
   "src/modules/review/services/shell-pattern-segments.ts":
@@ -160,14 +160,24 @@ export const PINNED_BLOBS = {
     "d84db6f0ac53590b8239288229a068f3628c125c",
   "src/modules/review/services/protected-config-plain-reach.ts":
     "50f63818307c21f73474815e03d8ced1e1c06eaf",
+  "src/modules/review/services/protected-config-bodies.ts":
+    "1a1e80bb0dc8451e1b7fd5c228cea30a87e6d67f",
+  "src/modules/review/services/protected-config-body-uses.ts":
+    "9c67b1ec0b32a98e06f2823ea7624f42058dde50",
+  "src/modules/review/services/protected-config-delimiters.ts":
+    "33c508f6f662007af3a37aae24e7965ee998b354",
+  "src/modules/review/services/protected-config-plain-parts.ts":
+    "a1757bddaa5b334fa4047ba351e327ba8bb0bbdc",
+  "src/modules/review/services/protected-config-program-paths.ts":
+    "bbec41d957d0c923538e641d96904c1b017530f7",
   "src/modules/analysis/brake/emergency-brake.ts":
-    "cbd98de06f3cce8ac2071214071cee483b49f1c0",
+    "4911d1c1a4c0c40105e68032bc445c5a5c9ff35d",
   "src/modules/analysis/brake/brake-body-commands.ts":
     "13e05c5003872bb6d0d4bfa977592b7e88427983",
   "src/modules/analysis/brake/brake-heredoc-texts.ts":
     "9c43192669543149b893017e1b19d8f9f1169b26",
   "src/modules/analysis/brake/brake-readings.ts":
-    "15bca22c90e56e00b43ecb832631eac34adc11d3",
+    "e8037cfc673c4231d315c7c372a75810e1847a98",
   "src/modules/analysis/brake/brake-word-hashes.ts":
     "cb8f466f363f115cf3217d28df27f946e58028fe",
   "src/modules/analysis/brake/brake-logical-lines.ts":
@@ -183,7 +193,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/brake/brake-root-rm.ts":
     "94b5acccb5f35f72c9ab88a2718810c4694d97f4",
   "src/modules/analysis/brake/brake-find-root.ts":
-    "498bd12e916f37573a41db78ec2cd5c125235cef",
+    "c24c1a66c11a9f304f29fab77beb2730b5e8443c",
   "src/modules/analysis/brake/brake-find-exec.ts":
     "6cd05af2971222dff8b29adf815dc040e2aac921",
   "src/modules/analysis/brake/brake-block-device.ts":
@@ -199,9 +209,9 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/brake/brake-device-tools.ts":
     "d12742dc6f499fbf6097ac72f8e679ec7057e32f",
   "src/modules/analysis/brake/brake-network-export.ts":
-    "d45d903d14f9f762e6b91ce5eb4e214bdd873722",
+    "0d250cd4b59e30e84633c95ca6e8c4826a9977b0",
   "src/modules/analysis/brake/brake-transfer-options.ts":
-    "3749a9941324d54f24db298b4595de5556278f8c",
+    "45425720e12e995d83e2dab3a1f6db099619b9e7",
   "src/modules/analysis/walk/gnu-long-options.ts":
     "30c8898cdc53a467422f0e0341a466ffff6246a5",
   "src/modules/analysis/walk/gnu-long-option-tables.ts":
@@ -441,4 +451,34 @@ export const PINNED_BLOBS = {
     "3833cebce33df2a2a7e35bd6d972e701cedbbacf",
   "src/modules/analysis/capability/download-writes.ts":
     "a6a8ddebdfdedbf874ce23c2b3d22e1a9695b774",
+  "src/modules/analysis/brake/brake-detectors.ts":
+    "46f68058b292dd8b8f803a0cc34f50dc61c24555",
+  "src/modules/analysis/brake/brake-dot-or-brace-tables.ts":
+    "4b9df5b41c66b7ae8d65c62991788e92fb9f6989",
+  "src/modules/analysis/brake/brake-dot-or-brace.ts":
+    "6947c11aa6125cc9f583e9a278bd9bc01baf93db",
+  "src/modules/analysis/brake/brake-find-by-name.ts":
+    "32cfd3d14011081ad8339fd64b3a428dce135e23",
+  "src/modules/analysis/brake/brake-finding.ts":
+    "1c8f072f94b016bc475703ffb38b3e9d1c7a4af2",
+  "src/modules/analysis/brake/brake-key-upload.ts":
+    "325730011e7b5a248c787fcf1872c8f0f7f1024c",
+  "src/modules/analysis/brake/brake-private-key.ts":
+    "04ffa2eee4438bdae2cdec94b92cdb15d037e92a",
+  "src/modules/review/services/deterministic-results.ts":
+    "67494d43e54f22dd26b1b461b820c3b3d3ccf614",
+  "src/modules/evidence/ssh/ssh-preflight.ts":
+    "752e96b13a0eb163fd8d1ff409033140dd657de9",
+  "src/modules/evidence/files/start-segments.ts":
+    "7ab05cdcac8d00df3153189c3955dd2e217bdfb5",
+  "src/modules/evidence/providers/source-command.ts":
+    "4187dd412c6942bcf420295c432a13d95fd26711",
+  "src/modules/evidence/ssh/ssh-command-segments.ts":
+    "e8d0fcb3087839b4d4074d52e66ae96972d5f061",
+  "src/modules/evidence/ssh/ssh-destination.ts":
+    "36452772e7d46c07d30a672071a7d88016dc2638",
+  "src/modules/evidence/ssh/ssh-login-user.ts":
+    "8933ce7fb9c2267a23f483dc97eb55ff35f7a524",
+  "src/modules/evidence/ssh/ssh-option-values.ts":
+    "9c914df8979e49fa688ea9fd932d16166e7b31ff",
 };

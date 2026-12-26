@@ -438,6 +438,33 @@ audit
     );
   }, 15_000);
 
+  test("the human report names rules on ask", async () => {
+    fresh();
+    const global = join(home, ".config", "opencode");
+    mkdirSync(global, { recursive: true });
+    writeFileSync(
+      join(global, "permission-reviewer.jsonc"),
+      JSON.stringify({
+        emergencyBrake: { rules: { credentialExport: "ask" } },
+      }),
+    );
+    expect((await cli(["doctor"])).stderr).toContain(
+      "\n  emergency brake: on; rules off: none; rules on ask: credentialExport (on before OpenCode 2.4.4); trusted hosts: 0\n",
+    );
+    writeFileSync(
+      join(global, "permission-reviewer.jsonc"),
+      JSON.stringify({
+        emergencyBrake: {
+          enabled: false,
+          rules: { credentialExport: "ask" },
+        },
+      }),
+    );
+    expect((await cli(["doctor"])).stderr).toContain(
+      "\n  emergency brake: off; rules off: none; trusted hosts: 0\n",
+    );
+  }, 15_000);
+
   test("config warnings and degradation are listed in both formats", async () => {
     fresh();
     const global = join(home, ".config", "opencode");

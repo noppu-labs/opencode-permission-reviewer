@@ -23,4 +23,5 @@ description = "Gitignored local tool state, agent notes and benchmark run data; 
 paths = [
   '''^(docs/superpowers|\.superpowers|\.gitnexus|\.codegraph|\.opencode)/''',
   '''^benchmarks/permission-reviewer/(runs|reviews)/''',
+  '''^benchmarks/fixed-checks/\.versions/''',
 ]

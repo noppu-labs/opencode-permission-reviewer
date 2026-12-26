@@ -7,7 +7,7 @@ type Context = Parameters<Plugin.Plugin["setup"]>[0];
 const contexts = new Map<string, Context>();
 
 /** Canonicalize a directory so the two spellings of a symlinked temp path agree. */
-function canonical(directory: string): string {
+export function canonical(directory: string): string {
   try {
     return realpathSync.native(resolve(directory));
   } catch {

@@ -444,8 +444,8 @@ host:
 ```
 
 Text mode has no host-side schema enforcement. If the response is unparseable, the plugin
-re-prompts the reviewer once, mirroring the auto-retry that `json_schema` mode gets from
-OpenCode. A response that is still invalid is not auto-approved; it escalates or is denied
+re-prompts the reviewer once. In `json_schema` mode, V2 also asks again after an invalid decision;
+V1 does not. A response that is still invalid is not auto-approved; it escalates or is denied
 according to `escalationMode`.
 
 Parsing fails closed. The entire response must be exactly one JSON object, optionally wrapped in a

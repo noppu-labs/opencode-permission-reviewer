@@ -315,7 +315,7 @@ describe("schema v2 fields", () => {
     expect(parsed?.evidence_completeness).toBe("insufficient");
   });
 
-  test("parseDecision rejects a decision without a version field", () => {
+  test("parseDecision treats a decision without a version field as version 2", () => {
     const parsed = parseDecision({
       outcome: "allow",
       risk_level: "low",
@@ -325,12 +325,27 @@ describe("schema v2 fields", () => {
       scope_alignment: "aligned",
       evidence_completeness: "sufficient",
     });
-    expect(parsed).toBeUndefined();
+    expect(parsed).toEqual({
+      version: 2,
+      outcome: "allow",
+      risk_level: "low",
+      user_authorization: "high",
+      rationale: "safe",
+      confidence: 0.9,
+      scope_alignment: "aligned",
+      evidence_completeness: "sufficient",
+    });
   });
 
   test("parseDecision rejects a decision with the wrong version", () => {
     expect(parseDecision({ ...decision("allow"), version: 1 })).toBeUndefined();
     expect(parseDecision({ ...decision("allow"), version: 3 })).toBeUndefined();
+    expect(
+      parseDecision({ ...decision("allow"), version: "2" }),
+    ).toBeUndefined();
+    expect(
+      parseDecision({ ...decision("allow"), version: null }),
+    ).toBeUndefined();
   });
 
   test("parseDecision rejects invalid scope_alignment values", () => {
@@ -375,13 +390,18 @@ describe("schema v2 fields", () => {
     expect(DECISION_SCHEMA.additionalProperties).toBe(false);
   });
 
-  test("DECISION_SCHEMA requires the version and v2 properties", () => {
-    expect(DECISION_SCHEMA.properties).toHaveProperty("version");
-    expect(DECISION_SCHEMA.properties).toHaveProperty("scope_alignment");
-    expect(DECISION_SCHEMA.properties).toHaveProperty("evidence_completeness");
-    expect(DECISION_SCHEMA.required).toContain("version");
-    expect(DECISION_SCHEMA.required).toContain("scope_alignment");
-    expect(DECISION_SCHEMA.required).toContain("evidence_completeness");
+  test("DECISION_SCHEMA leaves version optional and requires the other v2 properties", () => {
+    expect(DECISION_SCHEMA.properties.version).toMatchObject({ enum: [2] });
+    expect(DECISION_SCHEMA.required).not.toContain("version");
+    expect(DECISION_SCHEMA.required).toEqual([
+      "outcome",
+      "risk_level",
+      "user_authorization",
+      "scope_alignment",
+      "evidence_completeness",
+      "rationale",
+      "confidence",
+    ]);
   });
 
   test("misaligned scope escalates an allow", () => {

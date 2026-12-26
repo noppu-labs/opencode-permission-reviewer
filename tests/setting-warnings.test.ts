@@ -84,6 +84,10 @@ describe("warnings about settings that have no effect", () => {
       'outputFormat is not valid; expected "json_schema" or "text"',
     ],
     [
+      { emergencyBrake: { rules: { credentialExport: "aks" } } },
+      'emergencyBrake.rules.credentialExport is not valid; expected true, false or "ask"',
+    ],
+    [
       { repositoryTrust: 1 },
       'repositoryTrust is not valid; expected "trusted", "untrusted" or "unknown"',
     ],

@@ -15,7 +15,7 @@ the invariants, [Safety](SAFETY.md).
 | Primary agent | The agent whose tool call needs permission | Never talks to the plugin. It gets the host's normal tool result on approval and a short reason on denial ([Reply](HOW-IT-WORKS.md#6-reply)) |
 | Plugin server part | `dist/index.js`, loaded into the OpenCode server process | Runs the brake, gathers evidence, calls the reviewer, enforces the invariants, replies, writes the audit log |
 | Reviewer: OpenCode model | A model configured in OpenCode, in an auxiliary session | Runs in an isolated location with every operational tool denied ([Reviewer backend](HOW-IT-WORKS.md#4-reviewer-backend)). Provider credentials stay inside OpenCode. |
-| Reviewer: System One provider | A decision model served over HTTPS (OpenCode Zen, OpenCode Go, TypeSafe, Command Code, Liquid AI, Baseten, SubQ, OpenRouter); `TYPESAFE_BASE_URL` can point the TypeSafe one elsewhere | One typed request per review, with the provider's API key from the server's environment ([Network endpoints](#network-endpoints)) |
+| Reviewer: System One provider | A decision model served over HTTPS (OpenCode Zen, OpenCode Go, TypeSafe, Command Code, Liquid AI, Baseten, SubQ, OpenRouter); `TYPESAFE_BASE_URL` can point the TypeSafe one elsewhere | One typed request per review, sent again after some failures, with the provider's API key from the server's environment ([Network endpoints](#network-endpoints)) |
 | TUI part | `dist/tui/tui.tsx`, loaded into the OpenCode TUI process | Shows review progress and results. On V2 it reads them over the RPC protocol; on V1 the server publishes them through the host's `/tui/publish` route. It has no way to approve anything ([TUI guide](TUI.md)) |
 | CLI | The `opencode-permission-reviewer` command | Run by the user; see [CLI](#cli) |
 | Audit log | A JSONL file | The server part appends one record per review ([Audit log](CONFIGURATION.md#audit-log)) |
@@ -233,6 +233,11 @@ its command line.
 
 Reviewer sessions themselves are stored by OpenCode; `retainReviewSessions` decides whether the
 plugin removes them after the review ([Structured output, retention, and budget](CONFIGURATION.md#structured-output-retention-and-budget)).
+On V2, the default setup also keeps the user's own messages of top-level sessions in OpenCode's
+plugin storage, inside OpenCode's own database rather than a file of the plugin's own, with
+recognized credential formats redacted. While the plugin is running, they are removed when the
+session is deleted, and undone messages once OpenCode commits the undo
+([Safety](SAFETY.md#evidence-and-intent)).
 
 ### Network endpoints
 
@@ -241,7 +246,7 @@ The plugin's code names these endpoints and no others:
 | Endpoint | When | What goes in and out |
 | --- | --- | --- |
 | The OpenCode V1 server the plugin runs in, through the SDK client the host passes it | Every review on V1 | The reply (`POST /permission/{requestID}/reply` with `once` or `reject` and an optional message), each review status as a `tui.command.execute` event on `/tui/publish`, and the reviewer session calls |
-| The System One provider of the configured model: `https://opencode.ai/zen` (`opencode/…`), `https://opencode.ai/inference/go/systemone` (`opencode-go/…`), `TYPESAFE_BASE_URL` or `https://api.typesafe.ai` (`typesafe-ai/…`), `https://api.commandcode.ai/provider` (`commandcode/…`), `https://api.liquid.ai/decisions` (`liquid-ai/…`), `https://inference.baseten.co` (`baseten/…`), `https://api.subq.ai` (`subq/…`), `https://openrouter.ai/api` (`openrouter/…`) | Each review with a System One model | A `POST /v1/systemone` through the TypeSafe SDK with the API key, the reviewer policy and the tenant `policy` (redacted), the rendered evidence (redacted as described in [Evidence](HOW-IT-WORKS.md#3-evidence)) and fixed questions; a decision comes back. The headers name the plugin and its version (`User-Agent: noppu-permission-reviewer/<version>`), the SDK version, and the runtime version, operating system and CPU architecture. Bounded by `timeoutMs`, retried at most twice on HTTP 503. |
+| The System One provider of the configured model: `https://opencode.ai/zen` (`opencode/…`), `https://opencode.ai/inference/go/systemone` (`opencode-go/…`), `TYPESAFE_BASE_URL` or `https://api.typesafe.ai` (`typesafe-ai/…`), `https://api.commandcode.ai/provider` (`commandcode/…`), `https://api.liquid.ai/decisions` (`liquid-ai/…`), `https://inference.baseten.co` (`baseten/…`), `https://api.subq.ai` (`subq/…`), `https://openrouter.ai/api` (`openrouter/…`) | Each review with a System One model | A `POST /v1/systemone` through the TypeSafe SDK with the API key, the reviewer policy and the tenant `policy` (redacted), the rendered evidence (redacted as described in [Evidence](HOW-IT-WORKS.md#3-evidence)) and fixed questions; a decision comes back. The headers name the plugin and its version (`User-Agent: noppu-permission-reviewer/<version>`), the SDK version, and the runtime version, operating system and CPU architecture. Bounded by `timeoutMs`, retries included. Sent again up to three times after a connection failure or HTTP 408, 429, 500, 502, 503, 504 or 529, with growing pauses or the provider's `Retry-After`. A `Retry-After` above 10 seconds ends the call, and so does any pause that does not fit the time left: no further try starts later than 30 seconds after the call began, or in the last second of `timeoutMs` or of the review budget. With an `escalationReviewer`, no further try starts in the 15 seconds before that last second of the budget either. Other HTTP errors, redirects and requests that run out of time are not sent again. |
 | The OpenCode server named by `OPENCODE_PERMISSION_REVIEWER_HOST_URL` | V2, when the variable is set | The `identity` RPC call, then the reviewer sessions |
 | The OpenCode server given to `doctor --endpoint` | That command | One `status` RPC call |
 
@@ -258,7 +263,7 @@ event can approve, deny or change a review.
 | Name | Kind | Returns |
 | --- | --- | --- |
 | `identity` | method | The server instance's identity string |
-| `status` | method | `host`, `hostVersion`, `generation`, `directory`, `adapter`, `backend` (`system-one` or `v2-isolated-session`), `active`, `pending`, `revision`, `outputFormat`, `model`, `escalationReviewerModel` (only when an `escalationReviewer` is set), `variant`, `configDegraded`, `configWarnings`, `emergencyBrake`, `settings` (the resolved values of the settings the menu edits), `effectiveConfigHash`, `connection`, `eventConnection` and `capabilities` |
+| `status` | method | `host`, `hostVersion`, `generation`, `directory`, `adapter`, `backend` (`system-one` or `v2-isolated-session`), `active`, `pending`, `revision`, `outputFormat`, `model`, `escalationReviewerModel` (only when an `escalationReviewer` is set), `variant`, `configDegraded`, `configWarnings`, `emergencyBrake`, `brakeAsk`, `settings` (the resolved values of the settings the menu edits), `effectiveConfigHash`, `connection`, `eventConnection` and `capabilities` |
 | `snapshot` | method | `generation`, `revision`, `directory` and `reviews`, the statuses the server holds |
 | `review.updated` | event | `generation`, `revision`, `directory` and one review `status` |
 

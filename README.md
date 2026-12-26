@@ -138,9 +138,10 @@ OpenCode V2:
 ```
 
 Reviewer settings go in the trusted global `~/.config/opencode/permission-reviewer.jsonc`. On
-OpenCode V2 the `/permission-reviewer` menu edits the emergency brake and, under Settings, the
-enforcement and escalation modes, the reviewer and escalation reviewer models, the System One provider,
-the confidence thresholds, timing and audit settings; it writes only this file. When you save, it says
+OpenCode V2 the `/permission-reviewer` menu edits the emergency brake, whether config changes ask
+you first and, under Settings, the enforcement and escalation modes, the reviewer and escalation
+reviewer models, the System One provider, the confidence thresholds, timing and audit settings; it
+writes only this file. When you save, it says
 whether the change applies at the next review or after OpenCode restarts. The default reviewer is
 `openai/gpt-6-luna` at `medium` reasoning. To change it:
 
@@ -182,7 +183,9 @@ and the audit log.
 ## How it works
 
 A deterministic emergency brake first rejects unmistakable root destruction and direct
-credential export without calling a model. For everything else, the plugin builds bounded
+credential export without calling a model. You can set a brake rule to `"ask"` to decide on such a
+command yourself; some, such as `rm -rf /`, stay refused
+([Safety](docs/SAFETY.md#emergency-brake-settings)). For everything else, the plugin builds bounded
 evidence from the recent transcript, recovered user intent, and read-only enrichment, with
 common credential formats redacted. A tool-free reviewer returns an outcome, risk level,
 authorization level, rationale, and confidence. Invariants in code then decide whether that

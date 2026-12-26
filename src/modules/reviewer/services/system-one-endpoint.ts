@@ -100,6 +100,13 @@ export const withUserAgent =
 const REDIRECT_ERROR =
   "System One endpoint answered with a redirect; redirects are not followed";
 
+export class RedirectNotFollowed extends Error {
+  constructor() {
+    super(REDIRECT_ERROR);
+    this.name = "RedirectNotFollowed";
+  }
+}
+
 /** Sends with `redirect: "manual"` and fails on a redirect answer, so a
  *  `Location` is never requested. */
 export const withoutRedirects =
@@ -114,7 +121,7 @@ export const withoutRedirects =
       (response.status >= 300 && response.status <= 399)
     ) {
       await response.body?.cancel().catch(() => {});
-      throw new Error(REDIRECT_ERROR);
+      throw new RedirectNotFollowed();
     }
     return response;
   };

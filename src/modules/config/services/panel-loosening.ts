@@ -18,6 +18,8 @@ const LOOSENING_COPY: Readonly<Partial<Record<PanelKey, string>>> = {
     "System One escalations will go to the escalation reviewer first, which can allow them instead of asking you.",
   systemOneDenialReview:
     "Uncertain System One denials will be sent to the escalation reviewer, which can allow them.",
+  protectedConfigEscalation:
+    "Requests that could change the reviewer's own config will go to the reviewer model instead of to you. A change there can switch protections off.",
   audit: "Review decisions will no longer be recorded in the audit file.",
   confidenceThreshold:
     "A lower threshold lets the reviewer's allow or deny stand with less confidence, so fewer decisions come to you.",

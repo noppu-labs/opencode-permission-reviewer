@@ -1,5 +1,8 @@
 // The `doctor` report's shape and its human rendering on stderr.
-import { BRAKE_RULES } from "../../kernel/emergency-brake-settings.ts";
+import {
+  askedBrakeRules,
+  BRAKE_RULES,
+} from "../../kernel/emergency-brake-settings.ts";
 import type { ReviewerConfig } from "../../kernel/reviewer-config.ts";
 import type { SourceInfo } from "../../modules/config/controllers/config-sources.ts";
 import { resolveSystemOneProvider } from "../../modules/config/models/system-one-provider-config.ts";
@@ -113,9 +116,14 @@ export function printDoctorHuman(report: DoctorReport): void {
     `  rules:      ${config.policyRuleCount} (effectivePolicyHash: ${config.effectivePolicyHash})`,
   );
   const brake = config.emergencyBrake;
-  const rulesOff = BRAKE_RULES.filter((rule) => !brake.rules[rule]);
+  const rulesOff = BRAKE_RULES.filter((rule) => brake.rules[rule] === false);
+  const rulesOnAsk = askedBrakeRules(brake);
+  const askNote =
+    rulesOnAsk.length > 0
+      ? `; rules on ask: ${rulesOnAsk.join(", ")} (on before OpenCode 2.4.4)`
+      : "";
   console.error(
-    `  emergency brake: ${brake.enabled ? "on" : "off"}; rules off: ${rulesOff.join(", ") || "none"}; trusted hosts: ${brake.trustedHosts.length}`,
+    `  emergency brake: ${brake.enabled ? "on" : "off"}; rules off: ${rulesOff.join(", ") || "none"}${askNote}; trusted hosts: ${brake.trustedHosts.length}`,
   );
   const generic = config.systemOneProvider;
   if (generic) {

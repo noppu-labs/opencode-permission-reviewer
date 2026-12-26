@@ -1,9 +1,12 @@
 import {
+  askedBrakeRules,
   BRAKE_RULES,
   DEFAULT_EMERGENCY_BRAKE,
   type EmergencyBrakeSettings,
   normalizeHostPattern,
+  withoutAsk,
 } from "../../../kernel/emergency-brake-settings.ts";
+import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 
 function resolveRules(raw: unknown): EmergencyBrakeSettings["rules"] {
@@ -13,7 +16,7 @@ function resolveRules(raw: unknown): EmergencyBrakeSettings["rules"] {
       const value = source[rule];
       return [
         rule,
-        typeof value === "boolean"
+        typeof value === "boolean" || value === "ask"
           ? value
           : DEFAULT_EMERGENCY_BRAKE.rules[rule],
       ];
@@ -62,5 +65,27 @@ export function resolveEmergencyBrake(raw: unknown): {
       trustedHosts: hosts,
     },
     warnings,
+  };
+}
+
+/** `config` with the brake `settings` for a host that can or cannot ask. A
+ *  host that cannot ask counts every "ask" rule as on and adds a warning for
+ *  each. */
+export function withBrakeForHost(
+  config: ReviewerConfig,
+  settings: EmergencyBrakeSettings,
+  canAsk: boolean,
+): ReviewerConfig {
+  if (canAsk) return { ...config, emergencyBrake: settings };
+  const warnings = askedBrakeRules(settings).map(
+    (rule) =>
+      `emergencyBrake.rules.${rule} "ask" needs OpenCode 2.4.4 or later and counts as on`,
+  );
+  return {
+    ...config,
+    emergencyBrake: withoutAsk(settings),
+    ...(warnings.length === 0
+      ? {}
+      : { configWarnings: [...(config.configWarnings ?? []), ...warnings] }),
   };
 }

@@ -150,7 +150,7 @@ describe("System One reviewer", () => {
         return calls < 3
           ? Response.json(
               { error: { message: "Upstream temporarily unavailable" } },
-              { status: 503 },
+              { status: 503, headers: { "retry-after-ms": "0" } },
             )
           : Response.json({ ...response(), model: "typesafe/jev" });
       });
@@ -158,7 +158,7 @@ describe("System One reviewer", () => {
       expect(calls).toBe(3);
       expect(parseSystemOneReview(raw, config)?.decision.outcome).toBe("allow");
     });
-  }, 10_000);
+  });
 
   test("keeps an exhausted 503 fail-closed and does not retry authentication failures", async () => {
     await withSyntheticCommandCodeKey(async () => {
@@ -171,13 +171,13 @@ describe("System One reviewer", () => {
         calls++;
         return Response.json(
           { error: { message: "Upstream temporarily unavailable" } },
-          { status: 503 },
+          { status: 503, headers: { "retry-after-ms": "0" } },
         );
       });
       const result = await reviewOnce(
         new SystemOneReviewerBackend(config, undefined, undefined, failed),
       );
-      expect(calls).toBe(3);
+      expect(calls).toBe(4);
       expect(result.kind).toBe("deny");
       expect(result.decisionSource).toBe("failure-safe");
 
@@ -200,6 +200,105 @@ describe("System One reviewer", () => {
       ).rejects.toMatchObject({ status: 401 });
       expect(calls).toBe(1);
     });
+  });
+
+  test("retries transient HTTP failures and recovers", async () => {
+    await withSyntheticCommandCodeKey(async () => {
+      const config = resolveConfig({ model: "commandcode/typesafe/jev" });
+      const state = {
+        trustedPolicy: { reviewer: "policy", tenant: "tenant" },
+        untrustedEvidence: "synthetic evidence",
+      };
+      for (const status of [408, 429, 500, 502, 504]) {
+        let calls = 0;
+        const invoke = createSystemOneInvoker(config, async () => {
+          calls++;
+          return calls === 1
+            ? Response.json(
+                { error: { message: `Transient HTTP ${status}` } },
+                { status, headers: { "retry-after-ms": "0" } },
+              )
+            : Response.json({ ...response(), model: "typesafe/jev" });
+        });
+        const raw = await invoke(state, new AbortController().signal);
+        expect(calls).toBe(2);
+        expect(parseSystemOneReview(raw, config)?.decision.outcome).toBe(
+          "allow",
+        );
+      }
+    });
+  });
+
+  test("does not retry permanent HTTP failures", async () => {
+    await withSyntheticCommandCodeKey(async () => {
+      const config = resolveConfig({ model: "commandcode/typesafe/jev" });
+      const state = {
+        trustedPolicy: { reviewer: "policy", tenant: "tenant" },
+        untrustedEvidence: "synthetic evidence",
+      };
+      for (const status of [400, 401, 403, 404, 409, 422, 501]) {
+        let calls = 0;
+        const invoke = createSystemOneInvoker(config, async () => {
+          calls++;
+          return Response.json(
+            { error: { message: `Permanent HTTP ${status}` } },
+            { status },
+          );
+        });
+        await expect(
+          invoke(state, new AbortController().signal),
+        ).rejects.toMatchObject({ status });
+        expect(calls).toBe(1);
+      }
+    });
+  });
+
+  test("honors the server's delay before retrying", async () => {
+    await withSyntheticCommandCodeKey(async () => {
+      const config = resolveConfig({ model: "commandcode/typesafe/jev" });
+      let calls = 0;
+      const invoke = createSystemOneInvoker(config, async () => {
+        calls++;
+        return calls === 1
+          ? Response.json(
+              { error: { message: "Rate limit exceeded" } },
+              { status: 429, headers: { "retry-after-ms": "150" } },
+            )
+          : Response.json({ ...response(), model: "typesafe/jev" });
+      });
+      const started = performance.now();
+      const raw = await invoke(
+        {
+          trustedPolicy: { reviewer: "policy", tenant: "tenant" },
+          untrustedEvidence: "synthetic evidence",
+        },
+        new AbortController().signal,
+      );
+      expect(calls).toBe(2);
+      expect(performance.now() - started).toBeGreaterThanOrEqual(140);
+      expect(parseSystemOneReview(raw, config)?.decision.outcome).toBe("allow");
+    });
+  });
+
+  test("retries a connection failure and succeeds when the network recovers", async () => {
+    await withSyntheticCommandCodeKey(async () => {
+      const config = resolveConfig({ model: "commandcode/typesafe/jev" });
+      let calls = 0;
+      const invoke = createSystemOneInvoker(config, async () => {
+        calls++;
+        if (calls === 1) throw new TypeError("fetch failed");
+        return Response.json({ ...response(), model: "typesafe/jev" });
+      });
+      const raw = await invoke(
+        {
+          trustedPolicy: { reviewer: "policy", tenant: "tenant" },
+          untrustedEvidence: "synthetic evidence",
+        },
+        new AbortController().signal,
+      );
+      expect(calls).toBe(2);
+      expect(parseSystemOneReview(raw, config)?.decision.outcome).toBe("allow");
+    });
   }, 10_000);
 
   test("cancellation during a 503 backoff prevents another request", async () => {
@@ -210,10 +309,11 @@ describe("System One reviewer", () => {
         calls++;
         return Response.json(
           { error: { message: "Unavailable" } },
-          { status: 503 },
+          { status: 503, headers: { "retry-after-ms": "5000" } },
         );
       });
       const controller = new AbortController();
+      const started = performance.now();
       const pending = invoke(
         {
           trustedPolicy: { reviewer: "policy", tenant: "tenant" },
@@ -224,8 +324,9 @@ describe("System One reviewer", () => {
       setTimeout(() => controller.abort(new Error("Review cancelled")), 20);
       await expect(pending).rejects.toThrow(/aborted/);
       expect(calls).toBe(1);
+      expect(performance.now() - started).toBeLessThan(1_000);
     });
-  });
+  }, 10_000);
 });
 
 describe("generic System One provider transport", () => {
@@ -325,7 +426,10 @@ describe("generic System One provider transport", () => {
         let attempts = 0;
         const { calls, fetchImpl } = recorder(() =>
           attempts++ === 0
-            ? new Response(null, { status: 503 })
+            ? new Response(null, {
+                status: 503,
+                headers: { "retry-after-ms": "0" },
+              })
             : systemOneResponse(served),
         );
         await createSystemOneInvoker(config, fetchImpl)(state, signal);
@@ -498,7 +602,12 @@ describe("generic System One provider transport", () => {
     for (const answer of answers) {
       const { calls, fetchImpl } = recorder(answer);
       const error = await failure(
-        createSystemOneInvoker(gateway(), fetchImpl)(state, signal),
+        createSystemOneInvoker(gateway(), fetchImpl)(
+          state,
+          signal,
+          // No review time left, so no retry and no pause.
+          0,
+        ),
       );
       const text = surfacedText(error);
       expect(text).not.toContain(KEY);

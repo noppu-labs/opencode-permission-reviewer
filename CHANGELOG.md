@@ -7,6 +7,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.13.0] - 2026-12-26
+
+### Added
+
+- An emergency brake rule can now be `"ask"`, besides `true` and `false`. The command waits and you
+  choose `Allow once` or `Reject`; there is no `Always`. The reason stands above the question, unless
+  several requests are open and the plugin cannot tell which one OpenCode shows, and a toast shows it
+  for 30 seconds. After 30 minutes without an answer the command is refused. Some
+  commands stay refused, such as `rm -rf /`, a fork bomb, or an upload of `~/.ssh/id_rsa` to a host
+  you did not list. With `enforcementMode: "enforce"` and any `deny` rule, the command is also
+  refused when the policy could not be checked. Every rule stays on by default. `"ask"` needs
+  OpenCode V2 2.4.4 or later; elsewhere it counts as on, with a warning. `doctor` lists the rules on
+  `ask`, and the audit log marks these questions with `resolution: "brake-question"`. See
+  [Safety](docs/SAFETY.md#emergency-brake-settings).
+
+### Changed
+
+- Trusted hosts: `grep -r x .`, `jq .` or `git add .` in the same request, or a quoted JSON body such
+  as `-d '{"a":1,"b":2}'`, no longer by itself makes the brake refuse a `curl` or `wget` to a host
+  you listed. The command goes to policy and the reviewer. It is still refused when the request also
+  runs a shell, `sudo` or `xargs`, or has an unquoted `*`.
+- The `/permission-reviewer` menu on V2 offers `on`, `ask` and `off` for each brake rule where
+  OpenCode can ask, and has a new row, `Ask before config changes`, for
+  `protectedConfigEscalation`.
+- `protectedConfigEscalation` asks you about fewer harmless commands
+  ([#294](https://github.com/noppu-labs/opencode-permission-reviewer/issues/294)):
+  - The text of a here-document that no shell reads, such as a note or a Python script, is no longer
+    searched for path patterns and variables, unless a file is written more than once on the line,
+    a script names a written file, or another here-document of the line is a program or is written
+    to a file that does not end in `.md` or `.txt`. The config's name in it still goes to you, and
+    so does the full path of a protected file in a script, a source file, or any other file that
+    does not end in `.md` or `.txt`, such as a `.csv`, `.html`, `.css` or `.sql` file; when the
+    whole line is searched in full, some spellings of it are left to the reviewer model.
+  - A whole shell command, or a quoted text with blanks, is no longer read as one path.
+
+  What the rule cannot see, such as a path that a script puts together itself, is left to the
+  reviewer model, which gets the whole command.
+- A failed System One request is sent again up to three times after a connection failure or HTTP 408,
+  429, 500, 502, 503, 504 or 529. Before, only HTTP 503 was tried again, at most twice. The pauses grow
+  from about half a second to two seconds, or follow the provider's `Retry-After`. If the provider asks
+  for more than 10 seconds, the request fails at once with the provider's error. No new try starts later
+  than 30 seconds after the call began, or when too little of `timeoutMs` or of the review budget is
+  left. Other HTTP errors, redirects and requests that run out of time are not tried again. When
+  `timeoutMs` runs out during a retry, the message also names the last error. Thanks @stone-w4tch3r
+  for the idea and the first version
+  ([#307](https://github.com/noppu-labs/opencode-permission-reviewer/pull/307)).
+
+### Fixed
+
+- V2: a command the emergency brake refuses now stays refused when the plugin cannot look up the
+  session or connect to OpenCode. Before, such a failure put the command to you.
+- A reviewer decision that leaves out `version` now counts as version 2, on V1 and V2 and in both
+  output formats; any other version is still rejected. Before, V1 structured output sent the request
+  to you at once, and V2 and text mode asked the reviewer again. On V2, a valid structured answer
+  after three rejected calls is still not used, but a missing `version` no longer causes those
+  rejections. Seen with `opencode-go/deepseek-v4.1-flash`
+  ([#315](https://github.com/noppu-labs/opencode-permission-reviewer/issues/315)).
+- V1: a reviewer that gives more than one structured answer in a step now sends the request to you.
+  A call that was cut off before it held an answer is not counted if another answer follows it.
+- V2: after a rejected decision call, the reviewer is told which fields were missing or invalid, where
+  they can be named. An unknown field is reported without its name.
+- On OpenCode V2's default setup, the reviewer again sees what you asked for before a compaction.
+  Since 3.2.0 it saw only the messages sent after it, which caused needless questions. The plugin
+  keeps a copy of your messages, with recognized credential formats redacted, in OpenCode's own
+  database. The copy is removed when you delete the session while the plugin is running. Sessions
+  compacted before this update are not repaired
+  ([#313](https://github.com/noppu-labs/opencode-permission-reviewer/issues/313)).
+
 ## [3.12.0] - 2026-12-24
 
 ### Added

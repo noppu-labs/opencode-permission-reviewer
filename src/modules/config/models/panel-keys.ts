@@ -49,6 +49,7 @@ export type PanelKey =
   | "escalationReviewerModel"
   | "systemOneEscalation"
   | "systemOneDenialReview"
+  | "protectedConfigEscalation"
   | "confidenceThreshold"
   | "systemOneConfidenceThreshold"
   | "systemOneReasoningThreshold"
@@ -118,6 +119,11 @@ export const PANEL_KEYS = {
     kind: "bool",
     path: ["systemOneDenialReview"],
     loosen: "off-to-on",
+  },
+  protectedConfigEscalation: {
+    kind: "bool",
+    path: ["protectedConfigEscalation"],
+    loosen: "on-to-off",
   },
   confidenceThreshold: threshold("confidenceThreshold"),
   systemOneConfidenceThreshold: threshold("systemOneConfidenceThreshold"),

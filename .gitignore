@@ -41,6 +41,7 @@ coverage/
 
 # test scratch directories
 tests/.tmp-reviewer-isolated/
+benchmarks/fixed-checks/.versions/
 __pycache__/
 .pytest_cache/
 /plan_*.md

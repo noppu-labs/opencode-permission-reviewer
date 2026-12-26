@@ -9,23 +9,19 @@ import type { EvidenceScope } from "../providers/provider.ts";
 import { sourceCommand } from "../providers/source-command.ts";
 import { sshCalls } from "./ssh-call.ts";
 import { type CallStdin, callStdin } from "./ssh-call-stdin.ts";
+import type { SshInvocation } from "./ssh-command-segments.ts";
 import {
-  findSshIndex,
-  parseSsh,
-  type SshInvocation,
-} from "./ssh-command-segments.ts";
+  earlierSegments,
+  pipelineProducer,
+  sshInvocation,
+} from "./ssh-preflight.ts";
 import { sshRecord } from "./ssh-record.ts";
 import {
   type RedirectedFile,
   type RedirectedPath,
   redirectedSection,
 } from "./ssh-redirected-files.ts";
-import {
-  deterministicDenial,
-  earlierSegments,
-  pipelineProducer,
-  stdinEvidence,
-} from "./ssh-stdin-source.ts";
+import { deterministicDenial, stdinEvidence } from "./ssh-stdin-source.ts";
 
 export interface SshAuditSummary {
   destination: string;
@@ -118,12 +114,6 @@ export async function enrichSshEvidence(
       ? {}
       : { preflightDenial: preflightDenials.join(" ") }),
   };
-}
-
-function sshInvocation(tokens: string[]): SshInvocation | undefined {
-  const sshIndex = findSshIndex(tokens);
-  if (sshIndex < 0) return;
-  return parseSsh(tokens, sshIndex);
 }
 
 function remoteCommandDigest(parsed: SshInvocation): string | undefined {

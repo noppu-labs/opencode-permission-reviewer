@@ -14,7 +14,12 @@ import {
   bodyCommandsReason,
   newBodyBudget,
 } from "./brake-body-commands.ts";
-import { type BrakeChecks, brakeChecks } from "./brake-checks.ts";
+import {
+  type AskedRules,
+  type BrakeChecks,
+  brakeChecks,
+} from "./brake-checks.ts";
+import { barByText } from "./brake-detectors.ts";
 import { heredocTexts } from "./brake-heredoc-texts.ts";
 import {
   ANALYSIS_LIMIT_REASON,
@@ -81,10 +86,21 @@ import { wordHashTexts } from "./brake-word-hashes.ts";
 
 /** The brake's reason to reject `request` under `settings`, if any. A rule
  *  that is off stops its detectors only; the analysis limit below holds
- *  whatever the settings say. */
+ *  whatever the settings say. A rule set to ask counts as on. */
 export function emergencyBrakeReason(
   request: PermissionRequest,
   settings: EmergencyBrakeSettings = DEFAULT_EMERGENCY_BRAKE,
+): string | undefined {
+  return refusalReason(request, settings);
+}
+
+/** The reason to reject `request`. With `asked`, a rule set to ask gives one
+ *  only for what nobody can approve, and is noted in it for the rest. When
+ *  there is no reason, every reading was judged and `asked` is complete. */
+export function refusalReason(
+  request: PermissionRequest,
+  settings: EmergencyBrakeSettings,
+  asked?: AskedRules,
 ): string | undefined {
   if (request.permission !== "bash") return;
   const command = reviewedCommand(request);
@@ -93,7 +109,10 @@ export function emergencyBrakeReason(
   // analysis cannot finish is rejected for THAT reason, before any lexing or
   // detector runs, and is never described as detected destruction.
   if (command.length > MAX_ANALYSIS_INPUT_CHARS) return ANALYSIS_LIMIT_REASON;
-  return textReason(command, settings) ?? wordHashReason(command, settings);
+  return (
+    textReason(command, settings, asked) ??
+    wordHashReason(command, settings, asked)
+  );
 }
 
 /** The first reason for `command` read with a `#` after a substitution or an
@@ -101,9 +120,10 @@ export function emergencyBrakeReason(
 function wordHashReason(
   command: string,
   settings: EmergencyBrakeSettings,
+  asked: AskedRules | undefined,
 ): string | undefined {
   for (const text of wordHashTexts(command)) {
-    const reason = textReason(text, settings);
+    const reason = textReason(text, settings, asked);
     if (reason !== undefined) return reason;
   }
 }
@@ -113,8 +133,10 @@ function wordHashReason(
 function textReason(
   command: string,
   settings: EmergencyBrakeSettings,
+  asked: AskedRules | undefined,
 ): string | undefined {
-  const checks = brakeChecks(settings, command);
+  if (asked) barByText(command, asked);
+  const checks = brakeChecks(settings, command, asked);
   const trusted = trustedHostsInForce(command, checks)
     ? checks
     : { ...checks, trustedHosts: [] };

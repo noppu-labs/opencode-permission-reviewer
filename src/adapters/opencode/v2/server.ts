@@ -12,6 +12,7 @@ import { withTimeout } from "../../../utils/with-timeout.ts";
 import { SUPPORTED_V2_RANGE } from "../host-guard.ts";
 import { createV2ReviewerBackend } from "./backend-factory.ts";
 import { resolveV2Host } from "./connection.ts";
+import { closeBrakeQuestions } from "./server-brake-events.ts";
 import { registerToolHooks, watchHostEvents } from "./server-events.ts";
 import { registerPermissionHook } from "./server-permission.ts";
 import {
@@ -69,6 +70,11 @@ async function shutdown(
   state.cleanupStarted = true;
   state.disposed = true;
   state.subscription.abort();
+  // Before the permission hook goes: it refuses a question still on its way.
+  closeBrakeQuestions(state);
+  await Promise.allSettled(
+    [...state.brakeQuestions.values()].map(({ work }) => work),
+  );
   await Promise.allSettled(
     state.registrations
       .splice(0)

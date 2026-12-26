@@ -40,7 +40,7 @@ function context(
       }): (() => void) => {
         if (definition.append === "sidebar.content")
           sidebar.render = definition.render;
-        else slot.render = definition.render;
+        else if (definition.append === "app") slot.render = definition.render;
         return (): void => {};
       },
     },

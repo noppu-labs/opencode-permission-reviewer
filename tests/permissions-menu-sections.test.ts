@@ -51,7 +51,12 @@ describe("the safety modes section", () => {
       ["Settings", "Audit and debug ›", "section:audit"],
       ["Settings", "Providers ›", "section:providers"],
     ]);
-    expect(rows).toHaveLength(11);
+    expect(rows).toHaveLength(12);
+    expect(rows[5]).toEqual([
+      "Reviewer config",
+      "Ask before config changes  on",
+      "protectedConfig",
+    ]);
   });
 
   test("the section lists its rows with hints and returns to the main menu when dismissed", async () => {
@@ -335,7 +340,7 @@ describe("the safety modes section", () => {
     const t = pickRow("enforcementMode", "enforce", {
       ...file(OBSERVE),
       live: ["enforcementMode"],
-      panel: [OBSERVE, OBSERVE, OBSERVE, ENFORCE],
+      panel: [OBSERVE, OBSERVE, OBSERVE, OBSERVE, ENFORCE],
     });
     await t.run();
     expect(t.toasts).toEqual([
@@ -422,6 +427,39 @@ describe("the safety modes section", () => {
     expect(t.writes).toHaveLength(1);
     expect(t.waits).toEqual([500, 500, 500, 500]);
     expect(t.toasts.at(-1)?.variant).toBe("warning");
+  });
+});
+
+describe("the reviewer config row", () => {
+  test("turning Ask before config changes off asks first and ends with the restart toast", async () => {
+    const t = harness({
+      selects: ["protectedConfig", "off", undefined],
+      confirms: [true],
+    });
+    await t.run();
+    expect(t.selectCalls[1]?.title).toBe("Ask before config changes");
+    expect(t.selectCalls[1]?.current).toBe("on");
+    expect(t.confirmCalls).toHaveLength(1);
+    expect(t.confirmCalls[0]?.message).toBe(
+      "Ask before config changes would change from on to off. Requests that could change the reviewer's own config will go to the reviewer model instead of to you. A change there can switch protections off.",
+    );
+    expect(t.panelWrites).toEqual([
+      { kind: "set", key: "protectedConfigEscalation", value: false },
+    ]);
+    expect(t.toasts).toEqual([{ variant: "success", message: RESTART_TOAST }]);
+    expect(t.waits).toEqual([]);
+  });
+
+  test("turning Ask before config changes on does not ask", async () => {
+    const t = harness({
+      ...withDefaults({ protectedConfigEscalation: false }),
+      selects: ["protectedConfig", "on", undefined],
+    });
+    await t.run();
+    expect(t.confirmCalls).toEqual([]);
+    expect(t.panelWrites).toEqual([
+      { kind: "set", key: "protectedConfigEscalation", value: true },
+    ]);
   });
 });
 

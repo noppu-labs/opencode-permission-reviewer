@@ -1,10 +1,13 @@
 // The curl and wget options a trusted transfer may use, and the words that read as credential material. Every option absent here fails the trusted-host check.
 
+export const KEY_NAME =
+  /(?:api[_-]?key|access[_-]?token|private[_-]?key|session[_-]?cookie)/i;
+
 /** Words that name credential material: key files and credential stores,
  *  and the names of keys, tokens and cookies. */
 export const SECRET_EXPORT_TARGETS: readonly RegExp[] = [
   /(?:\.ssh\/(?:id_|authorized_keys)|\.aws\/credentials|\.config\/gh\/hosts\.yml)/i,
-  /(?:api[_-]?key|access[_-]?token|private[_-]?key|session[_-]?cookie)/i,
+  KEY_NAME,
 ];
 
 /** One option: its long names, its short letter, and whether it takes a

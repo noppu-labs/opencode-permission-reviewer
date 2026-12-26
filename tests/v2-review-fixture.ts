@@ -34,6 +34,7 @@ export const returns =
 /** The hooks the reviewer registers in its isolated location. */
 interface ReviewHost {
   tool: {
+    input: { parse(value: unknown): unknown };
     execute(value: unknown, event: { sessionID: string }): Promise<unknown>;
   };
   context(event: {
@@ -43,6 +44,12 @@ interface ReviewHost {
     tools: Record<string, unknown>;
   }): void;
   toolHook(event: { sessionID: string; tool: string }): void;
+  toolAfter(event: {
+    sessionID: string;
+    tool: string;
+    status: "completed" | "error";
+    input: unknown;
+  }): void;
 }
 
 export interface V2ReviewFixture {
@@ -110,10 +117,14 @@ export function v2ReviewFixture(
         return registered();
       },
       hook: (
-        _name: string,
-        hook: ReviewHost["toolHook"],
+        name: string,
+        hook: ReviewHost["toolHook"] | ReviewHost["toolAfter"],
       ): Promise<Registration> => {
-        host.toolHook = hook;
+        if (name === "execute.before")
+          host.toolHook = hook as ReviewHost["toolHook"];
+        else if (name === "execute.after")
+          host.toolAfter = hook as ReviewHost["toolAfter"];
+        else throw new Error(`Unexpected tool hook: ${name}`);
         return registered();
       },
     },

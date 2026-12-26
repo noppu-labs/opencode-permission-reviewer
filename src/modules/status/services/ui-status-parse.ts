@@ -62,6 +62,7 @@ const RESOLUTIONS: Record<ManualResolution, true> = {
   "reasoning-escalated": true,
   "reasoning-unavailable": true,
   "budget-exhausted": true,
+  "brake-question": true,
 };
 
 const isStringList: Check = (value: unknown): boolean =>

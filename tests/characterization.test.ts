@@ -294,7 +294,7 @@ describe("characterization gaps (baseline prereq)", () => {
     expect(audit.application).toBe("reply-accepted");
     expect(audit.reviewID).not.toBe(audit.hostRequestID);
     expect(audit.decisionSchemaVersion).toBe(2);
-    expect(audit.promptVersion).toBe("2.3.1");
+    expect(audit.promptVersion).toBe("2.3.2");
     expect(audit.decisionSource).toBe("llm-reviewer");
     expect(audit.actionHash).toMatch(/^[0-9a-f]{64}$/);
     expect(audit.scopeAlignment).toBe("aligned");
