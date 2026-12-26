@@ -455,6 +455,9 @@ Releases are tagged by `.github/workflows/release.yml`; nobody runs `git tag` by
    and dispatches `release.yml` at the tag. This run publishes nothing.
 3. The dispatched run at the tag is the one that attests the tarball on GitHub, publishes it to npm
    with provenance and creates the GitHub Release. Provenance records `refs/tags/vX.Y.Z`.
+4. After the release, a `chore/sync-main-into-develop` pull request merges `main` back into
+   `develop`, so that the next promotion is up to date with `main`. It brings no file changes. Use
+   the merge-commit method: a squash drops the link to `main`.
 
 If the pre-check fails, no tag exists. Fix the problem on `develop` and promote again with the same
 version.
@@ -517,9 +520,9 @@ What follows for this repository's flow:
 - There is one maintainer, who is the only code owner, and GitHub does not count an author's
   approval of their own pull request. A pull request the maintainer opens therefore merges through
   the organization-admin bypass.
-- A promotion pull request from `develop` to `main` can never be up to date with `main`, because
-  the merge commits of earlier promotions are on `main` and not on `develop`. Every promotion
-  merges through the bypass.
+- Each promotion leaves a merge commit on `main` that `develop` does not have. Until `main` is merged
+  back ([Releasing](#releasing), step 4), a promotion pull request counts as behind `main` and
+  merges only through the bypass.
 - The weekly `chore/openrouter-models` pull request carries an unsigned commit by
   `github-actions[bot]`. Merge it by squash, which creates a commit GitHub signs, or through the
   bypass. The merge-commit method would put the unsigned commit on `develop`, which the signature
