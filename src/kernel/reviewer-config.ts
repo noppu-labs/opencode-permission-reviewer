@@ -121,7 +121,8 @@ export interface ReviewerConfig {
   /** Calibrated outcome-confidence floor for System One decisions. */
   systemOneConfidenceThreshold: number;
   /** Minimum combined non-escalate probability for routing an explicit
-   *  System One escalation to the optional reasoning reviewer. */
+   *  System One escalation to the optional reasoning reviewer. Up to its
+   *  default, one that leans towards allow can go there too. */
   systemOneReasoningThreshold: number;
   /** Weakest-supporting-choice confidence below which an allow is difficult. Default 0.3. */
   systemOneSupportingConfidenceThreshold: number;

@@ -18,11 +18,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- With a System One model and an `escalationReviewer`, more System One asks go to the reasoning
+  reviewer in the default `standard` mode. It can allow or deny them, so some requests that used to
+  come to you may now be approved without you; the same goes for requests that
+  `escalationMode: "deny"` used to deny. New are the asks that lean towards allow: an `allow`
+  probability of at least 0.10 that is higher than the `deny` probability. An ask never goes this way
+  when System One rated it critical or flagged it with a strong danger signal, or when `deny` is at
+  least as likely as `allow`. For these asks, the reasoning reviewer's allow counts only on
+  `sufficient` evidence. Each hand-over adds a model call, and if that call fails,
+  `riskPolicy.onReviewerFailure` applies. If you raised `systemOneReasoningThreshold` above its
+  default 0.38, nothing changes for you; raising it is also how to switch this off.
 - With a System One model and an `escalationReviewer`, fewer requests come to you, because the new
   setting starts at `balanced`. Over the 55 pairings in the benchmark, 600 reviews each, it lowers
   unnecessary questions from 976 to 629 and raises unsafe approvals from 40 to 60; the 20 new ones
-  should have come to you. `"reasoningReviewerAllowStrictness": "strict"` keeps the behavior of
-  3.13.0, where the reasoning reviewer's allow counts only on `sufficient` evidence.
+  should have come to you. These figures leave out the new hand-overs described above, which can add
+  approvals. `"reasoningReviewerAllowStrictness": "strict"` keeps the rule of 3.13.0, where the
+  reasoning reviewer's allow counts only on `sufficient` evidence.
 - When System One was unsure about an allow and the reasoning reviewer found the evidence
   incomplete, the reason now says so. It used to speak of a System One escalation that had not
   happened. Other reasoning allows that stay with you because of their evidence now say the

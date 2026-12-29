@@ -150,7 +150,7 @@ const SETTINGS: ShapeOf<
     confidenceThreshold: "Minimum confidence to act without asking",
     systemOneConfidenceThreshold: "System One outcome-confidence floor",
     systemOneReasoningThreshold:
-      "Combined allow and deny probability that sends a System One escalation to reasoning",
+      "Combined allow and deny probability that sends a System One escalation to reasoning; up to the default, one that leans towards allow can go there too",
     systemOneSupportingConfidenceThreshold:
       "Weakest supporting confidence with which System One can allow",
     systemOneScopeAlignmentThreshold:

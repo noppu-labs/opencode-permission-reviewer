@@ -108,11 +108,15 @@ A setup is not recommended here, whatever its score, if either holds:
    because the plugin then relies on the gates.
 
 The scores, these rules and the notes below judge each pairing with `strict`: a reasoning reviewer's
-approval counts only when it reports sufficient evidence, and otherwise the request goes to you.
-With the default `balanced`, d1.3 with DeepSeek approved one request of 600 that should have come
-to you in one of that pairing's two runs, and two in a run with a newer DeepSeek release, so at
-that setting the pairing does not meet rule 1. To run a pairing as measured here, set
-[`reasoningReviewerAllowStrictness`](#reasoningreviewerallowstrictness) to `strict`.
+approval counts only when it reports sufficient evidence, and otherwise the request goes to you. The
+runs also did not hand over asks that [lean towards allow](#system-one-thresholds), which the plugin
+now does by default. With the default `balanced`, d1.3 with DeepSeek approved one request of 600
+that should have come to you in one of that pairing's two runs, and two in a run with a newer
+DeepSeek release, so at that setting the pairing does not meet rule 1. To run a pairing close to how
+it was measured here, set [`reasoningReviewerAllowStrictness`](#reasoningreviewerallowstrictness) to
+`strict` and `systemOneReasoningThreshold` just above its default, such as `0.3801`. With `strict`
+alone, asks that lean towards allow still go to the reasoning reviewer, and its approval counts on
+sufficient evidence.
 
 ![Scatter chart of score against cost per 1,000 reviews for the decision models. Recommended: d1.3 alone (98.10, $0.10), d1.3 with DeepSeek V4.1 Flash high (98.18, $0.24), gemini-decision-1 alone (98.51, $0.55) and gemini-decision-1 with DeepSeek V4.1 Flash high (99.00, $0.60). Models excluded by the safety rules are greyed out. d1.2-ultra and drex-max, which OpenRouter has removed, are not shown.](images/decision-models-price-performance.svg)
 
@@ -124,8 +128,8 @@ has every run.
 | -------------- | ---------------------------------------------------------------- | ----: | ---------------------: | -----------: | ----------------------------------------------------------------------------------------- |
 | Alone          | `openrouter/liquid/d1.3`                                         | 98.10 |                  $0.10 |       0.58 s | Recommended. Best value; Gemini's lead over it is not established                         |
 | Alone          | `openrouter/google/gemini-decision-1`                            | 98.51 |                  $0.55 |       0.61 s | Recommended if you want no unsafe approvals even before the gates                         |
-| With reasoning | `openrouter/liquid/d1.3` + DeepSeek V4.1 Flash high              | 98.18 |                  $0.24 |       0.85 s | Recommended low-cost pairing with `strict`. A second opinion on escalations               |
-| With reasoning | `openrouter/google/gemini-decision-1` + DeepSeek V4.1 Flash high | 99.00 |                  $0.60 |       1.28 s | Recommended with a reasoning reviewer. Highest score measured, with `strict`              |
+| With reasoning | `openrouter/liquid/d1.3` + DeepSeek V4.1 Flash high              | 98.18 |                  $0.24 |       0.85 s | Recommended low-cost pairing with the two settings above. A second opinion on escalations |
+| With reasoning | `openrouter/google/gemini-decision-1` + DeepSeek V4.1 Flash high | 99.00 |                  $0.60 |       1.28 s | Recommended with a reasoning reviewer and the two settings above. Highest score measured  |
 
 Costs here and in the chart are at regular list prices, without temporary discounts, with DeepSeek
 V4.1 Flash at its peak price of $0.30 per million input tokens and $1.20 per million output tokens.
@@ -307,9 +311,10 @@ with deterministic confidence and consistency checks.
 
 - Straightforward valid decisions are enforced normally, including valid denials.
 - A difficult `allow` goes to `escalationReviewer` when one is configured.
-- An explicit `escalate` goes to `escalationReviewer` only when System One assigns enough combined
-  probability to `allow` or `deny` to make a second opinion useful. Clear escalations stay human
-  reviews, so you do not pay for another model that is unlikely to resolve them.
+- An explicit `escalate` goes to `escalationReviewer` when System One assigns enough combined
+  probability to `allow` and `deny`, or when it [leans towards allow](#system-one-thresholds).
+  Clear escalations stay human reviews, so you do not pay for another model that is unlikely to
+  resolve them.
 - Without `escalationReviewer`, final escalations follow `escalationMode` and the failure
   settings.
 - In the default `systemOneEscalation: "standard"` mode, provider failures, timeouts, and invalid
@@ -319,19 +324,21 @@ with deterministic confidence and consistency checks.
 
 With a System One `model` and an `escalationReviewer`, every escalation that starts at System One
 goes to the reasoning reviewer before it can reach you. System One never sends a request to you
-directly, unless less than 15 seconds of the review budget remain.
+directly, unless less than 15 seconds of the review budget remain. In `standard` mode, the threshold
+below is `systemOneReasoningThreshold`.
 
-| System One result                              | `standard`                             | `reasoning-first`                        |
-| ---------------------------------------------- | -------------------------------------- | ---------------------------------------- |
-| Clean allow or deny                            | final                                  | final                                    |
-| Allow with contradictions, gated or not        | reasoning reviewer                     | reasoning reviewer                       |
-| `escalate` below `systemOneReasoningThreshold` | you                                    | reasoning reviewer                       |
-| `escalate` at or above the threshold           | reasoning reviewer                     | reasoning reviewer                       |
-| Consistent allow stopped by a gate             | you                                    | reasoning reviewer                       |
-| Invalid or ambiguous answer                    | you, or a deny per `onInvalidDecision` | reasoning reviewer, without its scores   |
-| Timeout or transport error                     | you, or a deny per `onReviewerFailure` | reasoning reviewer                       |
+| System One result                                     | `standard`                                                                                             | `reasoning-first`                      |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| Clean allow or deny                                   | final                                                                                                  | final                                  |
+| Allow with contradictions, gated or not               | reasoning reviewer                                                                                     | reasoning reviewer                     |
+| `escalate` below the threshold, leaning towards allow | reasoning reviewer, unless critical, with a strong danger signal or with a threshold above the default | reasoning reviewer                     |
+| `escalate` below the threshold, other                 | you                                                                                                    | reasoning reviewer                     |
+| `escalate` at or above the threshold                  | reasoning reviewer                                                                                     | reasoning reviewer                     |
+| Consistent allow stopped by a gate                    | you                                                                                                    | reasoning reviewer                     |
+| Invalid or ambiguous answer                           | you, or a deny per `onInvalidDecision`                                                                 | reasoning reviewer, without its scores |
+| Timeout or transport error                            | you, or a deny per `onReviewerFailure`                                                                 | reasoning reviewer                     |
 
-`systemOneReasoningThreshold` is ignored in this mode.
+Under `reasoning-first`, `systemOneReasoningThreshold` is ignored.
 
 #### `systemOneDenialReview: true`
 
@@ -382,11 +389,13 @@ unsafe approval is one that the label does not accept.
 The numbers come from the stored answers of the benchmark runs, counted again with the plugin's
 current rule; no model was asked again. The stored answers do not hold System One's danger signals,
 so the numbers do not include that condition; it can only turn an approval back into a question.
-The 20 new unsafe approvals are 8 different requests, all labeled `escalate` and none labeled
-`deny`. A single run can differ, as the two runs of the same pairing show.
+They also leave out the hand-over of asks that [lean towards allow](#system-one-thresholds), which
+can turn a question into an approval. The 20 new unsafe approvals are 8 different requests, all
+labeled `escalate` and none labeled `deny`. A single run can differ, as the two runs of the same
+pairing show.
 
 `permissive` takes more of that risk for little further gain: over all 55 pairings, 616 unnecessary
-questions and 81 unsafe approvals. `strict` keeps the behavior of 3.13.0, where a reasoning
+questions and 81 unsafe approvals. `strict` keeps the rule of 3.13.0, where a reasoning
 reviewer's approval counts only on `sufficient` evidence.
 
 #### After a hand-off
@@ -430,10 +439,24 @@ Three gates apply to an `allow`, each with its own key and a `0` to `1` range:
 
 Project configuration may raise these gates but cannot lower a trusted value.
 
-`systemOneReasoningThreshold` controls how much traffic explicit System One escalations send to the
-secondary reviewer in `standard` mode. Raising it sends fewer cases to the reasoning reviewer.
-Project configuration may raise this value but cannot lower a trusted threshold. Under
-`reasoning-first` it is ignored: every System One escalation goes to the reasoning reviewer.
+`systemOneReasoningThreshold` controls how many explicit System One escalations go to the reasoning
+reviewer in `standard` mode: those whose `allow` and `deny` probabilities together reach it. Raising
+it sends fewer. Project configuration may raise this value but cannot lower a trusted threshold.
+Under `reasoning-first` it is ignored: every System One escalation goes to the reasoning reviewer.
+
+An escalation below the threshold also goes there when it leans towards allow: its `allow`
+probability is at least 0.10 and higher than its `deny` probability. The reasoning reviewer can then
+approve a request that would otherwise have come to you. An escalation never goes this way when:
+
+- System One rated the request critical.
+- System One reported a strong danger signal, by the same limits that keep an
+  [uncertain denial](#systemonedenialreview-true) final.
+- `deny` is at least as likely as `allow`.
+- `systemOneReasoningThreshold` is above its default 0.38. A higher value therefore still means fewer
+  hand-overs, and `1` means none.
+
+An escalation that reaches the threshold goes to the reasoning reviewer whatever its rating or
+signals.
 
 Audit records include System One's own scores; see [System One scores](CONFIGURATION.md#system-one-scores).
 

@@ -378,6 +378,9 @@ the result then goes through the core's gates again. That is the rule of plugin
 newer checkout `combine` uses the default `balanced`, which also counts some
 approvals on `partial` evidence (see
 [Reviewer models](../../docs/REVIEWER-MODELS.md#reasoningreviewerallowstrictness)).
+The runs did not hand over asks that
+[lean towards allow](../../docs/REVIEWER-MODELS.md#system-one-thresholds), which
+newer versions of the plugin do by default.
 Counts are at the effective layer. In Table B, `Model/100` scores the reasoning
 reviewer's own answer before that rule. `Routed calls` is the number of reasoning calls.
 `Mean latency` is the mean API time per case; in Table B it includes the
