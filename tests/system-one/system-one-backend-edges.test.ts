@@ -140,6 +140,22 @@ describe("System One backend edges", () => {
     expect(result.reviewerModel).toBe(REASONING_MODEL);
   });
 
+  test("a reasoning allow on partial evidence after an uncertain allow says System One was unsure", async () => {
+    const { backend, calls } = routedBackend(
+      routingConfig("standard", false, {
+        reasoningReviewerAllowStrictness: "strict",
+      }),
+      JEV_ANSWERS.uncertainAllow,
+      async () => reasoningAllow("partial", "The action appears safe."),
+    );
+    const result = await reviewOnce(backend);
+    expect(calls()).toBe(1);
+    expect(result.kind).toBe("escalate");
+    expect(result.reason).toBe(
+      "System One was unsure about allowing this request, and the reasoning reviewer found the evidence incomplete.",
+    );
+  });
+
   test("a reasoning allow with no outcome at all escalates without one", async () => {
     const result = await reviewOnce(
       reasoningBackend({ kind: "allow", reason: "Looks fine." }),

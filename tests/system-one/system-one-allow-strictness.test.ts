@@ -46,6 +46,8 @@ const OTHER_TRIGGERS = TRIGGERS.filter(
 );
 const CRITICAL_REASON =
   "System One rated this request critical risk; a reasoning approval needs manual review.";
+const UNSURE_REASON =
+  "System One was unsure about allowing this request, and the reasoning reviewer found the evidence incomplete.";
 const INSUFFICIENT_REASON =
   "The reasoning reviewer did not find sufficient evidence to override the System One escalation.";
 
@@ -230,13 +232,19 @@ function reviewed(row: Case): ReviewExecutionResult {
   );
 }
 
+function escalatedReason(row: Case): string {
+  if (row.jevCritical) return CRITICAL_REASON;
+  return row.trigger === UNCERTAIN_ALLOW ? UNSURE_REASON : INSUFFICIENT_REASON;
+}
+
 describe("a reasoning allow on partial evidence", () => {
   test.each(CASES)(
     "$strictness $trigger $evidence $authorization risk=$risk critical=$jevCritical -> $expected",
     (row) => {
       const result = reviewed(row);
       expect(result.kind).toBe(row.expected);
-      if (row.jevCritical) expect(result.reason).toBe(CRITICAL_REASON);
+      if (row.expected === "escalate")
+        expect(result.reason).toBe(escalatedReason(row));
     },
   );
 
@@ -263,7 +271,7 @@ describe("a reasoning allow on partial evidence", () => {
       scoresWithRisk("low"),
     );
     expect(result.kind).toBe("escalate");
-    expect(result.reason).toBe(INSUFFICIENT_REASON);
+    expect(result.reason).toBe(UNSURE_REASON);
     expect(result.reviewerOutcome).toBe("allow");
     expect(result.resolution).toBe("reasoning-escalated");
   });

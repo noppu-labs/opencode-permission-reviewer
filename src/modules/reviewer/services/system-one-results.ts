@@ -112,9 +112,12 @@ const JEV_CRITICAL_REASON =
 const INSUFFICIENT_EVIDENCE_REASON =
   "The reasoning reviewer did not find sufficient evidence to override the System One escalation.";
 
+const UNSURE_ALLOW_REASON =
+  "System One was unsure about allowing this request, and the reasoning reviewer found the evidence incomplete.";
+
 /** Whether a reasoning allow on partial evidence counts: only when System One
- *  asked because its own allow was uncertain, its risk rating is below
- *  critical, and both the strictness and the user authorization allow it. */
+ *  also said allow, but was unsure, and did not rate the request critical, and
+ *  when the strictness and the user authorization permit it. */
 function partialAllowCounts(
   result: ReviewExecutionResult,
   handoff: ReasoningHandoff,
@@ -154,7 +157,9 @@ function reconcileReasoningEscalation(
     kind: "escalate",
     reason: handoff.jevCritical
       ? JEV_CRITICAL_REASON
-      : INSUFFICIENT_EVIDENCE_REASON,
+      : handoff.escalatedFrom.trigger === "jev-uncertain-allow"
+        ? UNSURE_ALLOW_REASON
+        : INSUFFICIENT_EVIDENCE_REASON,
     ...(reviewerOutcome === undefined ? {} : { reviewerOutcome }),
   };
 }
