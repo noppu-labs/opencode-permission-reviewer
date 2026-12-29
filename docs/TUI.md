@@ -200,6 +200,10 @@ Permission reviewer
   A project config or an
   inline option can decide the value, and the menu cannot always tell.
 
+Each settings row has a short hint beside its value. The full text, with the accepted range
+where there is one, stands where you change the value. On a terminal narrower than 90 columns
+the end of a hint can be cut.
+
 The menu edits `~/.config/opencode/permission-reviewer.jsonc` in place. It changes only
 `emergencyBrake`, keeps the rest of the file as it was, and replaces the file atomically. Comments
 stay, except that removing a trusted host rewrites the whole `trustedHosts` array and drops

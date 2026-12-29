@@ -614,8 +614,16 @@ describe("the thresholds section", () => {
       "System One intent scope  0.5",
       "System One incomplete evidence  0.7",
     ]);
-    const scope = t.selectCalls[1]?.options[4] as { description?: string };
-    expect(scope.description).toContain("withinIntentScope");
+    const scope = prompted(
+      "thresholds",
+      "systemOneScopeAlignmentThreshold",
+      undefined,
+      withDefaults(),
+    );
+    await scope.run();
+    expect(scope.promptCalls[0]).toMatchObject({
+      description: expect.stringContaining("withinIntentScope"),
+    });
   });
 
   test("a number that does not parse writes nothing and toasts the bounds", async () => {

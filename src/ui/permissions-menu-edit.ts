@@ -10,9 +10,10 @@ import { confirmationOf } from "../modules/config/services/panel-loosening.ts";
 import { editOf } from "../modules/config/services/panel-settings.ts";
 import { promptValue } from "./permissions-menu-input.ts";
 import { acceptedWarnings } from "./permissions-menu-preview.ts";
-import { onOff } from "./permissions-menu-rows.ts";
+import { onOff, selectLarge } from "./permissions-menu-rows.ts";
 import { type PanelMenuDeps, savePanel } from "./permissions-menu-save.ts";
 import {
+  choiceDescription,
   describeMove,
   holdsValue,
   isStored,
@@ -32,7 +33,11 @@ async function pickEnum(
   return deps.dialog.select<string>({
     title: spec.label,
     current: valueText(stored),
-    options: options.map((option) => ({ title: option, value: option })),
+    options: options.map((option) => ({
+      title: option,
+      value: option,
+      ...choiceDescription(spec, option),
+    })),
   });
 }
 
@@ -45,8 +50,8 @@ async function pickBool(
     title: spec.label,
     ...(typeof stored === "boolean" ? { current: onOff(stored) } : {}),
     options: [
-      { title: "on", value: "on" },
-      { title: "off", value: "off" },
+      { title: "on", value: "on", ...choiceDescription(spec, "on") },
+      { title: "off", value: "off", ...choiceDescription(spec, "off") },
     ],
   });
   return chosen === undefined ? undefined : chosen === "on";
@@ -174,7 +179,7 @@ export async function openSection(
     }
     // biome-ignore lint/performance/noAwaitInLoops: the section reopens only after the previous edit finished, and reads the settings that edit changed
     const running = await deps.panelSettings();
-    const key = await deps.dialog.select<PanelKey>({
+    const key = await selectLarge<PanelKey>(deps.dialog, {
       title: section.title,
       options: section.rows.map((spec) => ({
         title: rowTitle(spec, running, file),

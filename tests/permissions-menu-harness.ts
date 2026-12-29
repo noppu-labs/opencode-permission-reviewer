@@ -88,9 +88,16 @@ export interface Option {
   description?: string;
 }
 
+interface SetCall {
+  options: unknown;
+  /** Called right after a select, before its answer returned. */
+  afterSelect: boolean;
+}
+
 export interface Harness {
   run(): Promise<void>;
   selectCalls: Array<{ title: string; current?: unknown; options: Option[] }>;
+  setCalls: SetCall[];
   confirmCalls: Array<{ title: string; message: string }>;
   promptCalls: unknown[];
   toasts: Array<{ variant: string; message: string }>;
@@ -117,6 +124,9 @@ export function harness(script: Script = {}): Harness {
     current?: unknown;
     options: Option[];
   }> = [];
+  const setCalls: SetCall[] = [];
+  let lastDialog = "other";
+  let selectSettled = true;
   const confirmCalls: Array<{ title: string; message: string }> = [];
   const promptCalls: unknown[] = [];
   const toasts: Array<{ variant: string; message: string }> = [];
@@ -141,15 +151,29 @@ export function harness(script: Script = {}): Harness {
   let reads = 0;
   const deps = {
     dialog: {
-      select: async (call: (typeof selectCalls)[number]) => {
+      select: (call: (typeof selectCalls)[number]) => {
         selectCalls.push(call);
-        return selects.shift();
+        lastDialog = "select";
+        selectSettled = false;
+        queueMicrotask(() => {
+          selectSettled = true;
+        });
+        return Promise.resolve(selects.shift());
+      },
+      set: (options: unknown) => {
+        setCalls.push({
+          options,
+          afterSelect: lastDialog === "select" && !selectSettled,
+        });
+        lastDialog = "set";
       },
       confirm: async (call: (typeof confirmCalls)[number]) => {
+        lastDialog = "other";
         confirmCalls.push(call);
         return confirms.shift();
       },
       prompt: async (call: unknown) => {
+        lastDialog = "other";
         promptCalls.push(call);
         return prompts.shift();
       },
@@ -241,6 +265,7 @@ export function harness(script: Script = {}): Harness {
   return {
     run: () => openPermissionsMenu(deps),
     selectCalls,
+    setCalls,
     confirmCalls,
     promptCalls,
     toasts,

@@ -11,7 +11,12 @@ export type StoredPanel = Exclude<PanelRead, { status: "error" }>;
 export interface RowSpec {
   readonly key: PanelKey;
   readonly label: string;
+  /** The short text in the menu row. */
   readonly hint?: string;
+  /** The full text, shown where the value is changed. */
+  readonly detail?: string;
+  /** For each option, its description in the choice dialog. */
+  readonly choices?: Readonly<Record<string, string>>;
   /** For a key that may be absent: the entry that removes it. */
   readonly unsetLabel?: string;
   /** Asked about before the removal, when it takes more with it than the key. */
@@ -22,6 +27,15 @@ export interface Section {
   readonly id: string;
   readonly title: string;
   readonly rows: readonly RowSpec[];
+}
+
+/** The description of one choice, or nothing when the row has none. */
+export function choiceDescription(
+  spec: RowSpec,
+  option: string,
+): { description: string } | Record<string, never> {
+  const description = spec.choices?.[option];
+  return description === undefined ? {} : { description };
 }
 
 /** A value as the menu shows it. */
