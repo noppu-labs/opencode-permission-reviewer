@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The reviewer can now read scripts, Git state and files sent over ssh in OpenCode's own temp
   folder, and on macOS also in `/tmp/opencode`, where every file used to be blocked.
+- Git queries for the reviewer no longer download missing objects in a partial clone.
 
 ## [3.13.0] - 2026-12-26
 

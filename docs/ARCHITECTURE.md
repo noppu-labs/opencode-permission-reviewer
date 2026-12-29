@@ -219,8 +219,8 @@ The server part reads these from the OpenCode server's environment.
 | `OPENCODE_CONFIG_PROJECT_DISABLE`, else `OPENCODE_DISABLE_PROJECT_CONFIG` | V2: naming the cause when the reviewer's isolation plugin does not load | OpenCode's own switch. Reviews by OpenCode models need it off ([Reviewer sessions and host connection](CONFIGURATION.md#reviewer-sessions-and-host-connection)) |
 
 `git` runs with the server's whole environment plus `GIT_OPTIONAL_LOCKS=0`,
-`GIT_TERMINAL_PROMPT=0` and `GIT_CONFIG_NOSYSTEM=1`, and with fsmonitor and hooks turned off on
-its command line.
+`GIT_TERMINAL_PROMPT=0`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_NO_LAZY_FETCH=1` and
+`GIT_ALLOW_PROTOCOL=""`, and with fsmonitor and hooks turned off on its command line.
 
 ### Files the plugin writes
 

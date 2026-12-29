@@ -23,25 +23,42 @@ import {
   KEY_END,
   QUOTED_SECRET,
 } from "./evidence-redaction-fixtures.ts";
+import { isolateGlobalGitConfig } from "./git-remote-fixtures.ts";
 import { request } from "./helpers.ts";
+
+isolateGlobalGitConfig();
 
 const execFileAsync = promisify(execFile);
 const temporaryDirectories: string[] = [];
+const GIT_IDENTITY = [
+  "-c",
+  "user.name=Reviewer Test",
+  "-c",
+  "user.email=reviewer@example.invalid",
+  "-c",
+  "commit.gpgsign=false",
+];
 
-async function git(directory: string, args: string[]): Promise<void> {
-  await execFileAsync("git", args, { cwd: directory });
+async function git(directory: string, args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync("git", args, {
+    cwd: directory,
+    env: {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+    },
+  });
+  return stdout;
 }
 
 async function repositoryAt(directory: string): Promise<string> {
   temporaryDirectories.push(directory);
   await mkdir(directory, { recursive: true });
   await git(directory, ["init", "-b", "staging"]);
-  await git(directory, ["config", "user.email", "reviewer@example.invalid"]);
-  await git(directory, ["config", "user.name", "Reviewer Test"]);
   await writeFile(join(directory, "target.py"), "before = 1\n");
   await writeFile(join(directory, "unrelated.py"), "before = 1\n");
   await git(directory, ["add", "target.py", "unrelated.py"]);
-  await git(directory, ["commit", "-m", "fixture"]);
+  await git(directory, [...GIT_IDENTITY, "commit", "-m", "fixture"]);
   return directory;
 }
 
@@ -203,6 +220,50 @@ console.log((await enrichGitEvidence(${JSON.stringify(input)}, process.cwd(), 80
       '"affectedTargetNumstat": "1\\t1\\ttarget.py',
     );
   });
+
+  test("keeps Git queries local in a partial clone", async () => {
+    const root = await mkdtemp(
+      join(tmpdir(), "approval-reviewer-git-partial-"),
+    );
+    temporaryDirectories.push(root);
+    const source = join(root, "source");
+    const clone = join(root, "clone");
+    await mkdir(source, { recursive: true });
+    await git(source, ["init", "-b", "main"]);
+    await writeFile(join(source, "old.txt"), "one\n");
+    await git(source, ["add", "old.txt"]);
+    await git(source, [...GIT_IDENTITY, "commit", "-m", "one"]);
+    await git(source, ["mv", "old.txt", "new.txt"]);
+    await writeFile(join(source, "new.txt"), "two\n");
+    await git(source, ["add", "new.txt"]);
+    await git(source, [...GIT_IDENTITY, "commit", "-m", "two"]);
+    await git(source, ["config", "uploadpack.allowFilter", "true"]);
+    await git(root, [
+      "clone",
+      "--no-local",
+      "--filter=blob:none",
+      `file://${source}`,
+      clone,
+    ]);
+    await git(clone, ["reset", "--soft", "HEAD~1"]);
+    const missing = async (): Promise<string[]> =>
+      (await git(clone, ["rev-list", "--objects", "--all", "--missing=print"]))
+        .split("\n")
+        .filter((line) => line.startsWith("?"));
+    const before = await missing();
+    expect(before.length).toBeGreaterThan(0);
+    const result = await enrich(clone, "git restore -- new.txt", 24_000);
+    const snapshot = JSON.parse(
+      result.text.replace(/^GIT_STATE_ANALYSIS\n/, ""),
+    ) as { status?: string; branch?: string; reason?: string };
+    expect(
+      snapshot.branch === "main" ||
+        (snapshot.status === "unavailable" &&
+          typeof snapshot.reason === "string" &&
+          snapshot.reason.length > 0),
+    ).toBe(true);
+    expect(await missing()).toEqual(before);
+  }, 30_000);
 
   test("uses the repository selected by cd or git -C inside the approved roots", async () => {
     const outer = await realpath(

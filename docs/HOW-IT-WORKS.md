@@ -367,7 +367,8 @@ Git operations (`add`, `commit`, `checkout`, `restore`, `rm`, `merge`, `rebase`,
 - a bounded numstat for changes that would be discarded
 
 Snapshots use fixed non-interactive Git queries with locking and hooks disabled, a two-second
-timeout, and bounded output. The repository is never modified.
+timeout, and bounded output. Queries stay local and never contact a remote, so nothing is
+downloaded; in a partial clone, a diff can be unavailable. The repository is never modified.
 
 The targets of `restore` and `checkout` are read with or without `--`. Without `--`, every
 `checkout` operand is reported as a possible target, since it may name a revision, a branch or a
