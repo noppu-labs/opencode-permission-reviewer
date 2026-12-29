@@ -199,10 +199,12 @@ symlinks, must be a regular file, and is read up to 1 MiB. A file that is unread
 or malformed is ignored with a warning; an unusable trusted layer also counts as degraded
 ([Degraded config](CONFIGURATION.md#degraded-config)).
 
-`XDG_CONFIG_HOME` is honored only by `init`, for OpenCode's config files. The reviewer's own
-global file is always under `~/.config/opencode`, and the audit log and the V1 and V2 isolated
-locations are under `~/.local/share/opencode`, whatever `XDG_CONFIG_HOME` or `XDG_DATA_HOME` say.
-Both reviewer parts therefore need a home directory the user owns and can write.
+`XDG_CONFIG_HOME` is read by `init` for OpenCode's config files. `temporary-folders.ts` also reads
+`XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and
+`OPENCODE_CONFIG_DIR` to exclude OpenCode's own folders from the temp evidence roots. The
+reviewer's own global file is always under `~/.config/opencode`, and the audit log and the V1 and V2
+isolated locations are under `~/.local/share/opencode`, whatever those variables say. Both reviewer
+parts therefore need a home directory the user owns and can write.
 
 ### Environment variables
 
@@ -214,13 +216,14 @@ The server part reads these from the OpenCode server's environment.
 | `OPENCODE_PASSWORD`, else `OPENCODE_SERVER_PASSWORD` | Basic authentication (`opencode:<password>`) to that server, and for `doctor --endpoint` | Required in both cases |
 | `OPENCODE_API_KEY`, `TYPESAFE_API_KEY`, `CMD_API_KEY`, `LIQUID_API_KEY`, `BASETEN_API_KEY`, `SUBQ_API_KEY`, `OPENROUTER_API_KEY` | The API key of the selected System One provider ([System One reviewers](REVIEWER-MODELS.md#system-one-reviewers)) | Read only for the provider of the configured model. The Liquid AI key must start with `liquid_` and the OpenRouter key with `sk-or-v1-`, or the request is not sent; the other keys are not shape-checked. |
 | `TYPESAFE_BASE_URL` | Read by the TypeSafe SDK as the endpoint for the `typesafe-ai` provider only, the one provider the plugin gives no fixed URL | Default `https://api.typesafe.ai`. Must be the final address, because redirects are refused. The plugin does not check this value, so whoever sets it decides where that provider's key and request go, over HTTP or HTTPS. |
-| `XDG_CONFIG_HOME` | `init`'s OpenCode config directory | See [Configuration files](#configuration-files) |
+| `XDG_CONFIG_HOME` | `init`'s OpenCode config directory, and with the other XDG variables OpenCode's own folders for temp evidence roots | See [Configuration files](#configuration-files) |
+| `OPENCODE_CONFIG_DIR` | OpenCode's config directory, excluded from temp evidence roots | |
 | `HOME` | Where `~` paths and the V2 isolated location land | |
 | `OPENCODE_CONFIG_PROJECT_DISABLE`, else `OPENCODE_DISABLE_PROJECT_CONFIG` | V2: naming the cause when the reviewer's isolation plugin does not load | OpenCode's own switch. Reviews by OpenCode models need it off ([Reviewer sessions and host connection](CONFIGURATION.md#reviewer-sessions-and-host-connection)) |
 
 `git` runs with the server's whole environment plus `GIT_OPTIONAL_LOCKS=0`,
-`GIT_TERMINAL_PROMPT=0` and `GIT_CONFIG_NOSYSTEM=1`, and with fsmonitor and hooks turned off on
-its command line.
+`GIT_TERMINAL_PROMPT=0`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_NO_LAZY_FETCH=1` and
+`GIT_ALLOW_PROTOCOL=""`, and with fsmonitor and hooks turned off on its command line.
 
 ### Files the plugin writes
 

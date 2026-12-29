@@ -54,12 +54,13 @@ describe("command segments with directory tracking", () => {
     expect(last.directory).toBe("/workspace/sub");
   });
 
-  test("a symlinked temp area never becomes an evidence root", async () => {
+  test("a linked parent is followed, but a link at the temp folder itself is refused", async () => {
     const outside = await fixture();
     await writeFile(join(outside, "sentinel.txt"), "EXTERNAL-SENTINEL\n");
     const tempParent = await fixture();
     const tempPath = join(tempParent, "opencode");
     await mkdir(tempPath);
+    await chmod(tempPath, 0o700);
     const realTempPath = await realpath(tempPath);
     const linkedParent = join(await fixture(), "linked-parent");
     await symlink(tempParent, linkedParent);

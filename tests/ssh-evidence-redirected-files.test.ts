@@ -425,7 +425,9 @@ test("no file is opened, and the paths looked up are limited", async () => {
     const { audit, text } = await enrich(`ssh h bash${paths}`, 1_000_000);
     const listed = audit[0]?.redirectedFiles?.length ?? 0;
     expect(text).toEndWith(`_not_listed count="${3000 - listed}" />`);
-    // Two lookups per listed path, plus the session, worktree and temp roots.
+    // Two lookups for each of the 32 paths looked up, two for the session and
+    // worktree, and up to 6 for each temp folder: its parent and OpenCode's own
+    // folders.
     expect(lookup.mock.calls.length).toBeLessThan(80);
     await enrich("ssh h bash < p.sh");
     expect(open).not.toHaveBeenCalled();

@@ -8,9 +8,8 @@ import type {
 /**
  * Wraps {@link enrichGitEvidence} behind the {@link EvidenceProvider} surface.
  * Git evidence resolves the repository from the planned command's directory,
- * but that directory is only a resolution base: inspection is contained to the
- * session directory plus `worktree` (and /tmp/opencode or OpenCode's own temp
- * folder), so a `cd` or `git -C` pointing elsewhere yields an unavailable
+ * but that directory is only a resolution base: `verifiedInspection()` judges
+ * containment, so a `cd` or `git -C` pointing elsewhere yields an unavailable
  * snapshot instead of inspecting an unrelated repository.
  */
 export class GitEvidenceProvider implements EvidenceProvider {

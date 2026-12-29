@@ -19,8 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The reviewer can now read scripts in OpenCode's own temp folder, and on macOS also in
-  `/tmp/opencode`, where every file used to be blocked.
+- The reviewer can now read scripts and Git state in OpenCode's own temp folder, and see whether a
+  file redirected into ssh exists there. On macOS this also holds for `/tmp/opencode`, where every
+  file used to be blocked.
+- Git queries for the reviewer no longer download missing objects in a partial clone.
 
 ## [3.13.0] - 2026-12-26
 

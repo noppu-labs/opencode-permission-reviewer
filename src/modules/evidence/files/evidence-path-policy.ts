@@ -13,12 +13,12 @@ export const SENSITIVE_PATH =
   /(?:^|\/)(?:\.env(?:\.|$)|\.ssh(?:\/|$)|\.aws(?:\/|$)|\.config\/(?:gh|gcloud)(?:\/|$)|id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?$|credentials(?:\.json)?$|authorized_keys$|known_hosts$|\.npmrc$|\.pypirc$|\.netrc$)/i;
 
 /** The only roots enrichment may read or inspect below: the session's
- *  initial directory, the workspace worktree, and the reviewer temp area.
- *  Directories tracked through a `cd` in the reviewed command are resolution
- *  bases, never roots: a command cannot mint the right to enrich from
- *  somewhere else. Roots are re-validated on every enrichment read, so a
- *  swapped path between two reads re-fails the check instead of widening
- *  scope mid-request. */
+ *  initial directory, the workspace worktree, and the temp folders of
+ *  `temporaryFolders()` that pass `temporaryEvidenceRoot()`. Directories
+ *  tracked through a `cd` in the reviewed command are resolution bases, never
+ *  roots: a command cannot mint the right to enrich from somewhere else.
+ *  Roots are re-validated on every enrichment read, so a swapped path between
+ *  two reads re-fails the check instead of widening scope mid-request. */
 export async function approvedEvidenceRoots(
   rootDirectory: string,
   worktree?: string,

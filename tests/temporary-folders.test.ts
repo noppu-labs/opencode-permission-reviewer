@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import {
   chmod,
   mkdir,
@@ -67,7 +67,9 @@ const openCodeFolders = [
 function withoutXdg(
   overrides: Record<string, string | undefined> = {},
 ): Record<string, string | undefined> {
-  const changes: Record<string, string | undefined> = {};
+  const changes: Record<string, string | undefined> = {
+    OPENCODE_CONFIG_DIR: undefined,
+  };
   for (const { variable } of openCodeFolders) changes[variable] = undefined;
   return { ...changes, ...overrides };
 }
@@ -87,7 +89,11 @@ describe("temporary folders", () => {
     ["missing", undefined],
     ["with a trailing slash", "/tmp/"],
   ] as const)("TMPDIR %s leaves no repeat and no error", (_label, value) => {
-    const restore = patchEnvironment({ TMPDIR: value });
+    const clearTmp = value === "" || value === undefined;
+    const restore = patchEnvironment({
+      TMPDIR: value,
+      ...(clearTmp ? { TMP: undefined, TEMP: undefined } : {}),
+    });
     try {
       const folders = temporaryFolders();
       expect(folders).toEqual(["/tmp/opencode"]);
@@ -119,6 +125,7 @@ describe("temporary evidence roots", () => {
     const linkedParent = join(parent, "linked");
     const folder = join(realParent, "opencode");
     await mkdir(folder, { recursive: true });
+    await chmod(folder, 0o700);
     await symlink(realParent, linkedParent);
     const restore = patchEnvironment(withoutXdg());
     try {
@@ -145,17 +152,39 @@ describe("temporary evidence roots", () => {
     }
   });
 
-  test("a group- or world-writable folder is not a root", async () => {
+  test.each([
+    ["0o777", 0o777],
+    ["0o720", 0o720],
+    ["0o702", 0o702],
+  ] as const)("a folder with mode %s is not a root", async (_label, mode) => {
     const parent = await fixture();
     const home = await fixture();
     const folder = join(parent, "opencode");
     await mkdir(folder);
-    await chmod(folder, 0o777);
+    await chmod(folder, mode);
     const restore = patchEnvironment(withoutXdg());
     try {
       expect(await temporaryEvidenceRoot(folder, home)).toBeUndefined();
     } finally {
       restore();
+    }
+  });
+
+  test("a folder owned by another user is not a root", async () => {
+    const parent = await fixture();
+    const home = await fixture();
+    const folder = join(parent, "opencode");
+    await mkdir(folder);
+    await chmod(folder, 0o700);
+    const uid = process.getuid?.();
+    if (uid === undefined) return;
+    const spy = spyOn(process, "getuid").mockReturnValue(uid + 1);
+    const restore = patchEnvironment(withoutXdg());
+    try {
+      expect(await temporaryEvidenceRoot(folder, home)).toBeUndefined();
+    } finally {
+      restore();
+      spy.mockRestore();
     }
   });
 
@@ -190,6 +219,7 @@ describe("temporary evidence roots", () => {
       const home = await fixture();
       const folder = join(home, entry.fallback, "opencode");
       await mkdir(folder, { recursive: true });
+      await chmod(folder, 0o700);
       const restore = patchEnvironment(withoutXdg());
       try {
         expect(await temporaryEvidenceRoot(folder, home)).toBeUndefined();
@@ -203,7 +233,21 @@ describe("temporary evidence roots", () => {
       const base = await fixture();
       const folder = join(base, "opencode");
       await mkdir(folder, { recursive: true });
+      await chmod(folder, 0o700);
       const restore = patchEnvironment(withoutXdg({ [entry.variable]: base }));
+      try {
+        expect(await temporaryEvidenceRoot(folder, home)).toBeUndefined();
+      } finally {
+        restore();
+      }
+    });
+
+    test(`${entry.name} folder under an empty XDG variable falls back to the default folder and is not a root`, async () => {
+      const home = await fixture();
+      const folder = join(home, entry.fallback, "opencode");
+      await mkdir(folder, { recursive: true });
+      await chmod(folder, 0o700);
+      const restore = patchEnvironment(withoutXdg({ [entry.variable]: "" }));
       try {
         expect(await temporaryEvidenceRoot(folder, home)).toBeUndefined();
       } finally {
@@ -215,6 +259,7 @@ describe("temporary evidence roots", () => {
       const home = await fixture();
       const folder = join(home, entry.fallback, "opencode", "child");
       await mkdir(folder, { recursive: true });
+      await chmod(folder, 0o700);
       const restore = patchEnvironment(withoutXdg());
       try {
         expect(await temporaryEvidenceRoot(folder, home)).toBeUndefined();
@@ -233,9 +278,90 @@ describe("temporary evidence roots", () => {
     await symlink(realBase, linkedBase);
     const folder = join(realBase, "opencode");
     await mkdir(folder);
+    await chmod(folder, 0o700);
     const restore = patchEnvironment(withoutXdg({ XDG_DATA_HOME: linkedBase }));
     try {
       expect(await temporaryEvidenceRoot(folder, home)).toBeUndefined();
+    } finally {
+      restore();
+    }
+  });
+
+  test("the OPENCODE_CONFIG_DIR folder is not a root", async () => {
+    const home = await fixture();
+    const configFolder = join(await fixture(), "custom-config");
+    await mkdir(configFolder);
+    await chmod(configFolder, 0o700);
+    const defaultConfig = join(home, ".config", "opencode");
+    await mkdir(defaultConfig, { recursive: true });
+    await chmod(defaultConfig, 0o700);
+    const restore = patchEnvironment(
+      withoutXdg({ OPENCODE_CONFIG_DIR: configFolder }),
+    );
+    try {
+      expect(await temporaryEvidenceRoot(configFolder, home)).toBeUndefined();
+      expect(await temporaryEvidenceRoot(defaultConfig, home)).toBeUndefined();
+    } finally {
+      restore();
+    }
+  });
+
+  for (const [label, value] of [
+    ["an empty", ""],
+    ["a missing", undefined],
+  ] as const) {
+    test(`${label} OPENCODE_CONFIG_DIR adds no own folder`, async () => {
+      const parent = await fixture();
+      const home = await fixture();
+      const folder = join(parent, "opencode");
+      await mkdir(folder);
+      await chmod(folder, 0o700);
+      const restore = patchEnvironment(
+        withoutXdg({ OPENCODE_CONFIG_DIR: value }),
+      );
+      try {
+        expect(await temporaryEvidenceRoot(folder, home)).toBe(
+          await realpath(folder),
+        );
+      } finally {
+        restore();
+      }
+    });
+  }
+
+  test("a temp folder that contains an OpenCode folder is not a root", async () => {
+    const parent = await fixture();
+    const home = await fixture();
+    const temp = join(parent, "opencode");
+    await mkdir(temp);
+    await chmod(temp, 0o700);
+    const dataBase = join(temp, "data");
+    const dataFolder = join(dataBase, "opencode");
+    await mkdir(dataFolder, { recursive: true });
+    await chmod(dataFolder, 0o700);
+    const restore = patchEnvironment(withoutXdg({ XDG_DATA_HOME: dataBase }));
+    try {
+      expect(await temporaryEvidenceRoot(temp, home)).toBeUndefined();
+    } finally {
+      restore();
+    }
+  });
+
+  test("an unrelated OpenCode folder elsewhere keeps the root", async () => {
+    const parent = await fixture();
+    const home = await fixture();
+    const temp = join(parent, "opencode");
+    await mkdir(temp);
+    await chmod(temp, 0o700);
+    const dataBase = await fixture();
+    const dataFolder = join(dataBase, "opencode");
+    await mkdir(dataFolder);
+    await chmod(dataFolder, 0o700);
+    const restore = patchEnvironment(withoutXdg({ XDG_DATA_HOME: dataBase }));
+    try {
+      expect(await temporaryEvidenceRoot(temp, home)).toBe(
+        await realpath(temp),
+      );
     } finally {
       restore();
     }
@@ -247,7 +373,9 @@ describe("approved evidence roots with temp folders", () => {
     const first = join(await fixture(), "opencode");
     const second = join(await fixture(), "opencode");
     await mkdir(first);
+    await chmod(first, 0o700);
     await mkdir(second);
+    await chmod(second, 0o700);
     const restore = patchEnvironment(withoutXdg());
     try {
       const roots = await approvedEvidenceRoots("/somewhere", undefined, [
@@ -267,6 +395,7 @@ describe("approved evidence roots with temp folders", () => {
     const linkedParent = join(parent, "linked");
     const folder = join(realParent, "opencode");
     await mkdir(folder, { recursive: true });
+    await chmod(folder, 0o700);
     await symlink(realParent, linkedParent);
     const expected = await realpath(folder);
     const restore = patchEnvironment(withoutXdg());
