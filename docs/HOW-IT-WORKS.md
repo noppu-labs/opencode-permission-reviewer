@@ -408,8 +408,9 @@ cannot be resolved with the safe inspection commands make the snapshot unavailab
 
 Only regular text files inside the working directory, the worktree, `/tmp/opencode` or OpenCode's
 own temp folder (`<os.tmpdir()>/opencode`) can be included. A temp folder counts only when it is a
-real folder, belongs to you and cannot be written by others. A `cd` inside the reviewed command can
-move the resolution base for relative paths, but it never creates new approved roots:
+real folder, belongs to you and cannot be written by others. It also must not be one of OpenCode's
+own data, cache, config or state folders, lie inside one or contain one. A `cd` inside the reviewed
+command can move the resolution base for relative paths, but it never creates new approved roots:
 `cd /outside && python x.py` resolves in `/outside` and stays blocked.
 The directory follows `cd` and `pushd` through conditions, loops, braces and pipelines. When the
 command text cannot tell which directory a later command runs in (a function, `eval` or `source`,
