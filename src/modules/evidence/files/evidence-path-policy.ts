@@ -1,8 +1,12 @@
 // Where enrichment may read: the approved evidence roots, and the sensitive paths blocked inside
 // them.
 
-import { lstat, realpath } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { resolve, sep } from "node:path";
+import {
+  temporaryEvidenceRoot,
+  temporaryFolders,
+} from "./temporary-folders.ts";
 
 export const SENSITIVE_PATH =
   /(?:^|\/)(?:\.env(?:\.|$)|\.ssh(?:\/|$)|\.aws(?:\/|$)|\.config\/(?:gh|gcloud)(?:\/|$)|id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?$|credentials(?:\.json)?$|authorized_keys$|known_hosts$|\.npmrc$|\.pypirc$|\.netrc$)/i;
@@ -22,43 +26,21 @@ export function isWithinRoot(path: string, root: string): boolean {
 export async function approvedEvidenceRoots(
   rootDirectory: string,
   worktree?: string,
-  temporaryPath: string = "/tmp/opencode", // NOSONAR(S5443) only a path string for the approved-root check: it is lstat-ed and must be an owned, non-writable directory; nothing is created or written there
+  temporaryPaths: readonly string[] = temporaryFolders(),
 ): Promise<string[]> {
-  const [directoryRoot, worktreeRoot, temporaryRoot] = await Promise.all([
+  const [directoryRoot, worktreeRoot, temporaryRoots] = await Promise.all([
     realpath(rootDirectory).catch(() => resolve(rootDirectory)),
     worktree === undefined
       ? undefined
       : realpath(worktree).catch(() => resolve(worktree)),
-    temporaryEvidenceRoot(temporaryPath),
+    Promise.all(temporaryPaths.map((path) => temporaryEvidenceRoot(path))),
   ]);
-  return [
+  const roots = [
     directoryRoot,
     ...(worktreeRoot === undefined ? [] : [worktreeRoot]),
-    ...(temporaryRoot === undefined ? [] : [temporaryRoot]),
+    ...temporaryRoots.filter((root): root is string => root !== undefined),
   ];
-}
-
-/** The temp area qualifies as an evidence root only when it is exactly the
- *  directory it claims to be: a real directory (a symlink would quietly make
- *  whatever it points to readable), owned by the current user, and not
- *  group- or world-writable (anyone could otherwise plant or replace the
- *  files enrichment reads). Anything else, including absence, drops the
- *  root: enrichment simply cannot use it, which fails closed. */
-async function temporaryEvidenceRoot(
-  path: string,
-): Promise<string | undefined> {
-  try {
-    const info = await lstat(path);
-    if (info.isSymbolicLink() || !info.isDirectory()) return undefined;
-    if (typeof process.getuid === "function") {
-      const uid = process.getuid();
-      if (typeof info.uid === "number" && info.uid !== uid) return undefined;
-    }
-    if (info.mode & 0o022) return undefined;
-    return path;
-  } catch {
-    return undefined;
-  }
+  return [...new Set(roots)];
 }
 
 /** Why a resolved path may not be read: outside every root, or sensitive. */

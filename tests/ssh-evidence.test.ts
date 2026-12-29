@@ -4,6 +4,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  realpath,
   rm,
   symlink,
   writeFile,
@@ -11,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shellCommandSegmentsWithDirectory } from "../src/modules/analysis/walk/working-directory-segments.ts";
+import { includeEvidenceFile } from "../src/modules/evidence/files/evidence-file-reader.ts";
 import { approvedEvidenceRoots } from "../src/modules/evidence/files/evidence-path-policy.ts";
 import { enrichLocalScriptEvidence } from "../src/modules/evidence/local-script/local-script-evidence.ts";
 import { enrichSshEvidence } from "../src/modules/evidence/ssh/ssh-evidence.ts";
@@ -58,41 +60,60 @@ describe("command segments with directory tracking", () => {
     const tempParent = await fixture();
     const tempPath = join(tempParent, "opencode");
     await mkdir(tempPath);
-    await symlink(tempPath, join(tempParent, "link-to-temp"));
-    // A clean temp directory qualifies...
+    const realTempPath = await realpath(tempPath);
+    const linkedParent = join(await fixture(), "linked-parent");
+    await symlink(tempParent, linkedParent);
+    const linkedTempPath = join(linkedParent, "opencode");
+    // A clean temp directory below a linked parent qualifies by its real path.
     expect(
-      await approvedEvidenceRoots("/somewhere", undefined, tempPath),
-    ).toContain(tempPath);
-    // ...but a symlink standing in for it does not, and neither does a
-    // foreign-writable or non-directory path: the root is dropped, so the
-    // external directory it points at stays unreadable.
+      await approvedEvidenceRoots("/somewhere", undefined, [linkedTempPath]),
+    ).toContain(realTempPath);
+    // A file in that folder is included through the linked path.
+    await writeFile(join(tempPath, "script.sh"), "echo ok\n");
+    const project = await fixture();
+    const previousTemp = process.env.TMPDIR;
+    process.env.TMPDIR = linkedParent;
+    try {
+      const evidence = await includeEvidenceFile(
+        "script.sh",
+        linkedTempPath,
+        project,
+        project,
+        100,
+      );
+      expect(evidence.status).toBe("included");
+    } finally {
+      if (previousTemp === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = previousTemp;
+    }
+    // A symlink standing in for the folder itself does not qualify, and neither
+    // does a foreign-writable or non-directory path: the root is dropped, so
+    // the external directory it points at stays unreadable.
     await symlink(outside, join(tempParent, "opencode-symlink"));
-    const roots = await approvedEvidenceRoots(
-      "/somewhere",
-      undefined,
-      join(tempParent, "opencode-symlink"),
-    );
+    const symlinkPath = join(tempParent, "opencode-symlink");
+    const roots = await approvedEvidenceRoots("/somewhere", undefined, [
+      symlinkPath,
+    ]);
     expect(roots).not.toContain(outside);
-    expect(roots).not.toContain(join(tempParent, "opencode-symlink"));
-    await chmod(tempPath, 0o777);
-    const writable = await approvedEvidenceRoots(
-      "/somewhere",
-      undefined,
-      tempPath,
+    expect(roots).not.toContain(symlinkPath);
+    expect(roots).not.toContain(
+      join(await realpath(tempParent), "opencode-symlink"),
     );
-    expect(writable).not.toContain(tempPath);
+    await chmod(tempPath, 0o777);
+    const writable = await approvedEvidenceRoots("/somewhere", undefined, [
+      tempPath,
+    ]);
+    expect(writable).not.toContain(realTempPath);
     const notADir = join(tempParent, "plain-file");
     await writeFile(notADir, "x");
+    const notADirReal = join(await realpath(tempParent), "plain-file");
     expect(
-      await approvedEvidenceRoots("/somewhere", undefined, notADir),
-    ).not.toContain(notADir);
+      await approvedEvidenceRoots("/somewhere", undefined, [notADir]),
+    ).not.toContain(notADirReal);
+    const absent = join(tempParent, "absent");
     expect(
-      await approvedEvidenceRoots(
-        "/somewhere",
-        undefined,
-        join(tempParent, "absent"),
-      ),
-    ).not.toContain(join(tempParent, "absent"));
+      await approvedEvidenceRoots("/somewhere", undefined, [absent]),
+    ).not.toContain(join(await realpath(tempParent), "absent"));
   });
 
   test("a subshell cd never changes the outer working directory", () => {
