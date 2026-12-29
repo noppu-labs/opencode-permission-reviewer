@@ -6,12 +6,8 @@ import type { ReviewerConfig } from "../../../../kernel/reviewer-config.ts";
 import { redactSecrets } from "../../../../utils/redact.ts";
 import type { MessageWithParts } from "../../models/message.ts";
 import type { ReviewEnvelope } from "../../models/review-envelope.ts";
-import {
-  evidenceBudget,
-  evidenceSections,
-  transcriptChars,
-} from "../evidence-layout.ts";
-import { renderAskDecisions } from "../evidence-sections.ts";
+import { transcriptChars } from "../evidence-layout.ts";
+import { evidenceText } from "../evidence-text.ts";
 import { distinctIntentSummaries, literalUserText } from "../intent-history.ts";
 import {
   messageSummary,
@@ -19,11 +15,7 @@ import {
   transcriptParts,
 } from "../message-summary.ts";
 import { pendingPermissionSection } from "../pending-permission.ts";
-import {
-  keepMostRecentBlocks,
-  truncate,
-  truncateKeepEnd,
-} from "../prompt-budget.ts";
+import { keepMostRecentBlocks, truncateKeepEnd } from "../prompt-budget.ts";
 
 export function buildTranscript(
   messages: MessageWithParts[],
@@ -115,13 +107,7 @@ export function buildEvidenceResult(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
 ): { text: string; actionEvidenceComplete: boolean; pendingAction: string } {
-  const request: PermissionRequest = envelope.request;
-  const askDecisions = renderAskDecisions(envelope.askDecisions);
-  const pending = pendingPermissionSection(request, config);
-  const text = truncate(
-    evidenceSections(envelope, config, pending.text, askDecisions).join("\n\n"),
-    evidenceBudget(envelope, config, pending.growth),
-  );
+  const { text, pending } = evidenceText(envelope, config);
   return {
     text,
     pendingAction: redactSecrets(pending.text),

@@ -55,16 +55,17 @@ export function evidenceSections(
   ];
 }
 
+/** What stays of a transcript next to a long command. */
+export const transcriptFloor = (config: ReviewerConfig): number =>
+  Math.min(4_000, config.maxContextChars);
+
 /** The transcript budget left after the pending section grew by `growth`,
  *  which a normal reviewer sees twice, with a floor of 4,000 characters. */
 export function transcriptChars(
   config: ReviewerConfig,
   growth: number,
 ): number {
-  return Math.max(
-    Math.min(4_000, config.maxContextChars),
-    config.maxContextChars - 2 * growth,
-  );
+  return Math.max(transcriptFloor(config), config.maxContextChars - 2 * growth);
 }
 
 export function evidenceBudget(

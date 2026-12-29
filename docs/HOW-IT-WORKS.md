@@ -210,7 +210,8 @@ transcript. The prompt then says to judge only that action. System One gets the 
 
 A command of up to `maxCommandChars` characters (16,000 by default) is shown in full, if the whole
 request fits as well. A longer one is cut in the middle, and an allow for it never counts. A long
-command takes its room from the transcript; see [Long commands and small context
+command takes its room from the oldest messages of the transcript. Your recent answers and the newest
+messages stay, or the command is cut and an allow does not count; see [Long commands and small context
 windows](CONFIGURATION.md#long-commands-and-small-context-windows).
 
 System One receives trusted policy and untrusted evidence as typed System One state plus fixed questions.

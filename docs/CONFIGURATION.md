@@ -201,9 +201,14 @@ whose description or parts are too long for the usual space can now be shown in 
 When a request is too long for the usual space, the parts of a shell command that only repeat its
 text become one line with their number. If the section still grows, it takes the room from the
 transcript, oldest messages first, and at least 4,000 characters of it stay. An answer you gave in an
-old message can go with them; your recent answers in agent dialogs have their own section. With the
-default settings the largest possible prompt does not grow; raising `maxCommandChars` can make it
-larger.
+old message can go with them; your recent answers in agent dialogs have their own section. No other
+section is cut for a long command. When there is so much other evidence that this is not enough, the
+command is cut after all, and an allow does not count.
+
+A long command makes the largest possible prompt longer only when other evidence has already pushed the
+transcript down to 4,000 characters, and by at most what the transcript gave up. With the default
+settings that is up to about 12,000 characters of evidence, and a normal model gets them a second time
+with the pending action. Raising `maxCommandChars` can add more.
 
 The full form is used only where secret redaction leaves the command's shape unchanged. The middle of
 a long command, which used to be left out, now goes to the model provider like the rest, under the
@@ -220,8 +225,9 @@ if you set it. About 3.6 characters are one token, 3.2 in the worst case we meas
   text and the pending action a second time.
 - **Example for 16,000 tokens with a System One model:** `maxContextChars` 12000, `maxPartChars`
   3000, `maxEnrichmentChars` 6000 and `maxIntentChars` 3000 allow 27,000 characters of evidence.
-  With the fixed text that is about 46,000 characters, or 14,400 tokens. An allow for a command
-  over 6,000 characters then never counts.
+  With the fixed text that is about 46,000 characters, or 14,400 tokens. A long command next to a
+  lot of other evidence can add about 4,700 characters, for 15,800 tokens in all. An allow for a
+  command over 6,000 characters then never counts.
 - **Lowering only `maxContextChars`:** the transcript then has little room to give, so a long command
   adds to these sums. Lower `maxPartChars` as well, which also limits the pending command.
 

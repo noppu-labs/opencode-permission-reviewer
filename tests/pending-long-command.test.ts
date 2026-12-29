@@ -83,6 +83,7 @@ describe("a pending command that fits the new limits", () => {
       actionEvidenceComplete: true,
       elidedOrTruncated: false,
       redactionHidesAction: false,
+      wide: false,
       growth: 0,
     });
   });
