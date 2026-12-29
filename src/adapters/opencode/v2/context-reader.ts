@@ -5,7 +5,7 @@ import { selectIntentMessages } from "../../../modules/context/services/prompt/c
 import { withTimeout } from "../../../utils/with-timeout.ts";
 import { contextMessages, userMessage } from "./context-messages.ts";
 import type { ContextMessage, V2HostApi } from "./host-api.ts";
-import type { LoggedMessage } from "./user-message-entries.ts";
+import { isUsersOwn, type LoggedMessage } from "./user-message-entries.ts";
 import type { LogReading, UserMessageLog } from "./user-message-log.ts";
 
 type Context = V2HostApi;
@@ -28,7 +28,8 @@ function standingUsers(
     .slice(0, Math.max(end, 0))
     .filter(
       (message): message is LoggedMessage =>
-        !("type" in message) || message.type === "user",
+        !("type" in message) ||
+        (message.type === "user" && isUsersOwn(message.metadata)),
     );
 }
 
