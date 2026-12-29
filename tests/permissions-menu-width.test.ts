@@ -17,8 +17,9 @@ import {
   withDefaults,
 } from "./permissions-menu-harness.ts";
 
-const ROW_WIDTH = 80;
-const CHOICE_WIDTH = 52;
+// OpenCode 2.0.22 and 2.2.5 leave 77 cells in a row and 49 in a choice dialog.
+const ROW_WIDTH = 77;
+const CHOICE_WIDTH = 49;
 const TEXT_VALUE_LENGTH = 25;
 const THRESHOLD_VALUE_LENGTH = 4;
 const UNSET = "not set";

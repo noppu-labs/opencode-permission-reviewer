@@ -34,7 +34,7 @@ export const SECTIONS = [
       {
         key: "model",
         label: "Reviewer model",
-        hint: "provider/model that reviews requests",
+        hint: "provider/model to review requests",
         detail: "provider/model that reviews each permission request",
       },
       {
@@ -77,7 +77,7 @@ export const SECTIONS = [
         hint: "when its allow counts",
         choices: {
           strict: "only with complete evidence",
-          balanced: "gaps OK if System One agrees and you asked",
+          balanced: "gaps OK if System One agrees, you asked",
           permissive: "evidence gaps OK if System One agrees",
         },
       },
