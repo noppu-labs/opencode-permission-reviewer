@@ -49,10 +49,10 @@ const DIALOGS_SHOWN = 6;
 export const ASK_DECISIONS_CHARS = 3_000;
 const SHORT_QUESTION_CHARS = 160;
 
-function quoted(text: string): string {
-  // The finished evidence is redacted once more, and a value ending at an
-  // escaped quote would take its backslash along.
-  return JSON.stringify(text.replaceAll('"', "'"));
+/** Raw text between delimiters, so quotes and backslashes stay as the user saw them. The space before `⟧`
+ *  ends any value the second redaction of the finished evidence finds. */
+function delimited(text: string): string {
+  return `⟦ ${text.replaceAll("⟦", "[").replaceAll("⟧", "]")} ⟧`;
 }
 
 function decisionLine(decision: AskDecision, max: number): string {
@@ -60,49 +60,59 @@ function decisionLine(decision: AskDecision, max: number): string {
   const label =
     decision.label === undefined
       ? ""
-      : `Agent label: ${quoted(decision.label)} `;
+      : `Agent label: ${delimited(decision.label)} `;
   const question = elideRedacted(decision.question, max);
-  const answer = decision.noAnswer ? decision.answer : quoted(decision.answer);
-  return `[${time}] ${label}Q: ${quoted(question)} A: ${answer}`;
+  const answer = decision.noAnswer
+    ? decision.answer
+    : delimited(decision.answer);
+  return `[${time}] ${label}Q: ${delimited(question)} A: ${answer}`;
 }
 
-/** Compact one-line-per-question ask decisions, or `undefined` when empty. */
 export function renderAskDecisions(
   decisions: AskDecision[] | undefined,
 ): string | undefined {
   if (decisions === undefined || decisions.length === 0) return;
   const dialogs = askDialogs(decisions);
-  const newest = dialogs.at(-1)?.length ?? 1;
-  const render = (older: number, max: number, skipped: number): string =>
-    [
-      ...(older > 0 ? [`<omitted older dialogs="${older}" />`] : []),
-      ...(skipped > 0
-        ? [`<omitted answers="${skipped}" from="the dialog below" />`]
-        : []),
-      ...dialogs
-        .slice(older)
-        .flat()
-        .slice(skipped)
-        .map((decision) => decisionLine(decision, max)),
-    ].join("\n");
-  // One line always fits: quoted label, question and answer stay under 2,600.
   let older = Math.max(0, dialogs.length - DIALOGS_SHOWN);
   let max = QUESTION_MAX_CHARS;
-  let skipped = 0;
-  let text = render(older, max, skipped);
-  while (text.length > ASK_DECISIONS_CHARS) {
-    if (older < dialogs.length - 1) {
-      older++;
-    } else if (max > SHORT_QUESTION_CHARS) {
-      max = Math.max(SHORT_QUESTION_CHARS, max - 20);
-    } else if (skipped < newest - 1) {
-      skipped++;
-    } else {
-      break;
-    }
-    text = render(older, max, skipped);
+  const linesFor = (): string[] =>
+    dialogs
+      .slice(older)
+      .flat()
+      .map((decision) => decisionLine(decision, max));
+  const join = (lines: string[], skipped = 0, marker = ""): string =>
+    [
+      ...(older > 0 ? [`<omitted older dialogs="${older}" />`] : []),
+      ...(skipped > 0 ? [marker] : []),
+      ...lines.slice(skipped),
+    ].join("\n");
+  let lines = linesFor();
+  let text = join(lines);
+  while (text.length > ASK_DECISIONS_CHARS && older < dialogs.length - 1) {
+    older++;
+    lines = linesFor();
+    text = join(lines);
   }
-  return text;
+  while (text.length > ASK_DECISIONS_CHARS && max > SHORT_QUESTION_CHARS) {
+    max = Math.max(SHORT_QUESTION_CHARS, max - 20);
+    lines = linesFor();
+    text = join(lines);
+  }
+  if (text.length <= ASK_DECISIONS_CHARS) return text;
+  const prefix =
+    older > 0 ? `<omitted older dialogs="${older}" />\n`.length : 0;
+  let rest = lines.join("\n").length;
+  let total = prefix + rest;
+  let skipped = 0;
+  let marker = "";
+  // The last line always fits: a line is at most 1,416 characters long.
+  while (total > ASK_DECISIONS_CHARS && skipped < lines.length - 1) {
+    rest -= (lines[skipped]?.length ?? 0) + 1;
+    skipped++;
+    marker = `<omitted answers="${skipped}" from="the dialog below" />`;
+    total = prefix + marker.length + 1 + rest;
+  }
+  return join(lines, skipped, marker);
 }
 
 // --- policy summary section -------------------------------------------------

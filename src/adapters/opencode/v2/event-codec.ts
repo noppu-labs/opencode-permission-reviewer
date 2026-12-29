@@ -59,8 +59,8 @@ export class V2AskDecisions implements AskDecisionSource {
     }
   }
 
-  recentFor(sessionIDs: string[]): AskDecision[] {
-    return this.registry.recentFor(sessionIDs);
+  recentFor(sessionIDs: string[], limit?: number): AskDecision[] {
+    return this.registry.recentFor(sessionIDs, limit);
   }
 
   private expirePending(now: number): void {

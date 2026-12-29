@@ -16,6 +16,7 @@ import {
   renderAskDecisions,
 } from "../src/modules/context/services/evidence-sections.ts";
 import { buildEvidence } from "../src/modules/context/services/prompt/context.ts";
+import { askDecisionsField } from "../src/modules/review/services/audit-record/review-audit-facts.ts";
 import { SK_CREDENTIAL_LONG } from "./fixtures/synthetic-secrets.ts";
 import { runtime as buildRuntime, defined, request } from "./helpers.ts";
 
@@ -265,11 +266,21 @@ describe("AskDecisionRegistry", () => {
     ]);
   });
 
-  test("recentFor tolerates empty scopes", () => {
+  test("recentFor tolerates empty scopes and limits dialogs", () => {
     const registry = new AskDecisionRegistry();
-    registry.observe(asked("que_1", "ses_main", ["Deploy?"]));
-    registry.observe(replied("que_1", [["Yes"]]));
+    registry.observe(asked("que_1", "ses_main", ["First?", "Second?"]));
+    registry.observe(replied("que_1", [["A"], ["B"]]));
+    registry.observe(asked("que_2", "ses_main", ["Third?", "Fourth?"]));
+    registry.observe(replied("que_2", [["C"], ["D"]]));
     expect(registry.recentFor([])).toEqual([]);
+    expect(registry.recentFor(["ses_main"], 0)).toEqual([]);
+    expect(registry.recentFor(["ses_main"], -1)).toEqual([]);
+    expect(
+      registry.recentFor(["ses_main"], 1).map((item) => item.question),
+    ).toEqual(["Third?", "Fourth?"]);
+    expect(
+      registry.recentFor(["ses_main"]).map((item) => item.question),
+    ).toEqual(["First?", "Second?", "Third?", "Fourth?"]);
   });
 
   test("pending capacity is bounded; overflowed asks are forgotten", () => {
@@ -330,8 +341,10 @@ describe("renderAskDecisions", () => {
     ];
     const text = defined(renderAskDecisions(decisions), "rendered decisions");
     expect(text.split("\n")).toHaveLength(2);
-    expect(text).toContain('[2026-09-01T12:01:03Z] Q: "Run tests?" A: "Yes"');
-    expect(text).toContain('[2026-09-01T12:02:41Z] Q: "Push?" A: "No"');
+    expect(text).toContain(
+      "[2026-09-01T12:01:03Z] Q: ⟦ Run tests? ⟧ A: ⟦ Yes ⟧",
+    );
+    expect(text).toContain("[2026-09-01T12:02:41Z] Q: ⟦ Push? ⟧ A: ⟦ No ⟧");
   });
 
   test("keeps answers given on different days apart", () => {
@@ -351,8 +364,8 @@ describe("renderAskDecisions", () => {
       "rendered decisions",
     );
     expect(text.split("\n")).toEqual([
-      '[2026-09-01T09:00:00Z] Q: "Deploy?" A: "No"',
-      '[2026-09-02T09:00:00Z] Q: "Deploy?" A: "Yes"',
+      "[2026-09-01T09:00:00Z] Q: ⟦ Deploy? ⟧ A: ⟦ No ⟧",
+      "[2026-09-02T09:00:00Z] Q: ⟦ Deploy? ⟧ A: ⟦ Yes ⟧",
     ]);
   });
 
@@ -372,6 +385,46 @@ describe("renderAskDecisions", () => {
     expect(text.split("\n")[0]).toMatch(/^<omitted older dialogs="\d+" \/>$/);
     expect(text).not.toContain("q0 ");
     expect(text).toContain("q39");
+  });
+});
+
+describe("askDecisionsField", () => {
+  function dialog(dialogID: string, count: number, start = 0): AskDecision[] {
+    return Array.from({ length: count }, (_, index) => ({
+      at: start + index,
+      dialogID,
+      question: `${dialogID}-${start + index}?`,
+      answer: "Yes",
+    }));
+  }
+
+  test("two dialogs of 32 keep only the newest 32", () => {
+    const entries = askDecisionsField([
+      ...dialog("old", 32),
+      ...dialog("new", 32, 100),
+    ]).askDecisions;
+    expect(entries).toHaveLength(32);
+    expect(entries?.every((entry) => entry.question.startsWith("new-"))).toBe(
+      true,
+    );
+  });
+
+  test("five dialogs of 8 keep all 40 entries", () => {
+    const entries = askDecisionsField(
+      Array.from({ length: 5 }, (_, index) =>
+        dialog(`d${index}`, 8, index * 10),
+      ).flat(),
+    ).askDecisions;
+    expect(entries).toHaveLength(40);
+    expect(entries?.[0]?.question).toBe("d0-0?");
+    expect(entries?.at(-1)?.question).toBe("d4-47?");
+  });
+
+  test("one dialog of 41 keeps its last 40 entries", () => {
+    const entries = askDecisionsField(dialog("d", 41)).askDecisions;
+    expect(entries).toHaveLength(40);
+    expect(entries?.[0]?.question).toBe("d-1?");
+    expect(entries?.at(-1)?.question).toBe("d-40?");
   });
 });
 

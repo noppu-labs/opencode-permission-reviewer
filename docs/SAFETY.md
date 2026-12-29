@@ -877,12 +877,14 @@ condition, which matches them in either class, and not the action class `workspa
   text after a header, down to 16-character runs that mix upper case, lower case and digits, is
   redacted inline, and a complete key block is redacted in place.
 - Answers from recent question dialogs are shown one question per line: the agent's own label for
-  it, the question and the answer. Credential formats are redacted in each part. A question or an
-  answer keeps up to 600 characters and loses its middle beyond that, with a mark; a label keeps
-  60. The section shows the newest six dialogs in at most 3,000 characters. When it is full, older
-  dialogs are left out first, then the questions of the newest dialog are shortened, down to 160
-  characters, and only then are some of its answers left out. A line says how many dialogs or
-  answers are missing.
+  it, the question and the answer. Each of the three stands between `⟦` and `⟧`, with quotes and
+  backslashes as the user saw them; an answer without these marks (`Unanswered`, `Dismissed by
+  user`) is the plugin's word. Credential formats are redacted in each part. A question or an answer
+  keeps up to 600 characters and loses its middle beyond that, with a mark; a label keeps 160. The
+  section shows the newest six dialogs in at most 3,000 characters. When it is full, older dialogs
+  are left out first, then the questions of the newest dialog are shortened, down to 160
+  characters, and only then are some of its answers left out. A line says how many of the dialogs
+  or answers the plugin still holds were left out.
 - SSH commands and executable stdin receive bounded, untrusted action enrichment. Enrichment never
   makes an approval decision on its own. [Evidence enrichment](HOW-IT-WORKS.md#evidence-enrichment)
   describes what is collected.

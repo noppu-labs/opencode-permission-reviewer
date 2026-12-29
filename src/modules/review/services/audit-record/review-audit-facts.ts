@@ -102,14 +102,19 @@ export function capabilityField(
   };
 }
 
-/** The last 5 dialogs, whole, at most the 40 newest entries. */
+/** The last 5 dialogs. Above 40 entries the oldest are left out whole; a newest
+ *  dialog that is longer on its own keeps its last 40 entries. */
 export function askDecisionsField(
   askDecisions: AskDecision[] | undefined,
 ): Pick<ReviewAuditRecord, "askDecisions"> {
   if (askDecisions === undefined) return {};
+  const dialogs = askDialogs(askDecisions).slice(-5);
+  let count = dialogs.reduce((total, dialog) => total + dialog.length, 0);
+  while (dialogs.length > 1 && count > 40) {
+    count -= dialogs.shift()?.length ?? 0;
+  }
   return {
-    askDecisions: askDialogs(askDecisions)
-      .slice(-5)
+    askDecisions: dialogs
       .flat()
       .slice(-40)
       .map(({ at, label, question, answer }) => ({

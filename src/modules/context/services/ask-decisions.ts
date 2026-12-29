@@ -48,13 +48,11 @@ interface ResolvedDialog {
   decisions: StoredDecision[];
 }
 
-/** What the evidence assembler consumes: a bounded, lineage-scoped query. */
+/** What the evidence assembler consumes: every retained decision in the lineage, or the newest `limit` dialogs. */
 export interface AskDecisionSource {
-  recentFor(sessionIDs: string[]): AskDecision[];
+  recentFor(sessionIDs: string[], limit?: number): AskDecision[];
 }
 
-/** Group consecutive decisions of the same dialog; a decision without a
- *  dialog ID stands alone. */
 export function askDialogs(decisions: AskDecision[]): AskDecision[][] {
   const dialogs: AskDecision[][] = [];
   for (const decision of decisions) {
@@ -109,17 +107,19 @@ export class AskDecisionRegistry implements AskDecisionSource {
 
   /**
    * Decisions visible to a review running in `sessionIDs` (the requesting
-   * session plus its resolved ancestors): every retained dialog in scope,
-   * oldest first, one decision per question in question order. Sibling and
-   * unrelated sessions are never visible.
+   * session plus its resolved ancestors): every retained dialog in scope (or
+   * the newest `limit` dialogs), oldest first, one decision per question in
+   * question order. Sibling and unrelated sessions are never visible.
    */
-  recentFor(sessionIDs: string[]): AskDecision[] {
-    if (sessionIDs.length === 0) return [];
+  recentFor(sessionIDs: string[], limit?: number): AskDecision[] {
+    if (sessionIDs.length === 0 || (limit !== undefined && limit <= 0))
+      return [];
     const scope = new Set(sessionIDs);
     const visible = [...this.resolved.values()]
       .filter((dialog) => scope.has(dialog.sessionID))
       .sort((a, b) => a.at - b.at);
-    return visible.flatMap((dialog) =>
+    const selected = limit === undefined ? visible : visible.slice(-limit);
+    return selected.flatMap((dialog) =>
       dialog.decisions.map((decision) => ({
         at: dialog.at,
         dialogID: dialog.requestID,
@@ -155,7 +155,7 @@ export class AskDecisionRegistry implements AskDecisionSource {
     this.store(reply.requestID, pending.sessionID, {
       at,
       decisions: pending.questions.map((question, index) => {
-        // Missing or blank answers are unanswered; extra answers are orphan noise.
+        // Extra answers in a malformed reply belong to no question and are dropped.
         const answer = reply.answers[index];
         return answer === undefined
           ? { ...question, answer: UNANSWERED, noAnswer: true as const }

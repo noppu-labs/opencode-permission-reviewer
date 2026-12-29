@@ -1,5 +1,6 @@
 // Question events from the host, normalized: asked payloads into question texts, replies into per-question answers, rejections into their target.
 
+import type { AskDecision } from "../../../kernel/actor-context-types.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 import { redactSecrets } from "../../../utils/redact.ts";
 import { clipRedacted, elideRedacted } from "./prompt-budget.ts";
@@ -12,13 +13,10 @@ export const NO_QUESTION_TEXT = "(no question text)";
 
 export const QUESTION_MAX_CHARS = 600;
 const ANSWER_MAX_CHARS = 600;
-const LABEL_MAX_CHARS = 60;
+const LABEL_MAX_CHARS = 160;
 const WHITESPACE_OR_CONTROL = /[\s\p{Cc}\p{Cs}]+/gu;
 
-export interface AskedQuestion {
-  label?: string;
-  question: string;
-}
+export type AskedQuestion = Pick<AskDecision, "label" | "question">;
 
 interface QuestionShape {
   id: string;
@@ -32,15 +30,13 @@ interface ReplyShape {
 
 function cleanText(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
-  // Collapse whitespace and control characters so text cannot forge evidence lines.
-  const flat = value.replace(WHITESPACE_OR_CONTROL, " ").trim();
+  // A control character inside a value must not split it before it is redacted.
+  const collapsed = redactSecrets(value.replace(/\s+/g, " "));
+  const flat = collapsed.replace(WHITESPACE_OR_CONTROL, " ").trim();
   return flat ? redactSecrets(flat) : undefined;
 }
 
-function parseAskedQuestion(raw: unknown): {
-  label?: string;
-  question?: string;
-} {
+function parseAskedQuestion(raw: unknown): Partial<AskedQuestion> {
   if (!isRecord(raw)) return {};
   const label = cleanText(raw.header);
   const question = cleanText(raw.question);

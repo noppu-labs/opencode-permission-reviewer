@@ -28,11 +28,9 @@ export function elideMiddle(value: string, max: number): string {
 const UNSPLIT =
   /\[REDACTED:[a-z]{1,16}\]| <elided characters="(\d{1,9})" \/>|[\u{10000}-\u{10FFFF}]/gu;
 
-/** `elideMiddle` for text that is already redacted: cuts move out of marks and
- *  surrogate pairs, and earlier elision marks count what they stood for. The
- *  space before the mark keeps the last word before the cut and the mark from
- *  reading as one value in the second redaction. `max` must leave room for the
- *  mark (from 160 on), as with `elideMiddle`. */
+/** `elideMiddle` for redacted text; a cut never splits an `UNSPLIT` match, and an earlier mark in the cut adds its count.
+ *  Keep the space before the mark: without it the second redaction reads `token: ma<elided` as one value.
+ *  `max` must leave room for the mark (from 160 on). */
 export function elideRedacted(value: string, max: number): string {
   if (value.length <= max) return value;
   let head = Math.floor(max * 0.5);
@@ -51,11 +49,10 @@ export function elideRedacted(value: string, max: number): string {
   return `${value.slice(0, head)} <elided characters="${omitted}" />${value.slice(tail)}`;
 }
 
-/** Cut text that is already redacted to `max` characters on a whole mark or
- *  surrogate pair, ending with an ellipsis. */
+/** Redacted text cut to `max` characters, ellipsis included, never inside an `UNSPLIT` match. */
 export function clipRedacted(value: string, max: number): string {
   if (value.length <= max) return value;
-  let cut = max - 1;
+  let cut = max - 2;
   for (const { 0: mark, index } of value.matchAll(UNSPLIT)) {
     const end = index + mark.length;
     if (index < cut && cut < end) {
@@ -63,7 +60,7 @@ export function clipRedacted(value: string, max: number): string {
       break;
     }
   }
-  return `${value.slice(0, cut)}…`;
+  return `${value.slice(0, cut)} …`;
 }
 
 /** Tail-preserving truncation for recency-sensitive content: when a budget cut

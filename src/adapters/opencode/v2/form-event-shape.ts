@@ -55,8 +55,8 @@ function isField(value: unknown): value is KeptField {
   );
 }
 
-/** The question of a form field and the agent's label for it: form title and field title, or the key.
- *  "Questions" is the question tool's fixed title and says nothing. Without a description the label is the question. */
+/** OpenCode's question tool puts the question in the field's `description` and the header in its `title`; without a description the label is the question.
+ *  The tool titles every form "Questions", so that title is left out of the label. */
 export function formQuestion(
   form: KeptForm,
   field: KeptField,

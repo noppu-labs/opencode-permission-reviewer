@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import { isRecord } from "../src/utils/is-record.ts";
 import { config, decision, defined, systemOneScores } from "./helpers.ts";
 import { until } from "./poll-until.ts";
 import { lifecycle } from "./v2-server-fixture.ts";
@@ -82,6 +83,15 @@ function defaultAskDecisions(): NonNullable<ReviewEnvelope["askDecisions"]> {
   ];
 }
 
+function askDecisionEntries(
+  record: Record<string, unknown> | undefined,
+): Array<Record<string, unknown>> {
+  const value = defined(record?.askDecisions, "ask decisions");
+  if (!Array.isArray(value) || !value.every(isRecord))
+    throw new Error("ask decisions is not a list of records");
+  return value;
+}
+
 /** Adds the evidence groups the fixture's providers never produce, as a
  *  reviewer backend would see them on the envelope. */
 function enrichEvidence(
@@ -153,9 +163,7 @@ test("v2 audit records keep every field group in their key order", async () => {
     "confidence",
     "delegationDepth",
   ]);
-  const askEntries = defined(record?.askDecisions, "ask decisions") as Array<
-    Record<string, unknown>
-  >;
+  const askEntries = askDecisionEntries(record);
   expect(askEntries).toEqual([
     {
       at: 1,
@@ -199,9 +207,7 @@ test("v2 audit keeps the 40 newest ask entries from one dialog", async () => {
   await harness.evaluate(harness.input());
   await harness.dispose();
   const [record] = await harness.records();
-  const entries = defined(record?.askDecisions, "ask decisions") as Array<
-    Record<string, unknown>
-  >;
+  const entries = askDecisionEntries(record);
   expect(entries).toHaveLength(40);
   expect(entries[0]?.question).toBe("Question 1");
   expect(entries.at(-1)?.question).toBe("Question 40");
