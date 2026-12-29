@@ -37,8 +37,8 @@ interface Split {
   after: string;
 }
 
-/** The prompt split into the first section's action, the tagged body, and the
- *  text after the last line that closes the tag. */
+/** The prompt split into the tagged body and the text after the last line that
+ *  closes the tag, with the action rendered from the request to compare. */
 function split(
   prompt: string,
   req: PermissionRequest,
@@ -156,7 +156,7 @@ describe.each(hosts)("%s reviewer prompt", (_host, buildPrompt) => {
       },
     };
     const env = envelope({
-      request: request({ metadata: metadata as Record<string, unknown> }),
+      request: request({ metadata }),
     });
     const evidence = buildEvidenceResult(env, cfg);
     const prompt = buildPrompt(env, cfg);

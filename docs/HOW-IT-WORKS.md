@@ -205,8 +205,8 @@ project. As a result, the host cannot prepend repository instructions, and a wil
 denies every tool, including MCP tools, except the reviewer's own structured-output result tool in
 `json_schema` mode. If the host refuses isolation, the review fails safe.
 
-Their prompt shows the pending action first and repeats it at the end, after the transcript, with
-the instruction to judge only that action. System One gets the action once.
+For normal models, the evidence starts with the pending action and repeats it at the end, after the
+transcript. The prompt then says to judge only that action. System One gets the action once.
 
 System One receives trusted policy and untrusted evidence as typed System One state plus fixed questions.
 Its response is reconciled in code. Valid difficult decisions can be delegated to the optional
