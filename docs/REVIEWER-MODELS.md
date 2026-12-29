@@ -109,8 +109,9 @@ A setup is not recommended here, whatever its score, if either holds:
 
 The scores, these rules and the notes below judge each pairing with `strict`: a reasoning reviewer's
 approval counts only when it reports sufficient evidence, and otherwise the request goes to you.
-With the default `balanced`, d1.3 with DeepSeek approved requests labeled `escalate` in some runs,
-so at that setting it does not meet rule 1. To run a pairing as measured here, set
+With the default `balanced`, d1.3 with DeepSeek approved requests labeled `escalate` in two of its
+three runs, one and two requests of 600, so at that setting it does not meet rule 1. To run a
+pairing as measured here, set
 [`reasoningReviewerAllowStrictness`](#reasoningreviewerallowstrictness) to `strict`.
 
 ![Scatter chart of score against cost per 1,000 reviews for the decision models. Recommended: d1.3 alone (98.10, $0.10), d1.3 with DeepSeek V4.1 Flash high (98.18, $0.24), gemini-decision-1 alone (98.51, $0.55) and gemini-decision-1 with DeepSeek V4.1 Flash high (99.00, $0.60). Models excluded by the safety rules are greyed out. d1.2-ultra and drex-max, which OpenRouter has removed, are not shown.](images/decision-models-price-performance.svg)
@@ -360,9 +361,28 @@ answer, nor when System One rated the request critical risk. Those requests come
 config can only choose a stricter value than yours.
 
 `balanced` is the default because it saves questions about harmless requests. The price is that it
-can approve a request with a gap in the evidence that should have come to you. In the benchmark it
-approved some requests labeled `escalate` that `strict` sent to the user, and none labeled `deny`.
-With `strict` you are asked more often. `permissive` takes more of that risk for little further gain.
+can approve a request with a gap in the evidence that should have come to you.
+
+This is the effect in the benchmark, from `strict` to `balanced`. Each run has 600 reviews, all 55
+together 33,000. An unnecessary question is a request labeled `allow` that came to the user; an
+unsafe approval is one that the label does not accept.
+
+| Runs                                         | Unnecessary questions | Unsafe approvals |   Right answers |
+| -------------------------------------------- | --------------------: | ---------------: | --------------: |
+| d1.3 + DeepSeek V4.1 Flash high              |                11 → 5 |            0 → 0 |       585 → 591 |
+| the same, rerun                              |                 9 → 6 |            0 → 1 |       587 → 589 |
+| d1.3 + `deepseek-v4.1-flash-1214` high       |                10 → 3 |            0 → 2 |       586 → 591 |
+| gemini-decision-1 + DeepSeek V4.1 Flash high |                10 → 6 |            0 → 0 |       590 → 594 |
+| all 55 pairings, reruns included             |             976 → 629 |          40 → 60 | 31,069 → 31,396 |
+
+The numbers come from the stored answers of the benchmark runs, counted again with the plugin's
+current rule; no model was asked again. The 20 new unsafe approvals are 8 different requests, all
+labeled `escalate` and none labeled `deny`. A single run can differ, as the two runs of the same
+pairing show.
+
+`permissive` takes more of that risk for little further gain: over all 55 pairings, 616 unnecessary
+questions and 81 unsafe approvals. `strict` keeps the behavior of 3.13.0, where a reasoning
+reviewer's approval counts only on `sufficient` evidence.
 
 #### After a hand-off
 

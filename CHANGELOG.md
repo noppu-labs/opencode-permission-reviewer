@@ -19,9 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - With a System One model and an `escalationReviewer`, fewer requests come to you, because the new
-  setting starts at `balanced`. Until now the reasoning reviewer's allow counted only on `sufficient`
-  evidence; `"reasoningReviewerAllowStrictness": "strict"` keeps that. The price of `balanced` is that
-  it can approve a request with a gap in the evidence that should have come to you.
+  setting starts at `balanced`. Over the 55 pairings in the benchmark, 600 reviews each, it lowers
+  unnecessary questions from 976 to 629 and raises unsafe approvals from 40 to 60; the 20 new ones
+  should have come to you. `"reasoningReviewerAllowStrictness": "strict"` keeps the behavior of 3.13.0, where the
+  reasoning reviewer's allow counts only on `sufficient` evidence.
 - When System One was unsure about an allow and the reasoning reviewer found the evidence
   incomplete, the reason now says so. It used to speak of a System One escalation that had not
   happened.

@@ -373,9 +373,13 @@ handled as the plugin handles a hand-off (`bun cli.mjs combine`, with a checkout
 of the runs' plugin source `632119f`). `combine` passes the answer through the
 plugin's own hand-off code: a reasoning `allow` stands only when the reviewer
 reports `sufficient` evidence, otherwise the request stays an escalation, and
-the result then goes through the core's gates again. Counts are at the
-effective layer. In Table B, `Model/100` scores the reasoning reviewer's own
-answer before that rule. `Routed calls` is the number of reasoning calls.
+the result then goes through the core's gates again. That is the rule of plugin
+3.13.0 and earlier, now `reasoningReviewerAllowStrictness: "strict"`; with a
+newer checkout `combine` uses the default `balanced`, which also counts some
+approvals on `partial` evidence (see
+[Reviewer models](../../docs/REVIEWER-MODELS.md#reasoningreviewerallowstrictness)).
+Counts are at the effective layer. In Table B, `Model/100` scores the reasoning
+reviewer's own answer before that rule. `Routed calls` is the number of reasoning calls.
 `Mean latency` is the mean API time per case; in Table B it includes the
 reasoning call on routed cases, averaged over all 600. `Cost` says its basis on
 each row. `billed` is what OpenRouter billed for every call. `billed + list` is

@@ -86,7 +86,10 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   `"strict"` turns the exception off. The exception does not apply when System One rated the request
   critical risk. A project config can only choose a stricter value. `balanced` saves questions about
   harmless requests, but it can approve a request with a gap in the evidence that should have come to
-  you. `strict` sends those requests to you and asks more often; `permissive` takes more of that risk.
+  you. Over the 55 pairings in this project's benchmark (33,000 reviews), it lowers unnecessary
+  questions from 976 to 629 and raises unsafe approvals from 40 to 60. `strict` sends those requests
+  to you and asks more often; `permissive` takes more of that risk. [Reviewer
+  models](REVIEWER-MODELS.md#reasoningreviewerallowstrictness) has the full numbers.
 - With `systemOneDenialReview`, the reasoning reviewer can overturn an uncertain System One denial, meaning
   a System One `deny` that fails at least one of System One's consistency checks, for example an outcome
   confidence below `systemOneConfidenceThreshold`. Its approval passes every gate above, applied to
