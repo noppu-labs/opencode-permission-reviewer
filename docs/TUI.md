@@ -158,12 +158,15 @@ Permission reviewer
   replaces it.
 - **Settings › Reviewer** edits the reviewer model and variant, the optional escalation reviewer
   model (change it, or remove the whole `escalationReviewer` entry, which also drops its variant
-  and timeout; the menu says so first), System One escalation and System One denial review.
+  and timeout; the menu says so first), System One escalation, System One denial review and
+  reasoning reviewer allow strictness.
   **Settings › Thresholds** edits `confidenceThreshold` and the five System One thresholds. Text
   and numbers are typed in a prompt: a number must be a plain decimal such as `0.85`, and a value
-  outside the bounds is refused with the bounds. Lowering a threshold, turning denial review on or moving System One escalation to
-  `reasoning-first` asks first, naming the old and new value. If the saved change makes a setting inactive, such as
-  denial review with a reviewer model that is not a System One model, a warning toast says why.
+  outside the bounds is refused with the bounds. Lowering a threshold, turning denial review on,
+  moving System One escalation to `reasoning-first` or moving reasoning reviewer allow strictness to
+  a looser value asks first, naming the old and new value. If the saved change makes a setting
+  inactive, such as denial review with a reviewer model that is not a System One model, a warning
+  toast says why.
 - **Settings › Timing** edits `timeoutMs` and the optional `reviewBudgetMs` (5000 to 600000 and
   5000 to 900000 ms, typed as whole numbers; an empty entry is refused, and `Use the default`
   removes the budget). When the saved value would leave a System One hand-off under 15000 ms, the

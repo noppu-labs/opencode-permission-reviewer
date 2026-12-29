@@ -161,8 +161,9 @@ took 1.12 s, so do not compare its latency with the others.
 - DeepSeek V4.1 Flash at high and at low effort scored within 0.31 points of each other on the same
   eight models, with intervals that mostly cross zero; either works, and high is DeepSeek's
   default. DeepSeek has no medium effort on OpenRouter, which maps a medium request to low.
-- The plugin keeps a reasoning reviewer's approval after a hand-off only when the reviewer reports
-  sufficient evidence; otherwise the request goes to you. The pairing figures apply that rule.
+- The pairing figures were measured with the rule that is now
+  `reasoningReviewerAllowStrictness: "strict"`: a reasoning reviewer's approval counts only when it
+  reports sufficient evidence, and otherwise the request goes to you.
 
 Not recommended:
 
@@ -339,14 +340,31 @@ external-mutation signal of 0.5 or more. Denials from the emergency brake and po
 never reviewed. A reasoning approval of an uncertain denial that System One rated critical risk escalates
 instead of allowing. The two settings are independent.
 
+#### `reasoningReviewerAllowStrictness`
+
+The reasoning reviewer rates how complete its evidence is. Its `allow` always counts on `sufficient`
+evidence, as long as the gates below pass. This setting says when it also counts on `partial`
+evidence:
+
+| Value                | When a `partial` approval counts                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `strict`             | never                                                                                                         |
+| `balanced` (default) | when System One also said `allow`, but was unsure, and the reasoning reviewer rates your authorization `high` |
+| `permissive`         | whenever System One also said `allow`, but was unsure                                                         |
+
+In every mode, a `partial` approval does not count after System One asked, denied or gave no valid
+answer, nor when System One rated the request critical risk. Those requests come to you. A project
+config can only choose a stricter value than yours.
+
 #### After a hand-off
 
 - A reasoning `deny` is final.
 - A reasoning `allow` passes the normal gates, applied to the reasoning reviewer's own decision
-  (its own risk rating and evidence), and stands only with `sufficient` evidence; otherwise the
-  request escalates. Under `reasoning-first`, and for an uncertain denial, when the System One decision
-  that triggered the hand-off rated the request critical risk, a reasoning `allow` escalates instead
-  of allowing.
+  (its own risk rating and evidence), and stands with `sufficient` evidence, or with `partial`
+  evidence where [`reasoningReviewerAllowStrictness`](#reasoningreviewerallowstrictness) permits it;
+  otherwise the request escalates. Under `reasoning-first`, and for an uncertain denial, when the
+  System One decision that triggered the hand-off rated the request critical risk, a reasoning
+  `allow` escalates instead of allowing.
 - A reasoning `escalate`, an invalid answer, or a reasoning failure is a final escalation.
   `escalationMode`, `riskPolicy.onInvalidDecision`, and `riskPolicy.onReviewerFailure` apply to
   this final outcome, never to System One's own answer.

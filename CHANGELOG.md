@@ -7,8 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `reasoningReviewerAllowStrictness` says when the reasoning reviewer's allow counts although it rated
+  its evidence `partial`. `strict`: never. `balanced`, the default: when System One also said allow,
+  but was unsure, and the reasoning reviewer rates your authorization `high`. `permissive`: whenever
+  System One also said allow. On `partial` evidence, a request that System One rated critical still
+  asks. The setting is in the `/permission-reviewer` menu under Reviewer, applies at the next review
+  on V2, and a project config can only make it stricter.
+
 ### Changed
 
+- With a System One model and an `escalationReviewer`, fewer requests come to you, because the new
+  setting starts at `balanced`. Until now the reasoning reviewer's allow counted only on `sufficient`
+  evidence; `"reasoningReviewerAllowStrictness": "strict"` keeps that.
+- When System One was unsure about an allow and the reasoning reviewer found the evidence
+  incomplete, the reason now says so. It used to speak of a System One escalation that had not
+  happened.
+- The hints in the settings menus are shorter and the menus are wider, so the hints are no longer
+  cut off on a terminal of 90 columns or more. The full text, with the accepted range, stands where
+  you change the value.
 - The OpenRouter decision model list adds `subquadratic/subq-snap-1.3`, marked benchmarked, so
   selecting it raises no unbenchmarked config notice. It was measured through SubQ's own API. Marked
   benchmarked does not mean recommended.

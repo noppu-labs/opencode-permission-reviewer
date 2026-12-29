@@ -208,7 +208,8 @@ reasoning reviewer; in the default mode provider failures never are. With
 `systemOneEscalation: "reasoning-first"`, every System One escalation, invalid answer, and failure goes to
 the reasoning reviewer before it reaches you (unless less than 15 seconds of the review budget
 remain), and `systemOneDenialReview` lets that reviewer re-examine an uncertain System One denial. A review
-hands off at most once.
+hands off at most once. `reasoningReviewerAllowStrictness` says when the reasoning reviewer's approval
+counts although its evidence was only partial.
 [Reviewer models](REVIEWER-MODELS.md#how-system-one-decisions-are-handled) covers both backends and the
 routing.
 
