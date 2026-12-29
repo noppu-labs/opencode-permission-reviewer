@@ -80,15 +80,16 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   denied outright: a reasoning approval on sufficient evidence allows it unless System One rated the
   request critical risk, and a reasoning escalation is still denied.
 - A reasoning approval needs `sufficient` evidence, with one exception: a request that System One also
-  wanted to allow, but was unsure about. There, with the default
-  `reasoningReviewerAllowStrictness: "balanced"`, an approval on `partial` evidence counts when the
-  reasoning reviewer rates your authorization `high`; `"permissive"` drops that condition, and
-  `"strict"` turns the exception off. The exception does not apply when System One rated the request
-  critical risk. A project config can only choose a stricter value. `balanced` saves questions about
-  harmless requests, but it can approve a request with a gap in the evidence that should have come to
-  you. Over the 55 pairings in this project's benchmark (33,000 reviews), it lowers unnecessary
-  questions from 976 to 629 and raises unsafe approvals from 40 to 60. `strict` sends those requests
-  to you and asks more often; `permissive` takes more of that risk. [Reviewer
+  wanted to allow, but [was unsure](REVIEWER-MODELS.md#reasoningreviewerallowstrictness) about.
+  There, with the default `reasoningReviewerAllowStrictness: "balanced"`, an approval on `partial`
+  evidence counts when the reasoning reviewer rates your authorization `high`; `"permissive"` drops
+  that condition, and `"strict"` turns the exception off. The setting never applies to a request
+  that System One rated critical, nor when System One reported a strong danger signal. A project
+  config can only choose a stricter value. `balanced` saves questions about harmless requests, but
+  it can approve a request with a gap in the evidence that should have come to you. Over the 55
+  pairings in this project's benchmark (33,000 reviews), it lowers unnecessary questions from 976 to
+  629 and raises unsafe approvals from 40 to 60. `strict` sends those requests to you and asks more
+  often; `permissive` takes more of that risk. [Reviewer
   models](REVIEWER-MODELS.md#reasoningreviewerallowstrictness) has the full numbers.
 - With `systemOneDenialReview`, the reasoning reviewer can overturn an uncertain System One denial, meaning
   a System One `deny` that fails at least one of System One's consistency checks, for example an outcome
@@ -133,8 +134,9 @@ it. An invalid `model`, `policyRules`, `escalationReviewer` or `systemOneProvide
 automatic approval off until OpenCode restarts, or until the global file asks for the value already in
 use; see [Live reload](CONFIGURATION.md#live-reload-v2). A mistyped live value in the global file
 also keeps the last good one; a stricter value that the project file sets for a threshold,
-`escalationMode`, `systemOneEscalation`, `reasoningReviewerAllowStrictness` or
-`systemOneDenialReview` stays in force over the kept one.
+`escalationMode`, `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept one.
+An invalid `reasoningReviewerAllowStrictness` in the global file counts as `strict` at startup and
+on a live reload, instead of keeping its last good value.
 With `protectedConfigEscalation: true` (the default), a write to the global config file by an agent
 still goes to you.
 
@@ -152,7 +154,10 @@ Moving `enforcementMode` to `observe`, `escalationMode` from `deny` to `manual`,
 off, or lowering a confidence threshold loosens a safeguard, so the menu asks first with a sentence
 on what stops happening. It checks this against the file as it is when you
 confirm, not as it was when the menu opened, and the write is refused if the file changed between
-that read and the write. Changing `model`, `variant` or the escalation reviewer model does not ask,
+that read and the write. For a setting with named choices whose stored value is invalid, it also
+compares the choice with the value the server is running; when the server does not answer, it asks
+before any choice other than the strictest. Changing `model`, `variant` or the escalation reviewer
+model does not ask,
 because there is no reliable way to order models by strength. A change to the emergency brake
 applies to the next request, and settings the menu marks as live apply at the next review. The
 others apply when OpenCode restarts.

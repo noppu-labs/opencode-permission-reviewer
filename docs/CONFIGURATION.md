@@ -430,10 +430,11 @@ own timeout. V1 loads everything at startup.
   readable file returns. A value in the global file that the loader would replace with a default
   (for example a mistyped `enforcementMode` or a threshold given as a string) keeps that setting's
   last good value; a stricter value that a project file sets for a threshold, `escalationMode`,
-  `systemOneEscalation`, `reasoningReviewerAllowStrictness` or `systemOneDenialReview` stays in force
-  over the kept one. A file that
-  was absent at startup and is still absent uses the defaults. A non-integer `reviewBudgetMs` in the
-  global file is mistyped in this sense too: it keeps its last good value.
+  `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept one. An invalid
+  `reasoningReviewerAllowStrictness` in the global file counts as `strict` at startup and on a live
+  reload; it does not keep the last good value. A file that was absent at startup and is still
+  absent uses the defaults. A non-integer `reviewBudgetMs` in the global file is mistyped in this
+  sense too: it keeps its last good value.
 - `model` is read at startup. After you fix one that was invalid when OpenCode started, restart
   OpenCode: until then no model reviews, and requests go to you or are denied with
   `escalationMode: "deny"`. `doctor` loads the file afresh, so it does not list this reason. No
@@ -478,7 +479,7 @@ own timeout. V1 loads everything at startup.
 - A reload prints the loader's warnings on each edit of either file: an unusable file, or policy rules
   that were dropped or have an unrecognised key, in either one, and an invalid `model`,
   `escalationReviewer`, `systemOneProvider`, `enforcementMode` or `escalationMode` in the global file.
-  The per-value warnings are not printed again.
+  The per-value warnings are not printed on a reload.
 
 ## Degraded config
 
@@ -559,7 +560,8 @@ You get a warning when:
   dropped, and the trusted value stays.
 - `reasoningReviewerAllowStrictness` has an invalid value in the global config. It counts as
   `"strict"`, so it does not degrade the run. An invalid value in a project file is dropped, and the
-  trusted value stays.
+  trusted value stays. The warning is printed at startup and listed by `doctor`; a live reload does
+  not print it.
 - `systemOneEscalation: "reasoning-first"` or `systemOneDenialReview: true` is set but inactive,
   because `model` is not a System One model or no valid `escalationReviewer` is configured. For example:
   `systemOneEscalation "reasoning-first" is inactive: no escalationReviewer is configured; System One

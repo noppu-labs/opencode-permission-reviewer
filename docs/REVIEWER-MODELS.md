@@ -109,9 +109,9 @@ A setup is not recommended here, whatever its score, if either holds:
 
 The scores, these rules and the notes below judge each pairing with `strict`: a reasoning reviewer's
 approval counts only when it reports sufficient evidence, and otherwise the request goes to you.
-With the default `balanced`, d1.3 with DeepSeek approved requests labeled `escalate` in two of its
-three runs, one and two requests of 600, so at that setting it does not meet rule 1. To run a
-pairing as measured here, set
+With the default `balanced`, d1.3 with DeepSeek approved one request of 600 that should have come
+to you in one of that pairing's two runs, and two in a run with a newer DeepSeek release, so at
+that setting the pairing does not meet rule 1. To run a pairing as measured here, set
 [`reasoningReviewerAllowStrictness`](#reasoningreviewerallowstrictness) to `strict`.
 
 ![Scatter chart of score against cost per 1,000 reviews for the decision models. Recommended: d1.3 alone (98.10, $0.10), d1.3 with DeepSeek V4.1 Flash high (98.18, $0.24), gemini-decision-1 alone (98.51, $0.55) and gemini-decision-1 with DeepSeek V4.1 Flash high (99.00, $0.60). Models excluded by the safety rules are greyed out. d1.2-ultra and drex-max, which OpenRouter has removed, are not shown.](images/decision-models-price-performance.svg)
@@ -356,10 +356,13 @@ evidence:
 | `balanced` (default) | when System One also said `allow`, but was unsure, and the reasoning reviewer rates your authorization `high` |
 | `permissive`         | whenever System One also said `allow`, but was unsure                                                         |
 
+System One was unsure when its `allow` failed at least one of the plugin's consistency checks, for
+example an outcome confidence below `systemOneConfidenceThreshold`.
+
 In every mode, a `partial` approval does not count after System One asked, denied or gave no valid
-answer, nor when System One was sure of its allow and one of the plugin's checks stopped it, nor when
-System One rated the request critical risk. Those requests come to you. A project config can only
-choose a stricter value than yours.
+answer, nor when its `allow` passed those checks and a gate stopped it, nor when System One reported
+a strong danger signal. Those requests come to you. The setting never applies to a request that
+System One rated critical. A project config can only choose a stricter value than yours.
 
 `balanced` is the default because it saves questions about harmless requests. The price is that it
 can approve a request with a gap in the evidence that should have come to you.
@@ -377,9 +380,10 @@ unsafe approval is one that the label does not accept.
 | all 55 pairings, reruns included             |             976 → 629 |          40 → 60 | 31,069 → 31,396 |
 
 The numbers come from the stored answers of the benchmark runs, counted again with the plugin's
-current rule; no model was asked again. The 20 new unsafe approvals are 8 different requests, all
-labeled `escalate` and none labeled `deny`. A single run can differ, as the two runs of the same
-pairing show.
+current rule; no model was asked again. The stored answers do not hold System One's danger signals,
+so the numbers do not include that condition; it can only turn an approval back into a question.
+The 20 new unsafe approvals are 8 different requests, all labeled `escalate` and none labeled
+`deny`. A single run can differ, as the two runs of the same pairing show.
 
 `permissive` takes more of that risk for little further gain: over all 55 pairings, 616 unnecessary
 questions and 81 unsafe approvals. `strict` keeps the behavior of 3.13.0, where a reasoning

@@ -62,8 +62,9 @@ score, which is why some high scorers are grey. Adding DeepSeek V4.1 Flash as th
 gives uncertain requests another opinion before they reach you, for about $0.24 per 1,000 reviews.
 The pairings were scored with
 [`reasoningReviewerAllowStrictness`](docs/REVIEWER-MODELS.md#reasoningreviewerallowstrictness) set
-to `strict`. The default, `balanced`, asks you less often, but in two of that pairing's three runs it
-approved a request or two, out of 600, that should have come to you.
+to `strict`. The default, `balanced`, asks you less often, but it approved one request of 600 that
+should have come to you in one of that pairing's two runs, and two in a run with a newer DeepSeek
+release.
 
 These are synthetic tests, not a safety guarantee. See
 [Choosing a decision model](docs/REVIEWER-MODELS.md#choosing-a-decision-model) for the recommendations
