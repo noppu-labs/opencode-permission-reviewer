@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { enrichLocalScriptEvidence } from "../src/modules/evidence/local-script/local-script-evidence.ts";
 import { localScriptText } from "../src/modules/evidence/local-script/local-script-record.ts";
 import {
@@ -173,56 +173,63 @@ describe("local script evidence enrichment", () => {
     },
   );
 
-  test("includes a script started with python3 -I", async () => {
+  interface ScriptRecord {
+    interpreter: string;
+    path: string;
+    status: string;
+    reason?: string;
+    content?: string;
+  }
+
+  /** The records of `command` in a project that holds `files`, each with its own name as text. */
+  async function recordsWith(
+    files: string[],
+    command: string,
+  ): Promise<ScriptRecord[]> {
     const directory = await fixture();
-    await writeFile(
-      join(directory, "tool.py"),
-      'print("bounded local script")\n',
-    );
-    const command = "python3 -I tool.py";
-    const result = await enrichLocalScriptEvidence(
+    for (const file of files) {
+      await mkdir(join(directory, dirname(file)), { recursive: true });
+      await writeFile(join(directory, file), `SENTINEL_${file}\n`);
+    }
+    const { text } = await enrichLocalScriptEvidence(
       request({ metadata: { command }, patterns: [command] }),
       directory,
       directory,
       8000,
     );
-    expect(result.text).toContain('"interpreter": "python"');
-    expect(result.text).toContain('"status": "included"');
-    expect(result.text).toContain("bounded local script");
+    return JSON.parse(text.slice("LOCAL_SCRIPT_ANALYSIS\n".length));
+  }
+
+  test.each([
+    ["python3 -I tool.py", "python", ["tool.py"]],
+    ["ruby -C sub x.rb", "ruby", ["sub/x.rb"]],
+    ["ruby -r json -C sub x.rb", "ruby", ["sub/x.rb"]],
+  ])("%s includes the files it runs", async (command, interpreter, files) => {
+    const records = await recordsWith(files, command);
+    expect(records).toHaveLength(files.length);
+    for (const [index, file] of files.entries()) {
+      expect(records[index]).toMatchObject({ interpreter, status: "included" });
+      expect(records[index]?.path).toEndWith(`/${file}`);
+      expect(records[index]?.content).toContain(`SENTINEL_${file}`);
+    }
   });
 
-  test("includes a ruby script in the folder ruby -C changes to", async () => {
-    const directory = await fixture();
-    await mkdir(join(directory, "sub"));
-    await writeFile(
-      join(directory, "sub", "x.rb"),
-      'puts "sub folder sentinel"\n',
-    );
-    const command = "ruby -C sub x.rb";
-    const result = await enrichLocalScriptEvidence(
-      request({ metadata: { command }, patterns: [command] }),
-      directory,
-      directory,
-      8000,
-    );
-    expect(result.text).toContain('"interpreter": "ruby"');
-    expect(result.text).toContain('"status": "included"');
-    expect(result.text).toContain("sub folder sentinel");
-  });
-
-  test("reports a ruby script under an unresolved -C folder as unavailable", async () => {
-    const directory = await fixture();
-    const command = "ruby -C $D x.rb";
-    const result = await enrichLocalScriptEvidence(
-      request({ metadata: { command }, patterns: [command] }),
-      directory,
-      directory,
-      8000,
-    );
-    expect(result.text).toContain('"interpreter": "ruby"');
-    expect(result.text).toContain('"status": "unavailable"');
-    expect(result.text).toContain("$D/x.rb");
-  });
+  test.each(["$D", "{a,b}", "~/d", "d[ab]"])(
+    "a project folder really named %s is not opened for ruby -C",
+    async (folder) => {
+      const records = await recordsWith(
+        [`${folder}/x.rb`],
+        `ruby -C ${folder} x.rb`,
+      );
+      expect(records).toMatchObject([
+        { path: `${folder}/x.rb`, status: "unavailable" },
+      ]);
+      for (const record of records) {
+        expect(record.reason).toBe("working directory is unresolved");
+        expect(record.content).toBeUndefined();
+      }
+    },
+  );
 
   test("preloads and the script both attach, and the option value never does", async () => {
     const { text } = await collect("node -r ./pre.js --title x y.js");

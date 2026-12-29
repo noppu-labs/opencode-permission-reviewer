@@ -1,5 +1,6 @@
 // How python, perl and ruby read an option word: short options letter by letter, long ones by a list.
 
+import { UNRESOLVED_EXPANSION } from "../git/git-execution-directory.ts";
 import type {
   InterpreterSpec,
   ShortOptionGrammar,
@@ -10,9 +11,18 @@ export interface OptionReading {
   ends: boolean;
   /** How many of the following words are the option's value. */
   skip: number;
-  /** The letter that decides, and what stands after it in the same word. */
+  /** The letter that decides. */
   letter?: string;
+  /** What stands after `letter` in the same word. Without it the value is the
+   *  next word when `skip` is 1, and there is none when it is 0. */
   value?: string;
+}
+
+/** A file an interpreter runs, as the command names it. */
+export interface ExecutedScript {
+  path: string;
+  /** The shell changes the name of the folder, so the file is not known. */
+  unresolved: boolean;
 }
 
 function lettersReading(
@@ -46,4 +56,15 @@ export function shortOptionReading(
 /** `path` as named from `folder`, joined as written. */
 export function inFolder(folder: string, path: string): string {
   return folder === "" || path.startsWith("/") ? path : `${folder}/${path}`;
+}
+
+/** The script `path` of an interpreter that changes to `folder` first. */
+export function scriptFrom(folder: string, path: string): ExecutedScript {
+  const named = inFolder(folder, path);
+  return {
+    path: named,
+    unresolved:
+      named !== path &&
+      (UNRESOLVED_EXPANSION.test(folder) || /\[|(?:^|\/)~/.test(folder)),
+  };
 }

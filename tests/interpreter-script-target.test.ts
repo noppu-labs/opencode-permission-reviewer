@@ -1,10 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { interpreterFamily } from "../src/modules/analysis/walk/executable-family.ts";
 import { executedScripts } from "../src/modules/analysis/walk/interpreter-script-target.ts";
+import type { ExecutedScript } from "../src/modules/analysis/walk/interpreter-short-options.ts";
+
+function scripts(tokens: string[]): ExecutedScript[] {
+  return executedScripts(tokens, 0, interpreterFamily(tokens[0] ?? ""));
+}
 
 function run(line: string): string[] {
   const tokens = line.split(" ");
-  return executedScripts(tokens, 0, interpreterFamily(tokens[0] ?? ""));
+  return scripts(tokens).map(({ path }) => path);
 }
 
 describe("executedScripts", () => {
@@ -133,7 +138,64 @@ describe("executedScripts", () => {
     ["ruby -ne code x.rb", []],
     ["ruby -v x.rb", ["x.rb"]],
     ["ruby -h x.rb", ["x.rb"]],
+    // An option value that would end the options or take the next word if its letter were not known.
+    ["perl -CI x.pl", ["x.pl"]],
+    ["perl -Fe x.pl", ["x.pl"]],
+    ["perl -ie x.pl", ["x.pl"]],
+    ["perl -xe x.pl", ["x.pl"]],
+    ["perl -Dm x.pl", ["x.pl"]],
+    ["perl -mre x.pl", ["x.pl"]],
+    ["ruby -W:no-experimental x.rb", ["x.rb"]],
+    ["ruby -ie x.rb", ["x.rb"]],
+    ["ruby -Fe x.rb", ["x.rb"]],
+    ["ruby -Ke x.rb", ["x.rb"]],
+    ["ruby --enable jit x.rb", ["x.rb"]],
+    ["ruby --external-encoding utf-8 x.rb", ["x.rb"]],
+    ["ruby --internal-encoding utf-8 x.rb", ["x.rb"]],
   ])("%s", (line, expected) => {
     expect(run(line)).toEqual(expected);
+  });
+});
+
+describe("the folder ruby changes to", () => {
+  test.each([
+    ["$D"],
+    ["{a,b}"],
+    ["~/d"],
+    ["~other/d"],
+    ["`pwd`"],
+    ["d*"],
+    ["d?"],
+    ["d[ab]"],
+    ["/srv/$D"],
+  ])("%s is changed by the shell, so the script is not known", (folder) => {
+    for (const option of ["-C", "-X"])
+      expect(
+        scripts(["ruby", option, folder, "-r", "json", "x.rb", "arg"]),
+      ).toEqual([{ path: `${folder}/x.rb`, unresolved: true }]);
+  });
+
+  test("a later folder is named from an earlier one", () => {
+    expect(scripts(["ruby", "-C", "$D", "-C", "sub", "x.rb"])).toEqual([
+      { path: "$D/sub/x.rb", unresolved: true },
+    ]);
+    expect(scripts(["ruby", "-C", "sub", "-C", "~/d", "x.rb"])).toEqual([
+      { path: "sub/~/d/x.rb", unresolved: true },
+    ]);
+  });
+
+  test("an absolute script or a later absolute folder does not depend on it", () => {
+    expect(scripts(["ruby", "-C", "$D", "/abs/x.rb"])).toEqual([
+      { path: "/abs/x.rb", unresolved: false },
+    ]);
+    expect(scripts(["ruby", "-C", "$D", "-C", "/b", "x.rb"])).toEqual([
+      { path: "/b/x.rb", unresolved: false },
+    ]);
+  });
+
+  test("a plain folder is known", () => {
+    expect(scripts(["ruby", "-C", "a-b_c.d", "x.rb"])).toEqual([
+      { path: "a-b_c.d/x.rb", unresolved: false },
+    ]);
   });
 });

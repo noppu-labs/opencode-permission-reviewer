@@ -323,6 +323,8 @@ describe("remote commands that do not run the script on stdin", () => {
     "node --test",
     "ruby -v",
     "ruby --copyright",
+    "ruby -c",
+    "ruby -wc",
     "perl -v",
     "perl -ne print",
     'perl -ne"print"',

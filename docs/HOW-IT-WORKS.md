@@ -208,10 +208,10 @@ denies every tool, including MCP tools, except the reviewer's own structured-out
 For normal models, the evidence starts with the pending action and repeats it at the end, after the
 transcript. The prompt then says to judge only that action. System One gets the action once.
 
-A command of up to `maxCommandChars` characters (16,000 by default) is shown in full. A longer one is
-cut in the middle, and an allow for it never counts. A long command takes its room from the
-transcript; see
-[Long commands and small context windows](CONFIGURATION.md#long-commands-and-small-context-windows).
+A command of up to `maxCommandChars` characters (16,000 by default) is shown in full, if the whole
+request fits as well. A longer one is cut in the middle, and an allow for it never counts. A long
+command takes its room from the transcript; see [Long commands and small context
+windows](CONFIGURATION.md#long-commands-and-small-context-windows).
 
 System One receives trusted policy and untrusted evidence as typed System One state plus fixed questions.
 Its response is reconciled in code. Valid difficult decisions can be delegated to the optional
@@ -344,15 +344,17 @@ The CLI and the plugin must use the same installed package version.
 Local interpreter commands (Python, Node, Bun, shell, Ruby, Perl, and compound commands that first
 activate an environment) get the same bounded inspection when they name an explicit script. Inline
 code, modules, stdin programs, dynamic paths, and remote-only SSH arguments are not misidentified as
-local files. Versioned names such as `python3.12` or `node22` count as their interpreter. Shell and
-Node options are followed using each interpreter's own option rules, so an option value such as
-`bash -o pipefail` is not taken as the script, and local files preloaded with
+local files. Versioned names such as `python3.12` or `node22` count as their interpreter. Shell,
+Node, Python, Perl and Ruby options are followed using each interpreter's own option rules, so an
+option value such as `bash -o pipefail` is not taken as the script. Local files preloaded with
 `node -r`/`--require`/`--import` or `bun`/`deno --preload`, the `node --test-global-setup` file, and
-the files passed to `node --test` or `tsx --test` are inspected too. Preloads named as packages, and
-`node --test` glob patterns, are not. When the scripts together exceed the evidence limit, every
-script keeps its record: a long script is shortened to its head, after redaction, and marked with
-how many characters were left out. Only when the records alone are over the limit are middle records
-replaced by a count, keeping the first and the last.
+the files passed to `node --test` or `tsx --test` are inspected too. Preloads named as packages and
+`node --test` glob patterns are not. A script under `ruby -C dir` is read from that folder; when the
+shell changes the folder's name, as with `$DIR` or `~`, it is reported as unavailable. When the
+scripts together exceed the evidence limit, every script keeps its record: a long script is
+shortened to its head, after redaction, and marked with how many characters were left out. Only when
+the records alone are over the limit are middle records replaced by a count, keeping the first and
+the last.
 
 ### Package scripts
 

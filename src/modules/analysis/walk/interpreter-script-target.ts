@@ -8,11 +8,17 @@ import {
   localPreload,
   operandTarget,
   pathLikeFileTarget,
+  preloadValue,
   shellOptionValues,
   stopsBeforeTarget,
   valueWords,
 } from "./interpreter-options.ts";
-import { inFolder, shortOptionReading } from "./interpreter-short-options.ts";
+import {
+  type ExecutedScript,
+  inFolder,
+  scriptFrom,
+  shortOptionReading,
+} from "./interpreter-short-options.ts";
 import {
   INTERPRETER_SPECS,
   type InterpreterSpec,
@@ -43,23 +49,18 @@ interface ScanState {
 // names no single file.
 const TEST_GLOB_SYNTAX = /[[\]()!+@*?{}]/;
 
-// The `--require=./x` or `-r ./x` spelling of a preload option: the step for
-// it, or undefined when the token is not one.
+// The step for a preload option, or undefined when the token is not one.
 function preloadStep(
   token: string,
   next: string | undefined,
   spec: InterpreterSpec | undefined,
   state: ScanState,
 ): ScanStep | undefined {
-  const options = spec?.preloadOptions;
-  if (options === undefined) return;
-  const equals = token.startsWith("--") ? token.indexOf("=") : -1;
-  const option = equals > 0 ? token.slice(0, equals) : token;
-  if (!options.has(option)) return;
-  const value = equals > 0 ? token.slice(equals + 1) : next;
-  const preload = localPreload(value);
+  const option = preloadValue(token, next, spec);
+  if (option === undefined) return;
+  const preload = localPreload(option.value);
   if (preload !== undefined) state.preloads.push(preload);
-  return equals > 0 ? NEXT : CONSUME_VALUE;
+  return option.isNext ? CONSUME_VALUE : NEXT;
 }
 
 function shellStep(token: string): ScanStep | undefined {
@@ -157,7 +158,7 @@ export function executedScripts(
   tokens: string[],
   interpreterIndex: number,
   interpreter: string,
-): string[] {
+): ExecutedScript[] {
   const spec = INTERPRETER_SPECS[interpreter];
   const state: ScanState = {
     fileTargetPending: false,
@@ -186,5 +187,5 @@ export function executedScripts(
     ...state.preloads,
     ...state.testFiles,
     ...(target === undefined ? [] : [target]),
-  ].map((path) => inFolder(state.folder, path));
+  ].map((path) => scriptFrom(state.folder, path));
 }

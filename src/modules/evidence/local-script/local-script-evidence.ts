@@ -47,18 +47,21 @@ function interpreterScripts(tokens: string[]): InterpreterScript[] {
   if (command === undefined || executable === undefined) return [];
   const interpreter = interpreterFamily(basename(executable));
   if (!INTERPRETERS.has(interpreter)) return [];
-  return executedScripts(command, 0, interpreter).map((path) => ({
+  return executedScripts(command, 0, interpreter).map((script) => ({
     interpreter,
-    path,
+    ...script,
   }));
 }
 
-// A relative script after an unresolved cd has no known location.
+// A relative script after an unresolved cd has no known location, and neither
+// has one in a folder whose name the shell changes.
 function unlocated(
   segment: ShellCommandSegmentWithDirectory,
-  path: string,
+  { path, unresolved }: InterpreterScript,
 ): boolean {
-  return segment.directory === undefined && !path.startsWith("/");
+  return (
+    unresolved || (segment.directory === undefined && !path.startsWith("/"))
+  );
 }
 
 async function locatedSource(
@@ -66,7 +69,7 @@ async function locatedSource(
   segment: ShellCommandSegmentWithDirectory,
   directory: string,
 ): Promise<ScriptSource | undefined> {
-  return unlocated(segment, script.path)
+  return unlocated(segment, script)
     ? undefined
     : scriptSource(script, directory);
 }

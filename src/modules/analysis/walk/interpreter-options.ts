@@ -122,6 +122,21 @@ export function localPreload(value: string | undefined): string | undefined {
   return /^(?:\.\.?)?\//.test(value) ? value : undefined;
 }
 
+/** The value of a preload option written as `--require=./x`, `--require ./x` or
+ *  `-r ./x`, and whether it is the next word; undefined for any other word. */
+export function preloadValue(
+  token: string,
+  next: string | undefined,
+  spec: InterpreterSpec | undefined,
+): { value: string | undefined; isNext: boolean } | undefined {
+  const equals = token.startsWith("--") ? token.indexOf("=") : -1;
+  const option = equals > 0 ? token.slice(0, equals) : token;
+  if (spec?.preloadOptions?.has(option) !== true) return;
+  return equals > 0
+    ? { value: token.slice(equals + 1), isNext: false }
+    : { value: next, isNext: true };
+}
+
 // A script operand that names a file. Bare operands may resolve to manifest
 // scripts or package specifiers, so only separator- or extension-bearing
 // operands are classified as files; anything else conservatively gathers no
