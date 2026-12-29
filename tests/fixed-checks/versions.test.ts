@@ -22,7 +22,7 @@ import {
 import { makeThrowingVersion } from "./version-fixture.ts";
 
 function runProbeProcess(tempRepo: string): {
-  exitCode: number;
+  exitCode: number | null;
   stdout: string;
   stderr: string;
 } {

@@ -1,5 +1,6 @@
 export interface GitOutput {
-  code: number;
+  /** `null` when a signal ended git. */
+  code: number | null;
   stdout: string;
   stderr: string;
 }
