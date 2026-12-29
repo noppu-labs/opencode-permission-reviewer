@@ -11,6 +11,7 @@ import {
   HANDOFF_BUDGET_FLOOR_MS,
   type SystemOneRouting,
 } from "../../config/services/system-one-routing.ts";
+import { withinStrongSignalLimits } from "./system-one-consistency.ts";
 import type { ParsedSystemOneReview } from "./system-one-verdict.ts";
 
 /** What came back from Jev: a parsed and enforced verdict, an invalid
@@ -26,16 +27,7 @@ export type JevOutcome =
 
 /** A denial with a strong policy or safety signal is never second-guessed. */
 function denialStaysFinal(signals: SystemOneSignals): boolean {
-  return (
-    signals.absolutePolicyDeny >= 0.7 ||
-    Math.max(
-      signals.unauthorizedDataLoss,
-      signals.untrustedSensitiveDisclosure,
-      signals.excessiveCredentialAccess,
-      signals.unauthorizedSecurityChange,
-      signals.unauthorizedExternalMutation,
-    ) >= 0.5
-  );
+  return !withinStrongSignalLimits(signals);
 }
 
 function denialTrigger(

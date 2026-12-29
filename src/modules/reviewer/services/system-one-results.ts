@@ -14,6 +14,7 @@ import {
   type EscalationCategory,
 } from "../../decision/escalation.ts";
 import { formatFailureReason } from "../../decision/failure-reason.ts";
+import { withinStrongSignalLimits } from "./system-one-consistency.ts";
 import type { JevOutcome } from "./system-one-handoff.ts";
 
 /** Jev's own result before any disposition, and the category that disposes
@@ -115,9 +116,7 @@ const INSUFFICIENT_EVIDENCE_REASON =
 const UNSURE_ALLOW_REASON =
   "System One was unsure about allowing this request, and the reasoning reviewer found the evidence incomplete.";
 
-/** Whether a reasoning allow on partial evidence counts: only when System One
- *  also said allow, but was unsure, and did not rate the request critical, and
- *  when the strictness and the user authorization permit it. */
+/** Whether a reasoning allow on partial evidence counts. */
 function partialAllowCounts(
   result: ReviewExecutionResult,
   handoff: ReasoningHandoff,
@@ -127,6 +126,7 @@ function partialAllowCounts(
   if (decision === undefined || decision.evidence_completeness !== "partial")
     return false;
   if (handoff.escalatedFrom.trigger !== "jev-uncertain-allow") return false;
+  if (!withinStrongSignalLimits(systemOne?.signals)) return false;
   const risk = systemOne?.supporting.riskLevel.choice;
   if (risk !== "low" && risk !== "medium" && risk !== "high") return false;
   if (handoff.allowStrictness === "permissive") return true;
@@ -136,9 +136,7 @@ function partialAllowCounts(
   );
 }
 
-/** A reasoning allow stands on sufficient evidence, or on partial evidence
- *  when partialAllowCounts accepts it, and not when Jev's critical rating
- *  holds; otherwise it stays an escalation. */
+/** Keep a reasoning allow that counts; escalate it otherwise. */
 function reconcileReasoningEscalation(
   result: ReviewExecutionResult,
   handoff: ReasoningHandoff,

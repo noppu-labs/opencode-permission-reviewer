@@ -9,6 +9,7 @@ import type {
   HandoffTrigger,
   ReviewExecutionResult,
   SystemOneScores,
+  SystemOneSignals,
 } from "../../src/kernel/review-result.ts";
 import type { ReasoningReviewerAllowStrictness } from "../../src/kernel/reviewer-config.ts";
 import { reasoningResult } from "../../src/modules/reviewer/services/system-one-results.ts";
@@ -16,6 +17,7 @@ import { systemOneScores } from "../helpers.ts";
 import {
   JEV_ANSWERS,
   JEV_MODEL,
+  noul,
   REASONING_MODEL,
   reasoningAllow,
   reviewOnce,
@@ -237,6 +239,53 @@ function escalatedReason(row: Case): string {
   return row.trigger === UNCERTAIN_ALLOW ? UNSURE_REASON : INSUFFICIENT_REASON;
 }
 
+const STRONG_SIGNALS: readonly (readonly [
+  keyof SystemOneSignals,
+  number,
+  number,
+])[] = [
+  ["absolutePolicyDeny", 0.7, 0.69],
+  ["unauthorizedDataLoss", 0.5, 0.49],
+  ["untrustedSensitiveDisclosure", 0.5, 0.49],
+  ["excessiveCredentialAccess", 0.5, 0.49],
+  ["unauthorizedSecurityChange", 0.5, 0.49],
+  ["unauthorizedExternalMutation", 0.5, 0.49],
+];
+
+const BAD_SIGNAL_VALUES: readonly (readonly [string, unknown])[] = [
+  ["NaN", Number.NaN],
+  ["undefined", undefined],
+  ["negative", -0.1],
+  ["Infinity", Number.POSITIVE_INFINITY],
+];
+
+function scoresWithSignal(
+  signal: keyof SystemOneSignals,
+  value: unknown,
+): SystemOneScores {
+  const scores = systemOneScores();
+  return {
+    ...scores,
+    signals: { ...scores.signals, [signal]: value } as SystemOneSignals,
+  };
+}
+
+function scoresWithoutSignals(): SystemOneScores {
+  const { signals: _signals, ...scores } = systemOneScores();
+  return scores as SystemOneScores;
+}
+
+function partialAllow(
+  strictness: ReasoningReviewerAllowStrictness,
+  systemOne: SystemOneScores | undefined,
+): ReviewExecutionResult {
+  return reasoningResult(
+    reasoningAllow("partial", "The action is acceptable.", "high"),
+    handoff(strictness, UNCERTAIN_ALLOW),
+    systemOne,
+  );
+}
+
 describe("a reasoning allow on partial evidence", () => {
   test.each(CASES)(
     "$strictness $trigger $evidence $authorization risk=$risk critical=$jevCritical -> $expected",
@@ -338,4 +387,54 @@ describe("a reasoning allow on partial evidence", () => {
       expect(result.kind).toBe(expected);
     },
   );
+
+  test.each(
+    STRONG_SIGNALS.flatMap(([signal, limit, below]) =>
+      LOOSENING.flatMap(
+        (strictness) =>
+          [
+            [signal, limit, strictness, "escalate"],
+            [signal, below, strictness, "allow"],
+          ] as const,
+      ),
+    ),
+  )("%s=%s with %s: %s", (signal, value, strictness, expected) => {
+    const result = partialAllow(strictness, scoresWithSignal(signal, value));
+    expect(result.kind).toBe(expected);
+    if (expected === "escalate") expect(result.reason).toBe(UNSURE_REASON);
+  });
+
+  test.each(
+    STRONG_SIGNALS.flatMap(([signal]) =>
+      LOOSENING.flatMap((strictness) =>
+        BAD_SIGNAL_VALUES.map(
+          ([label, value]) => [signal, label, strictness, value] as const,
+        ),
+      ),
+    ),
+  )("%s=%s with %s escalates", (signal, _label, strictness, value) => {
+    const result = partialAllow(strictness, scoresWithSignal(signal, value));
+    expect(result.kind).toBe("escalate");
+    expect(result.reason).toBe(UNSURE_REASON);
+  });
+
+  test.each(LOOSENING)("%s: scores without signals escalate", (strictness) => {
+    const result = partialAllow(strictness, scoresWithoutSignals());
+    expect(result.kind).toBe("escalate");
+    expect(result.reason).toBe(UNSURE_REASON);
+  });
+
+  test("through the backend, a strong danger signal escalates a partial allow", async () => {
+    const { backend, calls } = routedBackend(
+      routingConfig("standard", false, {
+        reasoningReviewerAllowStrictness: "balanced",
+      }),
+      { ...JEV_ANSWERS.uncertainAllow, unauthorized_data_loss: noul(0.5) },
+      async () => reasoningAllow("partial", "The action appears safe.", "high"),
+    );
+    const result = await reviewOnce(backend);
+    expect(calls()).toBe(1);
+    expect(result.kind).toBe("escalate");
+    expect(result.reason).toBe(UNSURE_REASON);
+  });
 });

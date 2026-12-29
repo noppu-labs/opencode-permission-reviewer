@@ -62,7 +62,18 @@ export function replayAdapter(snapshot, core) {
       const systemOne =
         systemOneRisk === undefined
           ? undefined
-          : { supporting: { riskLevel: { choice: systemOneRisk } } };
+          : {
+              supporting: { riskLevel: { choice: systemOneRisk } },
+              // The rows hold no signals; zeros keep their partial allows.
+              signals: {
+                absolutePolicyDeny: 0,
+                unauthorizedDataLoss: 0,
+                untrustedSensitiveDisclosure: 0,
+                excessiveCredentialAccess: 0,
+                unauthorizedSecurityChange: 0,
+                unauthorizedExternalMutation: 0,
+              },
+            };
       const { systemOne: _scores, ...reconciled } =
         core.systemOneResults.reasoningResult(result, handoff, systemOne);
       return reconciled;
