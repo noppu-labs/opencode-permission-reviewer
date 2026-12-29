@@ -173,6 +173,57 @@ describe("local script evidence enrichment", () => {
     },
   );
 
+  test("includes a script started with python3 -I", async () => {
+    const directory = await fixture();
+    await writeFile(
+      join(directory, "tool.py"),
+      'print("bounded local script")\n',
+    );
+    const command = "python3 -I tool.py";
+    const result = await enrichLocalScriptEvidence(
+      request({ metadata: { command }, patterns: [command] }),
+      directory,
+      directory,
+      8000,
+    );
+    expect(result.text).toContain('"interpreter": "python"');
+    expect(result.text).toContain('"status": "included"');
+    expect(result.text).toContain("bounded local script");
+  });
+
+  test("includes a ruby script in the folder ruby -C changes to", async () => {
+    const directory = await fixture();
+    await mkdir(join(directory, "sub"));
+    await writeFile(
+      join(directory, "sub", "x.rb"),
+      'puts "sub folder sentinel"\n',
+    );
+    const command = "ruby -C sub x.rb";
+    const result = await enrichLocalScriptEvidence(
+      request({ metadata: { command }, patterns: [command] }),
+      directory,
+      directory,
+      8000,
+    );
+    expect(result.text).toContain('"interpreter": "ruby"');
+    expect(result.text).toContain('"status": "included"');
+    expect(result.text).toContain("sub folder sentinel");
+  });
+
+  test("reports a ruby script under an unresolved -C folder as unavailable", async () => {
+    const directory = await fixture();
+    const command = "ruby -C $D x.rb";
+    const result = await enrichLocalScriptEvidence(
+      request({ metadata: { command }, patterns: [command] }),
+      directory,
+      directory,
+      8000,
+    );
+    expect(result.text).toContain('"interpreter": "ruby"');
+    expect(result.text).toContain('"status": "unavailable"');
+    expect(result.text).toContain("$D/x.rb");
+  });
+
   test("preloads and the script both attach, and the option value never does", async () => {
     const { text } = await collect("node -r ./pre.js --title x y.js");
     expect(text).toContain("SENTINEL_pre.js");

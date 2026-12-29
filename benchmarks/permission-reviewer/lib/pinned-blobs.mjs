@@ -430,7 +430,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/walk-feeds.ts":
     "94958a379117aff663dfd3cd8ceba7719d5fe726",
   "src/modules/analysis/walk/interpreter-stdin.ts":
-    "55fcb617bce90f7f85644b5d2eefd190d672286e",
+    "347795a7d6dd5a82f381d169ec7ad9189883ef72",
   "src/modules/analysis/capability/heredoc/heredoc-body-collector.ts":
     "db31cc860c995be55b8dd1a79e4e66c63afc5c0a",
   "src/modules/analysis/capability/command-line-directories.ts":

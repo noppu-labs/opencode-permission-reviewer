@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The reviewer now sees scripts that python, perl or ruby run after options such as `python3 -I` or
+  `ruby -C dir`.
 - With a System One model and an `escalationReviewer`, more System One asks go to the reasoning
   reviewer in the default `standard` mode. It can allow or deny them, so some requests that used to
   come to you may now be approved without you; the same goes for requests that

@@ -20,13 +20,27 @@ const BUN_SUBCOMMANDS = new Set([
   "x",
 ]);
 
+export interface ShortOptionGrammar {
+  // Letters that stop the option search without a script operand: inline
+  // code and modules. A letter may also be in takesValue, so readers that
+  // keep looking past the option still skip its value.
+  ends: string;
+  // Letters whose value is the rest of the option word, or the next word when
+  // the rest is empty.
+  takesValue: string;
+  // Letters whose value is only the rest of the option word.
+  takesRest: string;
+  // Value-taking letters whose value names the folder for the script.
+  folders?: string;
+}
+
 export interface InterpreterSpec {
   // Subcommands whose first non-option operand executes a local file.
   fileTargetSubcommands?: ReadonlySet<string>;
   // Options that consume the next token as their value; the value is never
   // the script target.
   valueOptions?: ReadonlySet<string>;
-  // Tokens that OPTIONS_WITH_VALUE consumes for other interpreters but this
+  // Tokens that the shared value options consume for other interpreters but this
   // runtime treats as non-consuming flags (their value syntax is `=`, or they
   // are repeated permission shorts).
   noConsumeOptions?: ReadonlySet<string>;
@@ -41,6 +55,10 @@ export interface InterpreterSpec {
   // Options whose value is a file the runtime loads and runs before the
   // script (`node -r ./setup.js`).
   preloadOptions?: ReadonlySet<string>;
+  // Short-option words read letter by letter, such as `python3 -IX dev`.
+  shortOptions?: ShortOptionGrammar;
+  // Long options that take the next word when written without `=`.
+  longValueOptions?: ReadonlySet<string>;
   // A POSIX-style shell: short flags cluster (`-eo pipefail`), `+` spells an
   // option off, and `-o`/`-O` take the next token as a value.
   shellOptions?: true;
@@ -105,6 +123,33 @@ const NODE_PRELOAD_OPTIONS = new Set([
 
 const SHELL_SPEC: InterpreterSpec = { shellOptions: true };
 
+const PYTHON_SHORT_OPTIONS: ShortOptionGrammar = {
+  ends: "cm",
+  takesValue: "WXm",
+  takesRest: "",
+};
+
+const PERL_SHORT_OPTIONS: ShortOptionGrammar = {
+  ends: "eE",
+  takesValue: "IMm",
+  takesRest: "CdDFix",
+};
+
+const RUBY_SHORT_OPTIONS: ShortOptionGrammar = {
+  ends: "e",
+  takesValue: "IrECX",
+  takesRest: "FiKTWx",
+  folders: "CX",
+};
+
+const RUBY_LONG_VALUE_OPTIONS = new Set([
+  "--encoding",
+  "--external-encoding",
+  "--internal-encoding",
+  "--enable",
+  "--disable",
+]);
+
 export const INTERPRETER_SPECS: Readonly<Record<string, InterpreterSpec>> = {
   bash: SHELL_SPEC,
   sh: SHELL_SPEC,
@@ -160,6 +205,17 @@ export const INTERPRETER_SPECS: Readonly<Record<string, InterpreterSpec>> = {
     preloadOptions: new Set(["--preload"]),
     noConsumeOptions: DENO_NO_CONSUME,
     directRequiresPathLike: true,
+  },
+  python: {
+    shortOptions: PYTHON_SHORT_OPTIONS,
+    longValueOptions: new Set(["--check-hash-based-pycs"]),
+  },
+  perl: {
+    shortOptions: PERL_SHORT_OPTIONS,
+  },
+  ruby: {
+    shortOptions: RUBY_SHORT_OPTIONS,
+    longValueOptions: RUBY_LONG_VALUE_OPTIONS,
   },
   tsx: {
     fileTargetSubcommands: new Set(["watch"]),

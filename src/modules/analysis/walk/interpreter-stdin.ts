@@ -2,10 +2,7 @@
 
 import { shellBasename } from "../shell/shell-lexer.ts";
 import type { ShellToken } from "../shell/shell-token.ts";
-import {
-  OPTIONS_WITH_VALUE,
-  stopsBeforeTarget,
-} from "./interpreter-options.ts";
+import { stopsBeforeTarget, valueWords } from "./interpreter-options.ts";
 import { INTERPRETER_SPECS } from "./interpreter-specs.ts";
 
 /** The interpreters that take an empty operand as no script at all and run
@@ -26,8 +23,6 @@ export function interpreterReadsStdin(words: readonly ShellToken[]): boolean {
   const valueAt = (index: number): string => words[index]?.value ?? "";
   const name = shellBasename(valueAt(0));
   const spec = INTERPRETER_SPECS[name];
-  const valued = (option: string): boolean =>
-    OPTIONS_WITH_VALUE.has(option) || spec?.valueOptions?.has(option) === true;
   const isStdin = (index: number): boolean =>
     index >= words.length ||
     valueAt(index) === "-" ||
@@ -38,7 +33,7 @@ export function interpreterReadsStdin(words: readonly ShellToken[]): boolean {
     if (word === "--") return name === "php" || isStdin(index + 1);
     if (!word.startsWith("-") || stopsBeforeTarget(word, name, spec))
       return false;
-    if (valued(word)) index += 1;
+    index += valueWords(word, spec);
   }
   return true;
 }

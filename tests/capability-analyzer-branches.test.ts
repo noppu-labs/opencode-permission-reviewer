@@ -91,6 +91,15 @@ describe("analyzeCapability effective commands", () => {
   });
 });
 
+describe("analyzeCapability interpreter option clusters", () => {
+  test.each([
+    ["python3 -Im mod args", "python3 -m mod args"],
+    ["python3 -Ic code", "python3 -c code"],
+  ])("%s matches %s", (cluster, separate) => {
+    expect(capabilityProfile(cluster)).toBe(capabilityProfile(separate));
+  });
+});
+
 describe("analyzeCapability credential operands", () => {
   test.each([
     ["cat -n ~/.ssh/id_rsa", "credentialRead"],

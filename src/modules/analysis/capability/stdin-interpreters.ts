@@ -18,9 +18,6 @@ const NOT_FROM_STDIN: ReadonlyMap<string, RegExp> = new Map([
   ["ruby", /^-(?:[hv]|[acdlnpsSwW\d]*e)|^--copyright$/],
   ["perl", /^-(?:[?hvV]|[acflnpsStTuUwWX\d]*[eE])/],
 ]);
-/** Python's options without a value. `interpreterReadsStdin` takes `-I` for
- *  one with a value and `-s` for inline code. */
-const PYTHON_FLAGS = /^-[bBdEiIOPqsSuvx]+$/;
 
 /** `words` are one command without its wrappers. */
 export function runsStdinAsCode(words: readonly ShellToken[]): boolean {
@@ -38,12 +35,8 @@ export function runsStdinAsCode(words: readonly ShellToken[]): boolean {
     return shellReadsStdin([first, ...operands]);
   const excluded = NOT_FROM_STDIN.get(family);
   if (excluded === undefined || hasOption(operands, excluded)) return false;
-  const read =
-    family === "python"
-      ? operands.filter(({ value }) => !PYTHON_FLAGS.test(value))
-      : operands;
   // The reader looks the interpreter up by name: give it the family's.
-  return interpreterReadsStdin([{ ...first, value: family }, ...read]);
+  return interpreterReadsStdin([{ ...first, value: family }, ...operands]);
 }
 
 /** `bash /dev/stdin a` runs what `bash` does: without that path and what

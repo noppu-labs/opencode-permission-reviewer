@@ -1,12 +1,10 @@
-// Interpreter options the script-target planner classifies: those that end the
-// search (version and help flags, inline code, `-m` modules, per-runtime bail
-// options), the shared spellings that consume the next token, and the shell
-// option grammar: a `-abc` or `+abc` cluster consumes one value for each `o`
-// or `O` letter, a `c` or `s` letter ends the search, and the long options in
-// `SHELL_LONG_VALUE_OPTIONS` consume one value.
+// Interpreter options the script-target planner, stdin reader and inline
+// program reader share: the shared value options, python, perl and ruby short
+// options, and the shell option grammar.
 
 import { UNRESOLVED_EXPANSION } from "../git/git-execution-directory.ts";
 import { SHELL_LONG_VALUE_OPTIONS } from "../shell/shell-lexer-tables.ts";
+import { shortOptionReading } from "./interpreter-short-options.ts";
 import type { InterpreterSpec } from "./interpreter-specs.ts";
 
 const INLINE_CODE_OPTIONS = new Set([
@@ -19,7 +17,7 @@ const INLINE_CODE_OPTIONS = new Set([
   "--stdin",
 ]);
 
-export const OPTIONS_WITH_VALUE: ReadonlySet<string> = new Set([
+const OPTIONS_WITH_VALUE: ReadonlySet<string> = new Set([
   "-W",
   "-X",
   "-r",
@@ -67,8 +65,9 @@ export function stopsBeforeTarget(
   return (
     isInformationFlag(token, interpreter) ||
     token === "-" ||
-    runsInlineCode(token, spec) ||
-    token.startsWith("-m") ||
+    (spec?.shortOptions !== undefined
+      ? shortOptionReading(token, spec)?.ends === true
+      : runsInlineCode(token, spec) || token.startsWith("-m")) ||
     (spec?.bailOptions !== undefined && matchesOption(token, spec.bailOptions))
   );
 }
@@ -100,10 +99,52 @@ export function shellOptionValues(token: string): "stop" | number | undefined {
   return token.replace(/[^oO]/g, "").length;
 }
 
+/** How many of the following words `option` takes as its value. */
+export function valueWords(
+  option: string,
+  spec: InterpreterSpec | undefined,
+): number {
+  if (spec?.shortOptions !== undefined)
+    return shortOptionReading(option, spec)?.skip ?? 0;
+  if (
+    OPTIONS_WITH_VALUE.has(option) ||
+    spec?.valueOptions?.has(option) === true
+  )
+    return 1;
+  return 0;
+}
+
 // Only a path the command names itself is a preload: a package name resolves
 // through node_modules and a glob or expansion has no single file.
 export function localPreload(value: string | undefined): string | undefined {
   if (value === undefined || UNRESOLVED_EXPANSION.test(value)) return;
   if (value.includes("[")) return;
   return /^(?:\.\.?)?\//.test(value) ? value : undefined;
+}
+
+// A script operand that names a file. Bare operands may resolve to manifest
+// scripts or package specifiers, so only separator- or extension-bearing
+// operands are classified as files; anything else conservatively gathers no
+// evidence. Scheme-bearing operands (https:, jsr:, npm:, node:, ...) are
+// remote or package references, not local paths; this also rejects
+// Windows-style drive paths, which never occur in the supported hosts.
+export function pathLikeFileTarget(token: string): boolean {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(token)) return false;
+  return token.includes("/") || /\.(?:[mc]?[jt]sx?)$/i.test(token);
+}
+
+/** The file an operand names as the script, if it names one. */
+export function operandTarget(
+  token: string,
+  spec: InterpreterSpec | undefined,
+  fileTargetPending: boolean,
+): string | undefined {
+  if (UNRESOLVED_EXPANSION.test(token)) return;
+  // The first non-option operand after a file-target subcommand is
+  // decisive: a path-like token is the executed file, anything else is a
+  // manifest script or package reference.
+  if (fileTargetPending) return pathLikeFileTarget(token) ? token : undefined;
+  if (spec?.directRequiresPathLike && !pathLikeFileTarget(token)) return;
+  if (spec?.nonFileSubcommands?.has(token)) return;
+  return token;
 }
