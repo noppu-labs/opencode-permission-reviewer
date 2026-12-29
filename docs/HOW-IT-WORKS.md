@@ -177,8 +177,8 @@ Intent attribution uses a single origin rule:
 
 - Synthetic or host-flagged parts are never human intent.
 - In a delegated (subagent) session, no user-role message counts as human authorization. The
-  initial briefing and every later `task_id` follow-up are agent-authored, and they appear only as
-  labeled delegation context.
+  initial briefing and every later follow-up (a `task_id` on V1, a `sessionID` on V2) are
+  agent-authored, and they appear only as labeled delegation context.
 
 On OpenCode V2's default setup, the plugin keeps a redacted copy of the user's own messages of
 top-level sessions, so the reviewer still sees them after a compaction. Compaction summaries,

@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On OpenCode 2, the reviewer now sees the task assigned to a subagent session in
+  `DELEGATED_TASK`.
 - The reviewer can now read scripts and Git state in OpenCode's own temp folder, and see whether a
   file redirected into ssh exists there. On macOS this also holds for `/tmp/opencode`, where every
   file used to be blocked.

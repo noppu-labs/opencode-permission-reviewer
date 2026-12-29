@@ -14,7 +14,7 @@ function promptOrDescription(
       : undefined;
 }
 
-/** Whether a task-tool state records that it spawned a different child session. */
+/** Whether a V1 task-tool state records that it spawned a different child session. */
 function spawnedOtherChild(
   state: Record<string, unknown> | undefined,
   childSessionID: string,
@@ -34,19 +34,39 @@ function callInput(
     : undefined;
 }
 
-/** The task text of a subtask part, or of a task-tool part delegating to this
- *  child: read from the part first and then from the task-tool call arguments. */
+/** Whether a V2 subagent state names a known child and only this child: the
+ *  host-stamped `metadata.sessionID` (progress and result) and/or the
+ *  follow-up `input.sessionID`. A call with no known child id is not attributed. */
+function targetsChild(
+  state: Record<string, unknown> | undefined,
+  childSessionID: string,
+): boolean {
+  const metadata = state?.metadata as Record<string, unknown> | undefined;
+  const input = callInput(state);
+  const ids = [
+    typeof metadata?.sessionID === "string" ? metadata.sessionID : undefined,
+    typeof input?.sessionID === "string" ? input.sessionID : undefined,
+  ].filter((id): id is string => id !== undefined);
+  return ids.length > 0 && ids.every((id) => id === childSessionID);
+}
+
+/** The task text of a subtask part, or of a V1 task / V2 subagent tool part
+ *  delegating to this child: read from the part first and then from the call
+ *  arguments. */
 function delegatedTaskText(
   part: Record<string, unknown>,
   childSessionID: string,
 ): string | undefined {
   const isSubtask = part.type === "subtask";
-  const isTaskTool = part.type === "tool" && part.tool === "task";
-  if (!isSubtask && !isTaskTool) return undefined;
-  const state = isTaskTool
-    ? (part.state as Record<string, unknown> | undefined)
-    : undefined;
-  if (spawnedOtherChild(state, childSessionID)) return undefined;
+  const tool = part.type === "tool" ? part.tool : undefined;
+  const isTaskTool = tool === "task";
+  const isSubagentTool = tool === "subagent";
+  if (!isSubtask && !isTaskTool && !isSubagentTool) return undefined;
+  const state = isSubtask
+    ? undefined
+    : (part.state as Record<string, unknown> | undefined);
+  if (isTaskTool && spawnedOtherChild(state, childSessionID)) return undefined;
+  if (isSubagentTool && !targetsChild(state, childSessionID)) return undefined;
   const fromInput = promptOrDescription(callInput(state));
   return promptOrDescription(part) ?? fromInput;
 }
@@ -78,13 +98,15 @@ function delegatedTaskBlock(
   };
 }
 
-/** A delegation recorded as a subtask/task tool part in a parent session.
- *  Task-tool parts carry the spawned child session id in
- *  `state.metadata.sessionId`; when present, only the delegation that created
- *  THIS session is recorded, so sibling subagent briefs are not attributed to
- *  the request under review. The task text is read from `part.prompt` /
- *  `part.description` and, for the normal tool-part shape, from the persisted
- *  call arguments in `state.input`. */
+/** A delegation recorded as a subtask or delegation-tool part in a parent
+ *  session. V1 `task` parts carry the child id in `state.metadata.sessionId`;
+ *  V2 `subagent` parts carry it in `state.metadata.sessionID` (progress and
+ *  result) or, for a follow-up, in `state.input.sessionID`. Only the delegation
+ *  for THIS session is recorded; on V2 a call without a matching known child
+ *  id is not recorded, so sibling subagent briefs and unattributable calls are
+ *  never attributed to the request under review. The task text is read from
+ *  `part.prompt` / `part.description` and, for the normal tool-part shape, from
+ *  the persisted call arguments in `state.input`. */
 export function extractDelegatedTasks(
   messages: MessageWithParts[],
   sessionID: string,
