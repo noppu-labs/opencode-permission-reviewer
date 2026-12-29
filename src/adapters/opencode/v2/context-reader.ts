@@ -3,9 +3,13 @@ import type { MessageWithParts } from "../../../modules/context/models/message.t
 import type { ContextReader } from "../../../modules/context/ports.ts";
 import { selectIntentMessages } from "../../../modules/context/services/prompt/context.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
-import { contextMessages, userMessage } from "./context-messages.ts";
+import {
+  contextMessages,
+  isUsersOwn,
+  userMessage,
+} from "./context-messages.ts";
 import type { ContextMessage, V2HostApi } from "./host-api.ts";
-import { isUsersOwn, type LoggedMessage } from "./user-message-entries.ts";
+import type { LoggedMessage } from "./user-message-entries.ts";
 import type { LogReading, UserMessageLog } from "./user-message-log.ts";
 
 type Context = V2HostApi;

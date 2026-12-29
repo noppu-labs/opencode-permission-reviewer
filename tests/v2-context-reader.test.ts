@@ -450,7 +450,7 @@ test("explicit host intent keeps messages without a mark", async () => {
 });
 
 test.each([
-  ["log", false],
+  ["session context", false],
   ["explicit host", true],
 ])(
   "a message marked outside the user gives no request on the %s path",
