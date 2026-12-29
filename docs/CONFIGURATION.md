@@ -250,8 +250,11 @@ you leave one out, from your global OpenCode provider config for `providerID`. `
 setting.
 
 If neither source supplies a base URL or a key, the call fails with a message that names the
-missing setting. The failure follows `riskPolicy.onReviewerFailure`, or with
-`systemOneEscalation: "reasoning-first"` goes to the reasoning reviewer.
+missing setting. With an `escalationReviewer` the failure goes to the reasoning reviewer, in
+either `systemOneEscalation` mode; without one, or with less than 15 seconds of review budget
+left, it follows `riskPolicy.onReviewerFailure`. A lasting mistake shows at every review: the
+status names `System One failed (auth)` or `System One failed (no key)`, and the audit record
+keeps the reason.
 
 | Field               | Type     | Required | Validation                                                                                                                                                                        |
 | ------------------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -750,10 +753,15 @@ own case:
 }
 ```
 
+With an `escalationReviewer`, a System One failure in either `systemOneEscalation` mode is handed
+to the reasoning reviewer before `onReviewerFailure` applies. `onReviewerFailure` then applies
+only when the reasoning reviewer fails as well or no review time is left. When the reasoning
+reviewer answers `escalate`, the request comes to you, or is denied with `escalationMode: "deny"`.
 With `systemOneEscalation: "reasoning-first"`, these settings apply to the reasoning reviewer's
-final outcome: a System One escalation, invalid answer, or failure is handed to the reasoning reviewer
-before any of them is applied. A reasoning approval after a System One decision rated critical risk
-escalates instead of allowing; see [Reviewer models](REVIEWER-MODELS.md#after-a-hand-off).
+final outcome: a System One escalation, invalid answer, or failure is handed to the reasoning
+reviewer before any of them is applied. A reasoning approval after a System One decision rated
+critical risk escalates instead of allowing; see
+[Reviewer models](REVIEWER-MODELS.md#after-a-hand-off).
 
 With `systemOneDenialReview: true`, an uncertain System One denial also goes to the reasoning reviewer. An
 uncertain System One denial is a System One `deny` that fails at least one of System One's consistency checks, for

@@ -60,10 +60,9 @@ export function handoffTrigger(
   jev: JevOutcome,
   routing: SystemOneRouting,
 ): HandoffTrigger | undefined {
-  if (jev.kind !== "valid") {
-    if (!routing.reasoningFirst) return undefined;
-    return jev.kind === "invalid" ? "jev-invalid" : "jev-failure";
-  }
+  if (jev.kind === "failure") return "jev-failure";
+  if (jev.kind === "invalid")
+    return routing.reasoningFirst ? "jev-invalid" : undefined;
   if (jev.enforced.kind === "allow") return undefined;
   if (jev.enforced.kind === "deny") return denialTrigger(jev.parsed, routing);
   return escalationTrigger(jev.parsed, routing);

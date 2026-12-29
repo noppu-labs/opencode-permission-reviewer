@@ -58,7 +58,7 @@ export const SECTIONS = [
         label: "System One escalation",
         hint: "where its escalations go first",
         choices: {
-          standard: "only when reasoning may settle it",
+          standard: "only unsure or failed reviews",
           "reasoning-first": "all go to the reasoning reviewer",
         },
       },

@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- With a System One model and an `escalationReviewer`, a System One failure (timeout, transport or
+  provider error, missing key) now goes to the reasoning reviewer in the default
+  `systemOneEscalation: "standard"` mode as well. A request can therefore be allowed without any
+  System One opinion. `escalationMode: "deny"` and `riskPolicy.onReviewerFailure: "deny"` no longer
+  deny such a request at once: the reasoning reviewer decides first, and a reasoning escalate comes
+  to you or is denied with `escalationMode: "deny"`. Each such review adds a call to the reasoning
+  model. Without an `escalationReviewer` nothing changes. The status names a missing key as
+  `no key` and a missing base URL or `systemOneProvider` as `no setting`.
 - The reviewer now sees scripts that python, perl or ruby run after options such as `python3 -I` or
   `ruby -C dir`.
 - The reviewer now sees commands of up to 16,000 characters in full; the limit was 8,000. The whole

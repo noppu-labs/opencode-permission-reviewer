@@ -20,6 +20,30 @@ describe("failure kind", () => {
     ],
     ["System One reviewer failed (Error): Missing provider key", "error"],
     [
+      "System One reviewer failed (Error): Missing provider key in the response",
+      "error",
+    ],
+    [
+      "System One reviewer failed (Error): Missing OPENCODE_API_KEY for System One reviewer opencode/jev-1.13-free",
+      "no key",
+    ],
+    [
+      "System One reviewer failed (Error): Missing API key for System One reviewer my/jev",
+      "no key",
+    ],
+    [
+      "System One reviewer failed (Error): Missing credentials for my-gateway/decision-1: the variable named by systemOneProvider.apiKeyEnv (MY_KEY) is not set in the OpenCode server's environment",
+      "no key",
+    ],
+    [
+      "System One reviewer failed (Error): Missing base URL for my-gateway/decision-1: set systemOneProvider.baseURL",
+      "no setting",
+    ],
+    [
+      "System One reviewer failed (Error): Missing systemOneProvider for my-gateway/decision-1",
+      "no setting",
+    ],
+    [
       "reasoning reviewer failed (ClientError, reason=Transport): Transport",
       "client",
     ],

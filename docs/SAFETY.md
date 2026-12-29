@@ -87,6 +87,11 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   danger signal, or for which `deny` is at least as likely as `allow`, only goes there when it
   reaches `systemOneReasoningThreshold`. Raising that threshold above its default 0.38 switches
   the leaning hand-overs off, and at `1` no ask is handed over in this mode.
+- With an `escalationReviewer`, a System One failure such as a timeout, a provider error or a missing
+  key goes to the reasoning reviewer in both modes, so a request can be approved without any System
+  One opinion. `escalationMode: "deny"` and `riskPolicy.onReviewerFailure: "deny"` do not deny it at
+  once: the first applies when the reasoning reviewer escalates, both when it fails as well or no
+  review time is left.
 - A reasoning approval needs `sufficient` evidence, with one exception: a request that System One also
   wanted to allow, but [was unsure](REVIEWER-MODELS.md#reasoningreviewerallowstrictness) about.
   There, with the default `reasoningReviewerAllowStrictness: "balanced"`, an approval on `partial`

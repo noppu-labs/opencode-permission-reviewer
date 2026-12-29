@@ -3,6 +3,10 @@
 
 const FAILED_NAME = /\bfailed \(([A-Za-z]+)/;
 const TIMED_OUT = /\btimed out\b/i;
+const MISSING_KEY =
+  /\bfailed \(Error\): (?:Missing (?:API key|\S+) for System One reviewer |Missing credentials for )/;
+const MISSING_SETTING =
+  /\bfailed \(Error\): (?:Missing base URL for |Missing systemOneProvider for )/;
 /** The TypeSafe SDK errors Jev's invoker throws, as the short words the TUI shows. */
 const SDK_KINDS = new Map([
   ["APIConnectionError", "transport"],
@@ -23,6 +27,10 @@ export function failureKind(reason: string): string | undefined {
   const name = FAILED_NAME.exec(reason)?.[1];
   if (name === undefined) return;
   if (name === "TimeoutError" || TIMED_OUT.test(reason)) return "timeout";
-  if (name === "Error") return "error";
+  if (name === "Error") {
+    if (MISSING_KEY.test(reason)) return "no key";
+    if (MISSING_SETTING.test(reason)) return "no setting";
+    return "error";
+  }
   return SDK_KINDS.get(name) ?? name.replace(/Error$/, "").toLowerCase();
 }

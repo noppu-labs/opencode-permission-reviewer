@@ -215,8 +215,8 @@ messages stay, or the command is cut and an allow does not count; see [Long comm
 windows](CONFIGURATION.md#long-commands-and-small-context-windows).
 
 System One receives trusted policy and untrusted evidence as typed System One state plus fixed questions.
-Its response is reconciled in code. Valid difficult decisions can be delegated to the optional
-reasoning reviewer; in the default mode provider failures never are. With
+Its response is reconciled in code. Valid difficult decisions and failures can be delegated to the
+optional reasoning reviewer; in the default mode invalid answers never are. With
 `systemOneEscalation: "reasoning-first"`, every System One escalation, invalid answer, and failure goes to
 the reasoning reviewer before it reaches you (unless less than 15 seconds of the review budget
 remain), and `systemOneDenialReview` lets that reviewer re-examine an uncertain System One denial. A review
