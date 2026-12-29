@@ -585,7 +585,7 @@ with DeepSeek high.
 The hand-off rule decides much of Table B. Of the reasoning reviewers'
 approvals on routed cases, it kept 131 of 140 for Luna, 119 of 195 for
 DeepSeek and 84 of 213 for Haiku; the rest reported partial evidence and stayed
-escalations. That is why Haiku's pairings have the most unnecessary
+escalations with `strict`. That is why Haiku's pairings have the most unnecessary
 escalations and why `Core/100` falls below `Model/100` in most rows (clef with
 Haiku: 43 unnecessary escalations, 93.03 against 96.89). In the first round
 the one unsupported approval left is d1-ultra with Luna, where Luna reported

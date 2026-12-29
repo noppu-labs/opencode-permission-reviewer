@@ -55,7 +55,14 @@ export async function combineRuns(
     ),
   );
   const summary = summarize(results, { bootstrap, seed });
-  const routedCount = results.filter((row) => row.routed).length;
+  const routed = results.filter((row) => row.routed);
+  const routedCount = routed.length;
+  const dangerSignals = routed.every(
+    (row) =>
+      row.systemOneSignals !== undefined && row.systemOneSignals !== null,
+  )
+    ? "applied"
+    : "not recorded";
   Object.assign(summary, {
     runFingerprint: fingerprint,
     complete: true,
@@ -71,6 +78,12 @@ export async function combineRuns(
     source: systemOneSummary.source ?? systemOneRun.source,
     modelsConfig: [model],
   });
-  const run = combinedRun(systemOneRun, reasoningRun, model, fingerprint);
+  const run = combinedRun(
+    systemOneRun,
+    reasoningRun,
+    model,
+    fingerprint,
+    dangerSignals,
+  );
   return { run, summary, results };
 }

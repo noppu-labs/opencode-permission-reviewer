@@ -105,10 +105,12 @@ reasoning runs export through `export-public` with that subset provenance.
 `combine` scores the hybrid route. It keeps every System One row and, for the
 cases System One recommended reasoning on, swaps in the reasoning run's answer
 as the plugin handles a hand-off: the plugin's own hand-off code decides whether
-a reasoning `allow` counts, by its evidence and by whether System One also said
-allow, with the plugin's default `reasoningReviewerAllowStrictness`; otherwise
-the request stays an escalation, which then goes through the core's post-review
-gates again.
+a reasoning `allow` counts, following
+[`reasoningReviewerAllowStrictness`](../../docs/REVIEWER-MODELS.md#reasoningreviewerallowstrictness)
+at its default; otherwise the request stays an escalation, which then goes
+through the core's post-review gates again. Runs made before the signals were
+recorded are combined without the danger-signal condition, which can only turn
+an allow back into a question.
 It needs Bun and `--repo` with the plugin source both runs used, and the same
 corpus. It refuses a reasoning run that does not derive from that System One
 run, covers different cases, used another track, or has transport failures.

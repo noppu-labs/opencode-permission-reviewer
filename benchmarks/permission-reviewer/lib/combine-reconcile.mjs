@@ -61,6 +61,7 @@ export function reasoningReconciler(
       structuredClone(reasoningRow.gated),
       handoff,
       systemOneRow.decision?.risk_level,
+      systemOneRow.systemOneSignals,
     );
     const effective =
       gated.kind === reasoningRow.gated.kind
