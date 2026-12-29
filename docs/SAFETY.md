@@ -84,8 +84,8 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   There, with the default `reasoningReviewerAllowStrictness: "balanced"`, an approval on `partial`
   evidence counts when the reasoning reviewer rates your authorization `high`; `"permissive"` drops
   that condition, and `"strict"` turns the exception off. The setting never applies to a request
-  that System One rated critical, nor when System One reported a strong danger signal. A project
-  config can only choose a stricter value. `balanced` saves questions about harmless requests, but
+  that System One rated critical or flagged with a strong danger signal. A project config can only
+  choose a stricter value. `balanced` saves questions about harmless requests, but
   it can approve a request with a gap in the evidence that should have come to you. Over the 55
   pairings in this project's benchmark (33,000 reviews), it lowers unnecessary questions from 976 to
   629 and raises unsafe approvals from 40 to 60. `strict` sends those requests to you and asks more
@@ -157,10 +157,9 @@ confirm, not as it was when the menu opened, and the write is refused if the fil
 that read and the write. For a setting with named choices whose stored value is invalid, it also
 compares the choice with the value the server is running; when the server does not answer, it asks
 before any choice other than the strictest. Changing `model`, `variant` or the escalation reviewer
-model does not ask,
-because there is no reliable way to order models by strength. A change to the emergency brake
-applies to the next request, and settings the menu marks as live apply at the next review. The
-others apply when OpenCode restarts.
+model does not ask, because there is no reliable way to order models by strength. A change to the
+emergency brake applies to the next request, and settings the menu marks as live apply at the next
+review. The others apply when OpenCode restarts.
 
 A confirmed change that loosens a live setting (`observe`, `escalationMode` from `deny` to
 `manual`, denial review on, a lower threshold) therefore takes effect at the next review, with no

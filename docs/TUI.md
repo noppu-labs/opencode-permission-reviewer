@@ -159,8 +159,8 @@ Permission reviewer
   a valid choice replaces it; on/off settings are not covered. For a setting with named choices
   whose stored value is invalid, the menu asks first if the choice is looser than the value the file
   resolves to or the value the server is running; when the server does not answer, it asks before
-  any choice other than the strictest.
-  OpenCode shortens a long row, so `(invalid)` at its end may be cut off.
+  any choice other than the strictest. OpenCode shortens a long row, so `(invalid)` at its end may be
+  cut off.
 - **Settings › Reviewer** edits the reviewer model and variant, the optional escalation reviewer
   model (change it, or remove the whole `escalationReviewer` entry, which also drops its variant
   and timeout; the menu says so first), System One escalation, System One denial review and
@@ -210,9 +210,8 @@ Permission reviewer
 
 Each settings row has a short hint beside its value. The full text, with the accepted range
 where there is one, stands where you change the value. On a terminal narrower than 90 columns
-the end of a hint can be cut. On a wider terminal, the menus fit OpenCode 2.0.22, 2.2.5 and 2.6.7
-by calculation, unless a long value, such as a long model ID, a file value that differs from the
-running one, or a note beside the value such as `· running value unknown`, pushes the end out.
+the end of a hint can be cut. On a wider one, a long value such as a long model ID, a file value that
+differs from the running one, or a note such as `running value unknown` can still push it out.
 
 The menu edits `~/.config/opencode/permission-reviewer.jsonc` in place. It changes only
 `emergencyBrake`, keeps the rest of the file as it was, and replaces the file atomically. Comments

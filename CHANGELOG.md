@@ -13,9 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its evidence `partial`. `strict`: never. `balanced`, the default: when System One also said allow,
   but was unsure, and the reasoning reviewer rates your authorization `high`. `permissive`: whenever
   System One also said allow, but was unsure. The setting never applies to a request that System One
-  rated critical, nor when System One reported a strong danger signal. The setting is in the
-  `/permission-reviewer` menu under Reviewer, applies at the next review on V2, and a project config
-  can only make it stricter.
+  rated critical or flagged with a strong danger signal. It is in the `/permission-reviewer` menu
+  under Reviewer, applies at the next review on V2, and a project config can only make it stricter.
 
 ### Changed
 
@@ -29,11 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   happened. Other reasoning allows that stay with you because of their evidence now say the
   reasoning reviewer did not find sufficient evidence to approve the request instead of naming a
   System One escalation.
-- The hints in the settings menus are shorter and the menus are wider, so on a terminal of 90
-  columns or more the menus fit OpenCode 2.0.22, 2.2.5 and 2.6.7 by calculation, unless a long
-  value, such as a long model ID, a file value that differs from the running one, or a note beside
-  the value such as `running value unknown`, pushes the end out. The full text, with the accepted
-  range, stands where you change the value.
+- The hints in the settings menus are shorter and the menus are wider, so a hint fits a terminal of
+  90 columns or more. A long model ID, a file value that differs from the running one, or a note such
+  as `running value unknown` can still push its end out. The full text, with the accepted range,
+  stands where you change the value.
 - The OpenRouter decision model list adds `subquadratic/subq-snap-1.3`, marked benchmarked, so
   selecting it raises no unbenchmarked config notice. It was measured through SubQ's own API. Marked
   benchmarked does not mean recommended.
@@ -55,10 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Git queries for the reviewer no longer download missing objects in a partial clone.
 - The settings menu can now replace a stored value that is not one of a setting's named choices,
   such as `"Strict"`; on/off settings are not covered. Before, choosing the value it falls back to
-  said that nothing was changed. For a setting with named choices whose stored value is invalid,
-  the menu asks first if the choice is looser than the value the file resolves to or the value the
-  server is running; when the server does not answer, it asks before any choice other than the
-  strictest.
+  said that nothing was changed. The menu asks first if the choice is looser than what is running.
 
 ## [3.13.0] - 2026-12-26
 

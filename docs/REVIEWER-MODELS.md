@@ -360,9 +360,9 @@ System One was unsure when its `allow` failed at least one of the plugin's consi
 example an outcome confidence below `systemOneConfidenceThreshold`.
 
 In every mode, a `partial` approval does not count after System One asked, denied or gave no valid
-answer, nor when its `allow` passed those checks and a gate stopped it, nor when System One reported
-a strong danger signal. Those requests come to you. The setting never applies to a request that
-System One rated critical. A project config can only choose a stricter value than yours.
+answer, nor when its `allow` passed those checks and a gate stopped it. The setting never applies to
+a request that System One rated critical or flagged with a strong danger signal. All of these come to
+you. A project config can only choose a stricter value than yours.
 
 `balanced` is the default because it saves questions about harmless requests. The price is that it
 can approve a request with a gap in the evidence that should have come to you.
