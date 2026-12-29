@@ -14,63 +14,35 @@ import {
   buildEvidenceResult,
   buildTranscript,
 } from "../src/modules/context/services/prompt/context.ts";
-import {
-  elideMiddle,
-  stableJson,
-} from "../src/modules/context/services/prompt-budget.ts";
 import { CURRENT } from "./evidence-assembly-fakes.ts";
 import { assemble } from "./evidence-assembly-fixtures.ts";
 import { request } from "./helpers.ts";
+import { usualSection } from "./usual-pending-section.ts";
 
 function commandOfLength(length: number, prefix = "echo "): string {
   return prefix + "x".repeat(length - prefix.length);
 }
 
-function oldSection(
+function pendingRequest(
+  command: string,
+  patterns: string[] = [command],
+  overrides: Partial<PermissionRequest> = {},
+): PermissionRequest {
+  return request({ metadata: { command }, patterns, ...overrides });
+}
+
+function expectUsualCutText(
   req: PermissionRequest,
-  cfg: ReviewerConfig,
-): { text: string; elided: boolean; truncated: boolean } {
-  const metadata = req.metadata;
-  const command = metadata.command;
-  let shown = metadata;
-  let elided = false;
-  if (typeof command === "string") {
-    const compact: Record<string, unknown> = { ...metadata };
-    const input = metadata.toolInput;
-    if (
-      typeof input === "object" &&
-      input !== null &&
-      !Array.isArray(input) &&
-      ((input as Record<string, unknown>).command === command ||
-        (input as Record<string, unknown>).code === command)
-    ) {
-      const rest = { ...(input as Record<string, unknown>) };
-      if (rest.command === command) delete rest.command;
-      if (rest.code === command) delete rest.code;
-      compact.toolInput = rest;
-    }
-    shown = {
-      ...compact,
-      command: elideMiddle(command, cfg.maxPartChars),
-    };
-    elided = command.length > cfg.maxPartChars;
-  }
-  const section = {
-    permission: req.permission,
-    patterns: req.patterns.map((pattern) =>
-      typeof command === "string" && pattern === command
-        ? "<same as metadata.command>"
-        : pattern,
-    ),
-    metadata: shown,
-    tool: req.tool,
-  };
-  const text = stableJson(section, cfg.maxPartChars * 2);
-  return {
-    text,
-    elided,
-    truncated: text.includes('<truncated characters="'),
-  };
+  config: ReviewerConfig = DEFAULT_CONFIG,
+): void {
+  const result = pendingPermissionSection(req, config);
+  expect(result.text).toBe(usualSection(req, config).text);
+  expect(result.text).not.toContain("<parts that stand");
+  expect(result).toMatchObject({
+    actionEvidenceComplete: false,
+    elidedOrTruncated: true,
+    growth: 0,
+  });
 }
 
 function assistantMessage(id: string, text: string): MessageWithParts {
@@ -87,10 +59,10 @@ function sectionBody(evidence: string, name: string): string {
 }
 
 describe("a pending command that fits the new limits", () => {
-  test("a command of 7,900 characters keeps today's exact text", () => {
+  test("a command of 7,900 characters has the usual text", () => {
     const command = commandOfLength(7_900);
     const result = pendingPermissionSection(
-      request({ metadata: { command }, patterns: [command] }),
+      pendingRequest(command),
       DEFAULT_CONFIG,
     );
     expect(result.text).toBe(`{
@@ -115,7 +87,7 @@ describe("a pending command that fits the new limits", () => {
     });
   });
 
-  test("a command with parts whose section fits keeps today's exact text", () => {
+  test("a command with parts whose section fits has the usual text", () => {
     const command = "echo one && echo two";
     const result = pendingPermissionSection(
       request({
@@ -151,7 +123,7 @@ describe("commands shown in full up to the command limit", () => {
     (length) => {
       const command = commandOfLength(length);
       const result = pendingPermissionSection(
-        request({ metadata: { command }, patterns: [command] }),
+        pendingRequest(command),
         DEFAULT_CONFIG,
       );
       expect(result.text).toContain(command);
@@ -163,15 +135,10 @@ describe("commands shown in full up to the command limit", () => {
     },
   );
 
-  test("a command of 16,001 characters keeps today's cut text", () => {
+  test("a command of 16,001 characters has the usual cut text", () => {
     const command = commandOfLength(16_001);
-    const req = request({ metadata: { command }, patterns: [command] });
-    const result = pendingPermissionSection(req, DEFAULT_CONFIG);
-    expect(result.text).toBe(oldSection(req, DEFAULT_CONFIG).text);
-    expect(result.text).toContain("<elided");
-    expect(result.actionEvidenceComplete).toBe(false);
-    expect(result.elidedOrTruncated).toBe(true);
-    expect(result.growth).toBe(0);
+    const req = pendingRequest(command);
+    expectUsualCutText(req);
   });
 });
 
@@ -213,7 +180,7 @@ describe("parts that stand word for word in the command", () => {
     });
     const result = pendingPermissionSection(req, DEFAULT_CONFIG);
     expect(result.actionEvidenceComplete).toBe(false);
-    expect(result.text).toBe(oldSection(req, DEFAULT_CONFIG).text);
+    expect(result.text).toBe(usualSection(req, DEFAULT_CONFIG).text);
     expect(result.text).not.toContain("<parts that stand");
     expect(JSON.parse(result.text).patterns).toEqual([
       "<same as metadata.command>",
@@ -236,28 +203,28 @@ describe("parts that stand word for word in the command", () => {
       if (token === undefined) throw new Error("missing token");
       return token;
     });
-    const req = request({ metadata: { command }, patterns });
-    expect(oldSection(req, DEFAULT_CONFIG).truncated).toBe(true);
+    const req = pendingRequest(command, patterns);
+    expect(usualSection(req, DEFAULT_CONFIG).truncated).toBe(true);
     const result = pendingPermissionSection(req, DEFAULT_CONFIG);
     expect(result.actionEvidenceComplete).toBe(true);
     expect(result.text).toContain(command);
     expect(JSON.parse(result.text).patterns).toEqual([
       "<parts that stand word for word in metadata.command: 1200>",
     ]);
+    expect(result.text.length).toBeLessThan(
+      usualSection(req, DEFAULT_CONFIG).text.length,
+    );
+    expect(result.growth).toBe(0);
   });
 
-  test("a section still too long without the repeated parts keeps today's cut text", () => {
+  test("a section still too long without the repeated parts has the usual cut text", () => {
     const command = commandOfLength(3_000);
     const patterns = Array.from(
       { length: 30 },
       (_, index) => `printf ${index} ${"y".repeat(1_000)}`,
     );
-    const req = request({ metadata: { command }, patterns });
-    const result = pendingPermissionSection(req, DEFAULT_CONFIG);
-    expect(result.actionEvidenceComplete).toBe(false);
-    expect(result.elidedOrTruncated).toBe(true);
-    expect(result.growth).toBe(0);
-    expect(result.text).toBe(oldSection(req, DEFAULT_CONFIG).text);
+    const req = pendingRequest(command, patterns);
+    expectUsualCutText(req);
   });
 
   test("a permission other than bash keeps all its patterns", () => {
@@ -302,27 +269,44 @@ describe("redaction and long commands with parts", () => {
     expect(result.growth).toBeGreaterThan(0);
   });
 
-  test("a redaction that changes the command shape is not complete and equals today's text", () => {
+  test("a redaction that changes the command shape is not complete and has the usual text", () => {
     const command = `API_KEY=${VALUE};rm -rf ~/work\n${commandOfLength(8_400 - 26)}`;
-    const req = request({ metadata: { command }, patterns: [command] });
-    const result = pendingPermissionSection(req, DEFAULT_CONFIG);
-    expect(result.actionEvidenceComplete).toBe(false);
-    expect(result.elidedOrTruncated).toBe(true);
-    expect(result.growth).toBe(0);
-    expect(result.text).toBe(oldSection(req, DEFAULT_CONFIG).text);
+    const req = pendingRequest(command);
+    expectUsualCutText(req);
   });
 
-  test("a redaction that changes the shape only in a part B would replace is not complete", () => {
+  test("a redaction that changes the shape only in a part that would become one line is not complete", () => {
     const part = `API_KEY=${VALUE};rm -rf ~/work`;
     const command = `# ${part}\n${commandOfLength(8_400 - part.length - 3)}`;
-    const req = request({ metadata: { command }, patterns: [part] });
-    const result = pendingPermissionSection(req, DEFAULT_CONFIG);
-    expect(result.actionEvidenceComplete).toBe(false);
-    expect(result.elidedOrTruncated).toBe(true);
-    expect(result.growth).toBe(0);
-    expect(result.text).not.toContain("<parts that stand");
-    expect(result.text).toBe(oldSection(req, DEFAULT_CONFIG).text);
+    const req = pendingRequest(command, [part]);
+    expectUsualCutText(req);
   });
+});
+
+describe("the full form is used only where redaction leaves the command's shape unchanged", () => {
+  const VALUE = "abcdefgh" + "1234";
+  const hidden = `API_KEY=${VALUE};make deploy`;
+
+  test("a part is checked even when all parts together are over the section limit", () => {
+    const repeated = Array.from({ length: 1_200 }, () => "echo repeated part");
+    const command = `# ${hidden}\necho repeated part\n${commandOfLength(8_400)}`;
+    expectUsualCutText(pendingRequest(command, [...repeated, hidden]));
+  });
+
+  test.each(["external_directory", "edit", "mcp_run"])(
+    "a long command under the permission %s is checked as well",
+    (permission) => {
+      const command = `${hidden}\n${commandOfLength(8_400)}`;
+      expectUsualCutText(pendingRequest(command, [command], { permission }));
+      const plain = `make deploy\n${commandOfLength(8_400)}`;
+      expect(
+        pendingPermissionSection(
+          pendingRequest(plain, [plain], { permission }),
+          DEFAULT_CONFIG,
+        ).actionEvidenceComplete,
+      ).toBe(true);
+    },
+  );
 });
 
 describe("command limits from the configuration", () => {
@@ -330,18 +314,13 @@ describe("command limits from the configuration", () => {
     const small = resolveConfig({ maxPartChars: 500 });
     expect(commandChars(small)).toBe(1_000);
     const command = commandOfLength(1_001);
-    const result = pendingPermissionSection(
-      request({ metadata: { command }, patterns: [command] }),
-      small,
-    );
+    const result = pendingPermissionSection(pendingRequest(command), small);
     expect(result.actionEvidenceComplete).toBe(false);
     expect(result.text).toContain("<elided");
     const fits = commandOfLength(1_000);
     expect(
-      pendingPermissionSection(
-        request({ metadata: { command: fits }, patterns: [fits] }),
-        small,
-      ).actionEvidenceComplete,
+      pendingPermissionSection(pendingRequest(fits), small)
+        .actionEvidenceComplete,
     ).toBe(true);
   });
 
@@ -350,17 +329,13 @@ describe("command limits from the configuration", () => {
     expect(commandChars(large)).toBe(50_000);
     const command = commandOfLength(50_000);
     expect(
-      pendingPermissionSection(
-        request({ metadata: { command }, patterns: [command] }),
-        large,
-      ).actionEvidenceComplete,
+      pendingPermissionSection(pendingRequest(command), large)
+        .actionEvidenceComplete,
     ).toBe(true);
     const tooLong = commandOfLength(50_001);
     expect(
-      pendingPermissionSection(
-        request({ metadata: { command: tooLong }, patterns: [tooLong] }),
-        large,
-      ).actionEvidenceComplete,
+      pendingPermissionSection(pendingRequest(tooLong), large)
+        .actionEvidenceComplete,
     ).toBe(false);
 
     const part = command.slice(0, 1_000);
@@ -381,10 +356,7 @@ describe("command limits from the configuration", () => {
     });
     expect(commandChars(limited)).toBe(8_000);
     const command = commandOfLength(8_001);
-    const result = pendingPermissionSection(
-      request({ metadata: { command }, patterns: [command] }),
-      limited,
-    );
+    const result = pendingPermissionSection(pendingRequest(command), limited);
     expect(result.actionEvidenceComplete).toBe(false);
     expect(result.text).toContain("<elided");
   });
@@ -393,10 +365,7 @@ describe("command limits from the configuration", () => {
     const wide = resolveConfig({ maxCommandChars: 30_000 });
     expect(commandChars(wide)).toBe(30_000);
     const command = commandOfLength(29_000);
-    const result = pendingPermissionSection(
-      request({ metadata: { command }, patterns: [command] }),
-      wide,
-    );
+    const result = pendingPermissionSection(pendingRequest(command), wide);
     expect(result.actionEvidenceComplete).toBe(true);
     expect(result.text).toContain(command);
     expect(result.growth).toBeGreaterThan(0);
@@ -417,14 +386,11 @@ describe("transcript room and the evidence budget", () => {
       ...newer.map((text, index) => assistantMessage(`m${index + 1}`, text)),
       assistantMessage("m9", newest),
     ];
-    const { envelope, config: cfg } = await assemble(
-      request({ metadata: { command }, patterns: [command] }),
-      {
-        messages,
-        config: { maxEnrichmentChars: 1_000, maxIntentChars: 1_000 },
-        fragments: [["git", { kind: "git", text: "E".repeat(1_000) }]],
-      },
-    );
+    const { envelope, config: cfg } = await assemble(pendingRequest(command), {
+      messages,
+      config: { maxEnrichmentChars: 1_000, maxIntentChars: 1_000 },
+      fragments: [["git", { kind: "git", text: "E".repeat(1_000) }]],
+    });
     const { growth } = pendingPermissionSection(envelope.request, cfg);
     expect(growth).toBeGreaterThan(0);
     expect(envelope.transcript).toHaveLength(cfg.maxContextChars - 2 * growth);
@@ -458,10 +424,7 @@ describe("transcript room and the evidence budget", () => {
       }),
       scenario,
     );
-    const long = await assemble(
-      request({ metadata: { command: longCommand }, patterns: [longCommand] }),
-      scenario,
-    );
+    const long = await assemble(pendingRequest(longCommand), scenario);
     const shortEvidence = buildEvidenceResult(
       short.envelope,
       short.config,
@@ -477,10 +440,29 @@ describe("transcript room and the evidence budget", () => {
     expect(sectionBody(longEvidence, "DIRECT_USER_INTENT")).toContain(userText);
   });
 
+  test("the budget covers a section that grew by more than the transcript gave up", () => {
+    const cfg = resolveConfig({ maxCommandChars: 50_000 });
+    const command = commandOfLength(49_000);
+    const result = buildEvidenceResult(
+      {
+        request: pendingRequest(command),
+        directory: "/repo",
+        worktree: "/repo",
+        intentHistory: `USER: ${"u".repeat(7_900)}`,
+        enrichment: `EVIDENCE ${"e".repeat(23_900)}`,
+        transcript: `${"t".repeat(3_900)} NEWEST_MESSAGE`,
+        sshAudit: [],
+      },
+      cfg,
+    );
+    expect(result.actionEvidenceComplete).toBe(true);
+    expect(result.text).toEndWith("NEWEST_MESSAGE");
+  });
+
   test("at least 4,000 characters of transcript stay with a large maxCommandChars", () => {
     const cfg = resolveConfig({ maxCommandChars: 50_000 });
     const command = commandOfLength(50_000);
-    const req = request({ metadata: { command }, patterns: [command] });
+    const req = pendingRequest(command);
     const messages = [
       assistantMessage("m1", `${"t".repeat(7_900)} ONLY_MESSAGE`),
     ];

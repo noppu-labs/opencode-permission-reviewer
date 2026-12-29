@@ -163,7 +163,7 @@ back to the default with a [warning](#config-warnings), with four exceptions:
 | `systemOneDenialReview`                          | `false`                                                            | boolean                              | Send [uncertain System One denials](REVIEWER-MODELS.md#systemonedenialreview-true) to `escalationReviewer` for a second opinion                                 |
 | `maxContextChars`                                | `32000`                                                            | `4000` to `200000`                   | Total transcript evidence budget                                                                                                                                |
 | `maxPartChars`                                   | `8000`                                                             | `500` to `50000`                     | Per-message-part budget                                                                                                                                         |
-| `maxCommandChars`                                | twice `maxPartChars`, at most `50000`                              | `500` to `50000`                     | Longest pending command shown in full; a longer one is cut, and an allow for it never counts                                                                    |
+| `maxCommandChars`                                | twice `maxPartChars`, at most `50000`                              | `500` to `50000`                     | Longest pending command shown in full, never below `maxPartChars`; a longer one is cut, and an allow for it never counts                                        |
 | `maxEnrichmentChars`                             | `24000`                                                            | `1000` to `100000`                   | SSH / script / Git enrichment budget                                                                                                                            |
 | `maxIntentChars`                                 | `8000`                                                             | `1000` to `50000`                    | User-intent history budget                                                                                                                                      |
 | `transcriptMessages`                             | `12`                                                               | `1` to `100`                         | Recent messages shown to the reviewer                                                                                                                           |
@@ -190,12 +190,24 @@ back to the default with a [warning](#config-warnings), with four exceptions:
 
 The reviewer sees a pending command of up to `maxCommandChars` characters in full, 16,000 with the
 default settings. Such a command can be allowed without a question. A longer one is cut in the
-middle, and an allow for it never counts.
+middle, and an allow for it never counts. A value below `maxPartChars` has no effect.
 
-When a command is too long for the usual space, the parts of a shell command that only repeat its
+The whole request, with the command, its parts and its description, also has to fit: 20,000 characters
+with the default settings, or `maxCommandChars` plus 4,000, or twice `maxPartChars`, whichever is
+larger. It is written as JSON, where a quote, a backslash or a line break takes two characters, so a
+command just under the limit with very many of them is cut too. On the other hand, a short command
+whose description or parts are too long for the usual space can now be shown in full as well.
+
+When a request is too long for the usual space, the parts of a shell command that only repeat its
 text become one line with their number. If the section still grows, it takes the room from the
-transcript, of which at least 4,000 characters stay. With the default settings the largest possible
-prompt does not grow; raising `maxCommandChars` can make it larger.
+transcript, oldest messages first, and at least 4,000 characters of it stay. An answer you gave in an
+old message can go with them; your recent answers in agent dialogs have their own section. With the
+default settings the largest possible prompt does not grow; raising `maxCommandChars` can make it
+larger.
+
+The full form is used only where secret redaction leaves the command's shape unchanged. The middle of
+a long command, which used to be left out, now goes to the model provider like the rest, under the
+same redaction as a short command.
 
 Some models have a context window of only 16,000 or 32,000 tokens. When a prompt is larger than
 that, the provider refuses it and the review counts as failed. For such a model, lower
@@ -210,6 +222,8 @@ if you set it. About 3.6 characters are one token, 3.2 in the worst case we meas
   3000, `maxEnrichmentChars` 6000 and `maxIntentChars` 3000 allow 27,000 characters of evidence.
   With the fixed text that is about 46,000 characters, or 14,400 tokens. An allow for a command
   over 6,000 characters then never counts.
+- **Lowering only `maxContextChars`:** the transcript then has little room to give, so a long command
+  adds to these sums. Lower `maxPartChars` as well, which also limits the pending command.
 
 A normal model also needs room for its answer. An SSH script or your answers in agent dialogs can
 add to the evidence.

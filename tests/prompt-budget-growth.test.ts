@@ -15,13 +15,10 @@ import {
   buildTranscript,
 } from "../src/modules/context/services/prompt/context.ts";
 import { buildReviewerPrompt } from "../src/modules/context/services/prompt/policy.ts";
-import {
-  elideMiddle,
-  stableJson,
-  truncate,
-} from "../src/modules/context/services/prompt-budget.ts";
+import { truncate } from "../src/modules/context/services/prompt-budget.ts";
 import { redactSecrets } from "../src/utils/redact.ts";
 import { request } from "./helpers.ts";
+import { usualSection } from "./usual-pending-section.ts";
 
 const POLICY = "Tenant policy for the prompt-size test.";
 const ENVELOPE_BASE = {
@@ -64,40 +61,6 @@ function randomText(rng: () => number, length: number): string {
     text += pick;
   }
   return text;
-}
-
-function oldSectionText(req: PermissionRequest, cfg: ReviewerConfig): string {
-  const metadata = req.metadata;
-  const command = metadata.command;
-  let shown = metadata;
-  if (typeof command === "string") {
-    const compact: Record<string, unknown> = { ...metadata };
-    const input = metadata.toolInput;
-    if (
-      typeof input === "object" &&
-      input !== null &&
-      !Array.isArray(input) &&
-      ((input as Record<string, unknown>).command === command ||
-        (input as Record<string, unknown>).code === command)
-    ) {
-      const rest = { ...(input as Record<string, unknown>) };
-      if (rest.command === command) delete rest.command;
-      if (rest.code === command) delete rest.code;
-      compact.toolInput = rest;
-    }
-    shown = { ...compact, command: elideMiddle(command, cfg.maxPartChars) };
-  }
-  const section = {
-    permission: req.permission,
-    patterns: req.patterns.map((pattern) =>
-      typeof command === "string" && pattern === command
-        ? "<same as metadata.command>"
-        : pattern,
-    ),
-    metadata: shown,
-    tool: req.tool,
-  };
-  return stableJson(section, cfg.maxPartChars * 2);
 }
 
 function randomMessages(rng: () => number, full: boolean): MessageWithParts[] {
@@ -155,7 +118,7 @@ function oldPromptOf(
   const oldTranscript = buildTranscript(messages, cfg);
   if (oldTranscript.length !== cfg.maxContextChars) return;
   const oldEnvelope = envelopeFor(req, oldTranscript);
-  const oldText = oldSectionText(req, cfg);
+  const oldText = usualSection(req, cfg).text;
   const oldEvidence = truncate(
     evidenceSections(oldEnvelope, cfg, oldText, undefined).join("\n\n"),
     evidenceBudget(oldEnvelope, cfg, 0),

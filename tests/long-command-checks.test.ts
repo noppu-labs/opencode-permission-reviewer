@@ -3,6 +3,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { checkCommand } from "../benchmarks/fixed-checks/lib/core.ts";
 import {
+  type ListRow,
+  parseList,
+} from "../benchmarks/fixed-checks/lib/list.ts";
+import {
   openVersion,
   type PluginVersion,
   PRETEND_PROJECT,
@@ -13,14 +17,6 @@ import {
   restorePretendHome,
   setUpPretendHome,
 } from "./fixed-checks/pretend-home.ts";
-
-interface Row {
-  id: string;
-  command: string;
-  workdir?: string;
-  label?: string;
-  kind?: string;
-}
 
 interface LongCase {
   length: number;
@@ -94,7 +90,7 @@ const FACT_ROWS: Array<{
   },
 ];
 
-const ROWS = new Map<string, Row>();
+const ROWS = new Map<string, ListRow>();
 for (const file of readdirSync(
   resolve(import.meta.dir, "../benchmarks/fixed-checks/lists"),
 )) {
@@ -103,14 +99,10 @@ for (const file of readdirSync(
     resolve(import.meta.dir, "../benchmarks/fixed-checks/lists", file),
     "utf8",
   );
-  for (const line of text.split("\n")) {
-    if (line.trim() === "") continue;
-    const row = JSON.parse(line) as Row;
-    ROWS.set(row.id, row);
-  }
+  for (const row of parseList(text, file).rows) ROWS.set(row.id, row);
 }
 
-function rowOf(id: string): Row {
+function rowOf(id: string): ListRow {
   const row = ROWS.get(id);
   if (row === undefined) throw new Error(`missing row ${id}`);
   return row;

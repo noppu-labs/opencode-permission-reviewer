@@ -106,19 +106,19 @@ function renderSection(
 }
 
 function redactionHides(
-  request: PermissionRequest,
   { section, text, truncated }: RenderedSection,
+  checksShape: boolean,
 ): boolean {
+  // A truncated section is already incomplete and no longer reads as JSON.
   return (
     redactionHidesSection(section) ||
-    (request.permission === "bash" &&
-      !truncated &&
-      redactionChangesCommandShape(section, text))
+    (checksShape && !truncated && redactionChangesCommandShape(section, text))
   );
 }
 
-/** The section with the whole command, or undefined where it does not fit or
- *  redaction hides a part of it. The grouped parts are checked as well. */
+/** The section with the whole command, or undefined where it does not fit,
+ *  redaction hides a part of it or redaction changes the command's shape. The
+ *  grouped parts are checked as well. */
 function wideSection(
   request: PermissionRequest,
   config: ReviewerConfig,
@@ -137,7 +137,7 @@ function wideSection(
     Number.POSITIVE_INFINITY,
     shownPatterns(request, false),
   );
-  return [wide, ungrouped].some((item) => redactionHides(request, item))
+  return [wide, ungrouped].some((item) => redactionHides(item, true))
     ? undefined
     : wide.text;
 }
@@ -165,7 +165,6 @@ export function pendingPermissionSection(
     config.maxPartChars * 2,
     shownPatterns(request, false),
   );
-  // A truncated section is already incomplete and no longer reads as JSON.
   const elidedOrTruncated = usual.elided || usual.truncated;
   const wide =
     elidedOrTruncated && typeof request.metadata.command === "string"
@@ -179,7 +178,10 @@ export function pendingPermissionSection(
       redactionHidesAction: false,
       growth: Math.max(0, wide.length - usual.text.length),
     };
-  const redactionHidesAction = redactionHides(request, usual);
+  const redactionHidesAction = redactionHides(
+    usual,
+    request.permission === "bash",
+  );
   return {
     text: usual.text,
     actionEvidenceComplete: !elidedOrTruncated && !redactionHidesAction,

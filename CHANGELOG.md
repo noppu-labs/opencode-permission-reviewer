@@ -20,11 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The reviewer now sees scripts that python, perl or ruby run after options such as `python3 -I` or
   `ruby -C dir`.
-- The reviewer now sees shell commands of up to 16,000 characters in full; the limit was 8,000. An
-  allow for a longer command never counts, so some commands that used to come to you may now be
-  allowed without a question. The new setting `maxCommandChars` changes the limit; it is twice
-  `maxPartChars` unless you set it, and a project config cannot set it. A long command takes its room
-  from the transcript, so with default settings the largest possible prompt does not grow. See
+- The reviewer now sees commands of up to 16,000 characters in full; the limit was 8,000. The whole
+  request, with the description and the parts, has to fit 20,000 characters. Some commands that used
+  to come to you may therefore now be allowed without a question; an allow for a command that is cut
+  still never counts. The new setting `maxCommandChars` changes the limit; it is twice `maxPartChars`
+  unless you set it, and a project config cannot set it. A long command takes its room from the
+  transcript, so with default settings this change does not make the largest possible prompt longer.
+  The middle of a long command, which used to be left out, now goes to the model provider too,
+  redacted like the rest. See
   [Long commands and small context windows](docs/CONFIGURATION.md#long-commands-and-small-context-windows).
 - With a System One model and an `escalationReviewer`, more System One asks go to the reasoning
   reviewer in the default `standard` mode. It can allow or deny them, so some requests that used to
