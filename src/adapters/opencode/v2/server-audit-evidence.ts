@@ -3,10 +3,10 @@
 // decisions and the actor.
 import type { ReviewAuditRecord } from "../../../modules/audit/models/audit-record.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
+import { askDecisionsField } from "../../../modules/review/services/audit-record/review-audit-facts.ts";
 
 type Actor = NonNullable<ReviewEnvelope["actor"]>;
 type VerifiedScript = NonNullable<ReviewEnvelope["verifiedScript"]>;
-type AskDecisions = NonNullable<ReviewEnvelope["askDecisions"]>;
 
 function verifiedScriptField(
   script: VerifiedScript | undefined,
@@ -18,17 +18,6 @@ function verifiedScriptField(
       status: script.status,
       ...(script.bytes === undefined ? {} : { bytes: script.bytes }),
     },
-  };
-}
-
-function askDecisionsField(
-  askDecisions: AskDecisions | undefined,
-): Pick<ReviewAuditRecord, "askDecisions"> {
-  if (!askDecisions) return {};
-  return {
-    askDecisions: askDecisions
-      .slice(-5)
-      .map(({ at, question, answer }) => ({ at, question, answer })),
   };
 }
 

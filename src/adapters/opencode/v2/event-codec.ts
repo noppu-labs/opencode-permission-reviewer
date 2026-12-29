@@ -9,6 +9,7 @@ import {
   type KeptForm as Created,
   type KeptField as Field,
   formCreated,
+  formQuestion,
   formSettled,
   type FormSettled as Settled,
 } from "./form-event-shape.ts";
@@ -79,9 +80,7 @@ export class V2AskDecisions implements AskDecisionSource {
       properties: {
         id: form.id,
         sessionID: form.sessionID,
-        questions: form.fields.map((field) => ({
-          question: `${form.title}: ${field.title ?? field.key}`,
-        })),
+        questions: form.fields.map((field) => formQuestion(form, field)),
       },
     });
   }

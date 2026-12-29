@@ -43,6 +43,9 @@ function sanitizedAskDecisions(
   return {
     askDecisions: record.askDecisions.map((decision) => ({
       ...decision,
+      ...(decision.label === undefined
+        ? {}
+        : { label: redactSecrets(decision.label) }),
       question: redactSecrets(decision.question),
       answer: redactSecrets(decision.answer),
     })),

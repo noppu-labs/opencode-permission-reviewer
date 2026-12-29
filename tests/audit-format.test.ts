@@ -273,7 +273,14 @@ describe("audit line bytes", () => {
         finalRoute: "deny",
         mode: "enforce",
       },
-      askDecisions: [{ at: 1, question: `use ${token}?`, answer: token }],
+      askDecisions: [
+        {
+          at: 1,
+          label: `use ${token}`,
+          question: `use ${token}?`,
+          answer: token,
+        },
+      ],
       reviewerModel: "openai/gpt-5.6-luna",
       reviewerEscalatedFrom: {
         model: "opencode/jev-1.13-free",
@@ -301,6 +308,7 @@ describe("audit line bytes", () => {
       askDecisions: [
         {
           at: 1,
+          label: redactSecrets(`use ${token}`),
           question: redactSecrets(`use ${token}?`),
           answer: redactSecrets(token),
         },

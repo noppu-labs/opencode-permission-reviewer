@@ -27,8 +27,8 @@ export async function assemble(
 ): Promise<Run> {
   const config = { ...DEFAULT_CONFIG, ...scenario.config };
   const askDecisions = {
-    recentFor: (sessionIDs: string[], limit?: number): AskDecision[] => {
-      calls.push(`recentFor ${sessionIDs.join(",")} ${limit}`);
+    recentFor: (sessionIDs: string[]): AskDecision[] => {
+      calls.push(`recentFor ${sessionIDs.join(",")}`);
       return scenario.decisions ?? [];
     },
   };

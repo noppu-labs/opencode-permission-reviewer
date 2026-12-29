@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import { isRecord } from "../src/utils/is-record.ts";
 import { config, decision, defined, systemOneScores } from "./helpers.ts";
 import { until } from "./poll-until.ts";
 import { lifecycle } from "./v2-server-fixture.ts";
@@ -62,11 +63,43 @@ const OPTIONAL_RESULT_KEYS = [
   "reviewerSessionID",
 ];
 
+function defaultAskDecisions(): NonNullable<ReviewEnvelope["askDecisions"]> {
+  return [
+    {
+      at: 1,
+      dialogID: "d1",
+      label: "First",
+      question: "Question 1",
+      answer: "Answer 1",
+    },
+    ...Array.from({ length: 6 }, (_, index) => ({
+      at: 2,
+      dialogID: "d2",
+      label: `Label ${index + 2}`,
+      question: `Question ${index + 2}`,
+      answer: index === 0 ? "Unanswered" : `Answer ${index + 2}`,
+      ...(index === 0 ? { noAnswer: true as const } : {}),
+    })),
+  ];
+}
+
+function askDecisionEntries(
+  record: Record<string, unknown> | undefined,
+): Array<Record<string, unknown>> {
+  const value = defined(record?.askDecisions, "ask decisions");
+  if (!Array.isArray(value) || !value.every(isRecord))
+    throw new Error("ask decisions is not a list of records");
+  return value;
+}
+
 /** Adds the evidence groups the fixture's providers never produce, as a
  *  reviewer backend would see them on the envelope. */
-function enrichEvidence(script: {
-  bytes?: number;
-}): (evidence: ReviewEnvelope) => void {
+function enrichEvidence(
+  script: { bytes?: number },
+  askDecisions: NonNullable<
+    ReviewEnvelope["askDecisions"]
+  > = defaultAskDecisions(),
+): (evidence: ReviewEnvelope) => void {
   return (evidence: ReviewEnvelope): void => {
     evidence.verifiedScript = {
       sha256: "a".repeat(64),
@@ -77,12 +110,7 @@ function enrichEvidence(script: {
       text: "printf safe",
     };
     evidence.sshAudit = [{ destination: "host.invalid" }];
-    evidence.askDecisions = Array.from({ length: 6 }, (_, index) => ({
-      at: index,
-      sessionID: "ses_main",
-      question: `Question ${index}`,
-      answer: `Answer ${index}`,
-    }));
+    evidence.askDecisions = askDecisions;
     const actor = defined(evidence.actor, "actor");
     actor.agentName = { ...actor.agentName, value: "build" };
   };
@@ -135,14 +163,63 @@ test("v2 audit records keep every field group in their key order", async () => {
     "confidence",
     "delegationDepth",
   ]);
-  expect(record?.askDecisions).toEqual(
-    [1, 2, 3, 4, 5].map((at) => ({
-      at,
-      question: `Question ${at}`,
-      answer: `Answer ${at}`,
+  const askEntries = askDecisionEntries(record);
+  expect(askEntries).toEqual([
+    {
+      at: 1,
+      label: "First",
+      question: "Question 1",
+      answer: "Answer 1",
+    },
+    ...Array.from({ length: 6 }, (_, index) => ({
+      at: 2,
+      label: `Label ${index + 2}`,
+      question: `Question ${index + 2}`,
+      answer: index === 0 ? "Unanswered" : `Answer ${index + 2}`,
     })),
-  );
+  ]);
+  expect(Object.keys(askEntries[0] ?? {})).toEqual([
+    "at",
+    "label",
+    "question",
+    "answer",
+  ]);
+  expect(
+    askEntries.every(
+      (entry) => !("dialogID" in entry) && !("noAnswer" in entry),
+    ),
+  ).toBe(true);
   expect(String(record?.actionFingerprint)).toMatch(/^v2:[0-9a-f]{64}$/);
+});
+
+test("v2 audit keeps the 40 newest ask entries from one dialog", async () => {
+  const many = Array.from({ length: 41 }, (_, index) => ({
+    at: index,
+    dialogID: "d41",
+    label: `Label ${index}`,
+    question: `Question ${index}`,
+    answer: index === 40 ? "Yes" : "No",
+    ...(index === 0 ? { noAnswer: true as const } : {}),
+  }));
+  const harness = await start({
+    inspect: enrichEvidence({}, many),
+  });
+  await harness.evaluate(harness.input());
+  await harness.dispose();
+  const [record] = await harness.records();
+  const entries = askDecisionEntries(record);
+  expect(entries).toHaveLength(40);
+  expect(entries[0]?.question).toBe("Question 1");
+  expect(entries.at(-1)?.question).toBe("Question 40");
+  expect(Object.keys(entries[0] ?? {})).toEqual([
+    "at",
+    "label",
+    "question",
+    "answer",
+  ]);
+  expect(
+    entries.every((entry) => !("dialogID" in entry) && !("noAnswer" in entry)),
+  ).toBe(true);
 });
 
 test("v2 audit records omit absent optional groups and a verified script's missing byte count", async () => {

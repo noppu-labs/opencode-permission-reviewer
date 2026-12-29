@@ -1,6 +1,9 @@
 // The audit record schema.
 
-import type { EvidenceConfidence } from "../../../kernel/actor-context-types.ts";
+import type {
+  AskDecision,
+  EvidenceConfidence,
+} from "../../../kernel/actor-context-types.ts";
 import type {
   ReviewOutcome,
   RiskLevel,
@@ -172,7 +175,9 @@ export interface ReviewAuditRecord {
     finalRoute: string;
     mode: string;
   };
-  /** Additive snapshot of the ask decisions surfaced to the reviewer prompt
-   *  (observe-only; capped to the most recent few). */
-  askDecisions?: Array<{ at: number; question: string; answer: string }>;
+  /** Ask decisions in scope for the review, one entry per question, from the last few dialogs (observe-only).
+   *  The prompt section has its own limits, so the two can differ. */
+  askDecisions?: Array<
+    Pick<AskDecision, "at" | "label" | "question" | "answer">
+  >;
 }

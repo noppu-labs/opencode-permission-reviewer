@@ -2,7 +2,9 @@
 // completeness, the verified script, the actor, the capability flags that
 // held, the policy trace and the latest ask decisions.
 
+import type { AskDecision } from "../../../../kernel/actor-context-types.ts";
 import type { ReviewAuditRecord } from "../../../audit/models/audit-record.ts";
+import { askDialogs } from "../../../context/services/ask-decisions.ts";
 import type { ReviewAttempt } from "../review-attempt.ts";
 
 type Evidence = ReviewAttempt["evidence"];
@@ -100,6 +102,30 @@ export function capabilityField(
   };
 }
 
+/** The last 5 dialogs. Above 40 entries the oldest are left out whole; a newest
+ *  dialog that is longer on its own keeps its last 40 entries. */
+export function askDecisionsField(
+  askDecisions: AskDecision[] | undefined,
+): Pick<ReviewAuditRecord, "askDecisions"> {
+  if (askDecisions === undefined) return {};
+  const dialogs = askDialogs(askDecisions).slice(-5);
+  let count = dialogs.reduce((total, dialog) => total + dialog.length, 0);
+  while (dialogs.length > 1 && count > 40) {
+    count -= dialogs.shift()?.length ?? 0;
+  }
+  return {
+    askDecisions: dialogs
+      .flat()
+      .slice(-40)
+      .map(({ at, label, question, answer }) => ({
+        at,
+        ...(label === undefined ? {} : { label }),
+        question,
+        answer,
+      })),
+  };
+}
+
 export function traceAndAskFields(
   evidence: Evidence,
 ): Pick<ReviewAuditRecord, "policyTrace" | "askDecisions"> {
@@ -115,14 +141,6 @@ export function traceAndAskFields(
             mode: policyTrace.mode,
           },
         }),
-    ...(askDecisions === undefined
-      ? {}
-      : {
-          askDecisions: askDecisions.slice(-5).map((d) => ({
-            at: d.at,
-            question: d.question,
-            answer: d.answer,
-          })),
-        }),
+    ...askDecisionsField(askDecisions),
   };
 }

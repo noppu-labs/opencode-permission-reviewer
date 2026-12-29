@@ -42,7 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Normal reviewer models, including the reasoning reviewer, now get the pending action again at the
   end of the evidence and are told to judge only that action; other tool calls in the transcript are
   context. The prompt grows by the length of the action, at most twice `maxPartChars`, plus about
-  250 characters. What System One receives is unchanged.
+  250 characters. This change leaves what System One receives as it was.
+- `recentFor` of the exported `AskDecisionRegistry` returns one entry per question. Its optional
+  limit counts dialogs, and without it all kept dialogs are returned; the old default was six.
 
 ### Fixed
 
@@ -60,6 +62,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The settings menu can now replace a stored value that is not one of a setting's named choices,
   such as `"Strict"`; on/off settings are not covered. Before, choosing the value it falls back to
   said that nothing was changed. The menu asks first if the choice is looser than what is running.
+- On OpenCode 2, the reviewer now sees the full question the user answered, not only its short
+  header. On both hosts the header is shown beside the question, as the agent's label.
+- On both hosts, each question stands on its own line with its answer, and long questions and
+  answers keep their beginning and end, with a mark for what was left out. If there are too many
+  answers to show, a line says how many of the dialogs or answers the plugin still holds were left
+  out. System One gets the same section.
+- When a dialog has a question without text, each answer stays with its own question.
+- In the audit log, `askDecisions` has one entry per question, with the longer texts and the agent's
+  label if there is one, from the last five dialogs and at most 40.
 
 ## [3.13.0] - 2026-12-26
 
