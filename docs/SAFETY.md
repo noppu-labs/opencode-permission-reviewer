@@ -97,7 +97,8 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   it can approve a request with a gap in the evidence that should have come to you. Over the 55
   pairings in this project's benchmark (33,000 reviews), it lowers unnecessary questions from 976 to
   629 and raises unsafe approvals from 40 to 60. `strict` sends those requests to you and asks more
-  often; `permissive` takes more of that risk. [Reviewer
+  often; `permissive` takes more of that risk. The figures leave out the hand-over of asks that lean
+  towards allow, which can add approvals. [Reviewer
   models](REVIEWER-MODELS.md#reasoningreviewerallowstrictness) has the full numbers.
 - With `systemOneDenialReview`, the reasoning reviewer can overturn an uncertain System One denial, meaning
   a System One `deny` that fails at least one of System One's consistency checks, for example an outcome
