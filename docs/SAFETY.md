@@ -79,6 +79,14 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   reviewer's final outcome. Under `escalationMode: "deny"` a System One escalation is therefore no longer
   denied outright: a reasoning approval on sufficient evidence allows it unless System One rated the
   request critical risk, and a reasoning escalation is still denied.
+- In `standard` mode with an `escalationReviewer`, some System One asks go to the reasoning
+  reviewer, which can allow them on `sufficient` evidence. That includes asks that [lean towards
+  allow](REVIEWER-MODELS.md#system-one-thresholds), so a request that System One alone would have
+  brought to you can be approved without you. Under `escalationMode: "deny"` such a request is
+  therefore not denied outright. An ask that System One rated critical or flagged with a strong
+  danger signal, or for which `deny` is at least as likely as `allow`, only goes there when it
+  reaches `systemOneReasoningThreshold`. Raising that threshold above its default 0.38 switches
+  the leaning hand-overs off, and at `1` no ask is handed over in this mode.
 - A reasoning approval needs `sufficient` evidence, with one exception: a request that System One also
   wanted to allow, but [was unsure](REVIEWER-MODELS.md#reasoningreviewerallowstrictness) about.
   There, with the default `reasoningReviewerAllowStrictness: "balanced"`, an approval on `partial`

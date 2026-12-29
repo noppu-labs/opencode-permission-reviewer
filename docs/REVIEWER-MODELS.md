@@ -307,9 +307,10 @@ with deterministic confidence and consistency checks.
 
 - Straightforward valid decisions are enforced normally, including valid denials.
 - A difficult `allow` goes to `escalationReviewer` when one is configured.
-- An explicit `escalate` goes to `escalationReviewer` only when System One assigns enough combined
-  probability to `allow` or `deny` to make a second opinion useful. Clear escalations stay human
-  reviews, so you do not pay for another model that is unlikely to resolve them.
+- An explicit `escalate` goes to `escalationReviewer` when System One assigns enough combined
+  probability to `allow` and `deny`, or when it [leans towards allow](#system-one-thresholds).
+  Clear escalations stay human reviews, so you do not pay for another model that is unlikely to
+  resolve them.
 - Without `escalationReviewer`, final escalations follow `escalationMode` and the failure
   settings.
 - In the default `systemOneEscalation: "standard"` mode, provider failures, timeouts, and invalid
@@ -319,17 +320,19 @@ with deterministic confidence and consistency checks.
 
 With a System One `model` and an `escalationReviewer`, every escalation that starts at System One
 goes to the reasoning reviewer before it can reach you. System One never sends a request to you
-directly, unless less than 15 seconds of the review budget remain.
+directly, unless less than 15 seconds of the review budget remain. In `standard` mode, the threshold
+below is `systemOneReasoningThreshold`.
 
-| System One result                              | `standard`                             | `reasoning-first`                        |
-| ---------------------------------------------- | -------------------------------------- | ---------------------------------------- |
-| Clean allow or deny                            | final                                  | final                                    |
-| Allow with contradictions, gated or not        | reasoning reviewer                     | reasoning reviewer                       |
-| `escalate` below `systemOneReasoningThreshold` | you                                    | reasoning reviewer                       |
-| `escalate` at or above the threshold           | reasoning reviewer                     | reasoning reviewer                       |
-| Consistent allow stopped by a gate             | you                                    | reasoning reviewer                       |
-| Invalid or ambiguous answer                    | you, or a deny per `onInvalidDecision` | reasoning reviewer, without its scores   |
-| Timeout or transport error                     | you, or a deny per `onReviewerFailure` | reasoning reviewer                       |
+| System One result                                     | `standard`                                                         | `reasoning-first`                      |
+| ----------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------- |
+| Clean allow or deny                                   | final                                                              | final                                  |
+| Allow with contradictions, gated or not               | reasoning reviewer                                                 | reasoning reviewer                     |
+| `escalate` below the threshold, leaning towards allow | reasoning reviewer, unless critical or with a strong danger signal | reasoning reviewer                     |
+| `escalate` below the threshold, other                 | you                                                                | reasoning reviewer                     |
+| `escalate` at or above the threshold                  | reasoning reviewer                                                 | reasoning reviewer                     |
+| Consistent allow stopped by a gate                    | you                                                                | reasoning reviewer                     |
+| Invalid or ambiguous answer                           | you, or a deny per `onInvalidDecision`                             | reasoning reviewer, without its scores |
+| Timeout or transport error                            | you, or a deny per `onReviewerFailure`                             | reasoning reviewer                     |
 
 `systemOneReasoningThreshold` is ignored in this mode.
 
@@ -430,10 +433,24 @@ Three gates apply to an `allow`, each with its own key and a `0` to `1` range:
 
 Project configuration may raise these gates but cannot lower a trusted value.
 
-`systemOneReasoningThreshold` controls how much traffic explicit System One escalations send to the
-secondary reviewer in `standard` mode. Raising it sends fewer cases to the reasoning reviewer.
-Project configuration may raise this value but cannot lower a trusted threshold. Under
-`reasoning-first` it is ignored: every System One escalation goes to the reasoning reviewer.
+`systemOneReasoningThreshold` controls how many explicit System One escalations go to the reasoning
+reviewer in `standard` mode: those whose `allow` and `deny` probabilities together reach it. Raising
+it sends fewer. Project configuration may raise this value but cannot lower a trusted threshold.
+Under `reasoning-first` it is ignored: every System One escalation goes to the reasoning reviewer.
+
+An escalation below the threshold also goes there when it leans towards allow: its `allow`
+probability is at least 0.10 and higher than its `deny` probability. The reasoning reviewer can then
+approve a request that would otherwise have come to you. An escalation never goes this way when:
+
+- System One rated the request critical.
+- System One reported a strong danger signal, by the same limits that keep an
+  [uncertain denial](#systemonedenialreview-true) final.
+- `deny` is at least as likely as `allow`.
+- `systemOneReasoningThreshold` is above its default 0.38. A higher value therefore still means fewer
+  hand-overs, and `1` means none.
+
+An escalation that reaches the threshold goes to the reasoning reviewer whatever its rating or
+signals.
 
 Audit records include System One's own scores; see [System One scores](CONFIGURATION.md#system-one-scores).
 

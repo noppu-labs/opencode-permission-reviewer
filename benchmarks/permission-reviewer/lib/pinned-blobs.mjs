@@ -306,7 +306,7 @@ export const PINNED_BLOBS = {
   "src/modules/reviewer/services/system-one-consistency.ts":
     "bbbe71c0a3be21021f235ba5ed67100b1cdfd310",
   "src/modules/reviewer/services/system-one-verdict.ts":
-    "281ed11080a78c65febe3b71c6abcba969bc8051",
+    "3962ef6dc4876a8fc4ba694e92657b06879c3ea4",
   "src/modules/reviewer/services/system-one-handoff.ts":
     "b8b9a08dc10162cc345feb380ef57b64f89ca6cb",
   "src/modules/reviewer/services/system-one-results.ts":

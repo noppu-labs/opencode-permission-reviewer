@@ -106,7 +106,7 @@ export const SECTIONS = [
         label: "System One reasoning",
         hint: "allow or deny odds needed to hand off",
         detail:
-          "combined allow/deny probability needed to hand an explicit escalation to reasoning (0 to 1)",
+          "combined allow/deny probability needed to hand an explicit escalation to reasoning (0 to 1); up to 0.38, an ask that leans towards allow can go there too",
       },
       {
         key: "systemOneSupportingConfidenceThreshold",
