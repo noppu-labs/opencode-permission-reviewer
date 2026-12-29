@@ -867,7 +867,8 @@ condition, which matches them in either class, and not the action class `workspa
   `toolInput`, so the `workdir` is read from the requesting tool call when that call is found, is
   a `bash` call, states a non-blank `workdir` and, if it states a command, has the command the
   reviewer reviews. Otherwise the session directory is used, as it was before. The read roots do not move: a `workdir` outside the
-  session directory, the worktree and `/tmp/opencode` still yields blocked or unavailable evidence.
+  session directory, the worktree, `/tmp/opencode` or OpenCode's own temp folder still yields
+  blocked or unavailable evidence.
   A `workdir` that is not an existing directory yields unavailable evidence: relative paths are
   never resolved from the session directory in its place. An absolute path does not depend on the
   directory and is still read under the same root checks.
