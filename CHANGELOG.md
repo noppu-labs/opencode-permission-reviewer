@@ -61,10 +61,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such as `"Strict"`; on/off settings are not covered. Before, choosing the value it falls back to
   said that nothing was changed. The menu asks first if the choice is looser than what is running.
 - On OpenCode 2, the reviewer now sees the full question the user answered, not only its short
-  header.
-- On both hosts, long questions and answers keep their beginning and end with a mark for what was
-  left out, and each question stands on its own line with its answer.
-- An answer no longer moves to the next question when a dialog has a question without text.
+  header. On both hosts the header is shown beside the question, as the agent's label.
+- On both hosts, each question stands on its own line with its answer, and long questions and
+  answers keep their beginning and end, with a mark for what was left out. If there are too many
+  answers to show, a line says how many dialogs or answers are missing.
+- When a dialog has a question without text, each answer stays with its own question.
+- In the audit log, `askDecisions` has one entry per question, from the last five dialogs and
+  at most 40, with the agent's label.
 
 ## [3.13.0] - 2026-12-26
 

@@ -24,21 +24,46 @@ export function elideMiddle(value: string, max: number): string {
   return `${value.slice(0, head)}<elided characters="${omitted}" />${value.slice(-tail)}`;
 }
 
-const REDACTION_MARK = /\[REDACTED:[a-z]{1,16}\]/g;
+// What a cut keeps or drops whole: redaction marks, earlier elision marks and characters made of two code units.
+const UNSPLIT =
+  /\[REDACTED:[a-z]{1,16}\]| <elided characters="(\d{1,9})" \/>|[\u{10000}-\u{10FFFF}]/gu;
 
-/** `elideMiddle` for text that is already redacted: a cut inside a redaction
- *  mark moves outwards, so no part of a mark is left over. `max` must leave
- *  room for the mark (from about 200 characters on), as with `elideMiddle`. */
+/** `elideMiddle` for text that is already redacted: cuts move out of marks and
+ *  surrogate pairs, and earlier elision marks count what they stood for. The
+ *  space before the mark keeps the last word before the cut and the mark from
+ *  reading as one value in the second redaction. `max` must leave room for the
+ *  mark (from 160 on), as with `elideMiddle`. */
 export function elideRedacted(value: string, max: number): string {
   if (value.length <= max) return value;
   let head = Math.floor(max * 0.5);
   let tail = value.length - Math.floor(max * 0.3);
-  for (const { 0: mark, index } of value.matchAll(REDACTION_MARK)) {
+  for (const { 0: mark, index } of value.matchAll(UNSPLIT)) {
     const end = index + mark.length;
     if (index < head && head < end) head = index;
     if (index < tail && tail < end) tail = end;
   }
-  return `${value.slice(0, head)}<elided characters="${tail - head}" />${value.slice(tail)}`;
+  let omitted = tail - head;
+  for (const { 0: mark, index, 1: elided } of value.matchAll(UNSPLIT)) {
+    const end = index + mark.length;
+    if (elided !== undefined && index >= head && end <= tail)
+      omitted += Number(elided) - mark.length;
+  }
+  return `${value.slice(0, head)} <elided characters="${omitted}" />${value.slice(tail)}`;
+}
+
+/** Cut text that is already redacted to `max` characters on a whole mark or
+ *  surrogate pair, ending with an ellipsis. */
+export function clipRedacted(value: string, max: number): string {
+  if (value.length <= max) return value;
+  let cut = max - 1;
+  for (const { 0: mark, index } of value.matchAll(UNSPLIT)) {
+    const end = index + mark.length;
+    if (index < cut && cut < end) {
+      cut = index;
+      break;
+    }
+  }
+  return `${value.slice(0, cut)}…`;
 }
 
 /** Tail-preserving truncation for recency-sensitive content: when a budget cut

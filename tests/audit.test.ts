@@ -652,7 +652,14 @@ describe("audit writer nested redaction", () => {
           finalRoute: "deny",
           mode: "enforce",
         },
-        askDecisions: [{ at: 1, question: `use ${token}?`, answer: "yes" }],
+        askDecisions: [
+          {
+            at: 1,
+            label: `use ${token}`,
+            question: `use ${token}?`,
+            answer: "yes",
+          },
+        ],
       }),
     );
     const written = readFileSync(file, "utf8");

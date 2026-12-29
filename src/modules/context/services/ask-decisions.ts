@@ -29,8 +29,7 @@ import { PendingAsks } from "./pending-asks.ts";
  *   question text is unknowable after the fact).
  * - Pending asks expire (TTL) so a very late reply cannot pair with a stale
  *   question from another context.
- * - Resolved asks are FIFO-bounded globally; the per-review limit is applied at
- *   query time, not storage time.
+ * - Resolved dialogs are FIFO-bounded globally; readers choose how many they show.
  * - Question and answer text is redacted before storage; a credential pasted
  *   as a custom answer must never land in the registry, prompt, or audit.
  */
@@ -40,16 +39,36 @@ export const DISMISSED_ANSWER = "Dismissed by user";
 
 const MAX_RESOLVED = 500;
 
+type StoredDecision = Omit<AskDecision, "at" | "dialogID">;
+
 interface ResolvedDialog {
   requestID: string;
   sessionID: string;
   at: number;
-  decisions: AskDecision[];
+  decisions: StoredDecision[];
 }
 
 /** What the evidence assembler consumes: a bounded, lineage-scoped query. */
 export interface AskDecisionSource {
-  recentFor(sessionIDs: string[], limit?: number): AskDecision[];
+  recentFor(sessionIDs: string[]): AskDecision[];
+}
+
+/** Group consecutive decisions of the same dialog; a decision without a
+ *  dialog ID stands alone. */
+export function askDialogs(decisions: AskDecision[]): AskDecision[][] {
+  const dialogs: AskDecision[][] = [];
+  for (const decision of decisions) {
+    const last = dialogs.at(-1);
+    if (
+      decision.dialogID !== undefined &&
+      last?.at(-1)?.dialogID === decision.dialogID
+    ) {
+      last.push(decision);
+    } else {
+      dialogs.push([decision]);
+    }
+  }
+  return dialogs;
 }
 
 export class AskDecisionRegistry implements AskDecisionSource {
@@ -90,23 +109,21 @@ export class AskDecisionRegistry implements AskDecisionSource {
 
   /**
    * Decisions visible to a review running in `sessionIDs` (the requesting
-   * session plus its resolved ancestors): the newest `limit` asks (dialogs) in
-   * scope, oldest first, flattened to one decision per question in question
-   * order. Sibling and unrelated sessions are never visible.
+   * session plus its resolved ancestors): every retained dialog in scope,
+   * oldest first, one decision per question in question order. Sibling and
+   * unrelated sessions are never visible.
    */
-  recentFor(sessionIDs: string[], limit = 6): AskDecision[] {
-    if (sessionIDs.length === 0 || limit <= 0) return [];
+  recentFor(sessionIDs: string[]): AskDecision[] {
+    if (sessionIDs.length === 0) return [];
     const scope = new Set(sessionIDs);
     const visible = [...this.resolved.values()]
       .filter((dialog) => scope.has(dialog.sessionID))
-      .sort((a, b) => a.at - b.at)
-      // `slice(-limit)` would return everything for limit 0; guarded above.
-      .slice(-limit);
+      .sort((a, b) => a.at - b.at);
     return visible.flatMap((dialog) =>
       dialog.decisions.map((decision) => ({
-        at: decision.at,
-        question: decision.question,
-        answer: decision.answer,
+        at: dialog.at,
+        dialogID: dialog.requestID,
+        ...decision,
       })),
     );
   }
@@ -116,7 +133,7 @@ export class AskDecisionRegistry implements AskDecisionSource {
     return this.pending.size;
   }
 
-  /** Resolved decisions retained (diagnostics only). */
+  /** Resolved dialogs retained (diagnostics only). */
   resolvedCount(): number {
     return this.resolved.size;
   }
@@ -137,13 +154,13 @@ export class AskDecisionRegistry implements AskDecisionSource {
     const at = this.now();
     this.store(reply.requestID, pending.sessionID, {
       at,
-      decisions: pending.questions.map((question, index) => ({
-        at,
-        question,
-        // Clamp to the asked questions: missing slots are unanswered, and
-        // extra slots in a malformed event are orphan noise.
-        answer: reply.answers[index] ?? UNANSWERED,
-      })),
+      decisions: pending.questions.map((question, index) => {
+        // Missing or blank answers are unanswered; extra answers are orphan noise.
+        const answer = reply.answers[index];
+        return answer === undefined
+          ? { ...question, answer: UNANSWERED, noAnswer: true as const }
+          : { ...question, answer };
+      }),
     });
     this.log("ask decision captured", {
       requestID: reply.requestID,
@@ -160,9 +177,9 @@ export class AskDecisionRegistry implements AskDecisionSource {
     this.store(target.requestID, pending.sessionID, {
       at,
       decisions: pending.questions.map((question) => ({
-        at,
-        question,
+        ...question,
         answer: DISMISSED_ANSWER,
+        noAnswer: true as const,
       })),
     });
     this.log("ask dismissed by user", {
@@ -174,7 +191,7 @@ export class AskDecisionRegistry implements AskDecisionSource {
   private store(
     requestID: string,
     sessionID: string,
-    dialog: { at: number; decisions: AskDecision[] },
+    dialog: Omit<ResolvedDialog, "requestID" | "sessionID">,
   ): void {
     this.resolved.set(requestID, { ...dialog, requestID, sessionID });
     while (this.resolved.size > MAX_RESOLVED) {

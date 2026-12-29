@@ -9,7 +9,7 @@ import {
   type KeptForm as Created,
   type KeptField as Field,
   formCreated,
-  formQuestionText,
+  formQuestion,
   formSettled,
   type FormSettled as Settled,
 } from "./form-event-shape.ts";
@@ -59,8 +59,8 @@ export class V2AskDecisions implements AskDecisionSource {
     }
   }
 
-  recentFor(sessionIDs: string[], limit?: number): AskDecision[] {
-    return this.registry.recentFor(sessionIDs, limit);
+  recentFor(sessionIDs: string[]): AskDecision[] {
+    return this.registry.recentFor(sessionIDs);
   }
 
   private expirePending(now: number): void {
@@ -80,9 +80,7 @@ export class V2AskDecisions implements AskDecisionSource {
       properties: {
         id: form.id,
         sessionID: form.sessionID,
-        questions: form.fields.map((field) => ({
-          question: formQuestionText(form, field),
-        })),
+        questions: form.fields.map((field) => formQuestion(form, field)),
       },
     });
   }

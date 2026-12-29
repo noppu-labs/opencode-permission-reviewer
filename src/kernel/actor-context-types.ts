@@ -92,11 +92,17 @@ export interface IntentBlock {
 export interface AskDecision {
   /** Epoch ms when the reply (or dismissal) was observed. */
   at: number;
+  /** The dialog this question belongs to; without it, a decision is a dialog of its own. */
+  dialogID?: string;
+  /** The agent's own short name for the question, redacted and bounded. */
+  label?: string;
   /** One question the agent asked, already redacted and bounded, with its
    *  middle elided when long. */
   question: string;
   /** The option labels the user selected, or a dismissal marker. */
   answer: string;
+  /** True when `answer` is the plugin's word (unanswered or dismissed), not the user's. */
+  noAnswer?: true;
 }
 
 /** Direct user intent kept separate from delegated task. */

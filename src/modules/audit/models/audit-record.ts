@@ -172,7 +172,12 @@ export interface ReviewAuditRecord {
     finalRoute: string;
     mode: string;
   };
-  /** Additive snapshot of the ask decisions surfaced to the reviewer prompt
-   *  (observe-only; capped to the most recent few). */
-  askDecisions?: Array<{ at: number; question: string; answer: string }>;
+  /** Additive snapshot of ask decisions surfaced to the reviewer prompt:
+   *  one entry per question, from the last few dialogs (observe-only). */
+  askDecisions?: Array<{
+    at: number;
+    label?: string;
+    question: string;
+    answer: string;
+  }>;
 }

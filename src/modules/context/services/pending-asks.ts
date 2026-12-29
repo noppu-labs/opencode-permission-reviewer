@@ -1,11 +1,13 @@
 // Observed-but-unanswered asks, bounded by count and age, until a reply or rejection takes them.
 
+import type { AskedQuestion } from "./ask-events.ts";
+
 const MAX_PENDING = 128;
 const PENDING_TTL_MS = 30 * 60 * 1000;
 
 interface PendingAsk {
   sessionID: string;
-  questions: string[];
+  questions: AskedQuestion[];
   askedAt: number;
 }
 
@@ -21,7 +23,7 @@ export class PendingAsks {
     return this.entries.size;
   }
 
-  add(id: string, sessionID: string, questions: string[]): void {
+  add(id: string, sessionID: string, questions: AskedQuestion[]): void {
     this.prune();
     this.entries.set(id, { sessionID, questions, askedAt: this.now() });
   }

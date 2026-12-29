@@ -15,10 +15,10 @@ import {
   renderIntentBlocks,
   renderLineage,
 } from "./actor-sections.ts";
-import { DISMISSED_ANSWER } from "./ask-decisions.ts";
-import { UNANSWERED } from "./ask-events.ts";
+import { askDialogs } from "./ask-decisions.ts";
+import { QUESTION_MAX_CHARS } from "./ask-events.ts";
 import { renderCapability } from "./capability-section.ts";
-import { stableJson } from "./prompt-budget.ts";
+import { elideRedacted, stableJson } from "./prompt-budget.ts";
 
 export function renderActionPurpose(
   purpose: ActionPurpose | undefined,
@@ -45,35 +45,62 @@ export function renderActionPurpose(
   )}`;
 }
 
-/** Rendering budget for USER_ASK_DECISIONS. */
+const DIALOGS_SHOWN = 6;
 export const ASK_DECISIONS_CHARS = 3_000;
+const SHORT_QUESTION_CHARS = 160;
 
-/** Compact rendering of ask decisions, one line per question (full UTC
- *  timestamp, quoted question, answer). The date keeps answers apart in
- *  sessions that span several days. `undefined` when there is nothing to show
- *  so the whole section is omitted rather than padded with a placeholder. */
+function quoted(text: string): string {
+  // The finished evidence is redacted once more, and a value ending at an
+  // escaped quote would take its backslash along.
+  return JSON.stringify(text.replaceAll('"', "'"));
+}
+
+function decisionLine(decision: AskDecision, max: number): string {
+  const time = new Date(decision.at).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const label =
+    decision.label === undefined
+      ? ""
+      : `Agent label: ${quoted(decision.label)} `;
+  const question = elideRedacted(decision.question, max);
+  const answer = decision.noAnswer ? decision.answer : quoted(decision.answer);
+  return `[${time}] ${label}Q: ${quoted(question)} A: ${answer}`;
+}
+
+/** Compact one-line-per-question ask decisions, or `undefined` when empty. */
 export function renderAskDecisions(
   decisions: AskDecision[] | undefined,
 ): string | undefined {
   if (decisions === undefined || decisions.length === 0) return;
-  const lines = decisions.map((decision) => {
-    const time = new Date(decision.at).toISOString().replace(/\.\d{3}Z$/, "Z");
-    const answer =
-      decision.answer === UNANSWERED || decision.answer === DISMISSED_ANSWER
-        ? decision.answer
-        : JSON.stringify(decision.answer);
-    return `[${time}] Q: ${JSON.stringify(decision.question)} A: ${answer}`;
-  });
-  // A captured line is at most about 1,850 characters: quoting can double a
-  // 600-character question and a 300-character answer.
-  let omitted = 0;
-  let text = lines.join("\n");
-  while (text.length > ASK_DECISIONS_CHARS && omitted < lines.length - 1) {
-    omitted++;
-    text = [
-      `<omitted older answers="${omitted}" />`,
-      ...lines.slice(omitted),
+  const dialogs = askDialogs(decisions);
+  const newest = dialogs.at(-1)?.length ?? 1;
+  const render = (older: number, max: number, skipped: number): string =>
+    [
+      ...(older > 0 ? [`<omitted older dialogs="${older}" />`] : []),
+      ...(skipped > 0
+        ? [`<omitted answers="${skipped}" from="the dialog below" />`]
+        : []),
+      ...dialogs
+        .slice(older)
+        .flat()
+        .slice(skipped)
+        .map((decision) => decisionLine(decision, max)),
     ].join("\n");
+  // One line always fits: quoted label, question and answer stay under 2,600.
+  let older = Math.max(0, dialogs.length - DIALOGS_SHOWN);
+  let max = QUESTION_MAX_CHARS;
+  let skipped = 0;
+  let text = render(older, max, skipped);
+  while (text.length > ASK_DECISIONS_CHARS) {
+    if (older < dialogs.length - 1) {
+      older++;
+    } else if (max > SHORT_QUESTION_CHARS) {
+      max = Math.max(SHORT_QUESTION_CHARS, max - 20);
+    } else if (skipped < newest - 1) {
+      skipped++;
+    } else {
+      break;
+    }
+    text = render(older, max, skipped);
   }
   return text;
 }

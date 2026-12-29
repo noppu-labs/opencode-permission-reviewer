@@ -55,19 +55,24 @@ function isField(value: unknown): value is KeptField {
   );
 }
 
-/** Question text for a form field: a non-blank description is the real
- *  question, with the form and field titles as labels around it. */
-export function formQuestionText(form: KeptForm, field: KeptField): string {
+/** The question of a form field and the agent's label for it: form title and field title, or the key.
+ *  "Questions" is the question tool's fixed title and says nothing. Without a description the label is the question. */
+export function formQuestion(
+  form: KeptForm,
+  field: KeptField,
+): { header?: string; question: string } {
+  const title =
+    form.title !== "Questions" && form.title.trim() !== ""
+      ? form.title
+      : undefined;
+  const fieldTitle = field.title?.trim();
+  const label = title
+    ? `${title} / ${fieldTitle || field.key}`
+    : fieldTitle || field.key;
   const description = field.description;
-  if (typeof description !== "string" || description.trim() === "")
-    return `${form.title}: ${field.title ?? field.key}`;
-  const parts: string[] = [];
-  if (form.title !== "Questions") parts.push(form.title);
-  const title = field.title?.trim();
-  if (title && !description.toLowerCase().includes(title.toLowerCase()))
-    parts.push(title);
-  parts.push(description);
-  return parts.join(": ");
+  if (typeof description === "string" && description.trim() !== "")
+    return { header: label, question: description };
+  return { question: label };
 }
 
 /** The form cut to its first `MAX_KEPT_FIELDS` fields, the only ones checked.
