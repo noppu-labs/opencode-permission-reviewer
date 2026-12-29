@@ -41,7 +41,7 @@ export const OPENROUTER_DECISION_MODELS = {
     "perplexity/pplx-decider-v1.2": { benchmarked: false },
     "perplexity/pplx-decider-v1.3:free": { benchmarked: true },
     "respan/span-02": { benchmarked: false },
-    "subquadratic/subq-snap-1.3": { benchmarked: false },
+    "subquadratic/subq-snap-1.3": { benchmarked: true },
     "typesafe/jev-1.13": { benchmarked: true },
     "typesafe/jev-1.14": { benchmarked: true },
     "typesafe/jev-1.16": { benchmarked: true },

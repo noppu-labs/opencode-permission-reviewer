@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The OpenRouter decision model list adds `subquadratic/subq-snap-1.3`, marked benchmarked, so
+  selecting it raises no unbenchmarked config notice. It was measured through SubQ's own API. Marked
+  benchmarked does not mean recommended.
+- The list drops `perplexity/pplx-decider-flash-v1.2`, `~perplexity/pplx-decider-flash-latest`,
+  `togethercomputer/tev1-4b-experimental` and `nvidia/nemotron-3.5-decision-8b:free`, which
+  OpenRouter no longer lists as decision models. A config that names one of the first three on
+  OpenRouter is no longer treated as using a System One model, so choose another model.
+
 ## [3.13.0] - 2026-12-26
 
 ### Added
