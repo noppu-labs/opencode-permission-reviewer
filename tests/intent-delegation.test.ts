@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createV2ContextReader } from "../src/adapters/opencode/v2/context-reader.ts";
+import type { ContextMessage } from "../src/adapters/opencode/v2/host-api.ts";
 import type { IntentBlock } from "../src/kernel/actor-context-types.ts";
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import type { MessageWithParts } from "../src/modules/context/models/message.ts";
@@ -11,6 +12,10 @@ import { block, text, user } from "./intent-builders.ts";
 import { CURRENT, fakeReader, lineage, resolve } from "./intent-fixtures.ts";
 
 const PARENT = "ses_parent";
+type AssistantContent = Extract<
+  ContextMessage,
+  { type: "assistant" }
+>["content"][number];
 
 function delegation(
   parts: Array<Record<string, unknown>>,
@@ -261,7 +266,7 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
           description: "Running",
           prompt: "Running brief",
         },
-        metadata: { sessionID: CURRENT, status: "running" },
+        metadata: {},
       }),
       subagent("pm4", {
         status: "error",
@@ -312,13 +317,12 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
       block(PARENT, messageID, "assistant", value, "parent-session");
     expect(result.delegatedTask).toStrictEqual([
       delegated("Background brief", "pm1"),
-      delegated("Running brief", "pm3"),
       delegated("Failed brief", "pm4"),
     ]);
   });
 
-  test("OpenCode 2 follow-ups use the input sessionID when metadata has none", async () => {
-    const parentMessages = [
+  test("OpenCode 2 follow-ups use input sessionID unless the call errored", async () => {
+    const parentMessages: MessageWithParts[] = [
       {
         info: { id: "pm1", role: "assistant" },
         parts: [
@@ -343,9 +347,23 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
               input: {
                 agent: "general",
                 sessionID: CURRENT,
-                description: "Follow-up failed",
+                description: "Follow-up refused before reaching child",
               },
               error: { type: "aborted", message: "stopped" },
+            },
+          },
+          {
+            type: "tool",
+            tool: "subagent",
+            state: {
+              status: "error",
+              input: {
+                agent: "general",
+                sessionID: CURRENT,
+                description: "Follow-up failed after reaching child",
+              },
+              error: { type: "aborted", message: "stopped" },
+              metadata: { sessionID: CURRENT, status: "running" },
             },
           },
           {
@@ -389,7 +407,7 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
           },
         ],
       },
-    ] as MessageWithParts[];
+    ];
     const { reader } = fakeReader({ [PARENT]: parentMessages }, {});
     const result = await resolve(
       reader,
@@ -402,13 +420,51 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
     );
     expect(result.delegatedTask.map((entry) => entry.text)).toEqual([
       "Follow-up running",
-      "Follow-up failed",
+      "Follow-up failed after reaching child",
       "Follow-up done",
     ]);
   });
 
+  test("OpenCode 2 empty input sessionID is treated as absent", async () => {
+    const parentMessages: MessageWithParts[] = [
+      {
+        info: { id: "pm1", role: "assistant" },
+        parts: [
+          {
+            type: "tool",
+            tool: "subagent",
+            state: {
+              status: "completed",
+              input: { prompt: "BRIEF", sessionID: "" },
+              metadata: { sessionID: CURRENT },
+            },
+          },
+          {
+            type: "tool",
+            tool: "subagent",
+            state: {
+              status: "completed",
+              input: { prompt: "No metadata", sessionID: "" },
+            },
+          },
+        ],
+      },
+    ];
+    const { reader } = fakeReader({ [PARENT]: parentMessages }, {});
+    const result = await resolve(
+      reader,
+      [],
+      lineage("delegated", [
+        { sessionID: CURRENT, parentID: PARENT },
+        { sessionID: PARENT },
+      ]),
+      2,
+    );
+    expect(result.delegatedTask.map((entry) => entry.text)).toEqual(["BRIEF"]);
+  });
+
   test("OpenCode 2 subagent call without any known child id is not attributed", async () => {
-    const parentMessages = [
+    const parentMessages: MessageWithParts[] = [
       {
         info: { id: "pm1", role: "assistant" },
         parts: [
@@ -440,7 +496,7 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
           },
         ],
       },
-    ] as MessageWithParts[];
+    ];
     const { reader } = fakeReader({ [PARENT]: parentMessages }, {});
     const result = await resolve(
       reader,
@@ -473,7 +529,7 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
         state: {
           input: {
             task_id: CURRENT,
-            description: "V1 follow-up metadata only",
+            description: "V1 follow-up without metadata",
           },
         },
       },
@@ -501,7 +557,7 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
     );
     expect(result.delegatedTask.map((entry) => entry.text)).toEqual([
       "V1 follow-up with id",
-      "V1 follow-up metadata only",
+      "V1 follow-up without metadata",
     ]);
   });
 
@@ -524,8 +580,8 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
       id: string,
       prompt: string,
       childID: string | undefined,
-      metadata: Record<string, unknown>,
-    ): Record<string, unknown> => ({
+      metadata: Record<string, string>,
+    ): AssistantContent => ({
       type: "tool",
       id,
       name: "subagent",
@@ -544,7 +600,7 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
         metadata,
       },
     });
-    const contexts: Record<string, unknown[]> = {
+    const contexts: Record<string, ContextMessage[]> = {
       [CURRENT]: [
         {
           type: "user",
@@ -564,6 +620,7 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
           type: "assistant",
           id: "reply",
           agent: "build",
+          model: { id: "driver", providerID: "fixture" },
           time: { created: 2 },
           content: [
             toolCall("sibling-call", "Sibling brief", "ses_sibling", {
@@ -601,7 +658,7 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
         context: async ({ sessionID }: { sessionID: string }) =>
           contexts[sessionID] ?? [],
       },
-    } as unknown as Parameters<typeof createV2ContextReader>[0];
+    } as Parameters<typeof createV2ContextReader>[0];
     const reader: ContextReader = createV2ContextReader(
       host,
       new AbortController().signal,

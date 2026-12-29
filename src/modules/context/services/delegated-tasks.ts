@@ -1,6 +1,8 @@
-// Delegated tasks: the subtask and task-tool parts of a parent session that created this session, as intent blocks.
+// Delegated tasks: the subtask, task-tool and subagent-tool parts of a parent
+// session that started or continued this session, as intent blocks.
 
 import type { IntentBlock } from "../../../kernel/actor-context-types.ts";
+import { asObjectLike } from "../../../utils/is-record.ts";
 import type { MessageWithParts } from "../models/message.ts";
 import { prov } from "./provenance.ts";
 
@@ -19,7 +21,7 @@ function spawnedOtherChild(
   state: Record<string, unknown> | undefined,
   childSessionID: string,
 ): boolean {
-  const metadata = state?.metadata as Record<string, unknown> | undefined;
+  const metadata = asObjectLike(state?.metadata);
   return (
     typeof metadata?.sessionId === "string" &&
     metadata.sessionId !== childSessionID
@@ -29,30 +31,37 @@ function spawnedOtherChild(
 function callInput(
   state: Record<string, unknown> | undefined,
 ): Record<string, unknown> | undefined {
-  return typeof state?.input === "object" && state?.input !== null
-    ? (state.input as Record<string, unknown>)
-    : undefined;
+  return asObjectLike(state?.input);
 }
 
 /** Whether a V2 subagent state names a known child and only this child: the
- *  host-stamped `metadata.sessionID` (progress and result) and/or the
- *  follow-up `input.sessionID`. A call with no known child id is not attributed. */
+ *  host-stamped `metadata.sessionID` once the call has settled, and the
+ *  follow-up `input.sessionID` while running or completed. For an error only
+ *  `metadata.sessionID` counts, and an empty `input.sessionID` is absent. A
+ *  call with no known child id is not attributed. A follow-up that still waits
+ *  for the user's answer is `running` with `metadata: {}` and cannot be told
+ *  apart from a delivered one. */
 function targetsChild(
   state: Record<string, unknown> | undefined,
   childSessionID: string,
 ): boolean {
-  const metadata = state?.metadata as Record<string, unknown> | undefined;
+  const metadata = asObjectLike(state?.metadata);
   const input = callInput(state);
-  const ids = [
-    typeof metadata?.sessionID === "string" ? metadata.sessionID : undefined,
-    typeof input?.sessionID === "string" ? input.sessionID : undefined,
-  ].filter((id): id is string => id !== undefined);
+  const metadataID =
+    typeof metadata?.sessionID === "string" && metadata.sessionID !== ""
+      ? metadata.sessionID
+      : undefined;
+  if (state?.status === "error") return metadataID === childSessionID;
+  const inputID =
+    typeof input?.sessionID === "string" && input.sessionID !== ""
+      ? input.sessionID
+      : undefined;
+  const ids = [metadataID, inputID].filter(
+    (id): id is string => id !== undefined,
+  );
   return ids.length > 0 && ids.every((id) => id === childSessionID);
 }
 
-/** The task text of a subtask part, or of a V1 task / V2 subagent tool part
- *  delegating to this child: read from the part first and then from the call
- *  arguments. */
 function delegatedTaskText(
   part: Record<string, unknown>,
   childSessionID: string,
@@ -62,9 +71,7 @@ function delegatedTaskText(
   const isTaskTool = tool === "task";
   const isSubagentTool = tool === "subagent";
   if (!isSubtask && !isTaskTool && !isSubagentTool) return undefined;
-  const state = isSubtask
-    ? undefined
-    : (part.state as Record<string, unknown> | undefined);
+  const state = isSubtask ? undefined : asObjectLike(part.state);
   if (isTaskTool && spawnedOtherChild(state, childSessionID)) return undefined;
   if (isSubagentTool && !targetsChild(state, childSessionID)) return undefined;
   const fromInput = promptOrDescription(callInput(state));
@@ -98,15 +105,11 @@ function delegatedTaskBlock(
   };
 }
 
-/** A delegation recorded as a subtask or delegation-tool part in a parent
- *  session. V1 `task` parts carry the child id in `state.metadata.sessionId`;
- *  V2 `subagent` parts carry it in `state.metadata.sessionID` (progress and
- *  result) or, for a follow-up, in `state.input.sessionID`. Only the delegation
- *  for THIS session is recorded; on V2 a call without a matching known child
- *  id is not recorded, so sibling subagent briefs and unattributable calls are
- *  never attributed to the request under review. The task text is read from
- *  `part.prompt` / `part.description` and, for the normal tool-part shape, from
- *  the persisted call arguments in `state.input`. */
+/** A delegation recorded as a subtask, V1 `task` or V2 `subagent` part in a
+ *  parent session. V1 `task` records the child id in `state.metadata.sessionId`;
+ *  when present, only THIS session's delegation is recorded. V2 `subagent`
+ *  requires a matching known child id, so sibling and unattributable calls are
+ *  not recorded. */
 export function extractDelegatedTasks(
   messages: MessageWithParts[],
   sessionID: string,
