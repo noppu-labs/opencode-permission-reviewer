@@ -470,12 +470,15 @@ describe("the reviewer section", () => {
       selects: ["section:reviewer", undefined],
     });
     await t.run();
-    expect(options(t.selectCalls[1])).toEqual([
+    const rows = options(t.selectCalls[1]);
+    expect(rows.slice(0, -1)).toEqual([
       "Reviewer model  openai/gpt-6-luna",
       "Reasoning variant  medium",
       "Escalation reviewer model  not set",
       "System One escalation  standard",
       "System One denial review  off",
+    ]);
+    expect(rows.slice(-1)).toEqual([
       "Reasoning reviewer allow strictness  balanced",
     ]);
   });

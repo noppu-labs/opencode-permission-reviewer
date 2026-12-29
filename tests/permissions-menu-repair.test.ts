@@ -145,184 +145,188 @@ describe("a stored value the loader does not use", () => {
     reasoningReviewerAllowStrictness: "permissive",
   });
 
+  function choiceCase(
+    name: string,
+    section: string,
+    key: string,
+    stored: string,
+    choice: string,
+    running: Panel | undefined,
+    rest: Partial<ChoiceCase> = {},
+  ): ChoiceCase {
+    return {
+      name,
+      section,
+      key,
+      raw: { [key]: stored },
+      panel: [running],
+      choice,
+      expectedStored: { [key]: choice },
+      ...rest,
+    };
+  }
+
+  const OLDER_CASES: readonly ChoiceCase[] = [
+    choiceCase(
+      "an invalid allow strictness is shown and choosing the value it resolves to replaces it",
+      "reviewer",
+      "reasoningReviewerAllowStrictness",
+      "Strict",
+      "strict",
+      PERMISSIVE,
+      {
+        expectedRow:
+          'Reasoning reviewer allow strictness  permissive · file: "Strict" (invalid)',
+      },
+    ),
+    choiceCase(
+      "an invalid System One escalation is shown and choosing its fallback replaces it",
+      "reviewer",
+      "systemOneEscalation",
+      "Standard",
+      "standard",
+      resolvePanelSettings({ systemOneEscalation: "reasoning-first" }),
+      {
+        expectedRow:
+          'System One escalation  reasoning-first · file: "Standard" (invalid)',
+      },
+    ),
+    choiceCase(
+      "choosing a valid stored enum value again still writes nothing",
+      "reviewer",
+      "reasoningReviewerAllowStrictness",
+      "permissive",
+      "permissive",
+      PERMISSIVE,
+      {
+        expectedToast:
+          "Reasoning reviewer allow strictness is already permissive. Nothing was changed.",
+      },
+    ),
+    choiceCase(
+      "choosing a looser value over an invalid one still asks first",
+      "reviewer",
+      "reasoningReviewerAllowStrictness",
+      "Strict",
+      "balanced",
+      PERMISSIVE,
+      {
+        confirms: [true],
+        expectedConfirm:
+          'Reasoning reviewer allow strictness would change from "Strict" (invalid) to balanced. More of the reasoning reviewer\'s allows will then stand',
+      },
+    ),
+  ];
+
+  const ASKING: readonly (readonly [
+    key: string,
+    label: string,
+    stored: string,
+    choice: string,
+    running: Panel | undefined,
+    runningName: string,
+    sentence: string,
+  ])[] = [
+    [
+      "enforcementMode",
+      "Enforcement mode",
+      "Enforce",
+      "observe",
+      ENFORCE,
+      "enforce running",
+      "Observe mode audits policy decisions but never enforces policy rules or actor gates.",
+    ],
+    [
+      "enforcementMode",
+      "Enforcement mode",
+      "Enforce",
+      "observe",
+      undefined,
+      "no answer",
+      "Observe mode audits",
+    ],
+    [
+      "escalationMode",
+      "Escalation mode",
+      "DENY",
+      "manual",
+      DENY,
+      "deny running",
+      "Escalations will wait for you instead of being denied",
+    ],
+    [
+      "escalationMode",
+      "Escalation mode",
+      "DENY",
+      "manual",
+      undefined,
+      "no answer",
+      "Escalations will wait",
+    ],
+  ];
+
+  const ASKING_CASES = ASKING.flatMap(
+    ([key, label, stored, choice, running, runningName, sentence]) =>
+      [false, true].map((confirmed) =>
+        choiceCase(
+          `${key} ${stored} to ${choice} with ${runningName} asks and ${confirmed ? "confirming writes" : "declining keeps it"}`,
+          "safety",
+          key,
+          stored,
+          choice,
+          running,
+          {
+            confirms: [confirmed],
+            expectedConfirm: `${label} would change from "${stored}" (invalid) to ${choice}. ${sentence}`,
+            expectedStored: { [key]: confirmed ? choice : stored },
+          },
+        ),
+      ),
+  );
+
+  const SILENT: readonly (readonly [
+    key: string,
+    stored: string,
+    choice: string,
+    section: string,
+    noun: string,
+  ])[] = [
+    ["enforcementMode", "Enforce", "enforce", "safety", "enforcement"],
+    ["escalationMode", "DENY", "deny", "safety", "escalation"],
+    [
+      "reasoningReviewerAllowStrictness",
+      "Strict",
+      "strict",
+      "reviewer",
+      "allow strictness",
+    ],
+  ];
+
+  const SILENT_CASES = SILENT.map(([key, stored, choice, section, noun]) =>
+    choiceCase(
+      `the strict ${noun} choice asks nothing and writes with no answer`,
+      section,
+      key,
+      stored,
+      choice,
+      undefined,
+    ),
+  );
+
+  const OBSERVE_CASE = choiceCase(
+    "observe running and Enforce stored choosing observe asks nothing and writes",
+    "safety",
+    "enforcementMode",
+    "Enforce",
+    "observe",
+    OBSERVE,
+  );
+
   const CHOICES: readonly ChoiceCase[] = [
-    {
-      name: "an invalid allow strictness is shown and choosing the value it resolves to replaces it",
-      section: "reviewer",
-      key: "reasoningReviewerAllowStrictness",
-      raw: { reasoningReviewerAllowStrictness: "Strict" },
-      panel: [PERMISSIVE],
-      choice: "strict",
-      expectedRow:
-        'Reasoning reviewer allow strictness  permissive · file: "Strict" (invalid)',
-      expectedStored: { reasoningReviewerAllowStrictness: "strict" },
-    },
-    {
-      name: "an invalid System One escalation is shown and choosing its fallback replaces it",
-      section: "reviewer",
-      key: "systemOneEscalation",
-      raw: { systemOneEscalation: "Standard" },
-      panel: [resolvePanelSettings({ systemOneEscalation: "reasoning-first" })],
-      choice: "standard",
-      expectedRow:
-        'System One escalation  reasoning-first · file: "Standard" (invalid)',
-      expectedStored: { systemOneEscalation: "standard" },
-    },
-    {
-      name: "choosing a valid stored enum value again still writes nothing",
-      section: "reviewer",
-      key: "reasoningReviewerAllowStrictness",
-      raw: { reasoningReviewerAllowStrictness: "permissive" },
-      panel: [PERMISSIVE],
-      choice: "permissive",
-      expectedToast:
-        "Reasoning reviewer allow strictness is already permissive. Nothing was changed.",
-      expectedStored: { reasoningReviewerAllowStrictness: "permissive" },
-    },
-    {
-      name: "choosing a looser value over an invalid one still asks first",
-      section: "reviewer",
-      key: "reasoningReviewerAllowStrictness",
-      raw: { reasoningReviewerAllowStrictness: "Strict" },
-      panel: [PERMISSIVE],
-      choice: "balanced",
-      confirms: [true],
-      expectedConfirm:
-        'Reasoning reviewer allow strictness would change from "Strict" (invalid) to balanced. More of the reasoning reviewer\'s allows will then stand',
-      expectedStored: { reasoningReviewerAllowStrictness: "balanced" },
-    },
-    {
-      name: "enforcementMode Enforce to observe with enforce running asks and declining keeps it",
-      section: "safety",
-      key: "enforcementMode",
-      raw: { enforcementMode: "Enforce" },
-      panel: [ENFORCE],
-      choice: "observe",
-      confirms: [false],
-      expectedConfirm:
-        'Enforcement mode would change from "Enforce" (invalid) to observe. Observe mode audits policy decisions but never enforces policy rules or actor gates.',
-      expectedStored: { enforcementMode: "Enforce" },
-    },
-    {
-      name: "enforcementMode Enforce to observe with enforce running asks and confirming writes",
-      section: "safety",
-      key: "enforcementMode",
-      raw: { enforcementMode: "Enforce" },
-      panel: [ENFORCE],
-      choice: "observe",
-      confirms: [true],
-      expectedConfirm:
-        'Enforcement mode would change from "Enforce" (invalid) to observe. Observe mode audits policy decisions but never enforces policy rules or actor gates.',
-      expectedStored: { enforcementMode: "observe" },
-    },
-    {
-      name: "escalationMode DENY to manual with deny running asks and declining keeps it",
-      section: "safety",
-      key: "escalationMode",
-      raw: { escalationMode: "DENY" },
-      panel: [DENY],
-      choice: "manual",
-      confirms: [false],
-      expectedConfirm:
-        'Escalation mode would change from "DENY" (invalid) to manual. Escalations will wait for you instead of being denied',
-      expectedStored: { escalationMode: "DENY" },
-    },
-    {
-      name: "escalationMode DENY to manual with deny running asks and confirming writes",
-      section: "safety",
-      key: "escalationMode",
-      raw: { escalationMode: "DENY" },
-      panel: [DENY],
-      choice: "manual",
-      confirms: [true],
-      expectedConfirm:
-        'Escalation mode would change from "DENY" (invalid) to manual. Escalations will wait for you instead of being denied',
-      expectedStored: { escalationMode: "manual" },
-    },
-    {
-      name: "enforcementMode Enforce to observe with no answer asks and declining keeps it",
-      section: "safety",
-      key: "enforcementMode",
-      raw: { enforcementMode: "Enforce" },
-      panel: [undefined],
-      choice: "observe",
-      confirms: [false],
-      expectedConfirm:
-        'Enforcement mode would change from "Enforce" (invalid) to observe. Observe mode audits',
-      expectedStored: { enforcementMode: "Enforce" },
-    },
-    {
-      name: "enforcementMode Enforce to observe with no answer asks and confirming writes",
-      section: "safety",
-      key: "enforcementMode",
-      raw: { enforcementMode: "Enforce" },
-      panel: [undefined],
-      choice: "observe",
-      confirms: [true],
-      expectedConfirm:
-        'Enforcement mode would change from "Enforce" (invalid) to observe. Observe mode audits',
-      expectedStored: { enforcementMode: "observe" },
-    },
-    {
-      name: "escalationMode DENY to manual with no answer asks and declining keeps it",
-      section: "safety",
-      key: "escalationMode",
-      raw: { escalationMode: "DENY" },
-      panel: [undefined],
-      choice: "manual",
-      confirms: [false],
-      expectedConfirm:
-        'Escalation mode would change from "DENY" (invalid) to manual. Escalations will wait',
-      expectedStored: { escalationMode: "DENY" },
-    },
-    {
-      name: "escalationMode DENY to manual with no answer asks and confirming writes",
-      section: "safety",
-      key: "escalationMode",
-      raw: { escalationMode: "DENY" },
-      panel: [undefined],
-      choice: "manual",
-      confirms: [true],
-      expectedConfirm:
-        'Escalation mode would change from "DENY" (invalid) to manual. Escalations will wait',
-      expectedStored: { escalationMode: "manual" },
-    },
-    {
-      name: "the strict enforcement choice asks nothing and writes with no answer",
-      section: "safety",
-      key: "enforcementMode",
-      raw: { enforcementMode: "Enforce" },
-      panel: [undefined],
-      choice: "enforce",
-      expectedStored: { enforcementMode: "enforce" },
-    },
-    {
-      name: "the strict escalation choice asks nothing and writes with no answer",
-      section: "safety",
-      key: "escalationMode",
-      raw: { escalationMode: "DENY" },
-      panel: [undefined],
-      choice: "deny",
-      expectedStored: { escalationMode: "deny" },
-    },
-    {
-      name: "the strict allow strictness choice asks nothing and writes with no answer",
-      section: "reviewer",
-      key: "reasoningReviewerAllowStrictness",
-      raw: { reasoningReviewerAllowStrictness: "Strict" },
-      panel: [undefined],
-      choice: "strict",
-      expectedStored: { reasoningReviewerAllowStrictness: "strict" },
-    },
-    {
-      name: "observe running and Enforce stored choosing observe asks nothing and writes",
-      section: "safety",
-      key: "enforcementMode",
-      raw: { enforcementMode: "Enforce" },
-      panel: [OBSERVE],
-      choice: "observe",
-      expectedStored: { enforcementMode: "observe" },
-    },
+    ...OLDER_CASES,
+    ...ASKING_CASES,
+    ...SILENT_CASES,
+    OBSERVE_CASE,
   ];
 
   test.each(CHOICES)("$name", async (row) => {

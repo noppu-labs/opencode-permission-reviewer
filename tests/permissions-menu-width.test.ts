@@ -12,8 +12,8 @@ import { SECTIONS } from "../src/ui/permissions-menu-section-list.ts";
 import type { RowSpec, Section } from "../src/ui/permissions-menu-sections.ts";
 import {
   harness,
-  pickRowIn,
   prompted,
+  type Script,
   withDefaults,
 } from "./permissions-menu-harness.ts";
 
@@ -46,6 +46,28 @@ function choiceKeys(key: PanelKey): readonly string[] {
   if (keySpec.kind === "enum") return keySpec.options;
   if (keySpec.kind === "bool") return ["on", "off"];
   return [];
+}
+
+function optionList(
+  pairs: readonly (readonly [string, string])[],
+): Array<{ title: string; value: string; description: string }> {
+  return pairs.map(([value, description]) => ({
+    title: value,
+    value,
+    description,
+  }));
+}
+
+function choiceWidthProblems(
+  options: ReadonlyArray<{ title: string; description?: string }>,
+): string[] {
+  return options
+    .filter(
+      (option) =>
+        option.title.length + 1 + (option.description?.length ?? 0) >
+        CHOICE_WIDTH,
+    )
+    .map((option) => option.title);
 }
 
 function providerWidthProblems(
@@ -167,22 +189,12 @@ describe("choice widths and coverage", () => {
     });
     await t.run();
     const call = t.selectCalls.find((x) => x.title === "Allow plain HTTP");
-    expect(call?.options).toEqual([
-      {
-        title: "on",
-        value: "on",
-        description: "plain http to a remote host",
-      },
-      {
-        title: "off",
-        value: "off",
-        description: "https or localhost only",
-      },
+    const expected = optionList([
+      ["on", "plain http to a remote host"],
+      ["off", "https or localhost only"],
     ]);
-    for (const option of call?.options ?? []) {
-      const width = option.title.length + 1 + (option.description?.length ?? 0);
-      expect(width).toBeLessThanOrEqual(CHOICE_WIDTH);
-    }
+    expect(call?.options).toEqual(expected);
+    expect(choiceWidthProblems(expected)).toEqual([]);
   });
 });
 
@@ -211,40 +223,32 @@ describe("dialogs show the full descriptions", () => {
     });
   });
 
-  test("an enum choice dialog shows a description for each option", async () => {
+  test.each([
+    [
+      "an enum choice dialog shows a description for each option",
+      { enforcementMode: "observe" },
+      ["section:safety", "enforcementMode", undefined],
+      [
+        ["observe", "only audits policy rules and actor gates"],
+        ["enforce", "applies policy rules and actor gates"],
+      ],
+    ],
+    [
+      "a bool choice dialog shows a description for each option",
+      { audit: true },
+      ["section:audit", "audit", undefined],
+      [
+        ["on", "record every review decision"],
+        ["off", "keep no record"],
+      ],
+    ],
+  ] as const)("%s", async (_name, stored, selects, pairs) => {
     const t = harness({
-      ...withDefaults({ enforcementMode: "observe" }),
-      selects: ["section:safety", "enforcementMode", undefined],
+      ...withDefaults(stored),
+      selects: [...selects],
     });
     await t.run();
-    expect(t.selectCalls[2]?.options).toEqual([
-      {
-        title: "observe",
-        value: "observe",
-        description: "only audits policy rules and actor gates",
-      },
-      {
-        title: "enforce",
-        value: "enforce",
-        description: "applies policy rules and actor gates",
-      },
-    ]);
-  });
-
-  test("a bool choice dialog shows a description for each option", async () => {
-    const t = harness({
-      ...withDefaults({ audit: true }),
-      selects: ["section:audit", "audit", undefined],
-    });
-    await t.run();
-    expect(t.selectCalls[2]?.options).toEqual([
-      {
-        title: "on",
-        value: "on",
-        description: "record every review decision",
-      },
-      { title: "off", value: "off", description: "keep no record" },
-    ]);
+    expect(t.selectCalls[2]?.options).toEqual(optionList(pairs));
   });
 
   test("an option table without choices leaves the description key out", async () => {
@@ -258,49 +262,43 @@ describe("dialogs show the full descriptions", () => {
 });
 
 describe("dialog sizes", () => {
-  test("the main menu does not set a size", async () => {
-    const t = harness({ selects: [undefined] });
+  const LARGE = { options: { size: "large" }, afterSelect: true };
+  test.each<
+    readonly [string, Script, Array<{ options: unknown; afterSelect: boolean }>]
+  >([
+    ["the main menu does not set a size", { selects: [undefined] }, []],
+    [
+      "the trusted hosts list does not set a size",
+      { selects: ["hosts", undefined] },
+      [],
+    ],
+    [
+      "a choice outside a section does not set a size",
+      { selects: ["protectedConfig", undefined] },
+      [],
+    ],
+    [
+      "a section sets large right after its select",
+      { selects: ["section:safety", undefined] },
+      [LARGE],
+    ],
+    [
+      "the provider list sets large right after its select",
+      { selects: ["section:providers", undefined] },
+      [LARGE],
+    ],
+    [
+      "a choice dialog inside a section does not set a size",
+      {
+        ...withDefaults({ enforcementMode: "enforce" }),
+        selects: ["section:safety", "enforcementMode", "observe"],
+        confirms: [true],
+      },
+      [LARGE, LARGE],
+    ],
+  ])("%s", async (_name, script, expected) => {
+    const t = harness(script);
     await t.run();
-    expect(t.setCalls).toEqual([]);
-  });
-
-  test("the trusted hosts list does not set a size", async () => {
-    const t = harness({ selects: ["hosts", undefined] });
-    await t.run();
-    expect(t.setCalls).toEqual([]);
-  });
-
-  test("a choice outside a section does not set a size", async () => {
-    const t = harness({ selects: ["protectedConfig", undefined] });
-    await t.run();
-    expect(t.setCalls).toEqual([]);
-  });
-
-  test("a section sets large right after its select", async () => {
-    const t = harness({ selects: ["section:safety", undefined] });
-    await t.run();
-    expect(t.setCalls).toEqual([
-      { options: { size: "large" }, afterSelect: true },
-    ]);
-  });
-
-  test("the provider list sets large right after its select", async () => {
-    const t = harness({ selects: ["section:providers", undefined] });
-    await t.run();
-    expect(t.setCalls).toEqual([
-      { options: { size: "large" }, afterSelect: true },
-    ]);
-  });
-
-  test("a choice dialog inside a section does not set a size", async () => {
-    const t = pickRowIn("safety", "enforcementMode", "observe", {
-      ...withDefaults({ enforcementMode: "enforce" }),
-      confirms: [true],
-    });
-    await t.run();
-    expect(t.setCalls).toEqual([
-      { options: { size: "large" }, afterSelect: true },
-      { options: { size: "large" }, afterSelect: true },
-    ]);
+    expect(t.setCalls).toEqual(expected);
   });
 });
