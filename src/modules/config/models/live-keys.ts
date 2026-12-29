@@ -2,11 +2,7 @@ import type {
   ReasoningReviewerAllowStrictness,
   ReviewerConfig,
 } from "../../../kernel/reviewer-config.ts";
-import {
-  atLeastAsStrict,
-  isAllowStrictness,
-  resolveReasoningReviewerAllowStrictness,
-} from "./config-fields.ts";
+import { isAllowStrictness } from "./config-fields.ts";
 import { CONFIDENCE_FLOORS } from "./config-knobs.ts";
 
 /** The config keys that take effect at the next review when the config file
@@ -128,8 +124,10 @@ function isFloor(key: LiveKey): key is keyof typeof CONFIDENCE_FLOORS {
 
 /** The value a key takes when the global file's value is not one the loader
  *  honors: the last good one, or the project file's value when that is the
- *  stricter of the two. `project` is the raw value the project file sets; a
- *  number is clamped to the key's bounds as the loader clamps it. */
+ *  stricter of the two. `reasoningReviewerAllowStrictness` is not here: an
+ *  invalid one takes the loader's result. `project` is the raw value the
+ *  project file sets; a number is clamped to the key's bounds as the loader
+ *  clamps it. */
 export function keptLiveValue(
   key: FileLiveKey,
   last: unknown,
@@ -142,12 +140,6 @@ export function keptLiveValue(
   if (key === "escalationMode" && project === "deny") return "deny";
   if (key === "systemOneEscalation" && project === "standard")
     return "standard";
-  if (key === "reasoningReviewerAllowStrictness") {
-    const baseline = resolveReasoningReviewerAllowStrictness(last);
-    return isAllowStrictness(project) && atLeastAsStrict(project, baseline)
-      ? project
-      : last;
-  }
   if (key === "systemOneDenialReview" && project === false) return false;
   return last;
 }

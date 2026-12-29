@@ -269,7 +269,6 @@ const MISTYPED: readonly [key: string, good: unknown, bad: unknown][] = [
   ["systemOneScopeAlignmentThreshold", 0.8, true],
   ["systemOneIncompleteEvidenceConfidenceThreshold", 0.9, [0.9]],
   ["systemOneEscalation", "reasoning-first", "reasoning first"],
-  ["reasoningReviewerAllowStrictness", "permissive", "Permissive"],
   ["systemOneDenialReview", true, "yes"],
   ["timeoutMs", 90000, 90000.5],
   ["reviewBudgetMs", 300000, 60000.5],
@@ -357,32 +356,63 @@ test("a changed reasoningReviewerAllowStrictness applies at the next review", ()
   expect(live.current().reasoningReviewerAllowStrictness).toBe("strict");
 });
 
-test.each([
-  ["keeps the last good value", "permissive", undefined, "permissive"],
-  ["takes a stricter project value", "permissive", "strict", "strict"],
+const ALLOW_KEY = "reasoningReviewerAllowStrictness";
+const INVALID_ALLOW_VALUES = ["Strict", null, 3] as const;
+const ALLOW_STARTUPS: readonly (readonly [string, Record<string, unknown>])[] =
   [
-    "keeps the last good value over a looser project value",
-    "strict",
-    "permissive",
-    "strict",
-  ],
-] as const)(
-  "a mistyped global allow strictness %s",
-  (_name, good, project, expected) => {
-    write(
-      files.globalPath,
-      JSON.stringify({ reasoningReviewerAllowStrictness: good }),
-    );
+    ["permissive", { [ALLOW_KEY]: "permissive" }],
+    ["balanced", { [ALLOW_KEY]: "balanced" }],
+    ["without the key", {}],
+  ];
+const ALLOW_PROJECTS: readonly (readonly [Record<string, unknown>, string])[] =
+  [
+    [{ [ALLOW_KEY]: "permissive" }, "permissive"],
+    [{ [ALLOW_KEY]: "permissive" }, "balanced"],
+  ];
+interface AllowCase {
+  readonly startup: string;
+  readonly raw: Record<string, unknown>;
+  readonly invalid: unknown;
+  readonly project?: string;
+}
+const ALLOW_CASES: readonly AllowCase[] = [
+  ...ALLOW_STARTUPS.flatMap(([startup, raw]) =>
+    INVALID_ALLOW_VALUES.map((invalid) => ({ startup, raw, invalid })),
+  ),
+  ...ALLOW_PROJECTS.flatMap(([raw, project]) =>
+    INVALID_ALLOW_VALUES.map((invalid) => ({
+      startup: "permissive",
+      raw,
+      invalid,
+      project,
+    })),
+  ),
+];
+
+test.each(
+  ALLOW_CASES.map(
+    (row) => [row.startup, row.invalid, row.project ?? "none", row] as const,
+  ),
+)(
+  "an invalid live allow strictness after %s with %j and project %s becomes strict",
+  (_startup, _invalid, _project, row) => {
+    write(files.globalPath, JSON.stringify(row.raw));
     const live = source();
-    if (project !== undefined)
-      write(
-        files.projectPath,
-        JSON.stringify({ reasoningReviewerAllowStrictness: project }),
-      );
-    write(files.globalPath, '{ "reasoningReviewerAllowStrictness": "bogus" }');
-    expect(live.current().reasoningReviewerAllowStrictness).toBe(expected);
+    if (row.project !== undefined)
+      write(files.projectPath, JSON.stringify({ [ALLOW_KEY]: row.project }));
+    write(files.globalPath, JSON.stringify({ [ALLOW_KEY]: row.invalid }));
+    const next = live.current();
+    expect(next[ALLOW_KEY]).toBe("strict");
+    expect(next[ALLOW_KEY]).toBe(loadStartup()[ALLOW_KEY]);
   },
 );
+
+test("an unparsable global file after permissive keeps the last good allow strictness", () => {
+  write(files.globalPath, JSON.stringify({ [ALLOW_KEY]: "permissive" }));
+  const live = source();
+  write(files.globalPath, '{ "reasoningReviewerAllowStrictness": ');
+  expect(live.current()[ALLOW_KEY]).toBe("permissive");
+});
 
 test("a mistyped global routing value yields to a project value that keeps the hand-off off", () => {
   write(

@@ -30,8 +30,11 @@ export interface LiveSettingsSource {
 }
 
 const RELOAD_FAILED = "config could not be reloaded";
+// An invalid reasoningReviewerAllowStrictness keeps the loader's own result,
+// strict, rather than the last good value.
 const FILE_LIVE_KEYS: readonly FileLiveKey[] = LIVE_KEYS.filter(
-  (key): key is FileLiveKey => key !== "configDegraded",
+  (key): key is FileLiveKey =>
+    key !== "configDegraded" && key !== "reasoningReviewerAllowStrictness",
 );
 
 /** The live settings of the config `layers`, reloaded through `load` (the same
@@ -44,11 +47,13 @@ const FILE_LIVE_KEYS: readonly FileLiveKey[] = LIVE_KEYS.filter(
  *  layer that is malformed or unreadable, or that was readable before and is
  *  now missing, keeps the last good values and adds a degraded entry until a
  *  readable file returns; and a value of the global file that the loader would
- *  replace with a default keeps its last good value. An invalid value that is
- *  read at startup only stays reported until a load that reads the global file
- *  gives a valid one. One that was invalid at startup, or a global file that was
- *  unusable then, keeps the settings degraded until OpenCode restarts or a
- *  readable file asks for what is loaded (`createSettledSubjects`). */
+ *  replace with a default keeps its last good value, except an invalid
+ *  reasoningReviewerAllowStrictness, which takes the loader's result. An
+ *  invalid value that is read at startup only stays reported until a load that
+ *  reads the global file gives a valid one. One that was invalid at startup, or
+ *  a global file that was unusable then, keeps the settings degraded until
+ *  OpenCode restarts or a readable file asks for what is loaded
+ *  (`createSettledSubjects`). */
 export function createLiveSettingsSource(
   load: () => ReviewerConfig,
   layers: readonly WatchedLayer[],
