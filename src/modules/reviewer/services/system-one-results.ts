@@ -110,7 +110,7 @@ const JEV_CRITICAL_REASON =
   "System One rated this request critical risk; a reasoning approval needs manual review.";
 
 const INSUFFICIENT_EVIDENCE_REASON =
-  "The reasoning reviewer did not find sufficient evidence to override the System One escalation.";
+  "The reasoning reviewer did not find sufficient evidence to approve this request.";
 
 const UNSURE_ALLOW_REASON =
   "System One was unsure about allowing this request, and the reasoning reviewer found the evidence incomplete.";

@@ -77,8 +77,8 @@ export const SECTIONS = [
         hint: "when its allow counts",
         choices: {
           strict: "only with complete evidence",
-          balanced: "System One agrees, you clearly asked",
-          permissive: "whenever System One agrees",
+          balanced: "gaps OK if System One agrees and you asked",
+          permissive: "evidence gaps OK if System One agrees",
         },
       },
     ],

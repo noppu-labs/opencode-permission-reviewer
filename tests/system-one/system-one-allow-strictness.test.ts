@@ -49,7 +49,7 @@ const CRITICAL_REASON =
 const UNSURE_REASON =
   "System One was unsure about allowing this request, and the reasoning reviewer found the evidence incomplete.";
 const INSUFFICIENT_REASON =
-  "The reasoning reviewer did not find sufficient evidence to override the System One escalation.";
+  "The reasoning reviewer did not find sufficient evidence to approve this request.";
 
 type Expected = "allow" | "escalate";
 

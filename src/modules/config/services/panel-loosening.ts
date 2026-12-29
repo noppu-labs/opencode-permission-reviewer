@@ -17,7 +17,7 @@ const LOOSENING_COPY: Readonly<Partial<Record<PanelKey, string>>> = {
   systemOneEscalation:
     "System One escalations will go to the escalation reviewer first, which can allow them instead of asking you.",
   reasoningReviewerAllowStrictness:
-    "The reasoning reviewer's allow can then stand although it rated its evidence partial, instead of coming to you.",
+    "More of the reasoning reviewer's allows will then stand although it rated its evidence partial, instead of coming to you. With permissive, you need not have clearly asked for the action.",
   systemOneDenialReview:
     "Uncertain System One denials will be sent to the escalation reviewer, which can allow them.",
   protectedConfigEscalation:

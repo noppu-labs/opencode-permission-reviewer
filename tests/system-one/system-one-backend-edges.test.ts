@@ -135,7 +135,7 @@ describe("System One backend edges", () => {
     expect(result.kind).toBe("escalate");
     expect(result.reviewerOutcome).toBe("allow");
     expect(result.reason).toBe(
-      "The reasoning reviewer did not find sufficient evidence to override the System One escalation.",
+      "The reasoning reviewer did not find sufficient evidence to approve this request.",
     );
     expect(result.reviewerModel).toBe(REASONING_MODEL);
   });

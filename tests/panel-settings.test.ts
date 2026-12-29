@@ -474,7 +474,7 @@ test("systemOneEscalation standard to reasoning-first loosens, the reverse does 
 });
 
 const STRICTNESS_COPY =
-  "The reasoning reviewer's allow can then stand although it rated its evidence partial, instead of coming to you.";
+  "More of the reasoning reviewer's allows will then stand although it rated its evidence partial, instead of coming to you. With permissive, you need not have clearly asked for the action.";
 
 test.each([
   ["strict", "balanced", STRICTNESS_COPY],

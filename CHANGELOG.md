@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reasoning reviewer's allow counts only on `sufficient` evidence.
 - When System One was unsure about an allow and the reasoning reviewer found the evidence
   incomplete, the reason now says so. It used to speak of a System One escalation that had not
-  happened.
+  happened. Other reasoning allows that stay with you now say the reasoning reviewer did not find
+  sufficient evidence to approve the request instead of naming a System One escalation.
 - The hints in the settings menus are shorter and the menus are wider, so the hints are no longer
   cut off on a terminal of 90 columns or more. The full text, with the accepted range, stands where
   you change the value.
