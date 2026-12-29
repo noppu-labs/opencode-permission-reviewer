@@ -109,4 +109,247 @@ describe("a stored value the loader does not use", () => {
       expect(stored).toEqual({});
     },
   );
+
+  type Panel = ReturnType<typeof resolvePanelSettings>;
+  interface ChoiceCase {
+    readonly name: string;
+    readonly section: string;
+    readonly key: string;
+    readonly raw: Record<string, unknown>;
+    readonly panel?: Array<Panel | undefined>;
+    readonly choice: string;
+    readonly confirms?: boolean[];
+    readonly expectedRow?: string;
+    readonly expectedConfirm?: string;
+    readonly expectedToast?: string;
+    readonly expectedStored: Record<string, unknown>;
+  }
+
+  async function choose(
+    raw: Record<string, unknown>,
+    section: string,
+    key: string,
+    choice: string,
+    more: Script,
+  ): Promise<Awaited<ReturnType<typeof onFile>>> {
+    return onFile(raw, {
+      ...more,
+      selects: [`section:${section}`, key, choice],
+    });
+  }
+
+  const ENFORCE = resolvePanelSettings({ enforcementMode: "enforce" });
+  const DENY = resolvePanelSettings({ escalationMode: "deny" });
+  const OBSERVE = resolvePanelSettings({ enforcementMode: "observe" });
+  const PERMISSIVE = resolvePanelSettings({
+    reasoningReviewerAllowStrictness: "permissive",
+  });
+
+  function choiceCase(
+    name: string,
+    section: string,
+    key: string,
+    stored: string,
+    choice: string,
+    running: Panel | undefined,
+    rest: Partial<ChoiceCase> = {},
+  ): ChoiceCase {
+    return {
+      name,
+      section,
+      key,
+      raw: { [key]: stored },
+      panel: [running],
+      choice,
+      expectedStored: { [key]: choice },
+      ...rest,
+    };
+  }
+
+  const OLDER_CASES: readonly ChoiceCase[] = [
+    choiceCase(
+      "an invalid allow strictness is shown and choosing the value it resolves to replaces it",
+      "reviewer",
+      "reasoningReviewerAllowStrictness",
+      "Strict",
+      "strict",
+      PERMISSIVE,
+      {
+        expectedRow:
+          'Reasoning reviewer allow strictness  permissive · file: "Strict" (invalid)',
+      },
+    ),
+    choiceCase(
+      "an invalid System One escalation is shown and choosing its fallback replaces it",
+      "reviewer",
+      "systemOneEscalation",
+      "Standard",
+      "standard",
+      resolvePanelSettings({ systemOneEscalation: "reasoning-first" }),
+      {
+        expectedRow:
+          'System One escalation  reasoning-first · file: "Standard" (invalid)',
+      },
+    ),
+    choiceCase(
+      "choosing a valid stored enum value again still writes nothing",
+      "reviewer",
+      "reasoningReviewerAllowStrictness",
+      "permissive",
+      "permissive",
+      PERMISSIVE,
+      {
+        expectedToast:
+          "Reasoning reviewer allow strictness is already permissive. Nothing was changed.",
+      },
+    ),
+    choiceCase(
+      "choosing a looser value over an invalid one still asks first",
+      "reviewer",
+      "reasoningReviewerAllowStrictness",
+      "Strict",
+      "balanced",
+      PERMISSIVE,
+      {
+        confirms: [true],
+        expectedConfirm:
+          'Reasoning reviewer allow strictness would change from "Strict" (invalid) to balanced. More of the reasoning reviewer\'s allows will then stand',
+      },
+    ),
+  ];
+
+  const ASKING: readonly (readonly [
+    key: string,
+    label: string,
+    stored: string,
+    choice: string,
+    running: Panel | undefined,
+    runningName: string,
+    sentence: string,
+  ])[] = [
+    [
+      "enforcementMode",
+      "Enforcement mode",
+      "Enforce",
+      "observe",
+      ENFORCE,
+      "enforce running",
+      "Observe mode audits policy decisions but never enforces policy rules or actor gates.",
+    ],
+    [
+      "enforcementMode",
+      "Enforcement mode",
+      "Enforce",
+      "observe",
+      undefined,
+      "no answer",
+      "Observe mode audits",
+    ],
+    [
+      "escalationMode",
+      "Escalation mode",
+      "DENY",
+      "manual",
+      DENY,
+      "deny running",
+      "Escalations will wait for you instead of being denied",
+    ],
+    [
+      "escalationMode",
+      "Escalation mode",
+      "DENY",
+      "manual",
+      undefined,
+      "no answer",
+      "Escalations will wait",
+    ],
+  ];
+
+  const ASKING_CASES = ASKING.flatMap(
+    ([key, label, stored, choice, running, runningName, sentence]) =>
+      [false, true].map((confirmed) =>
+        choiceCase(
+          `${key} ${stored} to ${choice} with ${runningName} asks and ${confirmed ? "confirming writes" : "declining keeps it"}`,
+          "safety",
+          key,
+          stored,
+          choice,
+          running,
+          {
+            confirms: [confirmed],
+            expectedConfirm: `${label} would change from "${stored}" (invalid) to ${choice}. ${sentence}`,
+            expectedStored: { [key]: confirmed ? choice : stored },
+          },
+        ),
+      ),
+  );
+
+  const SILENT: readonly (readonly [
+    key: string,
+    stored: string,
+    choice: string,
+    section: string,
+    noun: string,
+  ])[] = [
+    ["enforcementMode", "Enforce", "enforce", "safety", "enforcement"],
+    ["escalationMode", "DENY", "deny", "safety", "escalation"],
+    [
+      "reasoningReviewerAllowStrictness",
+      "Strict",
+      "strict",
+      "reviewer",
+      "allow strictness",
+    ],
+  ];
+
+  const SILENT_CASES = SILENT.map(([key, stored, choice, section, noun]) =>
+    choiceCase(
+      `the strict ${noun} choice asks nothing and writes with no answer`,
+      section,
+      key,
+      stored,
+      choice,
+      undefined,
+    ),
+  );
+
+  const OBSERVE_CASE = choiceCase(
+    "observe running and Enforce stored choosing observe asks nothing and writes",
+    "safety",
+    "enforcementMode",
+    "Enforce",
+    "observe",
+    OBSERVE,
+  );
+
+  const CHOICES: readonly ChoiceCase[] = [
+    ...OLDER_CASES,
+    ...ASKING_CASES,
+    ...SILENT_CASES,
+    OBSERVE_CASE,
+  ];
+
+  test.each(CHOICES)("$name", async (row) => {
+    const { t, stored } = await choose(
+      row.raw,
+      row.section,
+      row.key,
+      row.choice,
+      {
+        ...(row.panel === undefined ? {} : { panel: row.panel }),
+        ...(row.confirms === undefined ? {} : { confirms: row.confirms }),
+      },
+    );
+    if (row.expectedRow !== undefined)
+      expect(options(t.selectCalls[1])).toContain(row.expectedRow);
+    if (row.expectedConfirm !== undefined) {
+      expect(t.confirmCalls).toHaveLength(1);
+      expect(t.confirmCalls[0]?.message).toContain(row.expectedConfirm);
+    } else {
+      expect(t.confirmCalls).toEqual([]);
+    }
+    if (row.expectedToast !== undefined)
+      expect(t.toasts[0]?.message).toContain(row.expectedToast);
+    expect(stored).toEqual(row.expectedStored);
+  });
 });

@@ -1,4 +1,5 @@
 import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
+import { ALLOW_STRICTNESS_ORDER } from "./config-fields.ts";
 import {
   CONFIDENCE_FLOORS,
   REVIEW_BUDGET_BOUNDS,
@@ -48,6 +49,7 @@ export type PanelKey =
   | "variant"
   | "escalationReviewerModel"
   | "systemOneEscalation"
+  | "reasoningReviewerAllowStrictness"
   | "systemOneDenialReview"
   | "protectedConfigEscalation"
   | "confidenceThreshold"
@@ -114,6 +116,16 @@ export const PANEL_KEYS = {
     path: ["systemOneEscalation"],
     options: ["standard", "reasoning-first"],
     loosen: [["standard", "reasoning-first"]],
+  },
+  reasoningReviewerAllowStrictness: {
+    kind: "enum",
+    path: ["reasoningReviewerAllowStrictness"],
+    options: ALLOW_STRICTNESS_ORDER,
+    loosen: [
+      ["strict", "balanced"],
+      ["strict", "permissive"],
+      ["balanced", "permissive"],
+    ],
   },
   systemOneDenialReview: {
     kind: "bool",

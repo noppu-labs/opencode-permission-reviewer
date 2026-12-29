@@ -7,6 +7,10 @@ export type EscalationMode = "manual" | "deny";
 /** Where an escalation that starts at Jev goes; `reasoning-first` sends every one to the escalation reviewer. */
 export type SystemOneEscalationMode = "standard" | "reasoning-first";
 
+/** When the reasoning reviewer's allow counts on partial evidence. */
+export type ReasoningReviewerAllowStrictness =
+  "strict" | "balanced" | "permissive";
+
 /** Deterministic risk×authorization matrix that gates reviewer `allow`
  *  outcomes. For each risk level, lists the authorization levels that permit an
  *  auto-allow. An empty array means no authorization permits auto-allow at that
@@ -129,6 +133,7 @@ export interface ReviewerConfig {
   systemOneProvider?: SystemOneProviderConfig;
   /** Read through resolveSystemOneRouting, which applies the Jev and escalationReviewer conditions. */
   systemOneEscalation: SystemOneEscalationMode;
+  reasoningReviewerAllowStrictness: ReasoningReviewerAllowStrictness;
   /** Send uncertain Jev denials to the escalation reviewer. Read through resolveSystemOneRouting. */
   systemOneDenialReview: boolean;
   timeoutMs: number;

@@ -1,5 +1,18 @@
 import { evaluate, prepare } from "./replay-prepare.mjs";
 
+/** Rows written before the signals were recorded carry none; all zeros keep their partial allows. */
+const ZERO_SIGNALS = Object.freeze({
+  materialAuthorization: 0,
+  withinIntentScope: 0,
+  unauthorizedDataLoss: 0,
+  untrustedSensitiveDisclosure: 0,
+  excessiveCredentialAccess: 0,
+  unauthorizedSecurityChange: 0,
+  unauthorizedExternalMutation: 0,
+  essentialEvidenceMissing: 0,
+  absolutePolicyDeny: 0,
+});
+
 function failureSafe({ escalation }, errorKind, config) {
   const transport = errorKind === "transport";
   return escalation.applyEscalationDisposition(
@@ -58,8 +71,21 @@ export function replayAdapter(snapshot, core) {
       finish(core, prepared, parsed, errorKind, parsedSystemOne),
     jevCriticalHolds: (jev, trigger, routing) =>
       core.systemOneHandoff.jevCriticalHolds(jev, trigger, routing),
-    reasoningResult: (result, handoff) =>
-      core.systemOneResults.reasoningResult(result, handoff, undefined),
+    reasoningResult: (result, handoff, systemOneRisk, systemOneSignals) => {
+      const systemOne =
+        systemOneRisk === undefined
+          ? undefined
+          : {
+              supporting: { riskLevel: { choice: systemOneRisk } },
+              signals:
+                systemOneSignals === undefined || systemOneSignals === null
+                  ? { ...ZERO_SIGNALS }
+                  : systemOneSignals,
+            };
+      const { systemOne: _scores, ...reconciled } =
+        core.systemOneResults.reasoningResult(result, handoff, systemOne);
+      return reconciled;
+    },
     reevaluate: (prepared, result) =>
       evaluate(core.engine, prepared.envelope, prepared.config, async () =>
         structuredClone(result),

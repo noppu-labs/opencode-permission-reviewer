@@ -1,4 +1,5 @@
 import type {
+  PANEL_KEYS,
   PanelEdit,
   PanelKey,
   PanelSettings,
@@ -8,20 +9,46 @@ import type { PanelRead } from "../modules/config/services/settings-file-io.ts";
 /** A read of the config file that did not fail. */
 export type StoredPanel = Exclude<PanelRead, { status: "error" }>;
 
-export interface RowSpec {
-  readonly key: PanelKey;
+type ChoiceKeys<K extends PanelKey> = (typeof PANEL_KEYS)[K] extends {
+  readonly kind: "enum";
+  readonly options: readonly (infer O extends PropertyKey)[];
+}
+  ? O
+  : (typeof PANEL_KEYS)[K] extends { readonly kind: "bool" }
+    ? "on" | "off"
+    : never;
+
+interface RowSpecFor<K extends PanelKey> {
+  readonly key: K;
   readonly label: string;
+  /** The short text in the menu row. */
   readonly hint?: string;
+  /** The full text, shown where the value is changed. */
+  readonly detail?: string;
+  /** For each option, its description in the choice dialog. */
+  readonly choices?: Readonly<Record<ChoiceKeys<K>, string>>;
   /** For a key that may be absent: the entry that removes it. */
   readonly unsetLabel?: string;
   /** Asked about before the removal, when it takes more with it than the key. */
   readonly unsetNote?: string;
 }
 
+export type RowSpec = { [K in PanelKey]: RowSpecFor<K> }[PanelKey];
+
 export interface Section {
   readonly id: string;
   readonly title: string;
   readonly rows: readonly RowSpec[];
+}
+
+export function choiceDescription(
+  spec: RowSpec,
+  option: string,
+): { description: string } | Record<string, never> {
+  const description = Object.entries(spec.choices ?? {}).find(
+    ([name]) => name === option,
+  )?.[1];
+  return typeof description === "string" ? { description } : {};
 }
 
 /** A value as the menu shows it. */

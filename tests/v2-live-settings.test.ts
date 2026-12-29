@@ -654,6 +654,7 @@ const EDITS: readonly [key: string, value: unknown][] = [
   ["systemOneScopeAlignmentThreshold", 0.65],
   ["systemOneIncompleteEvidenceConfidenceThreshold", 0.95],
   ["systemOneEscalation", "reasoning-first"],
+  ["reasoningReviewerAllowStrictness", "permissive"],
   ["systemOneDenialReview", true],
   ["timeoutMs", 90_000],
   ["escalationMode", "deny"],

@@ -1,4 +1,8 @@
 import type {
+  EvidenceSufficiency,
+  UserAuthorization,
+} from "../../src/kernel/review-decision.ts";
+import type {
   ReviewExecutionResult,
   SystemOnePrimaryBasis,
 } from "../../src/kernel/review-result.ts";
@@ -180,8 +184,9 @@ export const REASONING_DENY: ReviewExecutionResult = {
 };
 
 export function reasoningAllow(
-  evidence: "sufficient" | "partial",
+  evidence: EvidenceSufficiency,
   rationale = "The action is supported by complete evidence.",
+  userAuthorization: UserAuthorization = "high",
 ): ReviewExecutionResult {
   return {
     kind: "allow",
@@ -192,7 +197,7 @@ export function reasoningAllow(
       version: 2,
       outcome: "allow",
       risk_level: "low",
-      user_authorization: "high",
+      user_authorization: userAuthorization,
       scope_alignment: "aligned",
       evidence_completeness: evidence,
       rationale,

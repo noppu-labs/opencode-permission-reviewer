@@ -7,8 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `reasoningReviewerAllowStrictness` says when the reasoning reviewer's allow counts although it rated
+  its evidence `partial`. `strict`: never. `balanced`, the default: when System One also said allow,
+  but was unsure, and the reasoning reviewer rates your authorization `high`. `permissive`: whenever
+  System One also said allow, but was unsure. The setting never applies to a request that System One
+  rated critical or flagged with a strong danger signal. It is in the `/permission-reviewer` menu
+  under Reviewer, applies at the next review on V2, and a project config can only make it stricter.
+
 ### Changed
 
+- With a System One model and an `escalationReviewer`, fewer requests come to you, because the new
+  setting starts at `balanced`. Over the 55 pairings in the benchmark, 600 reviews each, it lowers
+  unnecessary questions from 976 to 629 and raises unsafe approvals from 40 to 60; the 20 new ones
+  should have come to you. `"reasoningReviewerAllowStrictness": "strict"` keeps the behavior of
+  3.13.0, where the reasoning reviewer's allow counts only on `sufficient` evidence.
+- When System One was unsure about an allow and the reasoning reviewer found the evidence
+  incomplete, the reason now says so. It used to speak of a System One escalation that had not
+  happened. Other reasoning allows that stay with you because of their evidence now say the
+  reasoning reviewer did not find sufficient evidence to approve the request instead of naming a
+  System One escalation.
+- The hints in the settings menus are shorter and the menus are wider, so a hint fits a terminal of
+  90 columns or more. A long model ID, a file value that differs from the running one, or a note such
+  as `running value unknown` can still push its end out. The full text, with the accepted range,
+  stands where you change the value.
 - The OpenRouter decision model list adds `subquadratic/subq-snap-1.3`, marked benchmarked, so
   selecting it raises no unbenchmarked config notice. It was measured through SubQ's own API. Marked
   benchmarked does not mean recommended.
@@ -28,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file redirected into ssh exists there. On macOS this also holds for `/tmp/opencode`, where every
   file used to be blocked.
 - Git queries for the reviewer no longer download missing objects in a partial clone.
+- The settings menu can now replace a stored value that is not one of a setting's named choices,
+  such as `"Strict"`; on/off settings are not covered. Before, choosing the value it falls back to
+  said that nothing was changed. The menu asks first if the choice is looser than what is running.
 
 ## [3.13.0] - 2026-12-26
 

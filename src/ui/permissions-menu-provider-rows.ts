@@ -23,6 +23,14 @@ export const HINTS: Readonly<Record<ProviderField, string>> = {
   allowInsecureHTTP: "lets the base URL be plain http to a remote host",
 };
 
+const ROW_HINTS: Readonly<Record<ProviderField, string>> = {
+  providerID: "OpenCode provider with the models",
+  baseURL: "https, or localhost",
+  apiKeyEnv: "name only, not the key",
+  modelIDs: "comma-separated; empty means all",
+  allowInsecureHTTP: "lets the base URL be plain http to a remote host",
+};
+
 function shown(
   provider: Provider | undefined,
   field: ProviderField,
@@ -65,7 +73,7 @@ export function providerOptions(
   const rows = FIELDS.map(([field, label, fallback]) => ({
     title: title(label, field, fallback, running, file, issue),
     value: field,
-    description: HINTS[field],
+    description: ROW_HINTS[field],
   }));
   const invalid =
     issue === undefined

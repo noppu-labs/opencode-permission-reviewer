@@ -10,6 +10,7 @@ import {
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ReasoningReviewerAllowStrictness } from "../src/kernel/reviewer-config.ts";
 import {
   CONFIDENCE_FLOORS,
   REVIEW_BUDGET_BOUNDS,
@@ -205,6 +206,7 @@ const DEFAULTS: PanelSettings = {
   model: "openai/gpt-6-luna",
   variant: "medium",
   systemOneEscalation: "standard",
+  reasoningReviewerAllowStrictness: "balanced",
   systemOneDenialReview: false,
   protectedConfigEscalation: true,
   confidenceThreshold: 0.7,
@@ -471,6 +473,34 @@ test("systemOneEscalation standard to reasoning-first loosens, the reverse does 
     looseningOf(edit("standard"), { systemOneEscalation: "reasoning-first" }),
   ).toBeUndefined();
 });
+
+const STRICTNESS_COPY =
+  "More of the reasoning reviewer's allows will then stand although it rated its evidence partial, instead of coming to you. With permissive, you need not have clearly asked for the action.";
+
+test.each<
+  readonly [
+    ReasoningReviewerAllowStrictness,
+    ReasoningReviewerAllowStrictness,
+    string | undefined,
+  ]
+>([
+  ["strict", "balanced", STRICTNESS_COPY],
+  ["strict", "permissive", STRICTNESS_COPY],
+  ["balanced", "permissive", STRICTNESS_COPY],
+  ["balanced", "strict", undefined],
+  ["permissive", "strict", undefined],
+  ["permissive", "balanced", undefined],
+  ["strict", "strict", undefined],
+])(
+  "reasoning reviewer allow strictness %s to %s asks: %p",
+  (from, to, expected) => {
+    expect(
+      looseningOf(setEdit("reasoningReviewerAllowStrictness", to), {
+        reasoningReviewerAllowStrictness: from,
+      }),
+    ).toBe(expected);
+  },
+);
 
 test("a model with an empty provider or model part is refused for both model keys", () => {
   for (const key of ["model", "escalationReviewerModel"] as const) {

@@ -1,4 +1,5 @@
 import type { Plugin } from "@opencode/plugin/tui";
+import type { DialogSelectOptions } from "@opencode/plugin/tui/context";
 import {
   BRAKE_RULES,
   type BrakeRule,
@@ -12,11 +13,24 @@ type Context = Parameters<Plugin.Definition["setup"]>[0];
 
 /** What the menu needs of the host: its dialogs and toasts. */
 export interface MenuUi {
-  dialog: Pick<Context["ui"]["dialog"], "select" | "confirm" | "prompt">;
+  dialog: Pick<
+    Context["ui"]["dialog"],
+    "select" | "confirm" | "prompt" | "set"
+  >;
   toast(options: {
     variant: "success" | "warning" | "error";
     message: string;
   }): void;
+}
+
+export function selectLarge<Value>(
+  dialog: MenuUi["dialog"],
+  options: DialogSelectOptions<Value>,
+): Promise<Value | undefined> {
+  const choice = dialog.select<Value>(options);
+  // select shows the dialog at once, so set follows it before awaiting.
+  dialog.set({ size: "large" });
+  return choice;
 }
 
 export const ENABLED = "enabled";

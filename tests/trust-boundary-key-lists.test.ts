@@ -13,6 +13,7 @@ const CLAMPED = [
   "riskPolicy",
   "escalationMode",
   "systemOneEscalation",
+  "reasoningReviewerAllowStrictness",
   "systemOneDenialReview",
   "policyRules",
 ];

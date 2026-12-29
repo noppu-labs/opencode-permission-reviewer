@@ -10,12 +10,20 @@ export const SECTIONS = [
       {
         key: "enforcementMode",
         label: "Enforcement mode",
-        hint: "enforce applies policy rules and actor gates; observe only audits them",
+        hint: "enforce applies policy rules; observe only audits",
+        choices: {
+          observe: "only audits policy rules and actor gates",
+          enforce: "applies policy rules and actor gates",
+        },
       },
       {
         key: "escalationMode",
         label: "Escalation mode",
-        hint: "manual waits for you on an escalation; deny refuses it",
+        hint: "manual waits for you; deny refuses",
+        choices: {
+          manual: "an escalation waits for you",
+          deny: "an escalation is refused",
+        },
       },
     ],
   },
@@ -26,17 +34,21 @@ export const SECTIONS = [
       {
         key: "model",
         label: "Reviewer model",
-        hint: "provider/model that reviews each permission request",
+        hint: "provider/model to review requests",
+        detail: "provider/model that reviews each permission request",
       },
       {
         key: "variant",
         label: "Reasoning variant",
-        hint: "the reviewer model's variant, such as medium",
+        hint: "the reviewer model's variant",
+        detail: "the reviewer model's variant, such as medium",
       },
       {
         key: "escalationReviewerModel",
         label: "Escalation reviewer model",
-        hint: "optional provider/model for System One hand-offs; not a System One model",
+        hint: "optional, for hand-offs",
+        detail:
+          "optional provider/model for System One hand-offs; not a System One model",
         unsetLabel: "Remove the escalation reviewer",
         unsetNote:
           "This removes the whole escalationReviewer entry from the file, including its variant and timeout.",
@@ -44,12 +56,30 @@ export const SECTIONS = [
       {
         key: "systemOneEscalation",
         label: "System One escalation",
-        hint: "reasoning-first hands every escalation to the escalation reviewer first",
+        hint: "where its escalations go first",
+        choices: {
+          standard: "only when reasoning may settle it",
+          "reasoning-first": "all go to the reasoning reviewer",
+        },
       },
       {
         key: "systemOneDenialReview",
         label: "System One denial review",
-        hint: "send uncertain System One denials to the escalation reviewer",
+        hint: "reasoning checks uncertain denials",
+        choices: {
+          on: "uncertain denials go to the reasoning reviewer",
+          off: "its denials are final",
+        },
+      },
+      {
+        key: "reasoningReviewerAllowStrictness",
+        label: "Reasoning reviewer allow strictness",
+        hint: "when its allow counts",
+        choices: {
+          strict: "only with complete evidence",
+          balanced: "gaps OK if System One agrees, you asked",
+          permissive: "evidence gaps OK if System One agrees",
+        },
       },
     ],
   },
@@ -60,32 +90,44 @@ export const SECTIONS = [
       {
         key: "confidenceThreshold",
         label: "Confidence threshold",
-        hint: "minimum confidence to act on a decision; below it escalates (0.5 to 1)",
+        hint: "below it, a decision escalates",
+        detail:
+          "minimum confidence to act on a decision; below it escalates (0.5 to 1)",
       },
       {
         key: "systemOneConfidenceThreshold",
         label: "System One confidence",
-        hint: "calibrated outcome-confidence floor for System One; below it escalates (0.3 to 1)",
+        hint: "below it, its decision escalates",
+        detail:
+          "calibrated outcome-confidence floor for System One; below it escalates (0.3 to 1)",
       },
       {
         key: "systemOneReasoningThreshold",
         label: "System One reasoning",
-        hint: "combined allow/deny probability needed to hand an explicit escalation to reasoning (0 to 1)",
+        hint: "allow or deny odds needed to hand off",
+        detail:
+          "combined allow/deny probability needed to hand an explicit escalation to reasoning (0 to 1)",
       },
       {
         key: "systemOneSupportingConfidenceThreshold",
         label: "System One supporting confidence",
-        hint: "weakest supporting-classification confidence below which System One cannot auto-allow (0 to 1)",
+        hint: "lowest support for an allow",
+        detail:
+          "weakest supporting-classification confidence below which System One cannot auto-allow (0 to 1)",
       },
       {
         key: "systemOneScopeAlignmentThreshold",
         label: "System One intent scope",
-        hint: "intent-scope signal (withinIntentScope) below which System One cannot auto-allow (0 to 1)",
+        hint: "lowest scope signal for an allow",
+        detail:
+          "intent-scope signal (withinIntentScope) below which System One cannot auto-allow (0 to 1)",
       },
       {
         key: "systemOneIncompleteEvidenceConfidenceThreshold",
         label: "System One incomplete evidence",
-        hint: "outcome confidence System One needs to auto-allow when it rates the evidence incomplete (0 to 1)",
+        hint: "confidence to allow despite gaps",
+        detail:
+          "outcome confidence System One needs to auto-allow when it rates the evidence incomplete (0 to 1)",
       },
     ],
   },
@@ -96,12 +138,14 @@ export const SECTIONS = [
       {
         key: "timeoutMs",
         label: "Review timeout",
-        hint: `how long one reviewer call may take, in ms (${PANEL_KEYS.timeoutMs.min} to ${PANEL_KEYS.timeoutMs.max}); a longer wait holds the agent`,
+        hint: "ms for one reviewer call; the agent waits",
+        detail: `how long one reviewer call may take, in ms (${PANEL_KEYS.timeoutMs.min} to ${PANEL_KEYS.timeoutMs.max}); a longer wait holds the agent`,
       },
       {
         key: "reviewBudgetMs",
         label: "Review budget",
-        hint: `optional total deadline for a review including hand-offs, in ms (${PANEL_KEYS.reviewBudgetMs.min} to ${PANEL_KEYS.reviewBudgetMs.max})`,
+        hint: "optional, ms for a whole review with hand-offs",
+        detail: `optional total deadline for a review including hand-offs, in ms (${PANEL_KEYS.reviewBudgetMs.min} to ${PANEL_KEYS.reviewBudgetMs.max})`,
       },
     ],
   },
@@ -112,28 +156,46 @@ export const SECTIONS = [
       {
         key: "audit",
         label: "Audit",
-        hint: "record every review decision in the audit file",
+        hint: "record every decision in the audit file",
+        choices: {
+          on: "record every review decision",
+          off: "keep no record",
+        },
       },
       {
         key: "auditPath",
         label: "Audit file",
-        hint: "optional path for the audit file; the default location is used when it is not set",
+        hint: "optional, default location if not set",
+        detail:
+          "optional path for the audit file; the default location is used when it is not set",
         unsetLabel: "Use the default location",
       },
       {
         key: "askDecisions",
         label: "Ask decisions",
-        hint: "show the reviewer what you answered in agent ask dialogs, as evidence of what you authorized",
+        hint: "show the reviewer your answers to agent questions",
+        choices: {
+          on: "the reviewer sees your answers as evidence",
+          off: "it does not see them",
+        },
       },
       {
         key: "retainReviewSessions",
         label: "Keep review sessions",
-        hint: "keep the reviewer's child sessions after a review (for debugging)",
+        hint: "keep the reviewer's sessions, for debugging",
+        choices: {
+          on: "keep the reviewer's sessions after a review",
+          off: "delete them after a review",
+        },
       },
       {
         key: "debug",
         label: "Debug logging",
-        hint: "verbose logs on the OpenCode process's stderr",
+        hint: "verbose logs on stderr",
+        choices: {
+          on: "verbose logs on the OpenCode process's stderr",
+          off: "no verbose logs",
+        },
       },
     ],
   },

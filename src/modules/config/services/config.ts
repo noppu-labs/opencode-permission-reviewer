@@ -53,6 +53,7 @@ export const DEFAULT_CONFIG: ReviewerConfig = {
   systemOneScopeAlignmentThreshold: 0.5,
   systemOneIncompleteEvidenceConfidenceThreshold: 0.7,
   systemOneEscalation: "standard",
+  reasoningReviewerAllowStrictness: "balanced",
   systemOneDenialReview: false,
   retainReviewSessions: false,
   audit: true,

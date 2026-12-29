@@ -282,6 +282,39 @@ describe("the System One backend reads its live keys from the review's config", 
     expect(calls()).toBe(0);
   });
 
+  test("reasoningReviewerAllowStrictness follows the review's config for an uncertain allow", async () => {
+    const strict = routingConfig("standard", false, {
+      reasoningReviewerAllowStrictness: "strict",
+    });
+    const permissive = routingConfig("standard", false, {
+      reasoningReviewerAllowStrictness: "permissive",
+    });
+    const allows = async (): Promise<ReviewExecutionResult> => ({
+      kind: "allow",
+      reason: "The action appears safe.",
+      decisionSource: "llm-reviewer",
+      reviewerOutcome: "allow",
+      decision: {
+        version: 2,
+        outcome: "allow",
+        risk_level: "low",
+        user_authorization: "high",
+        scope_alignment: "aligned",
+        evidence_completeness: "partial",
+        rationale: "The action appears safe.",
+        confidence: 0.95,
+      },
+    });
+    const backend = new SystemOneReviewerBackend(
+      strict,
+      allows,
+      REASONING_MODEL,
+      () => Promise.resolve(response(JEV_ANSWERS.uncertainAllow)),
+    );
+    expect((await oneReview(backend)).kind).toBe("escalate");
+    expect((await oneReview(backend, permissive)).kind).toBe("allow");
+  });
+
   test("systemOneDenialReview sends an uncertain denial to the reasoning reviewer", async () => {
     const { backend, calls } = counted(routingConfig("standard", false), () =>
       Promise.resolve(response(JEV_ANSWERS.uncertainDeny)),

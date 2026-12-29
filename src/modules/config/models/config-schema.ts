@@ -18,6 +18,7 @@ import {
   ACTOR_PROFILES,
   CONDITION_FLAG_KEYS,
 } from "../../policy/config-rule-condition.ts";
+import { ALLOW_STRICTNESS_ORDER } from "./config-fields.ts";
 import {
   CONFIDENCE_FLOORS,
   CONTEXT_BUDGETS,
@@ -159,6 +160,9 @@ const SETTINGS: ShapeOf<
   }),
   systemOneEscalation: oneOf(["standard", "reasoning-first"]).describe(
     "Where an escalation that starts at System One goes first",
+  ),
+  reasoningReviewerAllowStrictness: oneOf(ALLOW_STRICTNESS_ORDER).describe(
+    "When the reasoning reviewer's allow counts although it rated its evidence partial",
   ),
   systemOneDenialReview: flag(
     "Send uncertain System One denials to escalationReviewer",

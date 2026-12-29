@@ -12,6 +12,7 @@ import {
   type ProviderRow,
   providerOptions,
 } from "./permissions-menu-provider-rows.ts";
+import { selectLarge } from "./permissions-menu-rows.ts";
 import type { PanelMenuDeps } from "./permissions-menu-save.ts";
 
 async function editProviderID(
@@ -80,7 +81,7 @@ export async function openProviders(deps: PanelMenuDeps): Promise<void> {
     const stored = file.settings.systemOneProvider;
     // biome-ignore lint/performance/noAwaitInLoops: the section reopens only after the previous edit finished, and reads the settings that edit changed
     const running = await deps.panelSettings();
-    const row = await deps.dialog.select<ProviderRow>({
+    const row = await selectLarge<ProviderRow>(deps.dialog, {
       title: "Providers",
       options: providerOptions(stored, file.providerIssue, running),
     });

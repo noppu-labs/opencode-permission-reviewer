@@ -326,6 +326,7 @@ function permissionsHost(options: {
           selects.push(call);
           return answers.shift();
         },
+        set: (): void => {},
       },
     },
     client: {

@@ -25,8 +25,8 @@ function heldValue(raw: Record<string, unknown>, spec: KeySpec): unknown {
     : own;
 }
 
-/** The `invalid` field of a read: the text values `raw` holds that are not in
- *  `settings`, resolved from it. */
+/** The `invalid` field of a read: the text and enum values `raw` holds that
+ *  are not in `settings` or not allowed for the key, resolved from it. */
 export function invalidTextField(
   raw: Record<string, unknown>,
   settings: PanelSettings,
@@ -35,7 +35,10 @@ export function invalidTextField(
     {};
   for (const key of Object.keys(PANEL_KEYS) as PanelKey[]) {
     const spec: KeySpec = PANEL_KEYS[key];
-    const held = spec.kind === "text" ? heldValue(raw, spec) : undefined;
+    const held =
+      spec.kind === "text" || spec.kind === "enum"
+        ? heldValue(raw, spec)
+        : undefined;
     if (held === undefined) continue;
     if (
       settings[key] === undefined ||

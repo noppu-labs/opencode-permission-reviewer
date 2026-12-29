@@ -32,9 +32,10 @@ export async function promptValue(
   keySpec: KeySpec,
   stored: string | number | boolean | undefined,
 ): Promise<string | number | undefined> {
+  const description = spec.detail ?? spec.hint;
   const input = await deps.dialog.prompt({
     title: spec.label,
-    ...(spec.hint === undefined ? {} : { description: spec.hint }),
+    ...(description === undefined ? {} : { description }),
     ...(stored === undefined ? {} : { value: valueText(stored) }),
   });
   if (input === undefined) return undefined;

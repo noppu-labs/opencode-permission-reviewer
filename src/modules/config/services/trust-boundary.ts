@@ -1,4 +1,9 @@
 import { isRecord } from "../../../utils/is-record.ts";
+import {
+  atLeastAsStrict,
+  isAllowStrictness,
+  resolveReasoningReviewerAllowStrictness,
+} from "../models/config-fields.ts";
 import { asProjectRules } from "../models/config-policy-rules.ts";
 import { DEFAULT_RISK_POLICY } from "../models/config-risk-policy.ts";
 import { DEFAULT_CONFIG } from "./config.ts";
@@ -34,6 +39,7 @@ export function mergeWithTrustBoundary(
   clampProjectRiskPolicy(clamped, trusted);
   clampEscalationMode(clamped, trusted);
   clampSystemOneRouting(clamped);
+  clampReasoningReviewerAllowStrictness(clamped, trusted);
   combinePolicyRules(clamped, trusted);
   return { ...trusted, ...clamped };
 }
@@ -117,6 +123,26 @@ function clampSystemOneRouting(clamped: Record<string, unknown>): void {
   }
   if (clamped.systemOneDenialReview !== false) {
     delete clamped.systemOneDenialReview;
+  }
+}
+
+/** reasoningReviewerAllowStrictness: a project may tighten the reasoning
+ *  reviewer's allow strictness but not loosen it. Invalid values, including
+ *  null, are dropped so the trusted value stays. */
+function clampReasoningReviewerAllowStrictness(
+  clamped: Record<string, unknown>,
+  trusted: Record<string, unknown>,
+): void {
+  const value = clamped.reasoningReviewerAllowStrictness;
+  if (!isAllowStrictness(value)) {
+    delete clamped.reasoningReviewerAllowStrictness;
+    return;
+  }
+  const baseline = resolveReasoningReviewerAllowStrictness(
+    trusted.reasoningReviewerAllowStrictness,
+  );
+  if (!atLeastAsStrict(value, baseline)) {
+    delete clamped.reasoningReviewerAllowStrictness;
   }
 }
 

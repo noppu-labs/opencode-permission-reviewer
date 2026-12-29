@@ -31,10 +31,11 @@ const EXPECTED_TYPES: Readonly<Record<string, string>> = {
   record: "an object",
 };
 
-/** The one value of these settings that an untrusted layer can set. */
+/** The value of these settings that an untrusted layer can always set. */
 const UNTRUSTED_VALUES: ReadonlyMap<unknown, string> = new Map([
   ["repositoryTrust", '"untrusted"'],
   ["systemOneEscalation", '"standard"'],
+  ["reasoningReviewerAllowStrictness", '"strict"'],
   ["systemOneDenialReview", "false"],
 ]);
 

@@ -46,6 +46,7 @@ const TAIL = [
   "exposedRationale",
   "systemOneDifficulty",
   "systemOneReasoningRecommended",
+  "systemOneSignals",
   "gated",
   "effective",
   "elapsedMs",

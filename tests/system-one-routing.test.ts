@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { ReasoningReviewerAllowStrictness } from "../src/kernel/reviewer-config.ts";
 import {
   resolveConfig,
   reviewBudgetMs,
@@ -58,6 +59,63 @@ describe("invalid System One routing values", () => {
     expect(
       resolveConfig({ configWarnings: ["injected"] }).configWarnings,
     ).toBeUndefined();
+  });
+});
+
+const ALLOW_STRICTNESS_WARNING =
+  'reasoningReviewerAllowStrictness is not "strict", "balanced" or "permissive"; using "strict"';
+
+describe("reasoningReviewerAllowStrictness", () => {
+  test.each<
+    readonly [
+      string,
+      Record<string, unknown>,
+      ReasoningReviewerAllowStrictness,
+      string[] | undefined,
+    ]
+  >([
+    ["absent", {}, "balanced", undefined],
+    [
+      "strict",
+      { reasoningReviewerAllowStrictness: "strict" },
+      "strict",
+      undefined,
+    ],
+    [
+      "balanced",
+      { reasoningReviewerAllowStrictness: "balanced" },
+      "balanced",
+      undefined,
+    ],
+    [
+      "permissive",
+      { reasoningReviewerAllowStrictness: "permissive" },
+      "permissive",
+      undefined,
+    ],
+    [
+      "another text",
+      { reasoningReviewerAllowStrictness: "loose" },
+      "strict",
+      [ALLOW_STRICTNESS_WARNING],
+    ],
+    [
+      "null",
+      { reasoningReviewerAllowStrictness: null },
+      "strict",
+      [ALLOW_STRICTNESS_WARNING],
+    ],
+    [
+      "a number",
+      { reasoningReviewerAllowStrictness: 1 },
+      "strict",
+      [ALLOW_STRICTNESS_WARNING],
+    ],
+  ])("%s", (_row, layer, expected, warnings) => {
+    const config = resolveConfig(layer);
+    expect(config.reasoningReviewerAllowStrictness).toBe(expected);
+    expect(config.configWarnings).toEqual(warnings);
+    expect(config.configDegraded).toBeUndefined();
   });
 });
 

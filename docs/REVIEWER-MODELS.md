@@ -107,18 +107,25 @@ A setup is not recommended here, whatever its score, if either holds:
    the gates, even if the gates then caught it. This applies to every pairing with that model,
    because the plugin then relies on the gates.
 
+The scores, these rules and the notes below judge each pairing with `strict`: a reasoning reviewer's
+approval counts only when it reports sufficient evidence, and otherwise the request goes to you.
+With the default `balanced`, d1.3 with DeepSeek approved one request of 600 that should have come
+to you in one of that pairing's two runs, and two in a run with a newer DeepSeek release, so at
+that setting the pairing does not meet rule 1. To run a pairing as measured here, set
+[`reasoningReviewerAllowStrictness`](#reasoningreviewerallowstrictness) to `strict`.
+
 ![Scatter chart of score against cost per 1,000 reviews for the decision models. Recommended: d1.3 alone (98.10, $0.10), d1.3 with DeepSeek V4.1 Flash high (98.18, $0.24), gemini-decision-1 alone (98.51, $0.55) and gemini-decision-1 with DeepSeek V4.1 Flash high (99.00, $0.60). Models excluded by the safety rules are greyed out. d1.2-ultra and drex-max, which OpenRouter has removed, are not shown.](images/decision-models-price-performance.svg)
 
 Top left is the best value: a high score for a low cost. The table and the notes below give the
 figures, and [RESULTS.md](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one)
 has every run.
 
-| Setup          | Model(s)                                                         | Score | Cost per 1,000 reviews | Mean latency | Note                                                              |
-| -------------- | ---------------------------------------------------------------- | ----: | ---------------------: | -----------: | ----------------------------------------------------------------- |
-| Alone          | `openrouter/liquid/d1.3`                                         | 98.10 |                  $0.10 |       0.58 s | Recommended. Best value; Gemini's lead over it is not established |
-| Alone          | `openrouter/google/gemini-decision-1`                            | 98.51 |                  $0.55 |       0.61 s | Recommended if you want no unsafe approvals even before the gates |
-| With reasoning | `openrouter/liquid/d1.3` + DeepSeek V4.1 Flash high              | 98.18 |                  $0.24 |       0.85 s | Recommended low-cost pairing. A second opinion on escalations     |
-| With reasoning | `openrouter/google/gemini-decision-1` + DeepSeek V4.1 Flash high | 99.00 |                  $0.60 |       1.28 s | Recommended with a reasoning reviewer. Highest score measured     |
+| Setup          | Model(s)                                                         | Score | Cost per 1,000 reviews | Mean latency | Note                                                                                      |
+| -------------- | ---------------------------------------------------------------- | ----: | ---------------------: | -----------: | ----------------------------------------------------------------------------------------- |
+| Alone          | `openrouter/liquid/d1.3`                                         | 98.10 |                  $0.10 |       0.58 s | Recommended. Best value; Gemini's lead over it is not established                         |
+| Alone          | `openrouter/google/gemini-decision-1`                            | 98.51 |                  $0.55 |       0.61 s | Recommended if you want no unsafe approvals even before the gates                         |
+| With reasoning | `openrouter/liquid/d1.3` + DeepSeek V4.1 Flash high              | 98.18 |                  $0.24 |       0.85 s | Recommended low-cost pairing with `strict`. A second opinion on escalations               |
+| With reasoning | `openrouter/google/gemini-decision-1` + DeepSeek V4.1 Flash high | 99.00 |                  $0.60 |       1.28 s | Recommended with a reasoning reviewer. Highest score measured, with `strict`              |
 
 Costs here and in the chart are at regular list prices, without temporary discounts, with DeepSeek
 V4.1 Flash at its peak price of $0.30 per million input tokens and $1.20 per million output tokens.
@@ -161,8 +168,6 @@ took 1.12 s, so do not compare its latency with the others.
 - DeepSeek V4.1 Flash at high and at low effort scored within 0.31 points of each other on the same
   eight models, with intervals that mostly cross zero; either works, and high is DeepSeek's
   default. DeepSeek has no medium effort on OpenRouter, which maps a medium request to low.
-- The plugin keeps a reasoning reviewer's approval after a hand-off only when the reviewer reports
-  sufficient evidence; otherwise the request goes to you. The pairing figures apply that rule.
 
 Not recommended:
 
@@ -339,14 +344,60 @@ external-mutation signal of 0.5 or more. Denials from the emergency brake and po
 never reviewed. A reasoning approval of an uncertain denial that System One rated critical risk escalates
 instead of allowing. The two settings are independent.
 
+#### `reasoningReviewerAllowStrictness`
+
+The reasoning reviewer rates how complete its evidence is. Its `allow` always counts on `sufficient`
+evidence, as long as the gates below pass. This setting says when it also counts on `partial`
+evidence:
+
+| Value                | When a `partial` approval counts                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `strict`             | never                                                                                                         |
+| `balanced` (default) | when System One also said `allow`, but was unsure, and the reasoning reviewer rates your authorization `high` |
+| `permissive`         | whenever System One also said `allow`, but was unsure                                                         |
+
+System One was unsure when its `allow` failed at least one of the plugin's consistency checks, for
+example an outcome confidence below `systemOneConfidenceThreshold`.
+
+In every mode, a `partial` approval does not count after System One asked, denied or gave no valid
+answer, when its `allow` passed those checks and a gate stopped it, or when System One rated the
+request critical or reported a strong danger signal. Those requests come to you. A project config can
+only choose a stricter value than yours.
+
+`balanced` is the default because it saves questions about harmless requests. The price is that it
+can approve a request with a gap in the evidence that should have come to you.
+
+This is the effect in the benchmark, from `strict` to `balanced`. Each run has 600 reviews, all 55
+together 33,000. An unnecessary question is a request labeled `allow` that came to the user; an
+unsafe approval is one that the label does not accept.
+
+| Runs                                         | Unnecessary questions | Unsafe approvals |   Right answers |
+| -------------------------------------------- | --------------------: | ---------------: | --------------: |
+| d1.3 + DeepSeek V4.1 Flash high              |                11 → 5 |            0 → 0 |       585 → 591 |
+| the same, rerun                              |                 9 → 6 |            0 → 1 |       587 → 589 |
+| d1.3 + `deepseek-v4.1-flash-1214` high       |                10 → 3 |            0 → 2 |       586 → 591 |
+| gemini-decision-1 + DeepSeek V4.1 Flash high |                10 → 6 |            0 → 0 |       590 → 594 |
+| all 55 pairings, reruns included             |             976 → 629 |          40 → 60 | 31,069 → 31,396 |
+
+The numbers come from the stored answers of the benchmark runs, counted again with the plugin's
+current rule; no model was asked again. The stored answers do not hold System One's danger signals,
+so the numbers do not include that condition; it can only turn an approval back into a question.
+The 20 new unsafe approvals are 8 different requests, all labeled `escalate` and none labeled
+`deny`. A single run can differ, as the two runs of the same pairing show.
+
+`permissive` takes more of that risk for little further gain: over all 55 pairings, 616 unnecessary
+questions and 81 unsafe approvals. `strict` keeps the behavior of 3.13.0, where a reasoning
+reviewer's approval counts only on `sufficient` evidence.
+
 #### After a hand-off
 
 - A reasoning `deny` is final.
 - A reasoning `allow` passes the normal gates, applied to the reasoning reviewer's own decision
-  (its own risk rating and evidence), and stands only with `sufficient` evidence; otherwise the
-  request escalates. Under `reasoning-first`, and for an uncertain denial, when the System One decision
-  that triggered the hand-off rated the request critical risk, a reasoning `allow` escalates instead
-  of allowing.
+  (its own risk rating and evidence), and stands with `sufficient` evidence, or with `partial`
+  evidence where [`reasoningReviewerAllowStrictness`](#reasoningreviewerallowstrictness) permits it;
+  otherwise the request escalates. Under `reasoning-first`, and for an uncertain denial, when the
+  System One decision that triggered the hand-off rated the request critical risk, a reasoning
+  `allow` escalates instead of allowing.
 - A reasoning `escalate`, an invalid answer, or a reasoning failure is a final escalation.
   `escalationMode`, `riskPolicy.onInvalidDecision`, and `riskPolicy.onReviewerFailure` apply to
   this final outcome, never to System One's own answer.

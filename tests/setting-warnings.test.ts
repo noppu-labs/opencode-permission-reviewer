@@ -217,6 +217,7 @@ describe("settings that give no new warning", () => {
     { policyRules: [{ ...RULE, when: {} }] },
     { policyRules: [{ ...RULE, when: {}, whn: {} }] },
     { systemOneEscalation: "x" },
+    { reasoningReviewerAllowStrictness: "x" },
     { systemOneDenialReview: "x" },
     { auditPath: "relative.jsonl" },
     { emergencyBrake: { trustedHosts: [3] } },
@@ -489,6 +490,7 @@ describe("a name a project file or inline options cannot set", () => {
   test.each([
     [{ repositoryTrust: "yes" }, '"untrusted"'],
     [{ systemOneEscalation: "x" }, '"standard"'],
+    [{ reasoningReviewerAllowStrictness: "x" }, '"strict"'],
     [{ systemOneDenialReview: "x" }, "false"],
   ])("%j is not told a value they cannot set", (layer, value) => {
     const text = `${Object.keys(layer)[0]} is not valid; expected ${value}`;

@@ -136,6 +136,42 @@ describe("trust hardening — project config cannot weaken trusted layers", () =
     }
   });
 
+  test("trusted inline cannot undo a project that tightens reasoning reviewer allow strictness", () => {
+    const projectDir = tempDir("reviewer-project-");
+    try {
+      isolateGlobal(projectDir);
+      writeProjectConfig(projectDir, {
+        reasoningReviewerAllowStrictness: "strict",
+      });
+      const loaded = loadResolvedConfig(
+        { reasoningReviewerAllowStrictness: "permissive" },
+        projectDir,
+      );
+      expect(loaded.reasoningReviewerAllowStrictness).toBe("strict");
+    } finally {
+      rmSync(projectDir, { recursive: true });
+    }
+  });
+
+  test("trusted inline options may loosen a global allow strictness", () => {
+    const globalDir = tempDir("reviewer-global-");
+    const projectDir = tempDir("reviewer-project-");
+    try {
+      useGlobalConfig(globalDir, {
+        reasoningReviewerAllowStrictness: "strict",
+      });
+      writeProjectConfig(projectDir, {});
+      const loaded = loadResolvedConfig(
+        { reasoningReviewerAllowStrictness: "permissive" },
+        projectDir,
+      );
+      expect(loaded.reasoningReviewerAllowStrictness).toBe("permissive");
+    } finally {
+      rmSync(globalDir, { recursive: true });
+      rmSync(projectDir, { recursive: true });
+    }
+  });
+
   test("unknown inline options may turn System One routing off but never on", () => {
     const globalDir = tempDir("reviewer-global-");
     const projectDir = tempDir("reviewer-project-");
