@@ -19,8 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The reviewer can read evidence files in `/tmp/opencode` or OpenCode's own temp folder. On macOS,
-  files in `/tmp/opencode` can be read again.
+- The reviewer can now read scripts in OpenCode's own temp folder, and on macOS also in
+  `/tmp/opencode`, where every file used to be blocked.
 
 ## [3.13.0] - 2026-12-26
 

@@ -304,8 +304,7 @@ CLI instead of hand-writing its hash guard:
 bunx @noppu-labs/opencode-permission-reviewer script command --file /tmp/opencode/deploy.sh --host deploy.example
 ```
 
-The same works when the script is in OpenCode's own temp folder. Ask the agent to execute the
-printed command. The command streams the local file to the host,
+Ask the agent to execute the printed command. The command streams the local file to the host,
 checks its SHA-256 there before running `bash`, and removes the remote temporary copy. Add
 `--port 2222` or `--shell sh` when needed.
 
@@ -408,7 +407,8 @@ cannot be resolved with the safe inspection commands make the snapshot unavailab
 ### Approved roots
 
 Only regular text files inside the working directory, the worktree, `/tmp/opencode` or OpenCode's
-own temp folder (`<os.tmpdir()>/opencode`) can be included. A `cd` inside the reviewed command can
+own temp folder (`<os.tmpdir()>/opencode`) can be included. A temp folder counts only when it is a
+real folder, belongs to you and cannot be written by others. A `cd` inside the reviewed command can
 move the resolution base for relative paths, but it never creates new approved roots:
 `cd /outside && python x.py` resolves in `/outside` and stays blocked.
 The directory follows `cd` and `pushd` through conditions, loops, braces and pipelines. When the
