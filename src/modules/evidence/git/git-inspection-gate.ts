@@ -1,10 +1,8 @@
 // Git inspection gate: contains the planned directory and repository root in the approved roots, neutralizes filters, and reads status.
 
 import { realpath } from "node:fs/promises";
-import {
-  approvedEvidenceRoots,
-  isWithinRoot,
-} from "../files/evidence-path-policy.ts";
+import { isWithin } from "../../../utils/is-within.ts";
+import { approvedEvidenceRoots } from "../files/evidence-path-policy.ts";
 import type { PlannedGitActions } from "./git-command-plan.ts";
 import { filterNeutralizationArgs } from "./git-filter-neutralization.ts";
 import { runGit } from "./git-run.ts";
@@ -46,7 +44,7 @@ export async function verifiedInspection(
       reason: "planned Git directory does not resolve to a real path",
     };
   const roots = await approvedEvidenceRoots(directory, worktree);
-  if (!roots.some((root) => isWithinRoot(gitDirectory, root)))
+  if (!roots.some((root) => isWithin(gitDirectory, root)))
     return {
       ok: false,
       reason: "planned Git directory is outside approved enrichment roots",
@@ -87,7 +85,7 @@ async function repositoryState(
   );
   if (
     repositoryRoot === undefined ||
-    !roots.some((r) => isWithinRoot(repositoryRoot, r))
+    !roots.some((r) => isWithin(repositoryRoot, r))
   )
     return {
       ok: false,

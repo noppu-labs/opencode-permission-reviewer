@@ -4,8 +4,8 @@
 
 import { lstat, realpath } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
+import { isWithin } from "../../../utils/is-within.ts";
 import { includeEvidenceFile } from "../files/evidence-file-reader.ts";
-import { isWithinRoot } from "../files/evidence-path-policy.ts";
 import { nearestFolder, pathsAreText } from "../files/evidence-source-path.ts";
 import type { FileEvidence } from "../files/file-evidence.ts";
 import type { EvidenceScope } from "../providers/provider.ts";
@@ -89,7 +89,7 @@ async function climbStart(
   try {
     const folder = await nearestFolder(cwd);
     let cursor = folder;
-    while (cursor !== dirname(cursor) && !isWithinRoot(session, cursor)) {
+    while (cursor !== dirname(cursor) && !isWithin(session, cursor)) {
       // biome-ignore lint/performance/noAwaitInLoops: one lookup per path component, and the first link ends the walk
       if ((await lstat(cursor)).isSymbolicLink())
         return join(await realpath(folder), relative(folder, cwd));

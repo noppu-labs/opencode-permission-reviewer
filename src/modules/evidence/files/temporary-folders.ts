@@ -2,7 +2,8 @@
 
 import { lstat, realpath } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, sep } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
+import { isWithin } from "../../../utils/is-within.ts";
 
 const OPENCODE = "opencode";
 const FIXED_TEMPORARY_FOLDER = "/tmp/opencode"; // NOSONAR(S5443) only a path string for the approved-root check: it is lstat-ed and must be an owned, non-writable directory; nothing is created or written there
@@ -21,10 +22,6 @@ export function temporaryFolders(): string[] {
     (folder) => isAbsolute(folder),
   );
   return [...new Set(folders)];
-}
-
-function isWithin(path: string, root: string): boolean {
-  return path === root || path.startsWith(`${root}${sep}`);
 }
 
 async function realOrWritten(path: string): Promise<string> {

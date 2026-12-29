@@ -4,8 +4,8 @@ import { realpath, stat } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
+import { isWithin } from "../../../utils/is-within.ts";
 import type { StartDirectory } from "../../analysis/walk/command-directories.ts";
-import { isWithinRoot } from "./evidence-path-policy.ts";
 
 const UNUSABLE_REASON = "the shell workdir is not an existing directory";
 
@@ -97,7 +97,7 @@ export async function capabilityStartFor(
   const reals = await Promise.all(
     roots.map((root) => realpath(root).catch(() => root)),
   );
-  const index = reals.findIndex((real) => isWithinRoot(target, real));
+  const index = reals.findIndex((real) => isWithin(target, real));
   const root = roots[index];
   const real = reals[index];
   return root === undefined || real === undefined
