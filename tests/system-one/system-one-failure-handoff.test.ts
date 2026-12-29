@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import type { RuntimeContext } from "../../src/adapters/opencode/types.ts";
 import { createV1ReviewerBackend } from "../../src/adapters/opencode/v1/backend-factory.ts";
 import { V1ReviewerBackend } from "../../src/adapters/opencode/v1/reviewer-backend.ts";
 import { createV2ReviewerBackend } from "../../src/adapters/opencode/v2/backend-factory.ts";
@@ -7,7 +6,10 @@ import type { V2HostApi } from "../../src/adapters/opencode/v2/host-api.ts";
 import { V2ReviewerBackend } from "../../src/adapters/opencode/v2/reviewer-backend.ts";
 import type { HandoffInfo } from "../../src/kernel/review-handoff.ts";
 import type { ReviewExecutionResult } from "../../src/kernel/review-result.ts";
-import type { ReviewerConfig } from "../../src/kernel/reviewer-config.ts";
+import type {
+  ReviewerConfig,
+  SystemOneEscalationMode,
+} from "../../src/kernel/reviewer-config.ts";
 import { resolveConfig } from "../../src/modules/config/services/config.ts";
 import { HANDOFF_BUDGET_FLOOR_MS } from "../../src/modules/config/services/system-one-routing.ts";
 import type { ReviewEnvelope } from "../../src/modules/context/models/review-envelope.ts";
@@ -25,18 +27,22 @@ import {
   encodeUiStatus,
   type ReviewUiStatus,
 } from "../../src/modules/status/models/ui-protocol.ts";
+import { parseUiStatus } from "../../src/modules/status/services/ui-status-parse.ts";
 import { attributionText } from "../../src/ui/attribution.ts";
+import { isRecord } from "../../src/utils/is-record.ts";
 import { decision, defined, MockClient, request, runtime } from "../helpers.ts";
 import { until } from "../poll-until.ts";
 import { lifecycle } from "../v2-server-fixture.ts";
 import {
   attemptWithRemaining,
   envelope,
+  JEV_ANSWERS,
   JEV_MODEL,
   REASONING_DENY,
   REASONING_ESCALATE,
   REASONING_MODEL,
   reasoningAllow,
+  response,
   reviewOnce,
   routedBackend,
   routingConfig,
@@ -55,8 +61,10 @@ afterEach(() => {
   else process.env.OPENCODE_API_KEY = savedKey;
 });
 
-type Mode = "standard" | "reasoning-first";
-const MODES: readonly Mode[] = ["standard", "reasoning-first"];
+const MODES: readonly SystemOneEscalationMode[] = [
+  "standard",
+  "reasoning-first",
+];
 
 const hang: Fetch = (_url: string, init?: RequestInit): Promise<Response> =>
   new Promise<Response>((_resolve, reject) => {
@@ -70,10 +78,26 @@ const hang: Fetch = (_url: string, init?: RequestInit): Promise<Response> =>
     });
   });
 
+/** A complete System One deny, on a connection that breaks before it ends. */
+const brokenDeny: Fetch = async () => {
+  const deny = JSON.stringify(response(JEV_ANSWERS.cleanDeny));
+  let sent = false;
+  return new Response(
+    new ReadableStream({
+      pull: (controller: ReadableStreamDefaultController) => {
+        if (sent) controller.error(new TypeError("connection reset"));
+        else controller.enqueue(new TextEncoder().encode(deny));
+        sent = true;
+      },
+    }),
+    { headers: { "content-type": "application/json" } },
+  );
+};
+
 interface FailureCase {
   title: string;
   word: string;
-  key: boolean;
+  /** What the provider does; without it, the key is missing. */
   answer?: Fetch;
   timeoutMs?: number;
   remainingMs?: number;
@@ -85,14 +109,12 @@ const FAILURE_CASES: readonly FailureCase[] = [
   {
     title: "a plugin timeout",
     word: "timeout",
-    key: true,
     timeoutMs: 50,
     answer: hang,
   },
   {
     title: "an SDK timeout",
     word: "timeout",
-    key: true,
     timeoutMs: 50,
     answer: hang,
     spyTimeout: true,
@@ -100,37 +122,38 @@ const FAILURE_CASES: readonly FailureCase[] = [
   {
     title: "a connection error",
     word: "transport",
-    key: true,
     remainingMs: 16_000,
     answer: async () => {
       throw new TypeError("fetch failed");
     },
   },
   {
+    title: "an answer cut off by a broken connection",
+    word: "transport",
+    remainingMs: 16_000,
+    answer: brokenDeny,
+  },
+  {
     title: "a 400 prompt too long",
     word: "bad-request",
-    key: true,
     answer: async () =>
       Response.json({ error: { message: "prompt too long" } }, { status: 400 }),
   },
   {
     title: "a 401",
     word: "auth",
-    key: true,
     answer: async () =>
       Response.json({ error: { message: "invalid key" } }, { status: 401 }),
   },
   {
     title: "a 404",
     word: "not-found",
-    key: true,
     answer: async () =>
       Response.json({ error: { message: "not found" } }, { status: 404 }),
   },
   {
     title: "a 429 after the repeats",
     word: "rate-limit",
-    key: true,
     expectedRequests: 4,
     answer: async () =>
       Response.json(
@@ -141,7 +164,6 @@ const FAILURE_CASES: readonly FailureCase[] = [
   {
     title: "a 500 after the repeats",
     word: "server",
-    key: true,
     expectedRequests: 4,
     answer: async () =>
       Response.json(
@@ -149,7 +171,7 @@ const FAILURE_CASES: readonly FailureCase[] = [
         { status: 500, headers: { "retry-after-ms": "0" } },
       ),
   },
-  { title: "a missing key", word: "no key", key: false },
+  { title: "a missing key", word: "no key" },
 ];
 
 describe("a System One failure hands off", () => {
@@ -158,8 +180,6 @@ describe("a System One failure hands off", () => {
   );
 
   test.each(rows)("$mode: $title names $word", async (row) => {
-    if (row.key) process.env.OPENCODE_API_KEY = KEY;
-    else delete process.env.OPENCODE_API_KEY;
     const config: ReviewerConfig = {
       ...routingConfig(row.mode),
       ...(row.timeoutMs === undefined ? {} : { timeoutMs: row.timeoutMs }),
@@ -171,15 +191,14 @@ describe("a System One failure hands off", () => {
       : undefined;
     let requests = 0;
     let invoke: SystemOneInvoke | undefined;
-    if (row.answer) {
-      const fetchImpl: Fetch = async (url: string, init?: RequestInit) => {
+    const { answer } = row;
+    if (answer) {
+      process.env.OPENCODE_API_KEY = KEY;
+      invoke = createSystemOneInvoker(config, (url, init) => {
         requests++;
-        return (
-          row.answer?.(url, init) ?? Promise.reject(new Error("no answer"))
-        );
-      };
-      invoke = createSystemOneInvoker(config, fetchImpl);
-    }
+        return answer(url, init);
+      });
+    } else delete process.env.OPENCODE_API_KEY;
     let reasoningCalls = 0;
     const handoffs: HandoffInfo[] = [];
     const backend = new SystemOneReviewerBackend(
@@ -215,7 +234,7 @@ describe("a System One failure hands off", () => {
           failureKind: row.word,
         },
       ]);
-      if (row.answer) expect(requests).toBe(row.expectedRequests ?? 1);
+      if (answer) expect(requests).toBe(row.expectedRequests ?? 1);
     } finally {
       attempt.close("finished");
       abortTimeout?.mockRestore();
@@ -380,11 +399,11 @@ describe("a System One failure hands off", () => {
 });
 
 describe("host factories without a reasoning reviewer", () => {
-  test("V1 factory: a failure ends as before and asks no second reviewer", async () => {
+  test("V1 factory: a failure goes to the user and asks no second reviewer", async () => {
     delete process.env.OPENCODE_API_KEY;
     const reviewed = spyOn(V1ReviewerBackend.prototype, "review");
     const backend = createV1ReviewerBackend(
-      {} as RuntimeContext,
+      runtime().ctx,
       resolveConfig({ model: JEV_MODEL }),
       () => {},
       () => {},
@@ -408,7 +427,7 @@ describe("host factories without a reasoning reviewer", () => {
     }
   });
 
-  test("V2 factory: a failure ends as before and asks no second reviewer", async () => {
+  test("V2 factory: a failure goes to the user and asks no second reviewer", async () => {
     delete process.env.OPENCODE_API_KEY;
     const reviewed = spyOn(V2ReviewerBackend.prototype, "review");
     const config = resolveConfig({ model: JEV_MODEL });
@@ -448,7 +467,7 @@ describe("host factories with a reasoning reviewer in standard mode", () => {
       "review",
     ).mockImplementation(async () => reasoningAllow("sufficient"));
     const backend = createV1ReviewerBackend(
-      {} as RuntimeContext,
+      runtime().ctx,
       config,
       () => {},
       () => {},
@@ -548,19 +567,21 @@ describe("an allowed review after a System One failure", () => {
       trigger: "jev-failure",
       failureKind: "error",
     };
-    const statuses: ReviewUiStatus[] = [];
+    const statuses: (ReviewUiStatus | undefined)[] = [];
     const harness = await start({
       config,
       result: routed,
       handoff,
       emit: async (_name: string, payload: unknown) => {
-        statuses.push((payload as { status: ReviewUiStatus }).status);
+        statuses.push(
+          isRecord(payload) ? parseUiStatus(payload.status) : undefined,
+        );
       },
     });
     const input = harness.input();
     await harness.evaluate(input);
     await until(
-      () => statuses.some((status) => status.phase !== "reviewing"),
+      () => statuses.some((status) => status?.phase === "approved"),
       "final status",
     );
     expect(input.effect).toBe("allow");
