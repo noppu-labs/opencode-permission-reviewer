@@ -60,20 +60,6 @@ function loosens(spec: KeySpec, from: unknown, to: unknown): boolean {
   }
 }
 
-function hasStricterChoice(spec: KeySpec, choice: unknown): boolean {
-  switch (spec.kind) {
-    case "enum":
-      return spec.options.some((option) => loosens(spec, option, choice));
-    case "bool":
-      return loosens(spec, true, choice) || loosens(spec, false, choice);
-    case "int":
-    case "number":
-      return loosens(spec, spec.max, choice);
-    case "text":
-      return false;
-  }
-}
-
 /** For an invalid stored value: looser than the resolved value or the running
  *  one, or when the server did not answer, not the strictest choice. */
 function loosensInvalid(
@@ -85,7 +71,10 @@ function loosensInvalid(
   if (loosens(spec, file[edit.key], edit.value)) return true;
   if (running !== undefined)
     return loosens(spec, running[edit.key], edit.value);
-  return hasStricterChoice(spec, edit.value);
+  return (
+    spec.kind === "enum" &&
+    spec.options.some((option) => loosens(spec, option, edit.value))
+  );
 }
 
 /** The confirmation copy when `edit` loosens the value stored in the file

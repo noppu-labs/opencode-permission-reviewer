@@ -10,6 +10,7 @@ import {
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ReasoningReviewerAllowStrictness } from "../src/kernel/reviewer-config.ts";
 import {
   CONFIDENCE_FLOORS,
   REVIEW_BUDGET_BOUNDS,
@@ -476,7 +477,13 @@ test("systemOneEscalation standard to reasoning-first loosens, the reverse does 
 const STRICTNESS_COPY =
   "More of the reasoning reviewer's allows will then stand although it rated its evidence partial, instead of coming to you. With permissive, you need not have clearly asked for the action.";
 
-test.each([
+test.each<
+  readonly [
+    ReasoningReviewerAllowStrictness,
+    ReasoningReviewerAllowStrictness,
+    string | undefined,
+  ]
+>([
   ["strict", "balanced", STRICTNESS_COPY],
   ["strict", "permissive", STRICTNESS_COPY],
   ["balanced", "permissive", STRICTNESS_COPY],
@@ -489,10 +496,7 @@ test.each([
   (from, to, expected) => {
     expect(
       looseningOf(setEdit("reasoningReviewerAllowStrictness", to), {
-        reasoningReviewerAllowStrictness: from as
-          | "strict"
-          | "balanced"
-          | "permissive",
+        reasoningReviewerAllowStrictness: from,
       }),
     ).toBe(expected);
   },

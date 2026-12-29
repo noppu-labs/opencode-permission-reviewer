@@ -20,7 +20,6 @@ export interface ReasoningHandoff {
   model: string;
   /** Jev rated the request critical, and its rating holds. */
   jevCritical: boolean;
-  /** When the reasoning reviewer's allow counts on partial evidence. */
   allowStrictness: ReasoningReviewerAllowStrictness;
   escalatedFrom: Required<
     NonNullable<ReviewExecutionResult["reviewerEscalatedFrom"]>

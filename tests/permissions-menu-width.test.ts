@@ -79,8 +79,10 @@ function choiceProblems(row: RowSpec): ChoiceReport {
   const missing: string[] = [];
   const tooWide: Array<{ key: string; choice: string; width: number }> = [];
   for (const choice of expected) {
-    const description = choices[choice];
-    if (description === undefined) {
+    const description = Object.entries(choices).find(
+      ([name]) => name === choice,
+    )?.[1];
+    if (typeof description !== "string") {
       missing.push(`${row.key}: ${choice}`);
       continue;
     }

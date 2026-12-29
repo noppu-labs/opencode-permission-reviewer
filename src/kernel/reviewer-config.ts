@@ -133,7 +133,6 @@ export interface ReviewerConfig {
   systemOneProvider?: SystemOneProviderConfig;
   /** Read through resolveSystemOneRouting, which applies the Jev and escalationReviewer conditions. */
   systemOneEscalation: SystemOneEscalationMode;
-  /** When the reasoning reviewer's allow counts on partial evidence. */
   reasoningReviewerAllowStrictness: ReasoningReviewerAllowStrictness;
   /** Send uncertain Jev denials to the escalation reviewer. Read through resolveSystemOneRouting. */
   systemOneDenialReview: boolean;

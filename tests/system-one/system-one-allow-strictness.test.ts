@@ -180,7 +180,6 @@ const CASES: Case[] = [
   ),
 ];
 
-/** The scores with its System One risk level replaced, or none when absent. */
 function scoresWithRisk(
   risk: RiskLevel | undefined,
 ): SystemOneScores | undefined {

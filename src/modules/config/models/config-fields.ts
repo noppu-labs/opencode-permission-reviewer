@@ -29,7 +29,6 @@ export function resolveReasoningReviewerAllowStrictness(
   return isAllowStrictness(value) ? value : "strict";
 }
 
-/** Whether `value` is at least as strict as `baseline`. */
 export function atLeastAsStrict(
   value: ReasoningReviewerAllowStrictness,
   baseline: ReasoningReviewerAllowStrictness,
@@ -63,10 +62,9 @@ export function resolveEscalationMode(value: unknown): EscalationMode {
   return value === "deny" ? "deny" : "manual";
 }
 
-/** Invalid values fall back without adding a hand-off to the escalation
- *  reviewer (standard for the escalation mode, strict for the allow strictness,
- *  false for denial review), so system-one-routing.ts reports them as a config
- *  warning, never degradation. */
+/** Invalid values fall back to `standard`, `strict` and `false`. None of these
+ *  adds a hand-off to the escalation reviewer, so system-one-routing.ts reports
+ *  them as a config warning, never degradation. */
 export function systemOneRoutingFields(
   source: Record<string, unknown>,
 ): Pick<
