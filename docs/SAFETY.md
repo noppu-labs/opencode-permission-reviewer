@@ -84,7 +84,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   `reasoningReviewerAllowStrictness: "balanced"`, an approval on `partial` evidence counts when the
   reasoning reviewer rates your authorization `high`; `"permissive"` drops that condition, and
   `"strict"` turns the exception off. The exception does not apply when System One rated the request
-  critical risk. A project config can only choose a stricter value.
+  critical risk. A project config can only choose a stricter value. `balanced` saves questions about
+  harmless requests, but it can approve a request with a gap in the evidence that should have come to
+  you. `strict` sends those requests to you and asks more often; `permissive` takes more of that risk.
 - With `systemOneDenialReview`, the reasoning reviewer can overturn an uncertain System One denial, meaning
   a System One `deny` that fails at least one of System One's consistency checks, for example an outcome
   confidence below `systemOneConfidenceThreshold`. Its approval passes every gate above, applied to

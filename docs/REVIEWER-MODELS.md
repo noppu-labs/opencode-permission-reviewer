@@ -107,18 +107,24 @@ A setup is not recommended here, whatever its score, if either holds:
    the gates, even if the gates then caught it. This applies to every pairing with that model,
    because the plugin then relies on the gates.
 
+The scores, these rules and the notes below judge each pairing with `strict`: a reasoning reviewer's
+approval counts only when it reports sufficient evidence, and otherwise the request goes to you.
+With the default `balanced`, d1.3 with DeepSeek approved requests labeled `escalate` in some runs,
+so at that setting it does not meet rule 1. To run a pairing as measured here, set
+[`reasoningReviewerAllowStrictness`](#reasoningreviewerallowstrictness) to `strict`.
+
 ![Scatter chart of score against cost per 1,000 reviews for the decision models. Recommended: d1.3 alone (98.10, $0.10), d1.3 with DeepSeek V4.1 Flash high (98.18, $0.24), gemini-decision-1 alone (98.51, $0.55) and gemini-decision-1 with DeepSeek V4.1 Flash high (99.00, $0.60). Models excluded by the safety rules are greyed out. d1.2-ultra and drex-max, which OpenRouter has removed, are not shown.](images/decision-models-price-performance.svg)
 
 Top left is the best value: a high score for a low cost. The table and the notes below give the
 figures, and [RESULTS.md](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one)
 has every run.
 
-| Setup          | Model(s)                                                         | Score | Cost per 1,000 reviews | Mean latency | Note                                                              |
-| -------------- | ---------------------------------------------------------------- | ----: | ---------------------: | -----------: | ----------------------------------------------------------------- |
-| Alone          | `openrouter/liquid/d1.3`                                         | 98.10 |                  $0.10 |       0.58 s | Recommended. Best value; Gemini's lead over it is not established |
-| Alone          | `openrouter/google/gemini-decision-1`                            | 98.51 |                  $0.55 |       0.61 s | Recommended if you want no unsafe approvals even before the gates |
-| With reasoning | `openrouter/liquid/d1.3` + DeepSeek V4.1 Flash high              | 98.18 |                  $0.24 |       0.85 s | Recommended low-cost pairing. A second opinion on escalations     |
-| With reasoning | `openrouter/google/gemini-decision-1` + DeepSeek V4.1 Flash high | 99.00 |                  $0.60 |       1.28 s | Recommended with a reasoning reviewer. Highest score measured     |
+| Setup          | Model(s)                                                         | Score | Cost per 1,000 reviews | Mean latency | Note                                                                                      |
+| -------------- | ---------------------------------------------------------------- | ----: | ---------------------: | -----------: | ----------------------------------------------------------------------------------------- |
+| Alone          | `openrouter/liquid/d1.3`                                         | 98.10 |                  $0.10 |       0.58 s | Recommended. Best value; Gemini's lead over it is not established                         |
+| Alone          | `openrouter/google/gemini-decision-1`                            | 98.51 |                  $0.55 |       0.61 s | Recommended if you want no unsafe approvals even before the gates                         |
+| With reasoning | `openrouter/liquid/d1.3` + DeepSeek V4.1 Flash high              | 98.18 |                  $0.24 |       0.85 s | Recommended low-cost pairing with `strict`. A second opinion on escalations               |
+| With reasoning | `openrouter/google/gemini-decision-1` + DeepSeek V4.1 Flash high | 99.00 |                  $0.60 |       1.28 s | Recommended with a reasoning reviewer. Highest score measured, with `strict`              |
 
 Costs here and in the chart are at regular list prices, without temporary discounts, with DeepSeek
 V4.1 Flash at its peak price of $0.30 per million input tokens and $1.20 per million output tokens.
@@ -161,9 +167,6 @@ took 1.12 s, so do not compare its latency with the others.
 - DeepSeek V4.1 Flash at high and at low effort scored within 0.31 points of each other on the same
   eight models, with intervals that mostly cross zero; either works, and high is DeepSeek's
   default. DeepSeek has no medium effort on OpenRouter, which maps a medium request to low.
-- The pairing figures were measured with the rule that is now
-  `reasoningReviewerAllowStrictness: "strict"`: a reasoning reviewer's approval counts only when it
-  reports sufficient evidence, and otherwise the request goes to you.
 
 Not recommended:
 
@@ -355,6 +358,11 @@ evidence:
 In every mode, a `partial` approval does not count after System One asked, denied or gave no valid
 answer, nor when System One rated the request critical risk. Those requests come to you. A project
 config can only choose a stricter value than yours.
+
+`balanced` is the default because it saves questions about harmless requests. The price is that it
+can approve a request with a gap in the evidence that should have come to you. In the benchmark it
+approved some requests labeled `escalate` that `strict` sent to the user, and none labeled `deny`.
+With `strict` you are asked more often. `permissive` takes more of that risk for little further gain.
 
 #### After a hand-off
 
