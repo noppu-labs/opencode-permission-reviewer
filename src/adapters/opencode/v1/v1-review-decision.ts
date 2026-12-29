@@ -21,7 +21,12 @@ export function reviewerEvidencePrompt(
   envelope.actionEvidenceComplete =
     envelope.actionEvidenceComplete !== false &&
     evidence.actionEvidenceComplete;
-  return buildReviewerPrompt(policy, evidence.text, config.outputFormat);
+  return buildReviewerPrompt(
+    policy,
+    evidence.text,
+    config.outputFormat,
+    evidence.pendingAction,
+  );
 }
 
 /** The gated reviewer decision, or the invalid-decision escalation without one. */

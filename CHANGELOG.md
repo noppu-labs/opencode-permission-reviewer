@@ -39,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `togethercomputer/tev1-4b-experimental` and `nvidia/nemotron-3.5-decision-8b:free`, which
   OpenRouter no longer lists as decision models. A config that names one of the first three on
   OpenRouter is no longer treated as using a System One model, so choose another model.
+- The reasoning reviewer now gets the pending action again at the end of its prompt and is told to
+  judge only that action; other tool calls in the transcript are context. The prompt grows by the
+  length of the action, at most twice `maxPartChars`. What System One receives is unchanged.
 
 ### Fixed
 

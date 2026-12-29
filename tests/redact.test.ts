@@ -782,12 +782,13 @@ describe("tenant policy redaction", () => {
   test("buildReviewerPrompt redacts a credential accidentally placed in the tenant policy", () => {
     const opaque = OPAQUE_ABCDEFGHIJ;
     const maliciousPolicy = `## Notes\nCall bearer ${opaque} if you need auth.`;
-    const prompt = buildReviewerPrompt(maliciousPolicy, "harmless evidence");
+    const evidence = "harmless evidence";
+    const prompt = buildReviewerPrompt(maliciousPolicy, evidence, "text", "");
     expect(prompt).not.toContain(opaque);
     expect(prompt).toContain("[REDACTED:bearer]");
     // The evidence and structure are preserved.
     expect(prompt).toContain("<approval_evidence>");
-    expect(prompt).toContain("harmless evidence");
+    expect(prompt).toContain(evidence);
   });
 
   test("the default tenant policy is unaffected by redaction", () => {

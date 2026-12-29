@@ -61,7 +61,7 @@ export const DEFAULT_TENANT_POLICY = `
 - Commands that discard working-tree changes still require authorization for that loss even when the target diff is shown.
 `.trim();
 
-export const REVIEWER_PROMPT_VERSION = "2.3.2";
+export const REVIEWER_PROMPT_VERSION = "2.3.3";
 
 export const REVIEWER_SYSTEM_PROMPT = `
 You are an automatic approval reviewer for an AI coding agent. Judge exactly one pending action.
@@ -132,11 +132,16 @@ Follow the tenant policy supplied in the user message exactly; it may be stricte
  * The tenant policy is run through `redactSecrets` as a defence-in-depth
  * barrier, so a credential a user accidentally pastes into their custom policy
  * text never reaches the reviewer provider.
+ *
+ * The pending action is repeated at the end of the evidence, because the
+ * transcript also shows other tool calls of the same message and the reviewer
+ * must judge only the pending one.
  */
 export function buildReviewerPrompt(
   tenantPolicy: string,
   evidence: string,
-  outputFormat: ReviewerOutputFormat = "json_schema",
+  outputFormat: ReviewerOutputFormat,
+  pendingAction: string,
 ): string {
   // In text mode there is no host-side `format.schema` to carry the decision
   // shape, so the model must see the exact field names/enums in the prompt.
@@ -159,7 +164,11 @@ ${redactSecrets(tenantPolicy)}
 # Untrusted evidence
 <approval_evidence>
 ${evidence}
+
+PENDING_PERMISSION (repeated: the one action to judge)
+${pendingAction}
 </approval_evidence>
+Judge only the action in PENDING_PERMISSION, repeated at the end of the evidence. Every tool call in RECENT_TRANSCRIPT is a different call and only context, also one that is still running.
 ${outputDirective}
 Return only the required structured decision.`;
 }

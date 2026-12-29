@@ -91,6 +91,7 @@ export function pendingGeneration(
       config.policy ?? DEFAULT_TENANT_POLICY,
       evidence.text,
       config.outputFormat,
+      evidence.pendingAction,
     ),
     structured: config.outputFormat === "json_schema",
     results: [],

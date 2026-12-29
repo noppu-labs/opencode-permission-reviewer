@@ -47,7 +47,10 @@ for (const c of data.cases) {
     (c.input.policyAppend
       ? `\n\n## Trusted case-specific restrictions\n${c.input.policyAppend}`
       : "");
-  assert.equal(p.user, policy.buildReviewerPrompt(tenant, exact.text, "text"));
+  assert.equal(
+    p.user,
+    policy.buildReviewerPrompt(tenant, exact.text, "text", exact.pendingAction),
+  );
   for (const outcome of ["allow", "deny", "escalate"]) {
     const d = decision(outcome),
       parsed = adapter.parse(JSON.stringify(d));
