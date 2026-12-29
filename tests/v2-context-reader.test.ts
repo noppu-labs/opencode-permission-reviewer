@@ -2,15 +2,18 @@ import { expect, test } from "bun:test";
 import { createV2ContextReader } from "../src/adapters/opencode/v2/context-reader.ts";
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import { resolveActorContext } from "../src/modules/context/services/actor-resolver.ts";
+import { normalizeMessages } from "../src/modules/context/services/prompt/context.ts";
 import { holdTimers } from "./held-timers.ts";
 import { defined, request } from "./helpers.ts";
 import { intentIDs } from "./intent-ids.ts";
 import {
+  APPROVAL,
   compactedAt,
   FakeHost,
   info,
   settled,
   user,
+  WITHDRAWAL,
 } from "./v2-user-message-log-fixture.ts";
 
 type V2Context = Parameters<typeof createV2ContextReader>[0];
@@ -242,6 +245,54 @@ test("intent keeps the requests before repeated notices in time order", async ()
   ]);
 });
 
+test("repeated notices keep the approval before the withdrawal", async () => {
+  const reader = createV2ContextReader(
+    v2([
+      { type: "user", id: "approval", text: APPROVAL, time: { created: 1 } },
+      {
+        type: "user",
+        id: "withdrawal",
+        text: WITHDRAWAL,
+        time: { created: 2 },
+      },
+      ...noticeMessages(10),
+    ]),
+    signal,
+  );
+  expect(await intentIDs(reader, 8)).toEqual([
+    "approval",
+    "withdrawal",
+    "notice-10",
+  ]);
+});
+
+test("the newest withdrawal stays after the approval", async () => {
+  const reader = createV2ContextReader(
+    v2([
+      {
+        type: "user",
+        id: "stop-before",
+        text: WITHDRAWAL,
+        time: { created: 1 },
+      },
+      { type: "user", id: "approval", text: APPROVAL, time: { created: 2 } },
+      {
+        type: "user",
+        id: "stop-after",
+        text: WITHDRAWAL,
+        time: { created: 3 },
+      },
+      ...noticeMessages(10),
+    ]),
+    signal,
+  );
+  expect(await intentIDs(reader, 8)).toEqual([
+    "approval",
+    "stop-after",
+    "notice-10",
+  ]);
+});
+
 test("intent keeps only the newest eight requests when there are more", async () => {
   const messages = Array.from({ length: 10 }, (_, index) => ({
     type: "user",
@@ -340,15 +391,12 @@ test("a subagent session gets no human request from its own messages", async () 
     signal,
   );
   const read = defined(reader.intentMessages, "reader.intentMessages");
-  const own = (await read.call(
-    reader,
-    "session",
-    "/workspace",
-    8,
-  )) as unknown[];
+  const own = normalizeMessages(
+    await read.call(reader, "session", "/workspace", 8),
+  );
   const resolved = await resolveActorContext(
     request({ sessionID: "session" }),
-    own as Parameters<typeof resolveActorContext>[1],
+    own,
     reader,
     "/workspace",
     DEFAULT_CONFIG,
