@@ -310,7 +310,7 @@ export const PINNED_BLOBS = {
   "src/modules/reviewer/services/system-one-handoff.ts":
     "621111b79d361bdfa055abfacfcc6d2145c77175",
   "src/modules/reviewer/services/system-one-results.ts":
-    "5b83675ff9e26453bbd32633bb9c27b58e108315",
+    "6bccfea0db4745cf31de564827f07f79e8d5476b",
   "src/modules/analysis/capability/capability-facts.ts":
     "9c6c75ee6bd37bfe90daa966b3b6c647bb118392",
   "src/modules/analysis/capability/capability-report.ts":

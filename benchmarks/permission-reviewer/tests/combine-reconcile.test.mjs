@@ -70,6 +70,7 @@ const reconcile = reasoningReconciler(adapter, new Map([[bash.id, bash]]));
 const pluginHandoff = {
   model: reasoningModel.model,
   jevCritical: false,
+  allowStrictness: "balanced",
   escalatedFrom: {
     model: systemOneModel.model,
     reason: "System One escalated.",

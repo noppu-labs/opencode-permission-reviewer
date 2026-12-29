@@ -112,20 +112,49 @@ const JEV_CRITICAL_REASON =
 const INSUFFICIENT_EVIDENCE_REASON =
   "The reasoning reviewer did not find sufficient evidence to override the System One escalation.";
 
-/** A reasoning allow stands only on sufficient evidence, and not when Jev's
- *  critical rating holds; otherwise it stays an escalation. */
+/** Whether a reasoning allow on partial evidence counts: only when System One
+ *  asked because its own allow was uncertain, its risk rating is below
+ *  critical, and both the strictness and the user authorization allow it. */
+function partialAllowCounts(
+  result: ReviewExecutionResult,
+  handoff: ReasoningHandoff,
+  systemOne: SystemOneScores | undefined,
+): boolean {
+  const decision = result.decision;
+  if (decision === undefined || decision.evidence_completeness !== "partial")
+    return false;
+  if (handoff.escalatedFrom.trigger !== "jev-uncertain-allow") return false;
+  const risk = systemOne?.supporting.riskLevel.choice;
+  if (risk !== "low" && risk !== "medium" && risk !== "high") return false;
+  if (handoff.allowStrictness === "permissive") return true;
+  return (
+    handoff.allowStrictness === "balanced" &&
+    decision.user_authorization === "high"
+  );
+}
+
+/** A reasoning allow stands on sufficient evidence, or on partial evidence
+ *  when partialAllowCounts accepts it, and not when Jev's critical rating
+ *  holds; otherwise it stays an escalation. */
 function reconcileReasoningEscalation(
   result: ReviewExecutionResult,
-  jevCritical: boolean,
+  handoff: ReasoningHandoff,
+  systemOne: SystemOneScores | undefined,
 ): ReviewExecutionResult {
   if (result.kind !== "allow") return result;
   const sufficient = result.decision?.evidence_completeness === "sufficient";
-  if (sufficient && !jevCritical) return result;
+  if (
+    !handoff.jevCritical &&
+    (sufficient || partialAllowCounts(result, handoff, systemOne))
+  )
+    return result;
   const reviewerOutcome = result.decision?.outcome ?? result.reviewerOutcome;
   return {
     ...result,
     kind: "escalate",
-    reason: jevCritical ? JEV_CRITICAL_REASON : INSUFFICIENT_EVIDENCE_REASON,
+    reason: handoff.jevCritical
+      ? JEV_CRITICAL_REASON
+      : INSUFFICIENT_EVIDENCE_REASON,
     ...(reviewerOutcome === undefined ? {} : { reviewerOutcome }),
   };
 }
@@ -138,7 +167,7 @@ export function reasoningResult(
   handoff: ReasoningHandoff,
   systemOne: SystemOneScores | undefined,
 ): ReviewExecutionResult {
-  const secondary = reconcileReasoningEscalation(result, handoff.jevCritical);
+  const secondary = reconcileReasoningEscalation(result, handoff, systemOne);
   return withResolution(
     {
       ...secondary,

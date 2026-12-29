@@ -622,7 +622,9 @@ async function handedOff(
 }
 
 describe("reasoning reviewer results after a hand-off", () => {
-  test.each(HANDOFFS)(
+  test.each(
+    HANDOFFS.filter(({ trigger }) => trigger !== "jev-uncertain-allow"),
+  )(
     "$trigger: an allow without sufficient evidence stays an escalation",
     async ({ trigger, jev, config }) => {
       const result = await handedOff(config, jev, async () =>
@@ -637,6 +639,27 @@ describe("reasoning reviewer results after a hand-off", () => {
       });
     },
   );
+
+  test("an uncertain allow on partial evidence stands when the reasoning reviewer agrees", async () => {
+    const result = await handedOff(
+      routingConfig("standard"),
+      JEV_ANSWERS.uncertainAllow,
+      async () => reasoningAllow("partial"),
+    );
+    expect(result.kind).toBe("allow");
+    expect(result.reviewerEscalatedFrom?.trigger).toBe("jev-uncertain-allow");
+  });
+
+  test("an uncertain allow rated critical stays an escalation on partial evidence", async () => {
+    const result = await handedOff(
+      routingConfig("standard"),
+      JEV_ANSWERS.uncertainGatedAllow,
+      async () => reasoningAllow("partial"),
+    );
+    expect(result.kind).toBe("escalate");
+    expect(result.reviewerOutcome).toBe("allow");
+    expect(result.reviewerEscalatedFrom?.trigger).toBe("jev-uncertain-allow");
+  });
 
   test.each(HANDOFFS)(
     "$trigger: an allow on sufficient evidence stands",

@@ -44,6 +44,7 @@ export function reasoningReconciler(adapter, cases) {
         trigger,
         STANDARD_ROUTING,
       ),
+      allowStrictness: "balanced",
       escalatedFrom: {
         model: models.systemOne.model,
         reason: systemOneRow.gated?.reason ?? "",
