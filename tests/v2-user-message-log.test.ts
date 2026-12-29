@@ -22,6 +22,22 @@ test("a review sees the user's messages from before a compaction", async () => {
   expect(await plugin.shown()).toEqual([GOAL, "go on"]);
 });
 
+test("a review keeps requests before a compaction and repeated notices after it", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", "Fix the parser");
+  await host.send("m2", "Run the tests");
+  await host.send("m3", "Stop before pushing");
+  await host.compact();
+  for (let i = 1; i <= 10; i++) await host.send(`n${i}`, "Automatic notice");
+  expect(await plugin.shown(8)).toEqual([
+    "Fix the parser",
+    "Run the tests",
+    "Stop before pushing",
+    "Automatic notice",
+  ]);
+});
+
 test("a background summary that ends as it starts keeps the earlier messages", async () => {
   const host = new FakeHost();
   const plugin = host.start();

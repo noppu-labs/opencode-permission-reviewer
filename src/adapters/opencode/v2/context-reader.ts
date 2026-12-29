@@ -112,7 +112,7 @@ export function createV2ContextReader(
         ...read.earlier,
         ...read.context,
       ]);
-      return intent(read.session, users.slice(-limit), limit);
+      return intent(read.session, users, limit);
     },
   };
 }
