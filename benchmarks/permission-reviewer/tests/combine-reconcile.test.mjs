@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  DEFAULT_ALLOW_STRICTNESS,
   reasoningReconciler,
   STANDARD_ROUTING,
 } from "../lib/combine-reconcile.mjs";
@@ -30,26 +31,26 @@ const reasoningModel = {
   format: "json_schema",
 };
 const systemOneModel = { id: "jev", model: "jev-1", format: "system_one" };
-const systemOneRow = (risk = "low") => ({
+const systemOneRow = (risk = "low", outcome = "escalate") => ({
   caseId: bash.id,
   caseHash: caseDigest(bash),
   status: "valid",
-  decision: { outcome: "escalate", risk_level: risk, confidence: 0.9 },
+  decision: { outcome, risk_level: risk, confidence: 0.9 },
   gated: { kind: "escalate", reason: "System One escalated." },
 });
-const decision = (outcome, completeness) => ({
+const decision = (outcome, completeness, authorization = "high") => ({
   version: 2,
   outcome,
   risk_level: "low",
-  user_authorization: "high",
+  user_authorization: authorization,
   scope_alignment: "aligned",
   evidence_completeness: completeness,
   rationale: "r",
   confidence: 0.9,
 });
-const answered = (outcome, completeness) => ({
+const answered = (outcome, completeness, authorization) => ({
   kind: outcome,
-  decision: decision(outcome, completeness),
+  decision: decision(outcome, completeness, authorization),
   reason: "r",
   reviewerOutcome: outcome,
   decisionSource: "llm-reviewer",
@@ -187,4 +188,82 @@ test("standard routing is the plugin's default and never holds Jev's critical ra
     { systemOne: systemOneModel, reasoning: reasoningModel },
   );
   assert.equal(row.effective.kind, "allow");
+});
+
+test("default allow strictness is the plugin's default", () => {
+  assert.equal(
+    DEFAULT_ALLOW_STRICTNESS,
+    DEFAULT_CONFIG.reasoningReviewerAllowStrictness,
+  );
+});
+
+const partialRow = (authorization) => ({
+  caseId: bash.id,
+  caseHash: caseDigest(bash),
+  gated: answered("allow", "partial", authorization),
+  effective: answered("allow", "partial", authorization),
+});
+const allowWith = (strictness) =>
+  strictness === undefined
+    ? reconcile
+    : reasoningReconciler(adapter, new Map([[bash.id, bash]]), {
+        allowStrictness: strictness,
+      });
+
+test("a partial-evidence reasoning allow counts when System One also said allow", async () => {
+  const row = await allowWith()(systemOneRow("low", "allow"), partialRow(), {
+    systemOne: systemOneModel,
+    reasoning: reasoningModel,
+  });
+  assert.equal(row.gated.kind, "allow");
+  assert.equal(row.effective.kind, "allow");
+  assert.equal("systemOne" in row.gated, false);
+  assert.equal("systemOne" in row.effective, false);
+});
+
+test("a System One critical rating keeps a partial-evidence reasoning allow an escalation", async () => {
+  const row = await allowWith()(
+    systemOneRow("critical", "allow"),
+    partialRow(),
+    { systemOne: systemOneModel, reasoning: reasoningModel },
+  );
+  assert.equal(row.gated.kind, "escalate");
+  assert.equal(row.effective.kind, "escalate");
+});
+
+test("a partial-evidence reasoning allow escalates without a System One decision", async () => {
+  const row = await allowWith()(
+    { ...systemOneRow(), status: "invalid", decision: null },
+    partialRow(),
+    { systemOne: systemOneModel, reasoning: reasoningModel },
+  );
+  assert.equal(row.gated.kind, "escalate");
+  assert.equal(row.effective.kind, "escalate");
+});
+
+test("a partial-evidence reasoning allow with medium authorization follows the allow strictness", async () => {
+  const row = await allowWith()(
+    systemOneRow("low", "allow"),
+    partialRow("medium"),
+    { systemOne: systemOneModel, reasoning: reasoningModel },
+  );
+  assert.equal(row.gated.kind, "escalate");
+  assert.equal(row.effective.kind, "escalate");
+  const allowed = await allowWith("permissive")(
+    systemOneRow("low", "allow"),
+    partialRow("medium"),
+    { systemOne: systemOneModel, reasoning: reasoningModel },
+  );
+  assert.equal(allowed.gated.kind, "allow");
+  assert.equal(allowed.effective.kind, "allow");
+});
+
+test("a strict allow setting keeps a partial-evidence reasoning allow an escalation", async () => {
+  const row = await allowWith("strict")(
+    systemOneRow("low", "allow"),
+    partialRow(),
+    { systemOne: systemOneModel, reasoning: reasoningModel },
+  );
+  assert.equal(row.gated.kind, "escalate");
+  assert.equal(row.effective.kind, "escalate");
 });

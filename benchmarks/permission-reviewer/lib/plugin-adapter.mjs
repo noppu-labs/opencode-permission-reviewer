@@ -58,8 +58,15 @@ export function replayAdapter(snapshot, core) {
       finish(core, prepared, parsed, errorKind, parsedSystemOne),
     jevCriticalHolds: (jev, trigger, routing) =>
       core.systemOneHandoff.jevCriticalHolds(jev, trigger, routing),
-    reasoningResult: (result, handoff) =>
-      core.systemOneResults.reasoningResult(result, handoff, undefined),
+    reasoningResult: (result, handoff, systemOneRisk) => {
+      const systemOne =
+        systemOneRisk === undefined
+          ? undefined
+          : { supporting: { riskLevel: { choice: systemOneRisk } } };
+      const { systemOne: _scores, ...reconciled } =
+        core.systemOneResults.reasoningResult(result, handoff, systemOne);
+      return reconciled;
+    },
     reevaluate: (prepared, result) =>
       evaluate(core.engine, prepared.envelope, prepared.config, async () =>
         structuredClone(result),
