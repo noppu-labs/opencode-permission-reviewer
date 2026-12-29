@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { createV2ContextReader } from "../src/adapters/opencode/v2/context-reader.ts";
+import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
+import { resolveActorContext } from "../src/modules/context/services/actor-resolver.ts";
 import { holdTimers } from "./held-timers.ts";
-import { defined } from "./helpers.ts";
+import { defined, request } from "./helpers.ts";
 import { intentIDs } from "./intent-ids.ts";
 import {
   compactedAt,
@@ -191,6 +193,172 @@ test("native intent lists recent user messages oldest first and drops other type
   await expect(intentIDs(reader, 2, "/other")).rejects.toThrow(
     "Session location mismatch",
   );
+});
+
+const NOTICE = "Automatic notice";
+
+function noticeMessages(
+  count: number,
+  first = 1,
+): Array<Record<string, unknown>> {
+  return Array.from({ length: count }, (_, index) => ({
+    type: "user",
+    id: `notice-${first + index}`,
+    text: NOTICE,
+    time: { created: 100 + first + index },
+  }));
+}
+
+test("intent keeps the requests before repeated notices in time order", async () => {
+  const reader = createV2ContextReader(
+    v2([
+      {
+        type: "user",
+        id: "first",
+        text: "Fix the parser",
+        time: { created: 1 },
+      },
+      {
+        type: "user",
+        id: "second",
+        text: "Run the tests",
+        time: { created: 2 },
+      },
+      {
+        type: "user",
+        id: "third",
+        text: "Stop before pushing",
+        time: { created: 3 },
+      },
+      ...noticeMessages(10),
+    ]),
+    signal,
+  );
+  expect(await intentIDs(reader, 8)).toEqual([
+    "first",
+    "second",
+    "third",
+    "notice-10",
+  ]);
+});
+
+test("intent keeps only the newest eight requests when there are more", async () => {
+  const messages = Array.from({ length: 10 }, (_, index) => ({
+    type: "user",
+    id: `request-${index + 1}`,
+    text: `Request ${index + 1}`,
+    time: { created: index + 1 },
+  }));
+  messages.push({
+    type: "user",
+    id: "request-10-newer",
+    text: "Request 10",
+    time: { created: 11 },
+  });
+  const reader = createV2ContextReader(v2(messages), signal);
+  expect(await intentIDs(reader, 8)).toEqual([
+    "request-3",
+    "request-4",
+    "request-5",
+    "request-6",
+    "request-7",
+    "request-8",
+    "request-9",
+    "request-10-newer",
+  ]);
+});
+
+test("intent keeps the newest of several equal texts", async () => {
+  const reader = createV2ContextReader(
+    v2([
+      { type: "user", id: "old-notice", text: NOTICE, time: { created: 1 } },
+      {
+        type: "user",
+        id: "first",
+        text: "Fix the parser",
+        time: { created: 2 },
+      },
+      { type: "user", id: "middle-notice", text: NOTICE, time: { created: 3 } },
+      {
+        type: "user",
+        id: "second",
+        text: "Run the tests",
+        time: { created: 4 },
+      },
+      ...noticeMessages(10),
+    ]),
+    signal,
+  );
+  expect(await intentIDs(reader, 8)).toEqual(["first", "second", "notice-10"]);
+});
+
+test("a staged undo keeps earlier requests and drops the undone message", async () => {
+  const reader = createV2ContextReader(
+    v2(
+      [
+        {
+          type: "user",
+          id: "first",
+          text: "Fix the parser",
+          time: { created: 1 },
+        },
+        {
+          type: "user",
+          id: "second",
+          text: "Run the tests",
+          time: { created: 2 },
+        },
+        ...noticeMessages(10),
+        {
+          type: "user",
+          id: "undone",
+          text: "Push the branch",
+          time: { created: 200 },
+        },
+      ],
+      { revert: { messageID: "undone" } },
+    ),
+    signal,
+  );
+  expect(await intentIDs(reader, 8)).toEqual(["first", "second", "notice-10"]);
+});
+
+test("a subagent session gets no human request from its own messages", async () => {
+  const reader = createV2ContextReader(
+    v2(
+      [
+        {
+          type: "user",
+          id: "briefing",
+          text: "Parent agent briefing",
+          time: { created: 1 },
+        },
+        ...noticeMessages(10),
+      ],
+      { parentID: "ses_parent" },
+    ),
+    signal,
+  );
+  const read = defined(reader.intentMessages, "reader.intentMessages");
+  const own = (await read.call(
+    reader,
+    "session",
+    "/workspace",
+    8,
+  )) as unknown[];
+  const resolved = await resolveActorContext(
+    request({ sessionID: "session" }),
+    own as Parameters<typeof resolveActorContext>[1],
+    reader,
+    "/workspace",
+    DEFAULT_CONFIG,
+  );
+  expect(resolved.intent.directUserIntent).toEqual([]);
+  expect(resolved.intent.localSessionIntent.map((block) => block.text)).toEqual(
+    ["Parent agent briefing", NOTICE],
+  );
+  for (const block of resolved.intent.localSessionIntent)
+    expect(block.actor).toBe("assistant");
 });
 
 const compaction = compactedAt(30);

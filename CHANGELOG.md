@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On OpenCode 2, the reviewer now sees the task assigned to a subagent session in
   `DELEGATED_TASK`. Before OpenCode 2.3.0, this does not cover the first run of a subagent started
   in the foreground.
+- On OpenCode 2, a message that repeats with the same text now takes one place among the user's
+  requests the reviewer sees (`intentMessages`), so earlier requests stay visible.
 - The reviewer can now read scripts and Git state in OpenCode's own temp folder, and see whether a
   file redirected into ssh exists there. On macOS this also holds for `/tmp/opencode`, where every
   file used to be blocked.
