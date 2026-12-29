@@ -225,24 +225,23 @@ plugin never sends a key that is not shaped like one. Prefix the OpenRouter mode
 }
 ```
 
-Twenty-five OpenRouter models are benchmarked today: `typesafe/jev-1.13`, `typesafe/jev-1.14`,
+Twenty-six OpenRouter models are benchmarked today: `typesafe/jev-1.13`, `typesafe/jev-1.14`,
 `typesafe/jev-1.16`, `liquid/d1-ultra`, `liquid/d1.2`, `liquid/d1.3`, `liquid/d1.3-ultra`,
 `baseten/bison-1`, `baseten/groundhog-1`, `baseten/mammoth-1`, `celeris/celeris-1.1-decision`,
 `cloudflare/clef`, `cloudflare/clef-omni`, `google/gemini-decision-1`, `google/gemini-decision-2`,
 `heygen/heygen-decision-1`, `levanto/sage2`, `microsoft/microsoft-decision-1.1`,
-`nvidia/nemotron-3.5-decision-8b` (also as `:free`), `openai/gpt-6-luna-decisions`,
-`perplexity/guardian-1-decider`, `perplexity/pplx-decider-v1.3:free`,
-`perplexity/pplx-decider-flash-v1.3:free`, `upstage/solar-decide-flash` and
+`nvidia/nemotron-3.5-decision-8b`, `openai/gpt-6-luna-decisions`, `perplexity/guardian-1-decider`,
+`perplexity/pplx-decider-v1.3:free`, `perplexity/pplx-decider-flash-v1.3:free`,
+`subquadratic/subq-snap-1.3` (measured through SubQ's own API), `upstage/solar-decide-flash` and
 `antdigital/lingdt-decision-fast-1.0:free`. These aliases count as benchmarked because they resolved
 to a benchmarked checkpoint when we checked (2026-12-08 for the `:free` ones, 2026-12-22 for the
 rest): `~perplexity/pplx-decider-latest:free`, `~perplexity/pplx-decider-flash-latest:free`,
 `~google/gemini-decision-latest`, `~perplexity/guardian-decider-latest`, `~typesafe/jev-latest`,
 `~liquid/d1-latest` and `~liquid/d1-ultra-latest`. An alias can move to a new checkpoint without
-notice. "Benchmarked" means this project measured the model as a reviewer
-([PRB-600 results](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one)). It does
-not mean recommended; read [Choosing a decision model](#choosing-a-decision-model) for how the
-results differ. Baseten's `baseten/elephant-1` and `baseten/joey-1` are unbenchmarked on
-OpenRouter.
+notice. "Benchmarked" means this project measured the model as a reviewer ([PRB-600
+results](../benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one)). It does not mean
+recommended; read [Choosing a decision model](#choosing-a-decision-model) for how the results
+differ. Baseten's `baseten/elephant-1` and `baseten/joey-1` are unbenchmarked on OpenRouter.
 
 Any other OpenRouter decision model works at your discretion. The plugin accepts it and shows a
 config notice that the model has not been benchmarked as a reviewer.
