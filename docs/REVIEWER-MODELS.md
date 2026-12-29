@@ -321,7 +321,8 @@ with deterministic confidence and consistency checks.
   settings.
 - In the default `systemOneEscalation: "standard"` mode, provider failures, timeouts, and missing
   keys invoke the second model when one is configured; invalid responses do not. After a failure
-  the reasoning reviewer decides alone, and its `allow` counts only on `sufficient` evidence.
+  the reasoning reviewer decides alone, and its `allow` counts only on `sufficient` evidence. An
+  answer cut off by a broken connection counts as a failure, whatever part of it arrived.
 
 #### `systemOneEscalation: "reasoning-first"`
 
@@ -339,7 +340,7 @@ below is `systemOneReasoningThreshold`.
 | `escalate` at or above the threshold                       | reasoning reviewer                                                                                     | reasoning reviewer                     |
 | Consistent allow stopped by a gate                         | you                                                                                                    | reasoning reviewer                     |
 | Invalid or ambiguous answer                                | you, or a deny per `onInvalidDecision`                                                                 | reasoning reviewer, without its scores |
-| Failure: timeout, transport or provider error, missing key | reasoning reviewer; without an `escalationReviewer` it stays you, or a deny per `onReviewerFailure`    | reasoning reviewer                     |
+| Failure: timeout, transport or provider error, missing key | reasoning reviewer                                                                                     | reasoning reviewer                     |
 
 Under `reasoning-first`, `systemOneReasoningThreshold` is ignored.
 

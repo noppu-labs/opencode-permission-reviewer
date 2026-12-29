@@ -11,8 +11,8 @@
      decision-*, brake-* and policy/ modules split from them), the reply
      transport, or the config trust boundary, explain why the safety invariants
      are preserved (critical risk never approved, project config cannot weaken
-     global, reviewer failure → manual, etc.). If it does not touch safety
-     paths, say "None". -->
+     global, a failed review is never itself an approval, etc.). If it does
+     not touch safety paths, say "None". -->
 
 ## Checklist
 

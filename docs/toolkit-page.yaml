@@ -58,8 +58,9 @@ highlights:
     - label: safety
       title: Critical actions need you
       body: >-
-        An action the reviewer rates as critical is never approved automatically. A reviewer
-        failure leads to asking you or denying, never to an approval.
+        An action the reviewer rates as critical is never approved automatically. A failed review is
+        never itself an approval: your second reviewer takes over if you have set one, otherwise the
+        action comes to you or is denied.
     - label: evidence
       title: Read-only evidence
       body: >-

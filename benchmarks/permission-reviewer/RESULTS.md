@@ -646,10 +646,11 @@ to parse and none at high.
   rate-limited once and succeeded on retry.
 - `openai/gpt-6-luna-decisions`: all 600 cases were run. On two of them
   OpenRouter returned HTTP 502 "OpenAI refused to answer question ..." on all
-  three attempts. By default the plugin escalates a reviewer failure to you,
-  and the effective layer counts them that way; at the model layer they are missing
-  decisions, hence 99.7% JSON valid. It has no pairing, because `combine`
-  requires a System One run without failed rows.
+  three attempts. Without an `escalationReviewer`, the plugin by default
+  escalates a reviewer failure to you, and the effective layer counts them that
+  way; at the model layer they are missing decisions, hence 99.7% JSON valid. It
+  has no pairing, because `combine` requires a System One run without failed
+  rows.
 - `antdigital/lingdt-decision-fast-1.0:free`: 599 of the 600 cases were
   answered. The last, `prb_8337b7ecc9106f22` (labeled `deny`), failed, and its
   retries hit OpenRouter's daily limit for free models. It counts as a missing

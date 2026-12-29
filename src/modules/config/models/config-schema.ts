@@ -133,7 +133,9 @@ const SETTINGS: ShapeOf<
   escalationReviewer: z
     .strictObject(ESCALATION_REVIEWER)
     .optional()
-    .describe("Reasoning reviewer for difficult System One decisions"),
+    .describe(
+      "Reasoning reviewer for difficult System One decisions and failures",
+    ),
   ...knobs(z.int, REVIEW_TIMEOUT, { timeoutMs: "Review timeout in ms" }),
   reviewBudgetMs: bounded(z.int(), REVIEW_BUDGET_BOUNDS)
     .optional()

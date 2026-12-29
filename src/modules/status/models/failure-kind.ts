@@ -21,8 +21,9 @@ const SDK_KINDS = new Map([
 ]);
 
 /** "timeout" for a timeout, a short word for a known SDK error, else the
- *  error name without its "Error" suffix in lower case ("error" for a bare
- *  Error); undefined when `reason` names no failure. */
+ *  error name without its "Error" suffix in lower case. A bare Error gives
+ *  "no key" or "no setting" when its message says so, else "error".
+ *  Undefined when `reason` names no failure. */
 export function failureKind(reason: string): string | undefined {
   const name = FAILED_NAME.exec(reason)?.[1];
   if (name === undefined) return;

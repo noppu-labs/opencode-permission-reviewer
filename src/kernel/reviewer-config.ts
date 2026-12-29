@@ -115,8 +115,9 @@ export interface ReviewerConfig {
    *  OpenCode's structured-output format (requires provider support); `text`
    *  asks the model to emit JSON in plain text and parses it locally. */
   outputFormat: ReviewerOutputFormat;
-  /** Optional reasoning reviewer for valid System One decisions that remain
-   *  uncertain or conflict with deterministic review gates. */
+  /** Optional reasoning reviewer for System One failures and for valid System
+   *  One decisions that remain uncertain or conflict with deterministic
+   *  review gates. */
   escalationReviewer?: EscalationReviewerConfig;
   /** Calibrated outcome-confidence floor for System One decisions. */
   systemOneConfidenceThreshold: number;

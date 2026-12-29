@@ -148,7 +148,7 @@ back to the default with a [warning](#config-warnings), with four exceptions:
 | `model`                                          | `openai/gpt-6-luna`                                                | `provider/model`                     | Reviewer model (any provider/model); with an invalid one no model reviews ([details](#degraded-config))                                                         |
 | `variant`                                        | `medium`                                                           | non-empty string                     | Reasoning variant passed to OpenCode                                                                                                                            |
 | `outputFormat`                                   | `json_schema`                                                      | `json_schema` / `text`               | How the reviewer returns its decision (`text` for models without structured output)                                                                             |
-| `escalationReviewer`                             | unset                                                              | trusted object                       | Optional reasoning reviewer for difficult System One decisions, and for `systemOneEscalation` and `systemOneDenialReview`                                       |
+| `escalationReviewer`                             | unset                                                              | trusted object                       | Optional reasoning reviewer for difficult System One decisions and System One failures, and for `systemOneEscalation` and `systemOneDenialReview`               |
 | `timeoutMs`                                      | `120000`                                                           | `5000` to `600000`                   | Review timeout                                                                                                                                                  |
 | `reviewBudgetMs`                                 | `timeoutMs + max(timeoutMs, escalationReviewer.timeoutMs) + 60000` | `5000` to `900000`                   | Total budget for one review, including retries; a hand-off needs 15 s of it left                                                                                |
 | `confidenceThreshold`                            | `0.7`                                                              | `0.5` to `1`                         | Minimum confidence to auto-act; below it escalates                                                                                                              |
@@ -219,7 +219,9 @@ a long command, which used to be left out, now goes to the model provider like t
 same redaction as a short command.
 
 Some models have a context window of only 16,000 or 32,000 tokens. When a prompt is larger than
-that, the provider refuses it and the review counts as failed. For such a model, lower
+that, the provider refuses it and the review counts as failed. If that happens to a System One model
+and you have set an `escalationReviewer`, the reasoning reviewer decides alone, so a very long
+request can go without a System One opinion. For a model with a small window, lower
 `maxContextChars`, `maxEnrichmentChars`, `maxPartChars` and `maxIntentChars`, and `maxCommandChars`
 if you set it. About 3.6 characters are one token, 3.2 in the worst case we measured.
 
@@ -252,9 +254,10 @@ setting.
 If neither source supplies a base URL or a key, the call fails with a message that names the
 missing setting. With an `escalationReviewer` the failure goes to the reasoning reviewer, in
 either `systemOneEscalation` mode; without one, or with less than 15 seconds of review budget
-left, it follows `riskPolicy.onReviewerFailure`. A lasting mistake shows at every review: the
-status names `System One failed (auth)` or `System One failed (no key)`, and the audit record
-keeps the reason.
+left, it follows `riskPolicy.onReviewerFailure`. A lasting mistake shows after every hand-over: the
+status says `System One failed (no setting)` for a missing base URL, `(no key)` for a missing key
+and `(auth)` for a key the provider refuses. Other mistakes in these settings, such as an invalid
+base URL, show as `(error)`.
 
 | Field               | Type     | Required | Validation                                                                                                                                                                        |
 | ------------------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
