@@ -10,6 +10,7 @@ import {
 import { holdTimers } from "./held-timers.ts";
 import { defined, request } from "./helpers.ts";
 import { intentIDs } from "./intent-ids.ts";
+import { v2 } from "./v2-context-fixture.ts";
 import {
   APPROVAL,
   compactedAt,
@@ -20,7 +21,6 @@ import {
   WITHDRAWAL,
 } from "./v2-user-message-log-fixture.ts";
 
-type V2Context = Parameters<typeof createV2ContextReader>[0];
 type IntentLog = NonNullable<Parameters<typeof createV2ContextReader>[2]>;
 type Reading = Awaited<ReturnType<IntentLog["read"]>>;
 
@@ -34,27 +34,6 @@ const assistant = {
     { type: "tool", id: "call", name: "shell", state: { status: "done" } },
   ],
 };
-
-function v2(
-  messages: unknown[],
-  session: Record<string, unknown> = {},
-  list?: (input: unknown) => unknown[],
-): V2Context {
-  return {
-    session: {
-      get: async () => ({
-        id: "session",
-        location: { directory: "/workspace" },
-        time: { created: 10 },
-        ...session,
-      }),
-      context: async () => messages,
-    },
-    ...(list
-      ? { message: { list: async (input: unknown) => ({ data: list(input) }) } }
-      : {}),
-  } as unknown as V2Context;
-}
 
 const signal: AbortSignal = new AbortController().signal;
 
