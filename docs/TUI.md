@@ -155,7 +155,8 @@ Permission reviewer
   Anything else writes at once. Choosing the value already stored changes nothing and says so. A
   value the loader would not keep is refused with a message and nothing is written. A stored model,
   variant or audit path that is invalid shows as `file: "…" (invalid)`, and choosing the default
-  replaces it.
+  replaces it. A setting with fixed choices shows an invalid stored value the same way, and choosing
+  a valid choice replaces it.
 - **Settings › Reviewer** edits the reviewer model and variant, the optional escalation reviewer
   model (change it, or remove the whole `escalationReviewer` entry, which also drops its variant
   and timeout; the menu says so first), System One escalation, System One denial review and

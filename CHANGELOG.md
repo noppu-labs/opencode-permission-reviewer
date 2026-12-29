@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file redirected into ssh exists there. On macOS this also holds for `/tmp/opencode`, where every
   file used to be blocked.
 - Git queries for the reviewer no longer download missing objects in a partial clone.
+- A stored value that is not one of a setting's choices now shows as `(invalid)` in the settings
+  menu, so choosing the value it resolves to rewrites the file instead of saying nothing changed.
 
 ## [3.13.0] - 2026-12-26
 

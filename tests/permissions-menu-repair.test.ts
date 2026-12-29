@@ -109,4 +109,63 @@ describe("a stored value the loader does not use", () => {
       expect(stored).toEqual({});
     },
   );
+
+  test("an invalid allow strictness is shown and choosing the value it resolves to replaces it", async () => {
+    const key = "reasoningReviewerAllowStrictness";
+    const { t, stored } = await onFile(
+      { [key]: "Strict" },
+      {
+        panel: [resolvePanelSettings({ [key]: "permissive" })],
+        selects: ["section:reviewer", key, "strict"],
+      },
+    );
+    expect(options(t.selectCalls[1])).toContain(
+      'Reasoning reviewer allow strictness  permissive · file: "Strict" (invalid)',
+    );
+    expect(stored).toEqual({ [key]: "strict" });
+  });
+
+  test("an invalid System One escalation is shown and choosing its fallback replaces it", async () => {
+    const key = "systemOneEscalation";
+    const { t, stored } = await onFile(
+      { [key]: "Standard" },
+      {
+        panel: [resolvePanelSettings({ [key]: "reasoning-first" })],
+        selects: ["section:reviewer", key, "standard"],
+      },
+    );
+    expect(options(t.selectCalls[1])).toContain(
+      'System One escalation  reasoning-first · file: "Standard" (invalid)',
+    );
+    expect(stored).toEqual({ [key]: "standard" });
+  });
+
+  test("choosing a valid stored enum value again still writes nothing", async () => {
+    const key = "reasoningReviewerAllowStrictness";
+    const raw = { [key]: "permissive" };
+    const { t, stored } = await onFile(raw, {
+      panel: [resolvePanelSettings(raw)],
+      selects: ["section:reviewer", key, "permissive"],
+    });
+    expect(stored).toEqual(raw);
+    expect(t.toasts[0]?.message).toContain(
+      "Reasoning reviewer allow strictness is already permissive. Nothing was changed.",
+    );
+  });
+
+  test("choosing a looser value over an invalid one still asks first", async () => {
+    const key = "reasoningReviewerAllowStrictness";
+    const { t, stored } = await onFile(
+      { [key]: "Strict" },
+      {
+        panel: [resolvePanelSettings({ [key]: "permissive" })],
+        selects: ["section:reviewer", key, "balanced"],
+        confirms: [true],
+      },
+    );
+    expect(t.confirmCalls[0]?.message).toContain(
+      'Reasoning reviewer allow strictness would change from "Strict" (invalid) to balanced.',
+    );
+    expect(stored).toEqual({ [key]: "balanced" });
+  });
 });
