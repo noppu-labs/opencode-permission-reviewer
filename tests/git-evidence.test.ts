@@ -39,13 +39,18 @@ const GIT_IDENTITY = [
   "commit.gpgsign=false",
 ];
 
-async function git(directory: string, args: string[]): Promise<string> {
+async function git(
+  directory: string,
+  args: string[],
+  env: Record<string, string> = {},
+): Promise<string> {
   const { stdout } = await execFileAsync("git", args, {
     cwd: directory,
     env: {
       ...process.env,
       GIT_CONFIG_GLOBAL: "/dev/null",
       GIT_CONFIG_NOSYSTEM: "1",
+      ...env,
     },
   });
   return stdout;
@@ -221,7 +226,10 @@ console.log((await enrichGitEvidence(${JSON.stringify(input)}, process.cwd(), 80
     );
   });
 
-  test("keeps Git queries local in a partial clone", async () => {
+  async function partialClone(
+    firstFile: string,
+    secondCommit: (source: string) => Promise<void>,
+  ): Promise<{ clone: string; missing: () => Promise<string[]> }> {
     const root = await mkdtemp(
       join(tmpdir(), "approval-reviewer-git-partial-"),
     );
@@ -230,13 +238,10 @@ console.log((await enrichGitEvidence(${JSON.stringify(input)}, process.cwd(), 80
     const clone = join(root, "clone");
     await mkdir(source, { recursive: true });
     await git(source, ["init", "-b", "main"]);
-    await writeFile(join(source, "old.txt"), "one\n");
-    await git(source, ["add", "old.txt"]);
+    await writeFile(join(source, firstFile), "one\n");
+    await git(source, ["add", firstFile]);
     await git(source, [...GIT_IDENTITY, "commit", "-m", "one"]);
-    await git(source, ["mv", "old.txt", "new.txt"]);
-    await writeFile(join(source, "new.txt"), "two\n");
-    await git(source, ["add", "new.txt"]);
-    await git(source, [...GIT_IDENTITY, "commit", "-m", "two"]);
+    await secondCommit(source);
     await git(source, ["config", "uploadpack.allowFilter", "true"]);
     await git(root, [
       "clone",
@@ -245,23 +250,54 @@ console.log((await enrichGitEvidence(${JSON.stringify(input)}, process.cwd(), 80
       `file://${source}`,
       clone,
     ]);
-    await git(clone, ["reset", "--soft", "HEAD~1"]);
     const missing = async (): Promise<string[]> =>
       (await git(clone, ["rev-list", "--objects", "--all", "--missing=print"]))
         .split("\n")
         .filter((line) => line.startsWith("?"));
+    return { clone, missing };
+  }
+
+  test("keeps Git queries local in a partial clone", async () => {
+    const { clone, missing } = await partialClone("old.txt", async (source) => {
+      await git(source, ["mv", "old.txt", "new.txt"]);
+      await writeFile(join(source, "new.txt"), "two\n");
+      await git(source, ["add", "new.txt"]);
+      await git(source, [...GIT_IDENTITY, "commit", "-m", "two"]);
+    });
+    await git(clone, ["reset", "--soft", "HEAD~1"]);
     const before = await missing();
     expect(before.length).toBeGreaterThan(0);
     const result = await enrich(clone, "git restore -- new.txt", 24_000);
     const snapshot = JSON.parse(
       result.text.replace(/^GIT_STATE_ANALYSIS\n/, ""),
-    ) as { status?: string; branch?: string; reason?: string };
-    expect(
-      snapshot.branch === "main" ||
-        (snapshot.status === "unavailable" &&
-          typeof snapshot.reason === "string" &&
-          snapshot.reason.length > 0),
-    ).toBe(true);
+    ) as { status?: string; reason?: string };
+    expect(snapshot.status).toBe("unavailable");
+    expect(snapshot.reason).toContain("could not fetch");
+    expect(await missing()).toEqual(before);
+  }, 30_000);
+
+  test("keeps Git queries local when only the target diff needs a missing object", async () => {
+    const { clone, missing } = await partialClone("a.txt", async (source) => {
+      await writeFile(join(source, "a.txt"), "two\n");
+      await git(source, ["add", "a.txt"]);
+      await git(source, [...GIT_IDENTITY, "commit", "-m", "two"]);
+    });
+    const fixtureEnv = { GIT_NO_LAZY_FETCH: "1" };
+    await git(clone, ["update-ref", "HEAD", "HEAD~1"], fixtureEnv);
+    await git(clone, ["read-tree", "HEAD"], fixtureEnv);
+    const before = await missing();
+    expect(before.length).toBeGreaterThan(0);
+    const result = await enrich(clone, "git restore -- a.txt", 24_000);
+    const snapshot = JSON.parse(
+      result.text.replace(/^GIT_STATE_ANALYSIS\n/, ""),
+    ) as {
+      status?: string;
+      branch?: string;
+      affectedTargetNumstat?: string;
+    };
+    expect(snapshot.status).toBe("available");
+    expect(snapshot.branch).toBe("main");
+    expect(snapshot.affectedTargetNumstat).toStartWith("<unavailable:");
     expect(await missing()).toEqual(before);
   }, 30_000);
 

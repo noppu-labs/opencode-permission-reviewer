@@ -329,7 +329,7 @@ describe("temporary evidence roots", () => {
     });
   }
 
-  test("an OpenCode folder inside the temp folder is not a root", async () => {
+  test("a temp folder that contains an OpenCode folder is not a root", async () => {
     const parent = await fixture();
     const home = await fixture();
     const temp = join(parent, "opencode");
