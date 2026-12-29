@@ -7,7 +7,7 @@ import { redactSecrets } from "../../../../utils/redact.ts";
 import type { MessageWithParts } from "../../models/message.ts";
 import type { ReviewEnvelope } from "../../models/review-envelope.ts";
 import { transcriptChars } from "../evidence-layout.ts";
-import { evidenceText } from "../evidence-text.ts";
+import { type EvidenceText, evidenceText } from "../evidence-text.ts";
 import { distinctIntentSummaries, literalUserText } from "../intent-history.ts";
 import {
   messageSummary,
@@ -100,16 +100,22 @@ export function buildEvidence(
   return buildEvidenceResult(envelope, config).text;
 }
 
+interface EvidenceResult extends Pick<EvidenceText, "text" | "addedReasons"> {
+  actionEvidenceComplete: boolean;
+  pendingAction: string;
+}
+
 /** The returned `pendingAction` is the first section's text after the same
  *  last redaction pass as `text`; where the budget cut that section or
  *  redaction hid part of the action, `actionEvidenceComplete` is false. */
 export function buildEvidenceResult(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
-): { text: string; actionEvidenceComplete: boolean; pendingAction: string } {
-  const { text, pending } = evidenceText(envelope, config);
+): EvidenceResult {
+  const { text, pending, addedReasons } = evidenceText(envelope, config);
   return {
     text,
+    addedReasons,
     pendingAction: redactSecrets(pending.text),
     actionEvidenceComplete:
       envelope.actionEvidenceComplete !== false &&
@@ -118,6 +124,19 @@ export function buildEvidenceResult(
       (envelope.verifiedScript === undefined ||
         text.includes(envelope.verifiedScript.text)),
   };
+}
+
+/** The evidence for a reviewer. The envelope takes over that the action is not
+ *  shown in full, and why. */
+export function reviewerEvidence(
+  envelope: ReviewEnvelope,
+  config: ReviewerConfig,
+): EvidenceResult {
+  const evidence = buildEvidenceResult(envelope, config);
+  envelope.actionEvidenceComplete = evidence.actionEvidenceComplete;
+  // The same list, because the V1 audit already holds it.
+  envelope.evidenceCompleteness?.reasons.push(...evidence.addedReasons);
+  return evidence;
 }
 
 export function normalizeMessages(value: unknown): MessageWithParts[] {

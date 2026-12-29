@@ -24,7 +24,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/prompt/policy.ts":
     "62552cacb43e62b2ef7b69fa0180cd191c37a6b5",
   "src/modules/context/services/prompt/context.ts":
-    "0040987224c9ee7b58b12ee682413f6c6b0a5587",
+    "1375775ffbae2aa5547b292318c18eb63762980b",
   "src/modules/context/services/evidence-sections.ts":
     "d603456c48b1e684536ec85dadb47ca9a8c79b1b",
   "src/modules/context/services/prompt-budget.ts":
@@ -46,7 +46,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/pending-redaction.ts":
     "c05d3c8197f8a64cc479fb01af18a269791ce80e",
   "src/modules/context/services/evidence-text.ts":
-    "ca3f1f2d14591f204a20b0c084eaa015fb595ec3",
+    "75a6d2890a701415c2c598fa461ec0b94f474db6",
   "src/modules/context/services/redaction-command-shape.ts":
     "8c6b152d58b10b2c67fbbd4be74a2c34b0b88a29",
   "src/modules/context/services/synthetic-parts.ts":

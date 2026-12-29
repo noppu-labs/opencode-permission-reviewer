@@ -17,6 +17,14 @@ import {
 } from "./pending-permission.ts";
 import { truncate, truncateKeepEnd } from "./prompt-budget.ts";
 
+export interface EvidenceText {
+  text: string;
+  /** The pending section in `text`. */
+  pending: PendingSectionResult;
+  /** The reasons `text` gives for a cut action that the envelope lacks. */
+  addedReasons: string[];
+}
+
 /** The evidence with the whole command: only the transcript is cut, down to its
  *  newest 4,000 characters. Undefined when that is still too long, or when
  *  redaction hides or changes the start of the transcript. */
@@ -52,22 +60,32 @@ function wideEvidence(
 }
 
 /** The usual section where the whole command does not fit with the rest of the
- *  evidence. The envelope was made for the whole command, so the reason that
- *  the action is cut is added here. */
+ *  evidence. The envelope was made for the whole command, so the reasons that
+ *  the action is cut are added, unless an earlier reviewer's evidence did. */
 function withUsualSection(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
-): { envelope: ReviewEnvelope; pending: PendingSectionResult } {
+): Pick<EvidenceText, "pending" | "addedReasons"> & {
+  envelope: ReviewEnvelope;
+} {
   const pending = usualPendingSection(envelope.request, config);
   const completeness = envelope.evidenceCompleteness;
-  if (completeness === undefined) return { envelope, pending };
-  const reasons = [...completeness.reasons, ...pendingReasons(pending)];
+  if (completeness === undefined)
+    return { envelope, pending, addedReasons: [] };
+  const { reasons } = completeness;
+  const addedReasons = pendingReasons(pending).filter(
+    (reason) => !reasons.includes(reason),
+  );
   return {
     envelope: {
       ...envelope,
-      evidenceCompleteness: { ...completeness, reasons },
+      evidenceCompleteness: {
+        ...completeness,
+        reasons: [...reasons, ...addedReasons],
+      },
     },
     pending,
+    addedReasons,
   };
 }
 
@@ -83,20 +101,25 @@ function usualEvidence(
   );
 }
 
-/** The evidence text and the pending section in it. */
 export function evidenceText(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
-): { text: string; pending: PendingSectionResult } {
+): EvidenceText {
   const askDecisions = renderAskDecisions(envelope.askDecisions);
   const first = pendingPermissionSection(envelope.request, config);
   if (!first.wide)
     return {
       text: usualEvidence(envelope, config, first, askDecisions),
       pending: first,
+      addedReasons: [],
     };
   const wide = wideEvidence(envelope, config, first, askDecisions);
-  if (wide !== undefined) return { text: wide, pending: first };
-  const { envelope: shown, pending } = withUsualSection(envelope, config);
-  return { text: usualEvidence(shown, config, pending, askDecisions), pending };
+  if (wide !== undefined)
+    return { text: wide, pending: first, addedReasons: [] };
+  const usual = withUsualSection(envelope, config);
+  return {
+    text: usualEvidence(usual.envelope, config, usual.pending, askDecisions),
+    pending: usual.pending,
+    addedReasons: usual.addedReasons,
+  };
 }

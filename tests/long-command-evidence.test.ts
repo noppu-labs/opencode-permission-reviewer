@@ -1,6 +1,7 @@
 // The finished evidence around a long command shown in full: the user's answers and the newest messages stay, or the action is incomplete.
 import { describe, expect, test } from "bun:test";
 import { reviewerEvidencePrompt } from "../src/adapters/opencode/v1/v1-review-decision.ts";
+import { pendingGeneration } from "../src/adapters/opencode/v2/v2-review-pending.ts";
 import type { PermissionRequest } from "../src/kernel/permission-request.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import {
@@ -18,13 +19,18 @@ import { renderAskDecisions } from "../src/modules/context/services/evidence-sec
 import { pendingPermissionSection } from "../src/modules/context/services/pending-permission.ts";
 import { buildEvidenceResult } from "../src/modules/context/services/prompt/context.ts";
 import { truncate } from "../src/modules/context/services/prompt-budget.ts";
+import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { systemOneState } from "../src/modules/reviewer/services/system-one-invoker.ts";
 import { CURRENT } from "./evidence-assembly-fakes.ts";
 import { assemble } from "./evidence-assembly-fixtures.ts";
 import { KEY_BEGIN, KEY_END } from "./evidence-redaction-fixtures.ts";
-import { request } from "./helpers.ts";
+import { decision, defined, MockClient, request, runtime } from "./helpers.ts";
+import { until } from "./poll-until.ts";
+import { routingConfig } from "./system-one/system-one-fixtures.ts";
 import { usualSection } from "./usual-pending-section.ts";
+import { lifecycle } from "./v2-server-fixture.ts";
 
+const { start } = lifecycle();
 const ANSWER = "NO_DO_NOT_PUSH";
 const NEWEST = "NEWEST_MESSAGE";
 const CUT_ACTION = "pending action was elided or truncated in the evidence";
@@ -178,6 +184,125 @@ describe("so much evidence that the action cannot be shown in full", () => {
   });
 });
 
+describe("the audit record of a command that is cut after all", () => {
+  // A command of 6,000 characters would fit, but not beside this folder, which the evidence names four times.
+  const directory = `/workspace${"/deeper".repeat(140)}`;
+  const settings = {
+    maxContextChars: 4_000,
+    maxPartChars: 3_000,
+    maxEnrichmentChars: 1_000,
+    maxIntentChars: 1_000,
+  };
+  const command = plainCommand(5_900);
+  const cutWarnings = (warnings: unknown): unknown[] =>
+    Array.isArray(warnings)
+      ? warnings.filter((warning) => warning === CUT_ACTION)
+      : [];
+
+  async function v1Warnings(
+    config: Partial<ReviewerConfig>,
+  ): Promise<unknown[]> {
+    const client = new MockClient();
+    client.messageData = [
+      {
+        info: { id: "msg_user", role: "user" },
+        parts: [{ type: "text", text: "Print the long line." }],
+      },
+      ...["one", "two"].map((id) => ({
+        info: { id, role: "assistant" },
+        parts: [{ type: "text", text: `${id} `.repeat(700) }],
+      })),
+    ];
+    client.nextStructured = decision("deny");
+    const harness = runtime(client, config, undefined, { directory });
+    try {
+      harness.runtime.handle(
+        request({ metadata: { command }, patterns: [command] }),
+      );
+      await harness.runtime.waitForIdle();
+      expect(client.prompts).toHaveLength(1);
+      const record = defined(harness.ctx.auditRecords[0], "audit record");
+      expect(record.outcome).toBe("deny");
+      return cutWarnings(record.warnings);
+    } finally {
+      await harness.runtime.dispose();
+    }
+  }
+
+  test("V1 names the cut once", async () => {
+    expect(await v1Warnings(settings)).toEqual([CUT_ACTION]);
+  });
+
+  test("V1 names the cut once when both reviewers get evidence", async () => {
+    const savedKey = process.env.OPENCODE_API_KEY;
+    delete process.env.OPENCODE_API_KEY;
+    try {
+      expect(
+        await v1Warnings(routingConfig("reasoning-first", false, settings)),
+      ).toEqual([CUT_ACTION]);
+    } finally {
+      if (savedKey !== undefined) process.env.OPENCODE_API_KEY = savedKey;
+    }
+  });
+
+  test("V2 names the cut once", async () => {
+    const reviewConfig = resolveConfig(settings);
+    const attempt = new ReviewAttempt("generation", 60_000);
+    const harness = await start({
+      config: settings,
+      location: directory,
+      context: [
+        {
+          type: "user",
+          id: "msg_user",
+          text: "Print the long line.",
+          time: { created: 1 },
+        },
+        ...["one", "two"].map((id, index) => ({
+          type: "assistant",
+          id,
+          content: [{ type: "text", text: `${id} `.repeat(700) }],
+          time: { created: index + 2 },
+        })),
+      ],
+      result: { kind: "deny", reason: "no", decisionSource: "llm-reviewer" },
+      inspect: (envelope: ReviewEnvelope) => {
+        const { prompt } = pendingGeneration(envelope, attempt, reviewConfig);
+        expect(prompt).toContain(CUT_ACTION);
+      },
+    });
+    try {
+      await harness.evaluate({
+        ...harness.input(),
+        metadata: { command },
+        resources: [command],
+      });
+      let record: Record<string, unknown> | undefined;
+      await until(async () => {
+        [record] = await harness.records().catch(() => []);
+        return record !== undefined;
+      }, "audit record");
+      expect(record?.outcome).toBe("deny");
+      expect(cutWarnings(record?.warnings)).toEqual([CUT_ACTION]);
+    } finally {
+      attempt.close("finished");
+    }
+  });
+});
+
+test("a long request without a command keeps the usual section", () => {
+  const req = request({
+    permission: "edit",
+    patterns: ["notes.md"],
+    metadata: { diff: "+line\n".repeat(2_500) },
+  });
+  expect(pendingPermissionSection(req, DEFAULT_CONFIG)).toMatchObject({
+    text: usualSection(req, DEFAULT_CONFIG).text,
+    actionEvidenceComplete: false,
+    wide: false,
+  });
+});
+
 describe("the cut transcript", () => {
   test("a private key whose header is in the part that is cut stays hidden", () => {
     const lines = Array.from({ length: 60 }, () => KEY_LINE).join("\n");
@@ -203,6 +328,19 @@ describe("the cut transcript", () => {
       DEFAULT_CONFIG,
     );
     expect(text).not.toContain(KEY_LINE);
+    expect(actionEvidenceComplete).toBe(false);
+  });
+
+  test("an action is incomplete when the start of the transcript is not certain", () => {
+    const { actionEvidenceComplete } = buildEvidenceResult(
+      fullEnvelope(longRequest(), DEFAULT_CONFIG, {
+        enrichment: "",
+        intentHistory: `USER: Look for ${KEY_BEGIN} in the notes, please.`,
+        askDecisions: [],
+        transcript: `ASSISTANT: It ends with ${KEY_END} there. ${NEWEST}`,
+      }),
+      DEFAULT_CONFIG,
+    );
     expect(actionEvidenceComplete).toBe(false);
   });
 
