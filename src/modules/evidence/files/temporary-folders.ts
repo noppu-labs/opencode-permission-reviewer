@@ -39,16 +39,21 @@ async function openCodeFolders(homeDirectory: string): Promise<string[]> {
       (homeDirectory ? join(homeDirectory, fallback) : undefined);
     return base === undefined ? undefined : join(base, OPENCODE);
   }).filter((folder): folder is string => folder !== undefined);
+  const configDirectory = process.env.OPENCODE_CONFIG_DIR;
+  if (configDirectory) folders.push(configDirectory);
   return Promise.all(folders.map(realOrWritten));
 }
 
 /** The temp area qualifies as an evidence root only when it is exactly the
- *  directory it claims to be: a real directory (a symlink would quietly make
- *  whatever it points to readable), owned by the current user, and not
- *  group- or world-writable (anyone could otherwise plant or replace the
- *  files enrichment reads). Anything else, including absence, drops the
- *  root: enrichment simply cannot use it, which fails closed. OpenCode's own
- *  data, cache, config and state folders are never temp areas. */
+ *  directory it claims to be: a real directory (a symlink at the folder itself
+ *  would quietly make whatever it points to readable), owned by the current
+ *  user, and not group- or world-writable (anyone could otherwise plant or
+ *  replace the files enrichment reads). Links above the folder are followed,
+ *  so the returned path can differ from `path`. Anything else, including
+ *  absence, drops the root: enrichment simply cannot use it, which fails
+ *  closed. OpenCode's own data, cache, config and state folders, its
+ *  `OPENCODE_CONFIG_DIR` folder, and folders that contain or lie inside one of
+ *  them are never temp areas. */
 export async function temporaryEvidenceRoot(
   path: string,
   homeDirectory: string = homedir(),
@@ -63,7 +68,12 @@ export async function temporaryEvidenceRoot(
     }
     if (info.mode & 0o022) return undefined;
     const ownFolders = await openCodeFolders(homeDirectory);
-    if (ownFolders.some((folder) => isWithin(real, folder))) return undefined;
+    if (
+      ownFolders.some(
+        (folder) => isWithin(real, folder) || isWithin(folder, real),
+      )
+    )
+      return undefined;
     return real;
   } catch {
     return undefined;
