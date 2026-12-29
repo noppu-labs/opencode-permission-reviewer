@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   OpenRouter no longer lists as decision models. A config that names one of the first three on
   OpenRouter is no longer treated as using a System One model, so choose another model.
 
+### Fixed
+
+- The reviewer can now read scripts in OpenCode's own temp folder, and on macOS also in
+  `/tmp/opencode`, where every file used to be blocked.
+
 ## [3.13.0] - 2026-12-26
 
 ### Added

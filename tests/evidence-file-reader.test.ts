@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { constants } from "node:fs";
 import * as fsPromises from "node:fs/promises";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import type { FileEvidence } from "../src/modules/evidence/files/file-evidence.ts";
 import { useReaderFixture } from "./evidence-reader-fixtures.ts";
 
@@ -73,11 +73,14 @@ describe("evidence file reads: path checks", () => {
     const openSpy = fixture.track(spyOn(fsPromises, "open"));
     const readlinkSpy = fixture.track(spyOn(fsPromises, "readlink"));
     await fixture.read("a.py");
-    expect(realpathSpy.mock.calls.map(([target]) => target)).toEqual([
-      path,
-      fixture.directory,
-      fixture.directory,
-    ]);
+    const fixtureCalls = realpathSpy.mock.calls
+      .map(([target]) => String(target))
+      .filter(
+        (target) =>
+          target === fixture.directory ||
+          target.startsWith(`${fixture.directory}${sep}`),
+      );
+    expect(fixtureCalls).toEqual([path, fixture.directory, fixture.directory]);
     expect(openSpy.mock.calls).toEqual([
       [path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK],
     ]);

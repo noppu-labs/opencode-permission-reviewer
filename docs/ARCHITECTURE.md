@@ -174,9 +174,10 @@ what was inspected ([Verified remote shell scripts](HOW-IT-WORKS.md#verified-rem
 - Options: `--file <path>` (letters, digits, `_`, `.`, `/` and `-` only), `--host <host>`
   (letters, digits, `_`, `.`, `@` and `-`, not starting with `-`), `--port <1-65535>`,
   `--shell bash|sh` (default `bash`).
-- Checks: the file must be readable as evidence from the current directory, inside it or
-  `/tmp/opencode` ([Approved roots](HOW-IT-WORKS.md#approved-roots)), text, at most 64 KiB, and
-  free of anything the credential redactor would change.
+- Checks: the file must be readable as evidence from the current directory, inside it,
+  `/tmp/opencode` or OpenCode's own temp folder
+  ([Approved roots](HOW-IT-WORKS.md#approved-roots)), text, at most 64 KiB, and free of anything
+  the credential redactor would change.
 - Output: one line on stdout:
   `cat -- <file> | ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=5 [-p <port>] <host> '<remote>'`.
   The remote part writes stdin to a `mktemp` file, compares its SHA-256 with the inspected file's,

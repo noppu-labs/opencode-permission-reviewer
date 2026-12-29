@@ -297,8 +297,8 @@ lines of a heredoc that no shell runs (`cat > f <<E`) get records as if they ran
 ### Verified remote shell scripts
 
 Verified remote shell scripts have an opt-in command form. Stage the exact script locally inside
-the workspace or `/tmp/opencode`, then generate the command with the CLI instead of hand-writing
-its hash guard:
+the workspace, `/tmp/opencode` or OpenCode's own temp folder, then generate the command with the
+CLI instead of hand-writing its hash guard:
 
 ```bash
 bunx @noppu-labs/opencode-permission-reviewer script command --file /tmp/opencode/deploy.sh --host deploy.example
@@ -406,10 +406,11 @@ cannot be resolved with the safe inspection commands make the snapshot unavailab
 
 ### Approved roots
 
-Only regular text files inside the working directory, the worktree, or `/tmp/opencode` can be
-included. A `cd` inside the reviewed command can move the resolution base for relative paths, but
-it never creates new approved roots: `cd /outside && python x.py` resolves in `/outside` and stays
-blocked.
+Only regular text files inside the working directory, the worktree, `/tmp/opencode` or OpenCode's
+own temp folder (`<os.tmpdir()>/opencode`) can be included. A temp folder counts only when it is a
+real folder, belongs to you and cannot be written by others. A `cd` inside the reviewed command can
+move the resolution base for relative paths, but it never creates new approved roots:
+`cd /outside && python x.py` resolves in `/outside` and stays blocked.
 The directory follows `cd` and `pushd` through conditions, loops, braces and pipelines. When the
 command text cannot tell which directory a later command runs in (a function, `eval` or `source`,
 a here-document after a `cd`), its relative paths are reported as unresolved instead of being read

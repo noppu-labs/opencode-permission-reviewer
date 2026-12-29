@@ -47,8 +47,9 @@ async function includeFileOnce(
   // `directory` is only the RESOLUTION base: it may be a working directory
   // tracked across a `cd` in the very command under review, so it can never
   // mint approved read roots. Containment is judged against `rootDirectory`
-  // (the session's initial directory), the worktree, and /tmp/opencode: a
-  // `cd /outside && python x.py` resolves in /outside but stays blocked.
+  // (the session's initial directory), the worktree, and /tmp/opencode or
+  // OpenCode's own temp folder: a `cd /outside && python x.py` resolves in
+  // /outside but stays blocked.
   const { opened, name, problem } = await evidenceSourcePath(directory, source);
   const resolved = resolve(directory, source);
   if (SENSITIVE_PATH.test(resolved)) return blocked(name, "sensitive path");
