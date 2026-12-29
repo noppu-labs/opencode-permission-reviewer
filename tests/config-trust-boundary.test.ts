@@ -14,6 +14,7 @@ const TRUSTED_ONLY: Array<[keyof ReviewerConfig, unknown]> = [
   ["reviewBudgetMs", 400_000],
   ["maxContextChars", 64_000],
   ["maxPartChars", 9_000],
+  ["maxCommandChars", 12_000],
   ["maxEnrichmentChars", 30_000],
   ["maxIntentChars", 9_000],
   ["transcriptMessages", 20],

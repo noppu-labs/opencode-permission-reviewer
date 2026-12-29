@@ -254,6 +254,7 @@ describe("trust hardening — project config cannot weaken trusted layers", () =
         timeoutMs: 20_000,
         reviewBudgetMs: 15_000,
         maxContextChars: 64_000,
+        maxCommandChars: 12_000,
         transcriptMessages: 24,
         historyMessages: 400,
         maxSessionDepth: 6,
@@ -263,6 +264,7 @@ describe("trust hardening — project config cannot weaken trusted layers", () =
         timeoutMs: 999_999,
         reviewBudgetMs: 1,
         maxContextChars: 4_000,
+        maxCommandChars: 30_000,
         maxEnrichmentChars: 500_000,
         transcriptMessages: 1,
         historyMessages: null,
@@ -272,6 +274,7 @@ describe("trust hardening — project config cannot weaken trusted layers", () =
       expect(loaded.timeoutMs).toBe(20_000);
       expect(loaded.reviewBudgetMs).toBe(15_000);
       expect(loaded.maxContextChars).toBe(64_000);
+      expect(loaded.maxCommandChars).toBe(12_000);
       expect(loaded.maxEnrichmentChars).toBe(DEFAULT_CONFIG.maxEnrichmentChars);
       expect(loaded.transcriptMessages).toBe(24);
       expect(loaded.historyMessages).toBe(400);

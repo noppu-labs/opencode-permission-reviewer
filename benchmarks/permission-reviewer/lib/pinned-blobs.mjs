@@ -24,7 +24,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/prompt/policy.ts":
     "62552cacb43e62b2ef7b69fa0180cd191c37a6b5",
   "src/modules/context/services/prompt/context.ts":
-    "5e83d55b684cac1c58be82b04839d95495ec8b73",
+    "c693605f49f83fc2f239dd3b04964c18f139c97b",
   "src/modules/context/services/evidence-sections.ts":
     "d603456c48b1e684536ec85dadb47ca9a8c79b1b",
   "src/modules/context/services/prompt-budget.ts":
@@ -34,23 +34,23 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/capability-section.ts":
     "c8e4bee049460fa0130424e76ff1cf8653824bf0",
   "src/modules/context/services/evidence-layout.ts":
-    "99472da1d389086af9392a69c3dacae6b76fdd5f",
+    "ca5772e747637909237245ca77b4edaa4aa83a0d",
   "src/modules/context/services/intent-history.ts":
     "38cdd5e0c4a9c59e17f492731fba53161604f012",
   "src/modules/context/services/message-summary.ts":
     "28531fd9a79158418fd0ca90f5c9a9daf705c6af",
   "src/modules/context/services/pending-permission.ts":
-    "bb26e9b789cc46b12fb28ab5c65ce04ce38e28d5",
+    "754463c6121cafd3dfc6c04dd5aa180bacbfea45",
   "src/modules/context/services/redaction-command-shape.ts":
     "8c6b152d58b10b2c67fbbd4be74a2c34b0b88a29",
   "src/modules/context/services/synthetic-parts.ts":
     "d57f10540a5b243a4da49f3dc72deb71d307d322",
   "src/modules/config/services/config.ts":
-    "7c51b38440d337adfe455974fc3be8199dc9bcaf",
+    "b258673a1b45ee055fbfd9f09051cfd933bd92e8",
   "src/modules/config/models/config-fields.ts":
     "b4383e70290516556097557ba57f38882b2997da",
   "src/modules/config/models/config-knobs.ts":
-    "0878a5f291feb430e96c26599911071f99f127c8",
+    "79619c06cf6a4a59942ae78a99833eddbdb3ad6a",
   "src/modules/config/models/config-policy-rules.ts":
     "58a88afae99c58c5ddcdd8a98ba55892af313e31",
   "src/modules/config/models/config-risk-policy.ts":

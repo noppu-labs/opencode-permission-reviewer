@@ -90,7 +90,7 @@ export function envelopeFor({ context, parser, analyzer }, input, cfg) {
     request,
     directory: input.directory,
     worktree: input.worktree,
-    transcript: context.buildTranscript(messages, cfg),
+    transcript: context.buildTranscript(messages, cfg, { request }),
     intentHistory: context.buildIntentHistory(messages, cfg, {
       delegatedSession: delegated,
     }),

@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The reviewer now sees scripts that python, perl or ruby run after options such as `python3 -I` or
   `ruby -C dir`.
+- The reviewer now sees shell commands of up to 16,000 characters in full; the limit was 8,000. An
+  allow for a longer command never counts, so some commands that used to come to you may now be
+  allowed without a question. The new setting `maxCommandChars` changes the limit; it is twice
+  `maxPartChars` unless you set it, and a project config cannot set it. A long command takes its room
+  from the transcript, so with default settings the largest possible prompt does not grow. See
+  [Long commands and small context windows](docs/CONFIGURATION.md#long-commands-and-small-context-windows).
 - With a System One model and an `escalationReviewer`, more System One asks go to the reasoning
   reviewer in the default `standard` mode. It can allow or deny them, so some requests that used to
   come to you may now be approved without you; the same goes for requests that
@@ -54,8 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   OpenRouter is no longer treated as using a System One model, so choose another model.
 - Normal reviewer models, including the reasoning reviewer, now get the pending action again at the
   end of the evidence and are told to judge only that action; other tool calls in the transcript are
-  context. The prompt grows by the length of the action, at most twice `maxPartChars`, plus about
-  250 characters. This change leaves what System One receives as it was.
+  context. The prompt grows by the length of the action plus about 250 characters. This change leaves
+  what System One receives as it was.
 - `recentFor` of the exported `AskDecisionRegistry` returns one entry per question. Its optional
   limit counts dialogs, and without it all kept dialogs are returned; the old default was six.
 

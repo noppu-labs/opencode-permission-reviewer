@@ -208,6 +208,11 @@ denies every tool, including MCP tools, except the reviewer's own structured-out
 For normal models, the evidence starts with the pending action and repeats it at the end, after the
 transcript. The prompt then says to judge only that action. System One gets the action once.
 
+A command of up to `maxCommandChars` characters (16,000 by default) is shown in full. A longer one is
+cut in the middle, and an allow for it never counts. A long command takes its room from the
+transcript; see
+[Long commands and small context windows](CONFIGURATION.md#long-commands-and-small-context-windows).
+
 System One receives trusted policy and untrusted evidence as typed System One state plus fixed questions.
 Its response is reconciled in code. Valid difficult decisions can be delegated to the optional
 reasoning reviewer; in the default mode provider failures never are. With

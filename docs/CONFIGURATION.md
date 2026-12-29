@@ -163,6 +163,7 @@ back to the default with a [warning](#config-warnings), with four exceptions:
 | `systemOneDenialReview`                          | `false`                                                            | boolean                              | Send [uncertain System One denials](REVIEWER-MODELS.md#systemonedenialreview-true) to `escalationReviewer` for a second opinion                                 |
 | `maxContextChars`                                | `32000`                                                            | `4000` to `200000`                   | Total transcript evidence budget                                                                                                                                |
 | `maxPartChars`                                   | `8000`                                                             | `500` to `50000`                     | Per-message-part budget                                                                                                                                         |
+| `maxCommandChars`                                | twice `maxPartChars`, at most `50000`                              | `500` to `50000`                     | Longest pending command shown in full; a longer one is cut, and an allow for it never counts                                                                    |
 | `maxEnrichmentChars`                             | `24000`                                                            | `1000` to `100000`                   | SSH / script / Git enrichment budget                                                                                                                            |
 | `maxIntentChars`                                 | `8000`                                                             | `1000` to `50000`                    | User-intent history budget                                                                                                                                      |
 | `transcriptMessages`                             | `12`                                                               | `1` to `100`                         | Recent messages shown to the reviewer                                                                                                                           |
@@ -184,6 +185,34 @@ back to the default with a [warning](#config-warnings), with four exceptions:
 | `policyRules`                                    | `[]`                                                               | array                                | Declarative rules (most-restrictive wins); project rules combine with trusted ones                                                                              |
 | `askDecisions`                                   | `true`                                                             | boolean                              | Show the reviewer what the user answered in agent ask dialogs (scoped authorization evidence)                                                                   |
 | `emergencyBrake`                                 | everything on, no trusted hosts                                    | trusted object                       | Brake switches and trusted hosts; see [Emergency brake](#emergency-brake)                                                                                       |
+
+### Long commands and small context windows
+
+The reviewer sees a pending command of up to `maxCommandChars` characters in full, 16,000 with the
+default settings. Such a command can be allowed without a question. A longer one is cut in the
+middle, and an allow for it never counts.
+
+When a command is too long for the usual space, the parts of a shell command that only repeat its
+text become one line with their number. If the section still grows, it takes the room from the
+transcript, of which at least 4,000 characters stay. With the default settings the largest possible
+prompt does not grow; raising `maxCommandChars` can make it larger.
+
+Some models have a context window of only 16,000 or 32,000 tokens. When a prompt is larger than
+that, the provider refuses it and the review counts as failed. For such a model, lower
+`maxContextChars`, `maxEnrichmentChars`, `maxPartChars` and `maxIntentChars`, and `maxCommandChars`
+if you set it. About 3.6 characters are one token, 3.2 in the worst case we measured.
+
+- **Default settings:** the evidence can reach 80,000 characters (32,000 + 2 x 8,000 + 24,000 +
+  8,000), about 25,000 tokens at 3.2 characters each. The fixed text for a System One model adds
+  about 19,000 characters, or 6,000 tokens. A normal model gets about 11,000 characters of fixed
+  text and the pending action a second time.
+- **Example for 16,000 tokens with a System One model:** `maxContextChars` 12000, `maxPartChars`
+  3000, `maxEnrichmentChars` 6000 and `maxIntentChars` 3000 allow 27,000 characters of evidence.
+  With the fixed text that is about 46,000 characters, or 14,400 tokens. An allow for a command
+  over 6,000 characters then never counts.
+
+A normal model also needs room for its answer. An SSH script or your answers in agent dialogs can
+add to the evidence.
 
 ### Generic System One provider
 
@@ -390,10 +419,11 @@ The project layer cannot:
   one.
 
 The project layer cannot set the reviewer resource options at all: `timeoutMs`, `reviewBudgetMs`,
-`maxContextChars`, `maxPartChars`, `maxEnrichmentChars`, `maxIntentChars`, `transcriptMessages`,
-`intentMessages`, `historyMessages`, `maxSessionDepth`, and `maxParentSessions`. They decide how
-long a review runs and how much conversation reaches the provider. Raising them sends more to the
-provider and lowering them hides evidence, so only global configuration may change them.
+`maxContextChars`, `maxPartChars`, `maxCommandChars`, `maxEnrichmentChars`, `maxIntentChars`,
+`transcriptMessages`, `intentMessages`, `historyMessages`, `maxSessionDepth`, and
+`maxParentSessions`. They decide how long a review runs and how much conversation reaches the
+provider. Raising them sends more to the provider and lowering them hides evidence, so only global
+configuration may change them.
 
 Project and inline values of the wrong type, including `null`, do not reset a trusted value to its
 default. They are ignored, except in these cases, all stricter:

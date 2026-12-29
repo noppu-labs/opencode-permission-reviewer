@@ -2,13 +2,7 @@
 
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
-import {
-  hasPrivateKeyHeader,
-  redactCredentialsAroundKeys,
-  redactionHidesKeyText,
-  redactionHidesPart,
-  redactionHidesTail,
-} from "../../../utils/redaction-hides-part.ts";
+import { redactionHidesSection } from "./pending-redaction.ts";
 import { elideMiddle, stableJson } from "./prompt-budget.ts";
 import { redactionChangesCommandShape } from "./redaction-command-shape.ts";
 
@@ -43,55 +37,109 @@ function boundedPendingMetadata(
   };
 }
 
-/** The section serialized as `stableJson` does, before any redaction or
- *  truncation, so a private key split across strings can be seen whole.
- *  `mapString` rewrites each string value first. Unlike `stableJson` it
- *  throws when the section cannot be serialized (a throwing getter or
- *  `toJSON`) instead of falling back to `String(value)`. */
-function rawJson(
-  value: unknown,
-  mapString: (text: string) => string = (text: string): string => text,
-): string {
-  const seen = new WeakSet<object>();
-  const text = JSON.stringify(
-    value,
-    (_key, item: unknown) => {
-      if (typeof item === "bigint") return mapString(item.toString());
-      if (typeof item === "string") return mapString(item);
-      if (typeof item === "object" && item !== null) {
-        if (seen.has(item)) return mapString("[Circular]");
-        seen.add(item);
-      }
-      return item;
-    },
-    2,
+interface PendingSection {
+  permission: string;
+  patterns: string[];
+  metadata: Record<string, unknown>;
+  tool: PermissionRequest["tool"];
+}
+
+interface RenderedSection {
+  section: PendingSection;
+  text: string;
+  elided: boolean;
+  truncated: boolean;
+}
+
+/** The longest pending command shown in full. */
+export function commandChars(config: ReviewerConfig): number {
+  return Math.max(
+    config.maxPartChars,
+    config.maxCommandChars ?? Math.min(50_000, 2 * config.maxPartChars),
   );
-  return text ?? String(value);
 }
 
-function textHidesPart(text: string): boolean {
-  return redactionHidesTail(text) || redactionHidesKeyText(text);
+// With `grouped`, the parts of a shell command that repeat its text become one line.
+function shownPatterns(request: PermissionRequest, grouped: boolean): string[] {
+  const { permission, patterns, metadata } = request;
+  const command = metadata.command;
+  if (typeof command !== "string") return patterns;
+  const isRepeat = (pattern: string): boolean =>
+    grouped &&
+    permission === "bash" &&
+    pattern !== command &&
+    command.includes(pattern);
+  const count = patterns.filter(isRepeat).length;
+  const first = patterns.findIndex(isRepeat);
+  return patterns.flatMap((pattern, index) => {
+    if (pattern === command) return ["<same as metadata.command>"];
+    if (!isRepeat(pattern)) return [pattern];
+    return index === first
+      ? [`<parts that stand word for word in metadata.command: ${count}>`]
+      : [];
+  });
 }
 
-/** Whether secret redaction hides part of the section: within one string or
- *  key, or across strings once serialized (a header in one string and its key
- *  text in the next, or a `toJSON` value). The serialized text is checked as
- *  is and with each string's credentials redacted first, because a credential
- *  that shrinks to a marker can pull key-looking text or an end marker within
- *  reach of a header. A section that cannot be serialized counts as hidden. */
-function redactionHidesSection(section: unknown): boolean {
-  try {
-    if (redactionHidesPart(section)) return true;
-    const raw = rawJson(section);
-    // The credential rules cannot create a header, so without one in the
-    // raw text neither text hides anything.
-    if (!hasPrivateKeyHeader(raw)) return false;
-    if (textHidesPart(raw)) return true;
-    const reduced = rawJson(section, redactCredentialsAroundKeys);
-    return reduced !== raw && textHidesPart(reduced);
-  } catch {
-    return true;
-  }
+function renderSection(
+  request: PermissionRequest,
+  maxCommand: number,
+  maxSection: number,
+  patterns: string[],
+): RenderedSection {
+  const { metadata, elided } = boundedPendingMetadata(
+    request.metadata,
+    maxCommand,
+  );
+  const section = {
+    permission: request.permission,
+    patterns,
+    metadata,
+    tool: request.tool,
+  };
+  const text = stableJson(section, maxSection);
+  return {
+    section,
+    text,
+    elided,
+    truncated: text.includes('<truncated characters="'),
+  };
+}
+
+function redactionHides(
+  request: PermissionRequest,
+  { section, text, truncated }: RenderedSection,
+): boolean {
+  return (
+    redactionHidesSection(section) ||
+    (request.permission === "bash" &&
+      !truncated &&
+      redactionChangesCommandShape(section, text))
+  );
+}
+
+/** The section with the whole command, or undefined where it does not fit or
+ *  redaction hides a part of it. The grouped parts are checked as well. */
+function wideSection(
+  request: PermissionRequest,
+  config: ReviewerConfig,
+): string | undefined {
+  const limit = commandChars(config);
+  const wide = renderSection(
+    request,
+    limit,
+    Math.max(limit + 4_000, config.maxPartChars * 2),
+    shownPatterns(request, true),
+  );
+  if (wide.elided || wide.truncated) return;
+  const ungrouped = renderSection(
+    request,
+    limit,
+    Number.POSITIVE_INFINITY,
+    shownPatterns(request, false),
+  );
+  return [wide, ungrouped].some((item) => redactionHides(request, item))
+    ? undefined
+    : wide.text;
 }
 
 /** Render the PENDING_PERMISSION section and report whether the action under
@@ -108,35 +156,35 @@ export function pendingPermissionSection(
   actionEvidenceComplete: boolean;
   elidedOrTruncated: boolean;
   redactionHidesAction: boolean;
+  /** By how much showing the whole command made the section longer. */
+  growth: number;
 } {
-  const { metadata, elided } = boundedPendingMetadata(
-    request.metadata,
+  const usual = renderSection(
+    request,
     config.maxPartChars,
+    config.maxPartChars * 2,
+    shownPatterns(request, false),
   );
-  const section = {
-    permission: request.permission,
-    patterns: request.patterns.map((pattern) =>
-      typeof request.metadata.command === "string" &&
-      pattern === request.metadata.command
-        ? "<same as metadata.command>"
-        : pattern,
-    ),
-    metadata,
-    tool: request.tool,
-  };
-  const text = stableJson(section, config.maxPartChars * 2);
   // A truncated section is already incomplete and no longer reads as JSON.
-  const truncated = text.includes('<truncated characters="');
-  const elidedOrTruncated = elided || truncated;
-  const redactionHidesAction =
-    redactionHidesSection(section) ||
-    (request.permission === "bash" &&
-      !truncated &&
-      redactionChangesCommandShape(section, text));
+  const elidedOrTruncated = usual.elided || usual.truncated;
+  const wide =
+    elidedOrTruncated && typeof request.metadata.command === "string"
+      ? wideSection(request, config)
+      : undefined;
+  if (wide !== undefined)
+    return {
+      text: wide,
+      actionEvidenceComplete: true,
+      elidedOrTruncated: false,
+      redactionHidesAction: false,
+      growth: Math.max(0, wide.length - usual.text.length),
+    };
+  const redactionHidesAction = redactionHides(request, usual);
   return {
-    text,
+    text: usual.text,
     actionEvidenceComplete: !elidedOrTruncated && !redactionHidesAction,
     elidedOrTruncated,
     redactionHidesAction,
+    growth: 0,
   };
 }

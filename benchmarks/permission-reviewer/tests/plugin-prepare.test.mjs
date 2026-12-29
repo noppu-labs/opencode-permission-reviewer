@@ -24,13 +24,18 @@ const questions = await core(
 
 test("the case config overrides defaults and the model picks model, variant and output format", async () => {
   const input = bashInput();
-  input.config = { maxPartChars: 512, riskPolicy: { allow: { low: false } } };
+  input.config = {
+    maxPartChars: 512,
+    maxCommandChars: 12_000,
+    riskPolicy: { allow: { low: false } },
+  };
   const cfg = async (model) => (await adapter.prepare(input, model)).config;
   const base = await cfg(undefined);
   assert.deepEqual(Object.keys(base), [
     ...new Set([
       ...Object.keys(DEFAULT_CONFIG),
       "maxPartChars",
+      "maxCommandChars",
       "riskPolicy",
       "model",
       "variant",
@@ -40,6 +45,7 @@ test("the case config overrides defaults and the model picks model, variant and 
     ]),
   ]);
   assert.equal(base.maxPartChars, 512);
+  assert.equal(base.maxCommandChars, 12_000);
   assert.deepEqual(base.riskPolicy, {
     ...DEFAULT_CONFIG.riskPolicy,
     allow: { ...DEFAULT_CONFIG.riskPolicy.allow, low: false },

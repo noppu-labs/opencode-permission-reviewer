@@ -6,7 +6,11 @@ import type { ReviewerConfig } from "../../../../kernel/reviewer-config.ts";
 import { redactSecrets } from "../../../../utils/redact.ts";
 import type { MessageWithParts } from "../../models/message.ts";
 import type { ReviewEnvelope } from "../../models/review-envelope.ts";
-import { evidenceBudget, evidenceSections } from "../evidence-layout.ts";
+import {
+  evidenceBudget,
+  evidenceSections,
+  transcriptChars,
+} from "../evidence-layout.ts";
 import { renderAskDecisions } from "../evidence-sections.ts";
 import { distinctIntentSummaries, literalUserText } from "../intent-history.ts";
 import {
@@ -24,7 +28,11 @@ import {
 export function buildTranscript(
   messages: MessageWithParts[],
   config: ReviewerConfig,
-  options?: { omitUserMessages?: boolean; pendingTool?: PermissionToolSource },
+  options?: {
+    omitUserMessages?: boolean;
+    pendingTool?: PermissionToolSource;
+    request?: PermissionRequest;
+  },
 ): string {
   const selected = messages.slice(-config.transcriptMessages);
   // Budget from the newest message backwards so the recency-sensitive tail of
@@ -32,7 +40,11 @@ export function buildTranscript(
   // are dropped first.
   const kept: string[] = [];
   const seen = new Set<string>();
-  let remaining = config.maxContextChars;
+  const growth =
+    options?.request === undefined
+      ? 0
+      : pendingPermissionSection(options.request, config).growth;
+  let remaining = transcriptChars(config, growth);
   for (const message of [...selected].reverse()) {
     const parts = transcriptParts(message, options);
     const summary = messageSummary({ ...message, parts }, config.maxPartChars);
@@ -108,7 +120,7 @@ export function buildEvidenceResult(
   const pending = pendingPermissionSection(request, config);
   const text = truncate(
     evidenceSections(envelope, config, pending.text, askDecisions).join("\n\n"),
-    evidenceBudget(envelope, config),
+    evidenceBudget(envelope, config, pending.growth),
   );
   return {
     text,

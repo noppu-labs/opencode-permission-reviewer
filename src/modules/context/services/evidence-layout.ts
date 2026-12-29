@@ -55,9 +55,22 @@ export function evidenceSections(
   ];
 }
 
+/** The transcript budget left after the pending section grew by `growth`,
+ *  which a normal reviewer sees twice, with a floor of 4,000 characters. */
+export function transcriptChars(
+  config: ReviewerConfig,
+  growth: number,
+): number {
+  return Math.max(
+    Math.min(4_000, config.maxContextChars),
+    config.maxContextChars - 2 * growth,
+  );
+}
+
 export function evidenceBudget(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
+  growth = 0,
 ): number {
   return (
     config.maxContextChars +
@@ -73,6 +86,8 @@ export function evidenceBudget(
       : 0) +
     (envelope.askDecisions !== undefined && envelope.askDecisions.length > 0
       ? ASK_DECISIONS_CHARS
-      : 0)
+      : 0) +
+    growth -
+    (config.maxContextChars - transcriptChars(config, growth))
   );
 }

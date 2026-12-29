@@ -646,6 +646,7 @@ const VALID: Record<string, unknown> = {
     trustedHosts: ["*.example.com"],
   },
   reviewBudgetMs: 300_000,
+  maxCommandChars: 12_000,
   actorProfiles: { build: "workspace" },
   policyRules: [
     {
