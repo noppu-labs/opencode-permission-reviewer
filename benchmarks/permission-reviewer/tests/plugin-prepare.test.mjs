@@ -70,13 +70,24 @@ test("prompts, evidence and hashes follow the model format and the case policy",
     p.system,
     `${policy.REVIEWER_SYSTEM_PROMPT}\nReturn the decision using permission_reviewer_result exactly once, then stop.`,
   );
-  assert.equal(
-    p.evidence,
-    context.buildEvidenceResult(p.envelope, p.config).text,
-  );
+  const evidence = context.buildEvidenceResult(p.envelope, p.config);
+  assert.equal(p.evidence, evidence.text);
   assert.equal(
     p.user,
-    policy.buildReviewerPrompt(tenant, p.evidence, "json_schema"),
+    policy.buildReviewerPrompt(
+      tenant,
+      p.evidence,
+      "json_schema",
+      evidence.pendingAction,
+    ),
+  );
+  assert(
+    p.user.includes("PENDING_PERMISSION (repeated: the one action to judge)"),
+  );
+  assert(
+    !p.systemOne.state.untrustedEvidence.includes(
+      "PENDING_PERMISSION (repeated: the one action to judge)",
+    ),
   );
   const state = {
     trustedPolicy: { reviewer: policy.REVIEWER_SYSTEM_PROMPT, tenant },

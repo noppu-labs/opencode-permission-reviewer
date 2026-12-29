@@ -3,6 +3,7 @@ import type {
   PermissionToolSource,
 } from "../../../../kernel/permission-request.ts";
 import type { ReviewerConfig } from "../../../../kernel/reviewer-config.ts";
+import { redactSecrets } from "../../../../utils/redact.ts";
 import type { MessageWithParts } from "../../models/message.ts";
 import type { ReviewEnvelope } from "../../models/review-envelope.ts";
 import { evidenceBudget, evidenceSections } from "../evidence-layout.ts";
@@ -95,10 +96,13 @@ export function buildEvidence(
   return buildEvidenceResult(envelope, config).text;
 }
 
+/** The returned `pendingAction` is the first section's text after the same
+ *  last redaction pass as `text`; where the budget cut that section or
+ *  redaction hid part of the action, `actionEvidenceComplete` is false. */
 export function buildEvidenceResult(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
-): { text: string; actionEvidenceComplete: boolean } {
+): { text: string; actionEvidenceComplete: boolean; pendingAction: string } {
   const request: PermissionRequest = envelope.request;
   const askDecisions = renderAskDecisions(envelope.askDecisions);
   const pending = pendingPermissionSection(request, config);
@@ -108,6 +112,7 @@ export function buildEvidenceResult(
   );
   return {
     text,
+    pendingAction: redactSecrets(pending.text),
     actionEvidenceComplete:
       envelope.actionEvidenceComplete !== false &&
       pending.actionEvidenceComplete &&

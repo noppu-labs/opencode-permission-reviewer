@@ -22,9 +22,9 @@
 // intended reminder rather than a flake.
 export const PINNED_BLOBS = {
   "src/modules/context/services/prompt/policy.ts":
-    "3428ef08be8310bbe719b4c940ddf56e8fdbe4a0",
+    "7128fd93f2ef2c813861e62a04924b6dc16c18d1",
   "src/modules/context/services/prompt/context.ts":
-    "d0e3077d17634fc712b7f1e5539bb641e3ccf0d0",
+    "5e83d55b684cac1c58be82b04839d95495ec8b73",
   "src/modules/context/services/evidence-sections.ts":
     "906a71d21492be9d141dd0fa0fa70c9a3cc71caa",
   "src/modules/context/services/prompt-budget.ts":

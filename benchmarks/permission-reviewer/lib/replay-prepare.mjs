@@ -61,6 +61,7 @@ export async function prepare(core, input, model) {
     tenantPolicy,
     evidence.text,
     cfg.outputFormat,
+    evidence.pendingAction,
   );
   const system = systemPromptFor(policy, model);
   const state = {
