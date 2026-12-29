@@ -22,19 +22,19 @@
 // intended reminder rather than a flake.
 export const PINNED_BLOBS = {
   "src/modules/context/services/prompt/policy.ts":
-    "7128fd93f2ef2c813861e62a04924b6dc16c18d1",
+    "73012fbecc8105d249a178126c837fe29316cd1e",
   "src/modules/context/services/prompt/context.ts":
     "5e83d55b684cac1c58be82b04839d95495ec8b73",
   "src/modules/context/services/evidence-sections.ts":
-    "906a71d21492be9d141dd0fa0fa70c9a3cc71caa",
+    "20d9e7af92e7f006dbb61c458315756eed565e26",
   "src/modules/context/services/prompt-budget.ts":
-    "7312858993696e7282fd36b57d3976a606b4e404",
+    "6c092f905a85d98e2107231176ae234f905dcdce",
   "src/modules/context/services/actor-sections.ts":
     "eceb157103b5861dab0381b18914caa5c73f9e43",
   "src/modules/context/services/capability-section.ts":
     "c8e4bee049460fa0130424e76ff1cf8653824bf0",
   "src/modules/context/services/evidence-layout.ts":
-    "ae9c6b9d14a6f8602559df8dd14f9febb590ec91",
+    "99472da1d389086af9392a69c3dacae6b76fdd5f",
   "src/modules/context/services/intent-history.ts":
     "38cdd5e0c4a9c59e17f492731fba53161604f012",
   "src/modules/context/services/message-summary.ts":

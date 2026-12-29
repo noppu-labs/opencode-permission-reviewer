@@ -92,7 +92,8 @@ export interface IntentBlock {
 export interface AskDecision {
   /** Epoch ms when the reply (or dismissal) was observed. */
   at: number;
-  /** What the agent asked, already redacted and truncated. */
+  /** One question the agent asked, already redacted and bounded, with its
+   *  middle elided when long. */
   question: string;
   /** The option labels the user selected, or a dismissal marker. */
   answer: string;

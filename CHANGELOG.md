@@ -60,6 +60,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The settings menu can now replace a stored value that is not one of a setting's named choices,
   such as `"Strict"`; on/off settings are not covered. Before, choosing the value it falls back to
   said that nothing was changed. The menu asks first if the choice is looser than what is running.
+- On OpenCode 2, the reviewer now sees the full question the user answered, not only its short
+  header.
+- On both hosts, long questions and answers keep their beginning and end with a mark for what was
+  left out, and each question stands on its own line with its answer.
+- An answer no longer moves to the next question when a dialog has a question without text.
 
 ## [3.13.0] - 2026-12-26
 

@@ -2,12 +2,17 @@
 
 import { isRecord } from "../../../utils/is-record.ts";
 import { redactSecrets } from "../../../utils/redact.ts";
+import { elideRedacted } from "./prompt-budget.ts";
 
 /** Word the host uses for sub-questions the user left unanswered. */
 export const UNANSWERED = "Unanswered";
 
-const QUESTION_MAX_CHARS = 160;
-const ANSWER_MAX_CHARS = 120;
+/** Placeholder for a malformed or blank question entry, keeping positions. */
+export const NO_QUESTION_TEXT = "(no question text)";
+
+const QUESTION_MAX_CHARS = 600;
+const ANSWER_MAX_CHARS = 300;
+const WHITESPACE_OR_CONTROL = /[\s\p{Cc}\p{Cs}]+/gu;
 
 interface QuestionShape {
   id: string;
@@ -21,13 +26,11 @@ interface ReplyShape {
 
 function sanitizeText(value: unknown, max: number): string | undefined {
   if (typeof value !== "string") return undefined;
-  const text = value.trim();
-  if (!text) return undefined;
-  // Collapse internal whitespace so a crafted question or answer can never
-  // inject line breaks into the one-line-per-decision evidence rendering.
-  const flat = text.replace(/\s+/g, " ");
-  const redacted = redactSecrets(flat);
-  return redacted.length <= max ? redacted : redacted.slice(0, max);
+  // Collapse internal whitespace and control characters so a crafted question
+  // or answer can never inject line breaks into the one-line-per-decision evidence rendering.
+  const flat = value.replace(WHITESPACE_OR_CONTROL, " ").trim();
+  if (!flat) return undefined;
+  return elideRedacted(redactSecrets(flat), max);
 }
 
 /** Normalize a `question.(v2.)asked` payload into question texts. */
@@ -39,13 +42,11 @@ export function parseAsked(properties: unknown): QuestionShape | undefined {
   )
     return;
   if (!Array.isArray(properties.questions)) return;
-  const questions: string[] = [];
-  for (const raw of properties.questions) {
-    if (!isRecord(raw)) continue;
-    const text = sanitizeText(raw.question, QUESTION_MAX_CHARS);
-    if (text !== undefined) questions.push(text);
-  }
-  if (questions.length === 0) return;
+  const texts = properties.questions.map((raw) =>
+    isRecord(raw) ? sanitizeText(raw.question, QUESTION_MAX_CHARS) : undefined,
+  );
+  if (texts.every((text) => text === undefined)) return;
+  const questions = texts.map((text) => text ?? NO_QUESTION_TEXT);
   return { id: properties.id, sessionID: properties.sessionID, questions };
 }
 
@@ -60,7 +61,10 @@ export function parseReply(
   if (!Array.isArray(properties.answers)) return;
   const perQuestion: string[] = [];
   for (const raw of properties.answers) {
-    if (!Array.isArray(raw)) continue;
+    if (!Array.isArray(raw)) {
+      perQuestion.push(UNANSWERED);
+      continue;
+    }
     const labels = raw.filter(
       (label): label is string => typeof label === "string",
     );

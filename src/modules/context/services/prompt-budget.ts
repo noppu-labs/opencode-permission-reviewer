@@ -24,6 +24,23 @@ export function elideMiddle(value: string, max: number): string {
   return `${value.slice(0, head)}<elided characters="${omitted}" />${value.slice(-tail)}`;
 }
 
+const REDACTION_MARK = /\[REDACTED:[a-z]{1,16}\]/g;
+
+/** `elideMiddle` for text that is already redacted: a cut inside a redaction
+ *  mark moves outwards, so no part of a mark is left over. `max` must leave
+ *  room for the mark (from about 200 characters on), as with `elideMiddle`. */
+export function elideRedacted(value: string, max: number): string {
+  if (value.length <= max) return value;
+  let head = Math.floor(max * 0.5);
+  let tail = value.length - Math.floor(max * 0.3);
+  for (const { 0: mark, index } of value.matchAll(REDACTION_MARK)) {
+    const end = index + mark.length;
+    if (index < head && head < end) head = index;
+    if (index < tail && tail < end) tail = end;
+  }
+  return `${value.slice(0, head)}<elided characters="${tail - head}" />${value.slice(tail)}`;
+}
+
 /** Tail-preserving truncation for recency-sensitive content: when a budget cut
  *  is unavoidable, the END (most recent content) survives, unlike `truncate`
  *  which keeps the head. */

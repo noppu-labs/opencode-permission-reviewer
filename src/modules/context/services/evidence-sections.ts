@@ -15,6 +15,8 @@ import {
   renderIntentBlocks,
   renderLineage,
 } from "./actor-sections.ts";
+import { DISMISSED_ANSWER } from "./ask-decisions.ts";
+import { UNANSWERED } from "./ask-events.ts";
 import { renderCapability } from "./capability-section.ts";
 import { stableJson } from "./prompt-budget.ts";
 
@@ -43,24 +45,37 @@ export function renderActionPurpose(
   )}`;
 }
 
-/** Compact rendering of ask decisions, one line each (full UTC timestamp,
- *  question, answer). The date keeps answers apart in sessions that span
- *  several days. `undefined` when there is nothing to show so the whole
- *  section is omitted rather than padded with a placeholder. */
+/** Rendering budget for USER_ASK_DECISIONS. */
+export const ASK_DECISIONS_CHARS = 3_000;
+
+/** Compact rendering of ask decisions, one line per question (full UTC
+ *  timestamp, quoted question, answer). The date keeps answers apart in
+ *  sessions that span several days. `undefined` when there is nothing to show
+ *  so the whole section is omitted rather than padded with a placeholder. */
 export function renderAskDecisions(
   decisions: AskDecision[] | undefined,
 ): string | undefined {
   if (decisions === undefined || decisions.length === 0) return;
-  const lines = [];
-  for (const decision of decisions) {
+  const lines = decisions.map((decision) => {
     const time = new Date(decision.at).toISOString().replace(/\.\d{3}Z$/, "Z");
-    lines.push(`[${time}] Q: ${decision.question} A: ${decision.answer}`);
+    const answer =
+      decision.answer === UNANSWERED || decision.answer === DISMISSED_ANSWER
+        ? decision.answer
+        : JSON.stringify(decision.answer);
+    return `[${time}] Q: ${JSON.stringify(decision.question)} A: ${answer}`;
+  });
+  // A captured line is at most about 1,850 characters: quoting can double a
+  // 600-character question and a 300-character answer.
+  let omitted = 0;
+  let text = lines.join("\n");
+  while (text.length > ASK_DECISIONS_CHARS && omitted < lines.length - 1) {
+    omitted++;
+    text = [
+      `<omitted older answers="${omitted}" />`,
+      ...lines.slice(omitted),
+    ].join("\n");
   }
-  // Keep the most recent lines when the block would exceed the budget.
-  const maxChars = 1_500;
-  while (lines.length > 1 && lines.join("\n").length > maxChars) lines.shift();
-  const joined = lines.join("\n");
-  return joined.length <= maxChars ? joined : joined.slice(0, maxChars);
+  return text;
 }
 
 // --- policy summary section -------------------------------------------------

@@ -876,6 +876,9 @@ condition, which matches them in either class, and not the action class `workspa
   A private-key header redacts only itself unless key text follows within 256 characters. Key-like
   text after a header, down to 16-character runs that mix upper case, lower case and digits, is
   redacted inline, and a complete key block is redacted in place.
+- Answers from question dialogs are shown one question per line, with its answer. Credential
+  formats are redacted. A question keeps up to 600 characters, an answer 300 and the section
+  3,000: longer texts lose their middle and older answers are left out, each with a mark.
 - SSH commands and executable stdin receive bounded, untrusted action enrichment. Enrichment never
   makes an approval decision on its own. [Evidence enrichment](HOW-IT-WORKS.md#evidence-enrichment)
   describes what is collected.

@@ -9,6 +9,7 @@ interface KeptOption {
 export interface KeptField {
   key: string;
   title?: string | undefined;
+  description?: unknown;
   options?: KeptOption[] | undefined;
 }
 
@@ -52,6 +53,21 @@ function isField(value: unknown): value is KeptField {
       (options) => Array.isArray(options) && options.every(isOption),
     )
   );
+}
+
+/** Question text for a form field: a non-blank description is the real
+ *  question, with the form and field titles as labels around it. */
+export function formQuestionText(form: KeptForm, field: KeptField): string {
+  const description = field.description;
+  if (typeof description !== "string" || description.trim() === "")
+    return `${form.title}: ${field.title ?? field.key}`;
+  const parts: string[] = [];
+  if (form.title !== "Questions") parts.push(form.title);
+  const title = field.title?.trim();
+  if (title && !description.toLowerCase().includes(title.toLowerCase()))
+    parts.push(title);
+  parts.push(description);
+  return parts.join(": ");
 }
 
 /** The form cut to its first `MAX_KEPT_FIELDS` fields, the only ones checked.

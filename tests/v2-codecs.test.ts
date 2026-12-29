@@ -78,10 +78,10 @@ test("native form replies map each field's answer through its option labels", ()
   ]);
   form.replied("form_labels", { one: ["read", "write"], three: "y", four: 7 });
   expect(form.answers()).toEqual([
-    {
-      question: "Scope: First | Scope: two | Scope: three | Scope: four",
-      answer: "Read only, write | Unanswered | y | 7",
-    },
+    { question: "Scope: First", answer: "Read only, write" },
+    { question: "Scope: two", answer: "Unanswered" },
+    { question: "Scope: three", answer: "y" },
+    { question: "Scope: four", answer: "7" },
   ]);
 });
 
@@ -116,8 +116,7 @@ test("native forms keep their first 32 fields", () => {
   const fields = Array.from({ length: 40 }, (_, index) => field(`f${index}`));
   form.created("form_wide", fields);
   form.replied("form_wide", {});
-  const [decision] = form.answers();
-  expect(decision?.question.split(" | ")).toEqual(
+  expect(form.answers().map(({ question }) => question)).toEqual(
     fields.slice(0, 32).map(({ key }) => `Scope: ${key}`),
   );
 });
@@ -281,10 +280,9 @@ describe("host hardening batch 16", () => {
     ]);
     form.replied("form_own", { ok: "yes" });
     expect(form.answers()).toEqual([
-      {
-        question: "Scope: constructor | Scope: toString | Scope: ok",
-        answer: "Unanswered | Unanswered | yes",
-      },
+      { question: "Scope: constructor", answer: "Unanswered" },
+      { question: "Scope: toString", answer: "Unanswered" },
+      { question: "Scope: ok", answer: "yes" },
     ]);
   });
 });

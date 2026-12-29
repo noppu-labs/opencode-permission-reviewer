@@ -10,7 +10,11 @@ import {
   AskDecisionRegistry,
   DISMISSED_ANSWER,
 } from "../src/modules/context/services/ask-decisions.ts";
-import { renderAskDecisions } from "../src/modules/context/services/evidence-sections.ts";
+import { NO_QUESTION_TEXT } from "../src/modules/context/services/ask-events.ts";
+import {
+  ASK_DECISIONS_CHARS,
+  renderAskDecisions,
+} from "../src/modules/context/services/evidence-sections.ts";
 import { buildEvidence } from "../src/modules/context/services/prompt/context.ts";
 import { SK_CREDENTIAL_LONG } from "./fixtures/synthetic-secrets.ts";
 import { runtime as buildRuntime, defined, request } from "./helpers.ts";
@@ -110,12 +114,14 @@ describe("AskDecisionRegistry", () => {
     const registry = new AskDecisionRegistry();
     registry.observe(asked("que_1", "ses_main", ["Branch?", "Force push?"]));
     registry.observe(replied("que_1", [["main"], []]));
-    const first = defined(
-      registry.recentFor(["ses_main"])[0],
-      "first decision",
-    );
-    expect(first.question).toBe("Branch? | Force push?");
-    expect(first.answer).toBe("main | Unanswered");
+    expect(
+      registry
+        .recentFor(["ses_main"])
+        .map(({ question, answer }) => ({ question, answer })),
+    ).toEqual([
+      { question: "Branch?", answer: "main" },
+      { question: "Force push?", answer: "Unanswered" },
+    ]);
   });
 
   test("malformed events never throw and leave no state", () => {
@@ -167,16 +173,16 @@ describe("AskDecisionRegistry", () => {
     expect(first.answer).not.toContain(SK_CREDENTIAL_LONG);
   });
 
-  test("question and answer text is truncated at capture time", () => {
+  test("question and answer text is bounded at capture time", () => {
     const registry = new AskDecisionRegistry();
-    registry.observe(asked("que_1", "ses_main", ["x".repeat(500)]));
-    registry.observe(replied("que_1", [["y".repeat(500)]]));
+    registry.observe(asked("que_1", "ses_main", ["x".repeat(900)]));
+    registry.observe(replied("que_1", [["y".repeat(900)]]));
     const first = defined(
       registry.recentFor(["ses_main"])[0],
       "first decision",
     );
-    expect(first.question.length).toBeLessThanOrEqual(160);
-    expect(first.answer.length).toBeLessThanOrEqual(120);
+    expect(first.question.length).toBeLessThanOrEqual(600);
+    expect(first.answer.length).toBeLessThanOrEqual(300);
   });
 
   test("embedded newlines cannot forge extra decision lines", () => {
@@ -228,14 +234,23 @@ describe("AskDecisionRegistry", () => {
     registry.observe(asked("que_short", "ses_main", ["A?", "B?", "C?"]));
     registry.observe(replied("que_short", [["yes"]]));
     expect(
-      defined(registry.recentFor(["ses_main"])[0], "first decision").answer,
-    ).toBe("yes | Unanswered | Unanswered");
+      registry
+        .recentFor(["ses_main"])
+        .map(({ question, answer }) => ({ question, answer })),
+    ).toEqual([
+      { question: "A?", answer: "yes" },
+      { question: "B?", answer: "Unanswered" },
+      { question: "C?", answer: "Unanswered" },
+    ]);
 
     registry.observe(asked("que_long", "ses_main", ["Only?"]));
     registry.observe(replied("que_long", [["yes"], ["orphan"], ["orphan"]]));
-    expect(
-      defined(registry.recentFor(["ses_main"]).at(-1), "last decision").answer,
-    ).toBe("yes");
+    const last = defined(
+      registry.recentFor(["ses_main"]).at(-1),
+      "last decision",
+    );
+    expect(last.question).toBe("Only?");
+    expect(last.answer).toBe("yes");
   });
 
   test("rejections work in the v2 spelling", () => {
@@ -319,7 +334,7 @@ describe("AskDecisionRegistry", () => {
 });
 
 describe("renderAskDecisions", () => {
-  test("renders one compact line per decision", () => {
+  test("renders one compact line per question", () => {
     const decisions: AskDecision[] = [
       {
         at: Date.UTC(2026, 8, 1, 12, 1, 3),
@@ -330,8 +345,8 @@ describe("renderAskDecisions", () => {
     ];
     const text = defined(renderAskDecisions(decisions), "rendered decisions");
     expect(text.split("\n")).toHaveLength(2);
-    expect(text).toContain("[2026-09-01T12:01:03Z] Q: Run tests? A: Yes");
-    expect(text).toContain("[2026-09-01T12:02:41Z] Q: Push? A: No");
+    expect(text).toContain('[2026-09-01T12:01:03Z] Q: "Run tests?" A: "Yes"');
+    expect(text).toContain('[2026-09-01T12:02:41Z] Q: "Push?" A: "No"');
   });
 
   test("keeps answers given on different days apart", () => {
@@ -351,8 +366,8 @@ describe("renderAskDecisions", () => {
       "rendered decisions",
     );
     expect(text.split("\n")).toEqual([
-      "[2026-09-01T09:00:00Z] Q: Deploy? A: No",
-      "[2026-09-02T09:00:00Z] Q: Deploy? A: Yes",
+      '[2026-09-01T09:00:00Z] Q: "Deploy?" A: "No"',
+      '[2026-09-02T09:00:00Z] Q: "Deploy?" A: "Yes"',
     ]);
   });
 
@@ -368,7 +383,8 @@ describe("renderAskDecisions", () => {
       answer: "Yes",
     }));
     const text = defined(renderAskDecisions(decisions), "rendered decisions");
-    expect(text.length).toBeLessThanOrEqual(1_500);
+    expect(text.length).toBeLessThanOrEqual(ASK_DECISIONS_CHARS);
+    expect(text.split("\n")[0]).toMatch(/^<omitted older answers="\d+" \/>$/);
     expect(text).not.toContain("q0 ");
     expect(text).toContain("q39");
   });
@@ -510,7 +526,7 @@ describe("host hardening batch 13", () => {
     expect(registry.recentFor(["ses_main"])).toEqual([]);
   });
 
-  test("ignores an array question entry and keeps the others", () => {
+  test("turns an array question entry into the placeholder and keeps the others", () => {
     const registry = new AskDecisionRegistry();
     registry.observe({
       type: "question.asked",
@@ -523,7 +539,7 @@ describe("host hardening batch 13", () => {
     registry.observe(replied("que_1", [["Yes"]]));
     expect(
       registry.recentFor(["ses_main"]).map(({ question }) => question),
-    ).toEqual(["Kept?"]);
+    ).toEqual([NO_QUESTION_TEXT, "Kept?"]);
   });
 
   test.each(["replied", "rejected"])(
