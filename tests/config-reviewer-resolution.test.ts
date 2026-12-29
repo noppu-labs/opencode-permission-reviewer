@@ -42,6 +42,7 @@ describe("resolveConfig structured fields", () => {
       "systemOneScopeAlignmentThreshold",
       "systemOneIncompleteEvidenceConfidenceThreshold",
       "systemOneEscalation",
+      "reasoningReviewerAllowStrictness",
       "systemOneDenialReview",
       "retainReviewSessions",
       "audit",

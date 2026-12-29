@@ -1,4 +1,12 @@
-import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import type {
+  ReasoningReviewerAllowStrictness,
+  ReviewerConfig,
+} from "../../../kernel/reviewer-config.ts";
+import {
+  atLeastAsStrict,
+  isAllowStrictness,
+  resolveReasoningReviewerAllowStrictness,
+} from "./config-fields.ts";
 import { CONFIDENCE_FLOORS } from "./config-knobs.ts";
 
 /** The config keys that take effect at the next review when the config file
@@ -17,6 +25,7 @@ export const LIVE_KEYS = [
   "systemOneScopeAlignmentThreshold",
   "systemOneIncompleteEvidenceConfidenceThreshold",
   "systemOneEscalation",
+  "reasoningReviewerAllowStrictness",
   "systemOneDenialReview",
   "timeoutMs",
   "escalationMode",
@@ -64,6 +73,7 @@ export const SYSTEM_ONE_BACKEND_KEYS = [
   "systemOneScopeAlignmentThreshold",
   "systemOneIncompleteEvidenceConfidenceThreshold",
   "systemOneEscalation",
+  "reasoningReviewerAllowStrictness",
   "systemOneDenialReview",
   "timeoutMs",
   "escalationMode",
@@ -100,6 +110,9 @@ const VALID_LIVE_VALUE: {
     v === "manual" || v === "deny",
   systemOneEscalation: (v: unknown): v is "standard" | "reasoning-first" =>
     v === "standard" || v === "reasoning-first",
+  reasoningReviewerAllowStrictness: (
+    v: unknown,
+  ): v is ReasoningReviewerAllowStrictness => isAllowStrictness(v),
   systemOneDenialReview: (v: unknown): v is boolean => typeof v === "boolean",
 };
 
@@ -129,6 +142,12 @@ export function keptLiveValue(
   if (key === "escalationMode" && project === "deny") return "deny";
   if (key === "systemOneEscalation" && project === "standard")
     return "standard";
+  if (key === "reasoningReviewerAllowStrictness") {
+    const baseline = resolveReasoningReviewerAllowStrictness(last);
+    return isAllowStrictness(project) && atLeastAsStrict(project, baseline)
+      ? project
+      : last;
+  }
   if (key === "systemOneDenialReview" && project === false) return false;
   return last;
 }

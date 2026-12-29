@@ -71,6 +71,16 @@ export const SECTIONS = [
           off: "its denials are final",
         },
       },
+      {
+        key: "reasoningReviewerAllowStrictness",
+        label: "Reasoning reviewer allow strictness",
+        hint: "when its allow counts",
+        choices: {
+          strict: "only with complete evidence",
+          balanced: "System One agrees, you clearly asked",
+          permissive: "whenever System One agrees",
+        },
+      },
     ],
   },
   {

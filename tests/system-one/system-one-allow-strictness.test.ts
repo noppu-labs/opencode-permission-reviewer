@@ -14,9 +14,13 @@ import type { ReasoningReviewerAllowStrictness } from "../../src/kernel/reviewer
 import { reasoningResult } from "../../src/modules/reviewer/services/system-one-results.ts";
 import { systemOneScores } from "../helpers.ts";
 import {
+  JEV_ANSWERS,
   JEV_MODEL,
   REASONING_MODEL,
   reasoningAllow,
+  reviewOnce,
+  routedBackend,
+  routingConfig,
 } from "./system-one-fixtures.ts";
 
 const STRICTNESS: ReasoningReviewerAllowStrictness[] = [
@@ -303,6 +307,27 @@ describe("a reasoning allow on partial evidence", () => {
       expect(result.reason).toBe(escalate.reason);
       expect(result.reviewerOutcome).toBe("escalate");
       expect(result.resolution).toBe("reasoning-escalated");
+    },
+  );
+
+  test.each([
+    ["strict", "high", "escalate"],
+    ["balanced", "high", "allow"],
+    ["permissive", "low", "allow"],
+  ] as const)(
+    "through the backend, allow strictness %s with %s authorization: %s",
+    async (strictness, authorization, expected) => {
+      const { backend, calls } = routedBackend(
+        routingConfig("standard", false, {
+          reasoningReviewerAllowStrictness: strictness,
+        }),
+        JEV_ANSWERS.uncertainAllow,
+        async () =>
+          reasoningAllow("partial", "The action appears safe.", authorization),
+      );
+      const result = await reviewOnce(backend);
+      expect(calls()).toBe(1);
+      expect(result.kind).toBe(expected);
     },
   );
 });

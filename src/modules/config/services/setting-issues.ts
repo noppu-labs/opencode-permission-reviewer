@@ -31,6 +31,7 @@ const REPORTED_IF_TRUSTED: ReadonlySet<unknown> = new Set([
   "escalationMode",
   "escalationReviewer",
   "systemOneEscalation",
+  "reasoningReviewerAllowStrictness",
   "systemOneDenialReview",
 ]);
 

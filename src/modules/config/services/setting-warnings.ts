@@ -35,6 +35,7 @@ const EXPECTED_TYPES: Readonly<Record<string, string>> = {
 const UNTRUSTED_VALUES: ReadonlyMap<unknown, string> = new Map([
   ["repositoryTrust", '"untrusted"'],
   ["systemOneEscalation", '"standard"'],
+  ["reasoningReviewerAllowStrictness", '"strict"'],
   ["systemOneDenialReview", "false"],
 ]);
 

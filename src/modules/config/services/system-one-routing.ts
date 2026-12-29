@@ -116,11 +116,22 @@ function invalidValueWarnings(
   source: Record<string, unknown>,
 ): string[] {
   const warnings: string[] = [];
-  const { systemOneEscalation: escalation, systemOneDenialReview: denial } =
-    source;
+  const {
+    systemOneEscalation: escalation,
+    reasoningReviewerAllowStrictness: strictness,
+    systemOneDenialReview: denial,
+  } = source;
   if (escalation !== undefined && escalation !== config.systemOneEscalation) {
     warnings.push(
       'systemOneEscalation is not "standard" or "reasoning-first"; using "standard"',
+    );
+  }
+  if (
+    strictness !== undefined &&
+    strictness !== config.reasoningReviewerAllowStrictness
+  ) {
+    warnings.push(
+      'reasoningReviewerAllowStrictness is not "strict", "balanced" or "permissive"; using "strict"',
     );
   }
   if (denial !== undefined && denial !== config.systemOneDenialReview) {

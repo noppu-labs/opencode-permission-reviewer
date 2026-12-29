@@ -1,10 +1,44 @@
 import type {
   ActorProfile,
   EscalationMode,
+  ReasoningReviewerAllowStrictness,
   RepositoryTrust,
   ReviewerConfig,
 } from "../../../kernel/reviewer-config.ts";
 import { ACTOR_PROFILES } from "../../policy/config-rule-condition.ts";
+
+/** The reasoning reviewer's allow strictness, from strictest to loosest. */
+// biome-ignore lint/nursery/useExplicitType: `as const satisfies` keeps the literal values the schema enum and panel use
+export const ALLOW_STRICTNESS_ORDER = [
+  "strict",
+  "balanced",
+  "permissive",
+] as const satisfies readonly ReasoningReviewerAllowStrictness[];
+
+export function isAllowStrictness(
+  value: unknown,
+): value is ReasoningReviewerAllowStrictness {
+  return (ALLOW_STRICTNESS_ORDER as readonly unknown[]).includes(value);
+}
+
+/** Absent resolves to balanced; anything else not listed fails closed to strict. */
+export function resolveReasoningReviewerAllowStrictness(
+  value: unknown,
+): ReasoningReviewerAllowStrictness {
+  if (value === undefined) return "balanced";
+  return isAllowStrictness(value) ? value : "strict";
+}
+
+/** Whether `value` is at least as strict as `baseline`. */
+export function atLeastAsStrict(
+  value: ReasoningReviewerAllowStrictness,
+  baseline: ReasoningReviewerAllowStrictness,
+): boolean {
+  return (
+    ALLOW_STRICTNESS_ORDER.indexOf(value) <=
+    ALLOW_STRICTNESS_ORDER.indexOf(baseline)
+  );
+}
 
 /** Parse a trusted name→profile mapping. Invalid entries are dropped. */
 export function resolveActorProfiles(
@@ -29,17 +63,26 @@ export function resolveEscalationMode(value: unknown): EscalationMode {
   return value === "deny" ? "deny" : "manual";
 }
 
-/** An invalid value falls back to the default, which adds no hand-off to the
- *  escalation reviewer, so system-one-routing.ts reports it as a config
+/** Invalid values fall back without adding a hand-off to the escalation
+ *  reviewer (standard for the escalation mode, strict for the allow strictness,
+ *  false for denial review), so system-one-routing.ts reports them as a config
  *  warning, never degradation. */
 export function systemOneRoutingFields(
   source: Record<string, unknown>,
-): Pick<ReviewerConfig, "systemOneEscalation" | "systemOneDenialReview"> {
+): Pick<
+  ReviewerConfig,
+  | "systemOneEscalation"
+  | "reasoningReviewerAllowStrictness"
+  | "systemOneDenialReview"
+> {
   return {
     systemOneEscalation:
       source.systemOneEscalation === "reasoning-first"
         ? "reasoning-first"
         : "standard",
+    reasoningReviewerAllowStrictness: resolveReasoningReviewerAllowStrictness(
+      source.reasoningReviewerAllowStrictness,
+    ),
     systemOneDenialReview: source.systemOneDenialReview === true,
   };
 }

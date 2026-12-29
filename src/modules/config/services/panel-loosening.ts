@@ -16,6 +16,8 @@ const LOOSENING_COPY: Readonly<Partial<Record<PanelKey, string>>> = {
     "Escalations will wait for you instead of being denied, so an unattended session can stall on a prompt.",
   systemOneEscalation:
     "System One escalations will go to the escalation reviewer first, which can allow them instead of asking you.",
+  reasoningReviewerAllowStrictness:
+    "The reasoning reviewer's allow can then stand although it rated its evidence partial, instead of coming to you.",
   systemOneDenialReview:
     "Uncertain System One denials will be sent to the escalation reviewer, which can allow them.",
   protectedConfigEscalation:

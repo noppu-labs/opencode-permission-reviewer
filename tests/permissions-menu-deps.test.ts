@@ -63,7 +63,7 @@ test("a write based on settings the file no longer holds is refused", async () =
   expect(written.ok).toBe(false);
 });
 
-test("the thirteen settings the server reloads at the next review are live, the rest restart", () => {
+test("the fourteen settings the server reloads at the next review are live, the rest restart", () => {
   const host = deps();
   const live = Object.keys(PANEL_KEYS).filter(
     (key) => host.reloadOf(key as PanelKey) === "live",
@@ -73,6 +73,7 @@ test("the thirteen settings the server reloads at the next review are live, the 
       "enforcementMode",
       "escalationMode",
       "systemOneEscalation",
+      "reasoningReviewerAllowStrictness",
       "systemOneDenialReview",
       "confidenceThreshold",
       "systemOneConfidenceThreshold",

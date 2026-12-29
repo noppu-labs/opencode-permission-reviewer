@@ -476,6 +476,7 @@ describe("the reviewer section", () => {
       "Escalation reviewer model  not set",
       "System One escalation  standard",
       "System One denial review  off",
+      "Reasoning reviewer allow strictness  balanced",
     ]);
   });
 

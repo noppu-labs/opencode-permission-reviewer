@@ -24,7 +24,7 @@ import {
 
 useLiveSettingsFiles();
 
-test("LIVE_KEYS lists the fourteen keys that apply at the next review", () => {
+test("LIVE_KEYS lists the fifteen keys that apply at the next review", () => {
   expect([...LIVE_KEYS]).toEqual([
     "enforcementMode",
     "reviewBudgetMs",
@@ -37,6 +37,7 @@ test("LIVE_KEYS lists the fourteen keys that apply at the next review", () => {
     "systemOneScopeAlignmentThreshold",
     "systemOneIncompleteEvidenceConfidenceThreshold",
     "systemOneEscalation",
+    "reasoningReviewerAllowStrictness",
     "systemOneDenialReview",
     "timeoutMs",
     "escalationMode",
@@ -268,6 +269,7 @@ const MISTYPED: readonly [key: string, good: unknown, bad: unknown][] = [
   ["systemOneScopeAlignmentThreshold", 0.8, true],
   ["systemOneIncompleteEvidenceConfidenceThreshold", 0.9, [0.9]],
   ["systemOneEscalation", "reasoning-first", "reasoning first"],
+  ["reasoningReviewerAllowStrictness", "permissive", "Permissive"],
   ["systemOneDenialReview", true, "yes"],
   ["timeoutMs", 90000, 90000.5],
   ["reviewBudgetMs", 300000, 60000.5],
@@ -347,6 +349,41 @@ test("a mistyped global threshold keeps a last good value below the default", ()
   expect(live.current().confidenceThreshold).toBe(0.6);
 });
 
+test("a changed reasoningReviewerAllowStrictness applies at the next review", () => {
+  write(files.globalPath, '{ "reasoningReviewerAllowStrictness": "balanced" }');
+  const live = source();
+  expect(live.current().reasoningReviewerAllowStrictness).toBe("balanced");
+  write(files.globalPath, '{ "reasoningReviewerAllowStrictness": "strict" }');
+  expect(live.current().reasoningReviewerAllowStrictness).toBe("strict");
+});
+
+test.each([
+  ["keeps the last good value", "permissive", undefined, "permissive"],
+  ["takes a stricter project value", "permissive", "strict", "strict"],
+  [
+    "keeps the last good value over a looser project value",
+    "strict",
+    "permissive",
+    "strict",
+  ],
+] as const)(
+  "a mistyped global allow strictness %s",
+  (_name, good, project, expected) => {
+    write(
+      files.globalPath,
+      JSON.stringify({ reasoningReviewerAllowStrictness: good }),
+    );
+    const live = source();
+    if (project !== undefined)
+      write(
+        files.projectPath,
+        JSON.stringify({ reasoningReviewerAllowStrictness: project }),
+      );
+    write(files.globalPath, '{ "reasoningReviewerAllowStrictness": "bogus" }');
+    expect(live.current().reasoningReviewerAllowStrictness).toBe(expected);
+  },
+);
+
 test("a mistyped global routing value yields to a project value that keeps the hand-off off", () => {
   write(
     files.globalPath,
@@ -381,6 +418,7 @@ test("every LIVE_KEYS entry reaches the review copy", () => {
     systemOneScopeAlignmentThreshold: 0.51,
     systemOneIncompleteEvidenceConfidenceThreshold: 0.92,
     systemOneEscalation: "reasoning-first",
+    reasoningReviewerAllowStrictness: "strict",
     systemOneDenialReview: true,
     timeoutMs: 77000,
     escalationMode: "deny",
