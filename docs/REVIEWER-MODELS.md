@@ -357,8 +357,9 @@ evidence:
 | `permissive`         | whenever System One also said `allow`, but was unsure                                                         |
 
 In every mode, a `partial` approval does not count after System One asked, denied or gave no valid
-answer, nor when System One rated the request critical risk. Those requests come to you. A project
-config can only choose a stricter value than yours.
+answer, nor when System One was sure of its allow and one of the plugin's checks stopped it, nor when
+System One rated the request critical risk. Those requests come to you. A project config can only
+choose a stricter value than yours.
 
 `balanced` is the default because it saves questions about harmless requests. The price is that it
 can approve a request with a gap in the evidence that should have come to you.

@@ -58,8 +58,12 @@ The chart compares the System One decision models by score and cost:
 `openrouter/liquid/d1.3` is our pick for most people: it scored 98.10 out of 100 at about $0.10
 per 1,000 reviews, and after the plugin's safety checks it approved none of the requests labeled
 deny or escalate. We don't recommend a model that lets an unsafe request through, whatever its
-score, which is why some high scorers are grey. Adding DeepSeek V4.1 Flash as a second reviewer
+score, which is why some high scorers are grey. Adding DeepSeek V4.1 Flash as the reasoning reviewer
 gives uncertain requests another opinion before they reach you, for about $0.24 per 1,000 reviews.
+The pairings were scored with
+[`reasoningReviewerAllowStrictness`](docs/REVIEWER-MODELS.md#reasoningreviewerallowstrictness) set
+to `strict`. The default, `balanced`, asks you less often, but in two of that pairing's three runs it
+approved a request or two, out of 600, that should have come to you.
 
 These are synthetic tests, not a safety guarantee. See
 [Choosing a decision model](docs/REVIEWER-MODELS.md#choosing-a-decision-model) for the recommendations

@@ -156,7 +156,7 @@ Permission reviewer
   value the loader would not keep is refused with a message and nothing is written. A stored model,
   variant or audit path that is invalid shows as `file: "…" (invalid)`, and choosing the default
   replaces it. A setting with fixed choices shows an invalid stored value the same way, and choosing
-  a valid choice replaces it.
+  a valid choice replaces it. OpenCode shortens a long row, so `(invalid)` at its end may be cut off.
 - **Settings › Reviewer** edits the reviewer model and variant, the optional escalation reviewer
   model (change it, or remove the whole `escalationReviewer` entry, which also drops its variant
   and timeout; the menu says so first), System One escalation, System One denial review and
@@ -206,7 +206,8 @@ Permission reviewer
 
 Each settings row has a short hint beside its value. The full text, with the accepted range
 where there is one, stands where you change the value. On a terminal narrower than 90 columns
-the end of a hint can be cut.
+the end of a hint can be cut; a long value, such as a long model ID, or a file value that differs
+from the running one, can push the end out on a wider terminal too.
 
 The menu edits `~/.config/opencode/permission-reviewer.jsonc` in place. It changes only
 `emergencyBrake`, keeps the rest of the file as it was, and replaces the file atomically. Comments
