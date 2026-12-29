@@ -1,5 +1,6 @@
 import { isRecord } from "../../../utils/is-record.ts";
-import { isUsersOwn, type LogEntry } from "./user-message-entries.ts";
+import { isUsersOwn } from "./context-messages.ts";
+import type { LogEntry } from "./user-message-entries.ts";
 
 export type LogAction =
   /** Bring the list in line with the context. */

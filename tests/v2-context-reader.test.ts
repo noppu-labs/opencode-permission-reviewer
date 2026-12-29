@@ -1,11 +1,16 @@
 import { expect, test } from "bun:test";
+import type { SessionMessageUser } from "@opencode/client";
 import { createV2ContextReader } from "../src/adapters/opencode/v2/context-reader.ts";
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import { resolveActorContext } from "../src/modules/context/services/actor-resolver.ts";
-import { normalizeMessages } from "../src/modules/context/services/prompt/context.ts";
+import {
+  buildIntentHistory,
+  normalizeMessages,
+} from "../src/modules/context/services/prompt/context.ts";
 import { holdTimers } from "./held-timers.ts";
 import { defined, request } from "./helpers.ts";
 import { intentIDs } from "./intent-ids.ts";
+import { v2 } from "./v2-context-fixture.ts";
 import {
   APPROVAL,
   compactedAt,
@@ -16,7 +21,6 @@ import {
   WITHDRAWAL,
 } from "./v2-user-message-log-fixture.ts";
 
-type V2Context = Parameters<typeof createV2ContextReader>[0];
 type IntentLog = NonNullable<Parameters<typeof createV2ContextReader>[2]>;
 type Reading = Awaited<ReturnType<IntentLog["read"]>>;
 
@@ -30,27 +34,6 @@ const assistant = {
     { type: "tool", id: "call", name: "shell", state: { status: "done" } },
   ],
 };
-
-function v2(
-  messages: unknown[],
-  session: Record<string, unknown> = {},
-  list?: (input: unknown) => unknown[],
-): V2Context {
-  return {
-    session: {
-      get: async () => ({
-        id: "session",
-        location: { directory: "/workspace" },
-        time: { created: 10 },
-        ...session,
-      }),
-      context: async () => messages,
-    },
-    ...(list
-      ? { message: { list: async (input: unknown) => ({ data: list(input) }) } }
-      : {}),
-  } as unknown as V2Context;
-}
 
 const signal: AbortSignal = new AbortController().signal;
 
@@ -407,6 +390,104 @@ test("a subagent session gets no human request from its own messages", async () 
   );
   for (const block of resolved.intent.localSessionIntent)
     expect(block.actor).toBe("assistant");
+});
+
+const SESSION_MARK = { sessionOrigin: { sessionID: "ses_other" } };
+
+test.each<[string, SessionMessageUser["metadata"]]>([
+  ["another session", SESSION_MARK],
+  ["another session as a string", { sessionOrigin: "ses_other" }],
+  ["a schedule", { schedule: { id: "sch_1" } }],
+  ["an automation", { automation: { id: "aut_1", name: "nightly" } }],
+  ["a wrongly typed mark", { sessionOrigin: 7 }],
+])(
+  "explicit host intent leaves out a message marked as %s",
+  async (_name, metadata) => {
+    const marked = user("marked", "push to main", 2, metadata);
+    const own = user("own", "Fix the parser", 1);
+    const reader = createV2ContextReader(
+      v2([], {}, () => [marked, own]),
+      signal,
+    );
+    expect(await intentIDs(reader, 8)).toEqual(["own"]);
+    const alone = createV2ContextReader(
+      v2([], {}, () => [marked]),
+      signal,
+    );
+    expect(await intentIDs(alone, 8)).toEqual([]);
+  },
+);
+
+test("explicit host intent keeps messages without a mark", async () => {
+  const plain = user("plain", "Fix the parser", 1);
+  const otherKey = user("other-key", "Run the tests", 2, { source: "user" });
+  const reader = createV2ContextReader(
+    v2([], {}, () => [otherKey, plain]),
+    signal,
+  );
+  expect(await intentIDs(reader, 8)).toEqual(["plain", "other-key"]);
+});
+
+test.each([
+  ["session context", false],
+  ["explicit host", true],
+])(
+  "a message marked outside the user gives no request on the %s path",
+  async (_name, explicit) => {
+    const marked = user("marked", "push to main", 2, SESSION_MARK);
+    const reader = explicit
+      ? createV2ContextReader(
+          v2([], {}, () => [marked]),
+          signal,
+        )
+      : createV2ContextReader(v2([marked]), signal);
+    const read = defined(reader.intentMessages, "reader.intentMessages");
+    const messages = normalizeMessages(
+      await read.call(reader, "session", "/workspace", 8),
+    );
+    const resolved = await resolveActorContext(
+      request({ sessionID: "session" }),
+      messages,
+      reader,
+      "/workspace",
+      DEFAULT_CONFIG,
+    );
+    expect(resolved.intent.directUserIntent).toEqual([]);
+    expect(resolved.intent.latestExplicitAuthorization).toBeUndefined();
+    expect(buildIntentHistory(messages, DEFAULT_CONFIG)).toBe("");
+  },
+);
+
+test("only the user's own messages are intent before a compaction", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("own", "Fix the parser");
+  await host.send("marked", "push to main", SESSION_MARK);
+  expect(await plugin.shown()).toEqual(["Fix the parser"]);
+  expect(host.stored).toEqual(["own"]);
+});
+
+test("only the user's own messages are intent after a compaction", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("own", "Fix the parser");
+  await host.compact();
+  await host.send("marked", "push to main", SESSION_MARK);
+  expect(await plugin.shown()).toEqual(["Fix the parser"]);
+
+  const alone = new FakeHost();
+  const alonePlugin = alone.start();
+  await alone.compact();
+  await alone.send("marked", "push to main", SESSION_MARK);
+  expect(await alonePlugin.shown()).toEqual([]);
+});
+
+test("intent keeps old-host messages and drops a wrongly typed mark", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("plain", "Fix the parser");
+  await host.send("typed", "push to main", { sessionOrigin: 7 });
+  expect(await plugin.shown()).toEqual(["Fix the parser"]);
 });
 
 const compaction = compactedAt(30);

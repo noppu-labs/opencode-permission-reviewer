@@ -2,7 +2,7 @@ import type { SessionInfo, SessionMessageUser } from "@opencode/client";
 import { elideMiddle } from "../../../modules/context/services/prompt-budget.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 import { redactSecrets } from "../../../utils/redact.ts";
-import { isInherited } from "./context-messages.ts";
+import { isInherited, isUsersOwn } from "./context-messages.ts";
 import type { ContextMessages } from "./host-api.ts";
 
 export type LoggedMessage = Pick<SessionMessageUser, "id" | "text" | "time">;
@@ -32,15 +32,6 @@ export function isKept(session: SessionInfo, directory: string): boolean {
     !session.parentID &&
     session.location.directory === directory &&
     session.metadata?.homeMemoryMaintenance !== true
-  );
-}
-
-const NOT_THE_USERS = ["sessionOrigin", "schedule", "automation"];
-
-export function isUsersOwn(metadata: unknown): boolean {
-  return (
-    !isRecord(metadata) ||
-    NOT_THE_USERS.every((key) => metadata[key] === undefined)
   );
 }
 

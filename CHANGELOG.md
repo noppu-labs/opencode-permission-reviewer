@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On OpenCode 2, messages that a schedule, an automation or another session sent do not appear
+  among the user's requests (`intentMessages`), before or after a compaction.
 - On OpenCode 2, the reviewer now sees the task assigned to a subagent session in
   `DELEGATED_TASK`. Before OpenCode 2.3.0, this does not cover the first run of a subagent started
   in the foreground.

@@ -176,6 +176,9 @@ read-only enrichment for SSH commands, local interpreter scripts, and Git state 
 Intent attribution uses a single origin rule:
 
 - Synthetic or host-flagged parts are never human intent.
+- On OpenCode 2, a message that a schedule, an automation or another session sent is never human
+  intent, before or after a compaction. In the transcript it appears as assistant text, not as the
+  user's.
 - In a delegated (subagent) session, no user-role message counts as human authorization. The
   initial briefing and every later follow-up (a `task_id` on V1, a `sessionID` on V2) are
   agent-authored, and they appear only as labeled delegation context.
