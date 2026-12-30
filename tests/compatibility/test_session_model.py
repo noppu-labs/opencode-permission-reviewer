@@ -124,6 +124,16 @@ def settle(host, session_id):
     send(host, f"/api/experimental/session/{session_id}/wait", {})
 
 
+def session_data(host, session_id):
+    data = request(host, f"/api/session/{session_id}")
+    return data.get("data", data)
+
+
+def fork_session(host, session_id):
+    data = request(host, f"/api/session/{session_id}/fork", {})
+    return data.get("data", data)["id"]
+
+
 def wait_audit(host, session_id, count=1) -> list[dict[str, Any]]:
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
@@ -470,4 +480,46 @@ def test_cached_prompt_counts_as_read(launch_host, activate_host, model_server, 
     record = wait_audit(host, session_id)[-1]
     assert record["reviewerModel"] == "fixture/model-a", record
     assert [call.get("model") for call in review_requests(model_server)] == ["model-a"]
+    assert_no_trap_review(model_server)
+
+
+@pytest.mark.parametrize("host_version", V2_VERSIONS)
+def test_fork_follows_its_source_relationship(launch_host, activate_host, model_server, host_version):
+    host = launch_session_host(launch_host, activate_host, host_version, model_server)
+    main_id = create_session(host, "fixture/model-a", title="Main session")
+    model_server["control"]["script"] = [{"text": "Noted."}]
+    send(host, f"/api/session/{main_id}/prompt", {"text": "User note in the main session."})
+    settle(host, main_id)
+    child_id = create_session(host, "fixture/model-b", parent_id=main_id, title="Subagent session")
+    model_server["control"]["script"] = [{"text": "Noted."}]
+    send(host, f"/api/session/{child_id}/prompt", {"text": "Start the subagent."})
+    settle(host, child_id)
+    source = session_data(host, child_id)
+    fork_id = fork_session(host, child_id)
+    forked = session_data(host, fork_id)
+    assert not forked.get("parentID"), forked
+    assert forked.get("model") == source.get("model"), (source, forked)
+    assert (forked.get("model") or {}).get("id") == "model-b", forked
+    model_server["control"]["script"] = [{"text": "Noted."}]
+    send(host, f"/api/session/{fork_id}/prompt", {"text": "User note in the fork."})
+    settle(host, fork_id)
+    outcome = request_permission(host, fork_id, "allow")
+    assert outcome["data"]["effect"] == "allow", outcome
+    record = wait_audit(host, fork_id)[-1]
+    assert record["reviewerModel"] == "fixture/model-a", record
+    assert [call.get("model") for call in review_requests(model_server)] == ["model-a"]
+
+    source_id = create_session(host, "fixture/model-b", title="Ordinary session")
+    model_server["control"]["script"] = [{"text": "Noted."}]
+    send(host, f"/api/session/{source_id}/prompt", {"text": "User note in the ordinary session."})
+    settle(host, source_id)
+    second_fork_id = fork_session(host, source_id)
+    model_server["control"]["script"] = [{"text": "Noted."}]
+    send(host, f"/api/session/{second_fork_id}/prompt", {"text": "User note in the second fork."})
+    settle(host, second_fork_id)
+    outcome = request_permission(host, second_fork_id, "allow")
+    assert outcome["data"]["effect"] == "allow", outcome
+    record = wait_audit(host, second_fork_id)[-1]
+    assert record["reviewerModel"] == "fixture/model-b", record
+    assert [call.get("model") for call in review_requests(model_server)] == ["model-a", "model-b"]
     assert_no_trap_review(model_server)
