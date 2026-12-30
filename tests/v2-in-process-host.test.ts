@@ -136,7 +136,8 @@ test("in-process host passes the options of cancellable calls on", async () => {
   const contextInput = { sessionID: "ses_1" };
   const promptInput = {
     sessionID: "ses_1",
-  } as unknown as Parameters<typeof host.session.prompt>[0];
+    text: "hello",
+  };
   const waitInput = { sessionID: "ses_1" };
   const interruptInput = { sessionID: "ses_1" };
   const removeInput = { sessionID: "ses_1" };
@@ -191,7 +192,7 @@ const hostCall = (name: string): HostCall => ({
           {
             sessionID: "ses_1",
             text: "hello",
-          } as Parameters<V2HostApi["session"]["prompt"]>[0],
+          },
           options,
         );
       case "session.wait":

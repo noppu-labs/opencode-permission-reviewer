@@ -1,4 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
+import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import {
@@ -17,6 +18,8 @@ const interrupt = "session.interrupt";
 const remove = "session.remove";
 const get = "session.get";
 const CLEANUP: string[] = [interrupt, remove, get];
+const CLEANUP_ERROR =
+  "Reviewer cleanup could not be confirmed; isolation guards remain active";
 
 const notFound = (): Promise<never> =>
   Promise.reject({ _tag: "SessionNotFoundError" });
@@ -36,6 +39,19 @@ const reviewSessionID = (run: V2ReviewFixture): string =>
       { id: string },
     ]
   )[1].id;
+
+const expectReviewerFailure = (
+  run: V2ReviewFixture,
+  result: ReviewExecutionResult,
+): void => {
+  expect(result).toMatchObject({
+    kind: "escalate",
+    decisionSource: "failure-safe",
+  });
+  expect(result.reason).toContain(CLEANUP_ERROR);
+  expect(result.reviewSessionID).toBe(reviewSessionID(run));
+  expect(run.backend.owns(reviewSessionID(run))).toBe(true);
+};
 
 test.each([
   {
@@ -106,15 +122,13 @@ test.each([
     config: { retainReviewSessions: true },
     calls: [interrupt, interrupt],
   },
-])("$name fails the review and keeps its guards", async (row) => {
+])("$name returns a reviewer failure and keeps its guards", async (row) => {
   const run = v2ReviewFixture(row.config as Partial<ReviewerConfig>);
   Object.assign(run.stubs, row.stubs);
-  await expect(run.review()).rejects.toThrow(
-    "Reviewer cleanup could not be confirmed; isolation guards remain active",
-  );
+  const result = await run.review();
+  expectReviewerFailure(run, result);
   expect(cleanupCalls(run)).toEqual([...row.calls]);
   const sessionID = reviewSessionID(run);
-  expect(run.backend.owns(sessionID)).toBe(true);
   expect(() => run.host.toolHook({ sessionID, tool: TOOL })).toThrow(
     "Operational tools are disabled in reviewer sessions",
   );
@@ -168,7 +182,7 @@ test.each([
   },
 );
 
-test("a host that answers no cleanup call fails the review and keeps its guards", async () => {
+test("a host that answers no cleanup call returns a reviewer failure and keeps its guards", async () => {
   shortenTimeouts();
   const run = v2ReviewFixture({}, undefined, { inProcess: true });
   Object.assign(run.stubs, {
@@ -176,18 +190,13 @@ test("a host that answers no cleanup call fails the review and keeps its guards"
     [remove]: never,
     [get]: never,
   });
-  await expect(run.review(reviewBudget())).rejects.toThrow(
-    "Reviewer cleanup could not be confirmed; isolation guards remain active",
-  );
-  expect(run.backend.owns(reviewSessionID(run))).toBe(true);
+  expectReviewerFailure(run, await run.review(reviewBudget()));
 });
 
-test("a session check that never answers fails the review", async () => {
+test("a session check that never answers returns a reviewer failure", async () => {
   shortenTimeouts();
   const run = v2ReviewFixture({}, undefined, { inProcess: true });
   run.stubs[get] = never;
-  await expect(run.review(reviewBudget())).rejects.toThrow(
-    "Reviewer cleanup could not be confirmed; isolation guards remain active",
-  );
+  expectReviewerFailure(run, await run.review(reviewBudget()));
   expect(run.calls.filter(([name]) => name === get)).toHaveLength(2);
 });
