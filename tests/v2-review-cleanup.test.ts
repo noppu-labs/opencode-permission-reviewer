@@ -1,5 +1,6 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
+import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import {
   cleanUpV2ReviewFixtures,
   returns,
@@ -133,4 +134,60 @@ test("a failed prompt still cleans up its session", async () => {
   expect(result.reason).toBe("reviewer session call failed (Error): lost");
   expect(result.reviewSessionID).toBe(reviewSessionID(run));
   expect(cleanupCalls(run)).toEqual([interrupt, remove, get]);
+});
+
+const never = (): Promise<never> => new Promise<never>(() => {});
+let timeouts: ReturnType<typeof spyOn> | undefined;
+
+afterEach(() => {
+  timeouts?.mockRestore();
+  timeouts = undefined;
+});
+
+const shortenTimeouts = (): void => {
+  const actual = AbortSignal.timeout;
+  timeouts = spyOn(AbortSignal, "timeout").mockImplementation((ms: number) =>
+    actual(ms === 2000 ? 20 : ms),
+  );
+};
+
+const reviewBudget = (): ReviewAttempt =>
+  new ReviewAttempt("generation_fixture", 60_000);
+
+test.each([
+  { name: "session interrupt", method: interrupt },
+  { name: "session removal", method: remove },
+])(
+  "a $name that never answers does not hold back the decision",
+  async ({ method }) => {
+    shortenTimeouts();
+    const run = v2ReviewFixture({}, undefined, { inProcess: true });
+    run.stubs[method] = never;
+    expect((await run.review(reviewBudget())).kind).toBe("allow");
+    expect(run.backend.owns(reviewSessionID(run))).toBe(false);
+  },
+);
+
+test("a host that answers no cleanup call fails the review and keeps its guards", async () => {
+  shortenTimeouts();
+  const run = v2ReviewFixture({}, undefined, { inProcess: true });
+  Object.assign(run.stubs, {
+    [interrupt]: never,
+    [remove]: never,
+    [get]: never,
+  });
+  await expect(run.review(reviewBudget())).rejects.toThrow(
+    "Reviewer cleanup could not be confirmed; isolation guards remain active",
+  );
+  expect(run.backend.owns(reviewSessionID(run))).toBe(true);
+});
+
+test("a session check that never answers fails the review", async () => {
+  shortenTimeouts();
+  const run = v2ReviewFixture({}, undefined, { inProcess: true });
+  run.stubs[get] = never;
+  await expect(run.review(reviewBudget())).rejects.toThrow(
+    "Reviewer cleanup could not be confirmed; isolation guards remain active",
+  );
+  expect(run.calls.filter(([name]) => name === get)).toHaveLength(2);
 });

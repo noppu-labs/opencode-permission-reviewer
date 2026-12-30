@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { OpenCodeClient } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin";
+import { createInProcessHost } from "../src/adapters/opencode/v2/in-process-host.ts";
 import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
@@ -100,6 +101,7 @@ export const completed = (name = TOOL, status = "completed"): unknown => ({
 export function v2ReviewFixture(
   overrides: Partial<ReviewerConfig> = {},
   liveKeys?: readonly LiveKey[],
+  { inProcess }: { inProcess?: boolean } = {},
 ): V2ReviewFixture {
   const host = {} as ReviewHost;
   const calls: Array<[string, unknown]> = [];
@@ -214,6 +216,13 @@ export function v2ReviewFixture(
     enrichment: "",
     sshAudit: [],
   };
+  const hostClient = inProcess
+    ? {
+        ...createInProcessHost(client as unknown as Context),
+        model: client.model,
+        plugin: client.plugin,
+      }
+    : client;
   return {
     backend,
     host,
@@ -226,7 +235,7 @@ export function v2ReviewFixture(
       backend.review(
         envelope,
         attempt,
-        client as unknown as OpenCodeClient,
+        hostClient as unknown as OpenCodeClient,
         undefined,
         { ...options, config: options?.config ?? startupConfig },
       ),

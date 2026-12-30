@@ -1,16 +1,12 @@
 /** Race a promise against a signal, so a call the host never settles cannot
- *  wedge the location activation. */
+ *  wedge the review. The promise is observed even when the signal has already
+ *  ended, so its later rejection is not left unhandled. */
 export function withAbort<T>(
   promise: Promise<T>,
   signal: AbortSignal,
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    if (signal.aborted) {
-      reject(signal.reason);
-      return;
-    }
     const onAbort = (): void => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, { once: true });
     promise.then(
       (value) => {
         signal.removeEventListener("abort", onAbort);
@@ -21,5 +17,10 @@ export function withAbort<T>(
         reject(error);
       },
     );
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
   });
 }
