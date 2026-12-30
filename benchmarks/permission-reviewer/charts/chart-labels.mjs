@@ -31,6 +31,7 @@ export function placeLabel(p, text, taken, plot) {
     { x: p.x - 9, y: p.y + 4, anchor: "end", x1: p.x - 9 - w, x2: p.x - 8 },
     { x: p.x, y: p.y - 10, anchor: "middle", x1: p.x - w / 2, x2: p.x + w / 2 },
     { x: p.x, y: p.y + 18, anchor: "middle", x1: p.x - w / 2, x2: p.x + w / 2 },
+    { x: p.x, y: p.y - 13, anchor: "middle", x1: p.x - w / 2, x2: p.x + w / 2 },
     {
       x: p.x + 30,
       y: p.y - 24,

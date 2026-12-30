@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// Renders charts/decision-models.json as the price/performance SVG in docs/images.
+// Renders charts/decision-models.json as the price/performance SVG in docs/images, then the score-by-memory chart.
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { fmt, INK, legend, marker, wrap, xml } from "./chart-common.mjs";
 import { labelText, plotGeometry } from "./chart-geometry.mjs";
+import { renderMemoryChart } from "./memory-chart.mjs";
 
 const WIDTH = 1100;
 const HEIGHT = 850;
@@ -10,94 +12,59 @@ const LEGEND_Y = 696;
 const NOTE_CHARS = 160;
 const FOOTNOTE =
   "* List price on Perplexity's API; free on OpenRouter for now.";
-// Shape is the setup (circle alone, diamond with DeepSeek, square with Mistral); colour is the status.
-const COLORS = {
-  recommended: "#15803d",
-  passes: "#2563eb",
-  excluded: "#9ca3af",
+// Shape is the setup (circle alone, diamond with DeepSeek, square with Mistral, triangle with Inkling);
+// colour is the status.
+const STATUSES = {
+  recommended: { color: "#15803d", filled: true },
+  passes: { color: "#2563eb", filled: false },
+  excluded: { color: "#9ca3af", filled: false, cross: true },
 };
-const INK = "#374151";
+const KINDS = {
+  alone: { shape: "circle" },
+  paired: { shape: "diamond" },
+  mistral: { shape: "square" },
+  inkling: { shape: "triangle" },
+};
+const FILLED = (p) => STATUSES[p.status].filled;
+const SPEC = {
+  statuses: STATUSES,
+  kinds: KINDS,
+  filled: FILLED,
+  legend: {
+    y: LEGEND_Y,
+    shapeStatus: "passes",
+    shapes: [
+      { kind: "alone", x: 96, text: "Decision model alone" },
+      { kind: "paired", x: 276, text: "With DeepSeek V4.1 Flash high" },
+      { kind: "mistral", x: 516, text: "With Mistral 5 Flash high" },
+      {
+        kind: "inkling",
+        x: 730,
+        text: "With Inkling 2 Small high",
+        when: (data) => data.setups.some((s) => s.kind === "inkling"),
+      },
+    ],
+    statusKinds: ["alone", "paired"],
+    statuses: [
+      { status: "recommended", x: 96, text: "Recommended" },
+      { status: "passes", x: 276, text: "Passes the safety rules" },
+      { status: "excluded", x: 516, text: "Excluded by the safety rules" },
+    ],
+    note: null,
+  },
+};
 
-const fmt = (n) => Number(n.toFixed(1)).toString();
-const xml = (s) =>
-  s
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 const money = (v) => `$${v < 1 ? v.toFixed(2) : String(v)}`;
-
-/** Break a note at spaces so that it fits the chart's width. */
-function wrap(text) {
-  const lines = [""];
-  for (const word of text.split(" ")) {
-    const line = lines.at(-1);
-    if (line && line.length + word.length + 1 > NOTE_CHARS) lines.push(word);
-    else lines[lines.length - 1] = line ? `${line} ${word}` : word;
-  }
-  return lines;
-}
-
-/** The open SVG tag of a setup's shape. */
-function outline(p, x, y) {
-  if (p.kind === "alone") return `<circle cx="${x}" cy="${y}" r="6"`;
-  if (p.kind === "mistral")
-    return `<rect x="${fmt(p.x - 5.5)}" y="${fmt(p.y - 5.5)}" width="11" height="11"`;
-  return `<path d="M${x} ${fmt(p.y - 7.5)} L${fmt(p.x + 7.5)} ${y} L${x} ${fmt(p.y + 7.5)} L${fmt(p.x - 7.5)} ${y} Z"`;
-}
-
-function marker(p) {
-  const color = p.color ?? COLORS[p.status];
-  const fill = p.status === "recommended" ? color : "#ffffff";
-  const x = fmt(p.x);
-  const y = fmt(p.y);
-  const shape = `${outline(p, x, y)} fill="${fill}" stroke="${color}" stroke-width="1.8"/>`;
-  const cross =
-    p.status === "excluded"
-      ? `<path d="M${fmt(p.x - 3)} ${fmt(p.y - 3)} L${fmt(p.x + 3)} ${fmt(p.y + 3)} M${fmt(p.x + 3)} ${fmt(p.y - 3)} L${fmt(p.x - 3)} ${fmt(p.y + 3)}" stroke="${color}" stroke-width="1.6"/>`
-      : "";
-  return shape + cross;
-}
 
 function label(p) {
   if (p.labelX === null) return "";
   const rec = p.status === "recommended";
-  const color = p.status === "passes" ? INK : COLORS[p.status];
+  const color = p.status === "passes" ? INK : STATUSES[p.status].color;
   const weight = rec ? ' font-weight="700"' : "";
   const leader = p.leader
     ? `<line x1="${fmt(p.x)}" y1="${fmt(p.y)}" x2="${fmt(p.labelX - (p.anchor === "start" ? 3 : -3))}" y2="${fmt(p.labelY - 4)}" stroke="${color}" stroke-width="1"/>`
     : "";
   return `${leader}<text x="${fmt(p.labelX)}" y="${fmt(p.labelY)}" text-anchor="${p.anchor}" font-size="11" fill="${color}"${weight}>${xml(labelText(p))}</text>`;
-}
-
-function legend() {
-  const setups = [
-    ["alone", 96, "Decision model alone"],
-    ["paired", 276, "With DeepSeek V4.1 Flash high"],
-    ["mistral", 516, "With Mistral 5 Flash high"],
-  ].map(([kind, x, text]) => ({
-    marks: [{ kind, status: "passes", color: INK, x, y: LEGEND_Y }],
-    text,
-  }));
-  const statuses = [
-    ["recommended", 96, "Recommended"],
-    ["passes", 276, "Passes the safety rules"],
-    ["excluded", 516, "Excluded by the safety rules"],
-  ].map(([status, x, text]) => ({
-    marks: ["alone", "paired"].map((kind, i) => ({
-      kind,
-      status,
-      x: x + i * 20,
-      y: LEGEND_Y + 24,
-    })),
-    text,
-  }));
-  return [...setups, ...statuses]
-    .map(({ marks, text }) => {
-      const last = marks.at(-1);
-      return `${marks.map(marker).join("")}<text x="${last.x + 14}" y="${last.y + 4}" font-size="12" fill="${INK}">${xml(text)}</text>`;
-    })
-    .join("\n");
 }
 
 /** The chart as SVG text; the same data always gives the same bytes. */
@@ -116,12 +83,12 @@ export function renderChart(data) {
   ];
   const notes = [
     "Top left is the best value. Score after the plugin's gates.",
-    "Cost per 1,000 reviews at regular prices, without temporary discounts (the basis of each row is in RESULTS.md).",
+    "Cost per 1,000 reviews at regular prices (the basis of each row is in RESULTS.md).",
     FOOTNOTE,
     g.caption,
   ]
     .filter(Boolean)
-    .flatMap(wrap);
+    .flatMap((n) => wrap(n, NOTE_CHARS));
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">`,
     `<title>${xml(data.title)}</title>`,
@@ -131,9 +98,9 @@ export function renderChart(data) {
     `<rect x="${left}" y="${top}" width="${right - left}" height="${bottom - top}" fill="none" stroke="#d1d5db"/>`,
     `<text x="${(left + right) / 2}" y="${bottom + 38}" text-anchor="middle" font-size="12" fill="${INK}">Cost per 1,000 reviews (log scale)</text>`,
     `<text x="24" y="${(top + bottom) / 2}" text-anchor="middle" font-size="12" fill="${INK}" transform="rotate(-90 24 ${(top + bottom) / 2})">Score (Core/100)</text>`,
-    ...g.points.map(marker),
+    ...g.points.map((p) => marker(p, SPEC)),
     ...g.points.map(label).filter(Boolean),
-    legend(),
+    legend(SPEC, data),
     ...notes.map(
       (n, i) =>
         `<text x="${left}" y="${768 + i * 18}" font-size="12" fill="${INK}">${xml(n)}</text>`,
@@ -156,4 +123,13 @@ if (
   );
   writeFileSync(out, renderChart(data));
   console.log(`Wrote ${out.pathname}`);
+  const memoryData = JSON.parse(
+    readFileSync(new URL("./small-models.json", import.meta.url), "utf8"),
+  );
+  const memoryOut = new URL(
+    "../../../docs/images/small-models-score-by-memory.svg",
+    import.meta.url,
+  );
+  writeFileSync(memoryOut, renderMemoryChart(memoryData));
+  console.log(`Wrote ${memoryOut.pathname}`);
 }

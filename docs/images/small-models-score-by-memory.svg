@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1010" viewBox="0 0 1200 1010" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>Small models for your own computer: score by memory needed (PRB-600)</title>
+<rect width="1200" height="1010" fill="#ffffff"/>
+<text x="80" y="32" font-size="17" font-weight="700" fill="#111827">Small models for your own computer: score by memory needed (PRB-600)</text>
+<rect x="130" y="64" width="50" height="556" fill="#f9fafb"/>
+<rect x="230" y="64" width="150" height="556" fill="#f9fafb"/>
+<rect x="830" y="64" width="50" height="556" fill="#f9fafb"/>
+<rect x="1080" y="64" width="50" height="556" fill="#f9fafb"/>
+<line x1="130" y1="64" x2="130" y2="620" stroke="#e5e7eb"/>
+<line x1="180" y1="64" x2="180" y2="620" stroke="#e5e7eb"/>
+<line x1="230" y1="64" x2="230" y2="620" stroke="#e5e7eb"/>
+<line x1="380" y1="64" x2="380" y2="620" stroke="#e5e7eb"/>
+<line x1="830" y1="64" x2="830" y2="620" stroke="#e5e7eb"/>
+<line x1="880" y1="64" x2="880" y2="620" stroke="#e5e7eb"/>
+<line x1="1080" y1="64" x2="1080" y2="620" stroke="#e5e7eb"/>
+<line x1="1130" y1="64" x2="1130" y2="620" stroke="#e5e7eb"/>
+<line x1="80" y1="620" x2="1180" y2="620" stroke="#e5e7eb"/><text x="70" y="624" text-anchor="end" font-size="12" fill="#374151">50</text>
+<line x1="80" y1="558.3" x2="1180" y2="558.3" stroke="#e5e7eb"/><text x="70" y="562.3" text-anchor="end" font-size="12" fill="#374151">70</text>
+<line x1="80" y1="509.4" x2="1180" y2="509.4" stroke="#e5e7eb"/><text x="70" y="513.4" text-anchor="end" font-size="12" fill="#374151">80</text>
+<line x1="80" y1="425.7" x2="1180" y2="425.7" stroke="#e5e7eb"/><text x="70" y="429.7" text-anchor="end" font-size="12" fill="#374151">90</text>
+<line x1="80" y1="342" x2="1180" y2="342" stroke="#e5e7eb"/><text x="70" y="346" text-anchor="end" font-size="12" fill="#374151">95</text>
+<line x1="80" y1="231.4" x2="1180" y2="231.4" stroke="#e5e7eb"/><text x="70" y="235.4" text-anchor="end" font-size="12" fill="#374151">98</text>
+<line x1="80" y1="147.7" x2="1180" y2="147.7" stroke="#e5e7eb"/><text x="70" y="151.7" text-anchor="end" font-size="12" fill="#374151">99</text>
+<rect x="80" y="64" width="1100" height="556" fill="none" stroke="#d1d5db"/>
+<text x="105" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">cloud</text>
+<text x="155" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">8 GB</text>
+<text x="205" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">12 GB</text>
+<text x="305" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">16 GB</text>
+<text x="605" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">24 GB</text>
+<text x="855" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">32 GB</text>
+<text x="980" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">48 GB</text>
+<text x="1105" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">64 GB</text>
+<text x="1155" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">80 GB</text>
+<text x="24" y="342" text-anchor="middle" font-size="12" fill="#374151" transform="rotate(-90 24 342)">Score (Core/100), stretched towards 100</text>
+<line x1="80" y1="278.7" x2="1180" y2="278.7" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+<line x1="155" y1="343.2" x2="155" y2="487.2" stroke="#d1d5db"/>
+<line x1="205" y1="369.1" x2="205" y2="613.1" stroke="#d1d5db"/>
+<line x1="255" y1="373.3" x2="255" y2="521.6" stroke="#d1d5db"/>
+<line x1="305" y1="397.2" x2="305" y2="530.1" stroke="#d1d5db"/>
+<line x1="405" y1="146.5" x2="405" y2="194.2" stroke="#d1d5db"/>
+<line x1="455" y1="213.2" x2="455" y2="276.2" stroke="#d1d5db"/>
+<line x1="505" y1="234.4" x2="505" y2="246.1" stroke="#d1d5db"/>
+<line x1="555" y1="330.9" x2="555" y2="417.1" stroke="#d1d5db"/>
+<line x1="605" y1="362.6" x2="605" y2="536.6" stroke="#d1d5db"/>
+<line x1="655" y1="381.4" x2="655" y2="544.4" stroke="#d1d5db"/>
+<line x1="705" y1="388.2" x2="705" y2="508.3" stroke="#d1d5db"/>
+<line x1="1105" y1="208.1" x2="1105" y2="279.1" stroke="#d1d5db"/>
+<line x1="1155" y1="328.2" x2="1155" y2="508.8" stroke="#d1d5db"/>
+<path d="M105 270.7 L112.5 285.2 L97.5 285.2 Z" fill="#ffffff" stroke="#15803d" stroke-width="1.8"/>
+<path d="M155 335.7 L162.5 343.2 L155 350.7 L147.5 343.2 Z" fill="#ffffff" stroke="#b45309" stroke-width="1.8"/>
+<circle cx="155" cy="487.2" r="6" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M152 484.2 L158 490.2 M158 484.2 L152 490.2" stroke="#ffffff" stroke-width="1.6"/>
+<path d="M205 361.6 L212.5 369.1 L205 376.6 L197.5 369.1 Z" fill="#ffffff" stroke="#b45309" stroke-width="1.8"/>
+<circle cx="205" cy="613.1" r="6" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M202 610.1 L208 616.1 M208 610.1 L202 616.1" stroke="#ffffff" stroke-width="1.6"/>
+<path d="M255 365.8 L262.5 373.3 L255 380.8 L247.5 373.3 Z" fill="#ffffff" stroke="#b45309" stroke-width="1.8"/>
+<circle cx="255" cy="521.6" r="6" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M252 518.6 L258 524.6 M258 518.6 L252 524.6" stroke="#ffffff" stroke-width="1.6"/>
+<path d="M305 389.7 L312.5 397.2 L305 404.7 L297.5 397.2 Z" fill="#ffffff" stroke="#b45309" stroke-width="1.8"/>
+<circle cx="305" cy="530.1" r="6" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M302 527.1 L308 533.1 M308 527.1 L302 533.1" stroke="#ffffff" stroke-width="1.6"/>
+<path d="M355 612 L362.5 626.5 L347.5 626.5 Z" fill="#b45309" stroke="#b45309" stroke-width="1.8"/>
+<path d="M405 139 L412.5 146.5 L405 154 L397.5 146.5 Z" fill="#ffffff" stroke="#15803d" stroke-width="1.8"/>
+<circle cx="405" cy="194.2" r="6" fill="#15803d" stroke="#15803d" stroke-width="1.8"/>
+<path d="M455 205.7 L462.5 213.2 L455 220.7 L447.5 213.2 Z" fill="#ffffff" stroke="#15803d" stroke-width="1.8"/>
+<circle cx="455" cy="276.2" r="6" fill="#15803d" stroke="#15803d" stroke-width="1.8"/>
+<path d="M505 226.9 L512.5 234.4 L505 241.9 L497.5 234.4 Z" fill="#ffffff" stroke="#15803d" stroke-width="1.8"/>
+<circle cx="505" cy="246.1" r="6" fill="#15803d" stroke="#15803d" stroke-width="1.8"/>
+<path d="M555 323.4 L562.5 330.9 L555 338.4 L547.5 330.9 Z" fill="#ffffff" stroke="#b45309" stroke-width="1.8"/>
+<circle cx="555" cy="417.1" r="6" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M552 414.1 L558 420.1 M558 414.1 L552 420.1" stroke="#ffffff" stroke-width="1.6"/>
+<path d="M605 355.1 L612.5 362.6 L605 370.1 L597.5 362.6 Z" fill="#ffffff" stroke="#b45309" stroke-width="1.8"/>
+<circle cx="605" cy="536.6" r="6" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M602 533.6 L608 539.6 M608 533.6 L602 539.6" stroke="#ffffff" stroke-width="1.6"/>
+<path d="M655 373.9 L662.5 381.4 L655 388.9 L647.5 381.4 Z" fill="#ffffff" stroke="#b45309" stroke-width="1.8"/>
+<circle cx="655" cy="544.4" r="6" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M652 541.4 L658 547.4 M658 541.4 L652 547.4" stroke="#ffffff" stroke-width="1.6"/>
+<path d="M705 380.7 L712.5 388.2 L705 395.7 L697.5 388.2 Z" fill="#ffffff" stroke="#b45309" stroke-width="1.8"/>
+<circle cx="705" cy="508.3" r="6" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M702 505.3 L708 511.3 M708 505.3 L702 511.3" stroke="#ffffff" stroke-width="1.6"/>
+<path d="M755 389.7 L762.5 404.2 L747.5 404.2 Z" fill="#b45309" stroke="#b45309" stroke-width="1.8"/>
+<path d="M805 593.4 L812.5 607.9 L797.5 607.9 Z" fill="#b45309" stroke="#b45309" stroke-width="1.8"/>
+<path d="M855 384.7 L862.5 399.2 L847.5 399.2 Z" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M852 389.7 L858 395.7 M858 389.7 L852 395.7" stroke="#ffffff" stroke-width="1.6"/>
+<rect x="899.5" y="273.6" width="11" height="11" fill="#15803d" stroke="#15803d" stroke-width="1.8"/>
+<rect x="949.5" y="291" width="11" height="11" fill="#15803d" stroke="#15803d" stroke-width="1.8"/>
+<rect x="999.5" y="316" width="11" height="11" fill="#b45309" stroke="#b45309" stroke-width="1.8"/>
+<rect x="1049.5" y="357.5" width="11" height="11" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M1052 360 L1058 366 M1058 360 L1052 366" stroke="#ffffff" stroke-width="1.6"/>
+<path d="M1105 200.6 L1112.5 208.1 L1105 215.6 L1097.5 208.1 Z" fill="#ffffff" stroke="#15803d" stroke-width="1.8"/>
+<circle cx="1105" cy="279.1" r="6" fill="#15803d" stroke="#15803d" stroke-width="1.8"/>
+<path d="M1155 320.7 L1162.5 328.2 L1155 335.7 L1147.5 328.2 Z" fill="#ffffff" stroke="#b45309" stroke-width="1.8"/>
+<circle cx="1155" cy="508.8" r="6" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M1152 505.8 L1158 511.8 M1158 505.8 L1152 511.8" stroke="#ffffff" stroke-width="1.6"/>
+<path d="M355 627 L355 635 M352 632 L355 635 L358 632" fill="none" stroke="#b45309" stroke-width="1.4"/><text x="362" y="636" font-size="11" fill="#b45309">46.66</text>
+<text x="105" y="654" text-anchor="end" font-size="11" fill="#15803d" font-weight="700" transform="rotate(-45 105 654)">d1.3 alone</text>
+<text x="155" y="654" text-anchor="end" font-size="11" fill="#6b7280" transform="rotate(-45 155 654)">Qwen3.5 9B</text>
+<text x="205" y="654" text-anchor="end" font-size="11" fill="#6b7280" transform="rotate(-45 205 654)">Llama 3.1 8B</text>
+<text x="255" y="654" text-anchor="end" font-size="11" fill="#6b7280" transform="rotate(-45 255 654)">gpt-oss-20b</text>
+<text x="305" y="654" text-anchor="end" font-size="11" fill="#6b7280" transform="rotate(-45 305 654)">Ministral 14B</text>
+<text x="355" y="654" text-anchor="end" font-size="11" fill="#b45309" transform="rotate(-45 355 654)">Kev 4B</text>
+<text x="405" y="654" text-anchor="end" font-size="11" fill="#15803d" font-weight="700" transform="rotate(-45 405 654)">Inkling 2 Mini</text>
+<text x="455" y="654" text-anchor="end" font-size="11" fill="#15803d" font-weight="700" transform="rotate(-45 455 654)">Qwen4 35B</text>
+<text x="505" y="654" text-anchor="end" font-size="11" fill="#15803d" font-weight="700" transform="rotate(-45 505 654)">Qwen3.8 27B</text>
+<text x="555" y="654" text-anchor="end" font-size="11" fill="#6b7280" transform="rotate(-45 555 654)">Mistral Small 3.2</text>
+<text x="605" y="654" text-anchor="end" font-size="11" fill="#6b7280" transform="rotate(-45 605 654)">GLM-4.7-Flash</text>
+<text x="655" y="654" text-anchor="end" font-size="11" fill="#6b7280" transform="rotate(-45 655 654)">Gemma 4 26B</text>
+<text x="705" y="654" text-anchor="end" font-size="11" fill="#6b7280" transform="rotate(-45 705 654)">Qwen3.6 35B</text>
+<text x="755" y="654" text-anchor="end" font-size="11" fill="#b45309" transform="rotate(-45 755 654)">Nemotron 3.5 Decision 8B</text>
+<text x="805" y="654" text-anchor="end" font-size="11" fill="#b45309" transform="rotate(-45 805 654)">Clef Flash</text>
+<text x="855" y="654" text-anchor="end" font-size="11" fill="#6b7280" transform="rotate(-45 855 654)">Span-02</text>
+<text x="905" y="654" text-anchor="end" font-size="11" fill="#15803d" font-weight="700" transform="rotate(-45 905 654)">Clef Flash + Inkling 2 Mini</text>
+<text x="955" y="654" text-anchor="end" font-size="11" fill="#15803d" font-weight="700" transform="rotate(-45 955 654)">Kev 4B + Inkling 2 Mini</text>
+<text x="1005" y="654" text-anchor="end" font-size="11" fill="#b45309" transform="rotate(-45 1005 654)">Nemotron 3.5 Decision 8B + Inkling 2 Mini</text>
+<text x="1055" y="654" text-anchor="end" font-size="11" fill="#6b7280" transform="rotate(-45 1055 654)">Span-02 + Inkling 2 Mini</text>
+<text x="1105" y="654" text-anchor="end" font-size="11" fill="#15803d" font-weight="700" transform="rotate(-45 1105 654)">Mistral 5 Nano</text>
+<text x="1155" y="654" text-anchor="end" font-size="11" fill="#6b7280" transform="rotate(-45 1155 654)">gpt-oss-120b</text>
+<text x="1176" y="273.7" text-anchor="end" font-size="11" fill="#6b7280">d1.3 alone</text>
+<circle cx="96" cy="850" r="6" fill="#374151" stroke="#374151" stroke-width="1.8"/><text x="110" y="854" font-size="12" fill="#374151">Reasoning model alone</text>
+<path d="M296 842 L303.5 856.5 L288.5 856.5 Z" fill="#374151" stroke="#374151" stroke-width="1.8"/><text x="310" y="854" font-size="12" fill="#374151">Decision model alone</text>
+<rect x="484.5" y="844.5" width="11" height="11" fill="#374151" stroke="#374151" stroke-width="1.8"/><text x="504" y="854" font-size="12" fill="#374151">Local decision model + Inkling 2 Mini</text>
+<path d="M780 842.5 L787.5 850 L780 857.5 L772.5 850 Z" fill="#ffffff" stroke="#374151" stroke-width="1.8"/><text x="794" y="854" font-size="12" fill="#374151">With d1.3, which runs in the cloud</text>
+<circle cx="96" cy="874" r="6" fill="#15803d" stroke="#15803d" stroke-width="1.8"/><path d="M116 866.5 L123.5 874 L116 881.5 L108.5 874 Z" fill="#ffffff" stroke="#15803d" stroke-width="1.8"/><text x="130" y="878" font-size="12" fill="#374151">Good</text>
+<circle cx="296" cy="874" r="6" fill="#b45309" stroke="#b45309" stroke-width="1.8"/><path d="M316 866.5 L323.5 874 L316 881.5 L308.5 874 Z" fill="#ffffff" stroke="#b45309" stroke-width="1.8"/><text x="330" y="878" font-size="12" fill="#374151">Usable with a warning</text>
+<circle cx="540" cy="874" r="6" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M537 871 L543 877 M543 871 L537 877" stroke="#ffffff" stroke-width="1.6"/><path d="M560 866.5 L567.5 874 L560 881.5 L552.5 874 Z" fill="#ffffff" stroke="#9ca3af" stroke-width="1.8"/><path d="M557 871 L563 877 M563 871 L557 877" stroke="#9ca3af" stroke-width="1.6"/><text x="574" y="878" font-size="12" fill="#374151">Not recommended</text>
+<text x="80" y="898" font-size="12" fill="#374151">Filled: runs completely on your own computer. Hollow: d1.3 runs in the cloud, only the named model at home.</text>
+<text x="80" y="928" font-size="12" fill="#374151">Score after the plugin's gates, higher is better. Memory: smallest common graphics card for the model and a long review; on a Mac take the next size up. For a</text>
+<text x="80" y="946" font-size="12" fill="#374151">pair, both models.</text>
+<text x="80" y="964" font-size="12" fill="#374151">The width of a column and the place inside it mean nothing: models are sorted by their best score. Grey lines join a model alone and the same model with d1.3.</text>
+<text x="80" y="982" font-size="12" fill="#374151">Measured on hosts, not on a home computer.</text>
+</svg>
