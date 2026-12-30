@@ -105,7 +105,10 @@ export async function createIsolatedLocation(
     );
     await writeFile(
       join(directory, "opencode.json"),
-      JSON.stringify({ plugins: ["-opencode.config.mcp", directory] }),
+      JSON.stringify({
+        plugins: ["-opencode.config.mcp", directory],
+        compaction: { auto: false },
+      }),
       { flag: "wx", mode: 0o600 },
     );
     directories.set(directory, timer);
