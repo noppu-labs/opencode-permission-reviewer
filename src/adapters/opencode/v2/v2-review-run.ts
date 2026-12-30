@@ -95,7 +95,14 @@ export async function runV2Review(
   try {
     await finishReviewSession(client, sessions, id, { createIssued, config });
   } catch (error) {
-    return result.kind === "deny" ? result : reviewerFailure(id, error, config);
+    if (result.kind === "deny") return result;
+    const cleanup = reviewerFailure(id, error, config);
+    return result.kind === "escalate"
+      ? {
+          ...cleanup,
+          reason: `${cleanup.reason} Before that: ${result.reason}`,
+        }
+      : cleanup;
   }
   return result;
 }

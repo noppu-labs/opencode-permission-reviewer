@@ -72,16 +72,24 @@ function reviewerResult(
   };
 }
 
+function onlyCapturedDenial(
+  pending: PendingGeneration,
+): ReviewDecision | undefined {
+  const [only] = pending.results;
+  return pending.results.length === 1 && only?.outcome === "deny"
+    ? only
+    : undefined;
+}
+
 function capturedDenialOrError(
   pending: PendingGeneration,
   sessionID: string,
   config: ReviewerConfig,
   error: unknown,
 ): ReviewExecutionResult {
-  const [only] = pending.results;
   // A denial stands although its turn did not end; an allow needs a finished turn.
-  if (pending.results.length === 1 && only?.outcome === "deny")
-    return reviewerResult(only, sessionID, config);
+  const denial = onlyCapturedDenial(pending);
+  if (denial !== undefined) return reviewerResult(denial, sessionID, config);
   throw error;
 }
 
@@ -122,6 +130,8 @@ export async function promptUntilDecided(
       capturedDenialOrError(pending, sessionID, config, error),
     );
     if ("kind" in response) return response;
+    const denial = onlyCapturedDenial(pending);
+    if (denial !== undefined) return reviewerResult(denial, sessionID, config);
     const { ambiguous, parsed, failure } = response;
     if (ambiguous) break;
     if (parsed) return reviewerResult(parsed, sessionID, config);

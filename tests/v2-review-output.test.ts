@@ -6,12 +6,22 @@ import { DECISION_SCHEMA } from "../src/modules/decision/decision-schema.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { decision, without } from "./helpers.ts";
 import {
+  AMBIGUOUS_OUTPUT,
   answer,
+  assistantMessage,
+  capturesDecision,
   cleanUpV2ReviewFixtures,
   completed,
+  completedInterrupted,
+  idleMessage,
+  incompleteInterrupted,
+  noCapture,
+  refreshFailed,
   returns,
+  reviewUser,
   type StubInput,
   TOOL,
+  unreadableAssistant,
   v2ReviewFixture,
 } from "./v2-review-fixture.ts";
 
@@ -452,6 +462,48 @@ test.each([
   },
 );
 
+async function checkTurn(messages: unknown[], reason: string): Promise<void> {
+  const run = v2ReviewFixture();
+  run.stubs["session.prompt"] = noCapture;
+  run.stubs["session.context"] = returns(messages);
+  const result = await run.review();
+  expect(promptsOf(run.calls)).toHaveLength(1);
+  expect(result.reason).toEndWith(
+    `The reviewer's model could not answer: ${reason}`,
+  );
+}
+test.each([
+  [
+    "an unreadable assistant error before an interrupted idle",
+    [reviewUser, unreadableAssistant, idleMessage("interrupted")],
+    "turn interrupted",
+  ],
+  [
+    "a failed idle's error after an unreadable assistant error",
+    [reviewUser, unreadableAssistant, refreshFailed],
+    "Token refresh failed",
+  ],
+  ["a failed idle without its prompt", [idleMessage("failed")], "turn failed"],
+])("%s is a reviewer failure", (_name, messages, reason) =>
+  checkTurn(messages, reason),
+);
+
+test.each(["output-limit", "empty-response"])(
+  "a failed idle with %s after a completed assistant message is retried",
+  async (type) => {
+    const run = v2ReviewFixture();
+    run.stubs["session.prompt"] = noCapture;
+    run.stubs["session.context"] = returns([
+      reviewUser,
+      assistantMessage(),
+      idleMessage("failed", { type, message: "unreadable output" }),
+    ]);
+    const result = await run.review();
+    expect(promptsOf(run.calls)).toHaveLength(3);
+    expect(result.reason).toBe(AMBIGUOUS_OUTPUT);
+  },
+);
+
 const UNREADABLE_TYPES = [
   "provider.invalid-output",
   "tool.result-missing",
@@ -545,6 +597,26 @@ test("a captured allow stands before a failed idle with an error", async () => {
   expect(result.kind).toBe("allow");
   expect(promptsOf(run.calls)).toHaveLength(1);
 });
+
+test.each([
+  ["an incomplete denial", "deny", incompleteInterrupted, "deny"],
+  ["an incomplete allow", "allow", incompleteInterrupted, "escalate"],
+  ["a completed allow", "allow", completedInterrupted, "allow"],
+  ["a completed deny", "deny", completedInterrupted, "deny"],
+] as const)(
+  "%s is decided by the tool call",
+  async (_name, outcome, context, kind) => {
+    const run = v2ReviewFixture();
+    run.stubs["session.prompt"] = capturesDecision(run, outcome);
+    run.stubs["session.context"] = returns(context);
+    const result = await run.review();
+    expect(result.kind).toBe(kind);
+    expect(result.reason).toBe(
+      kind === "escalate" ? AMBIGUOUS_OUTPUT : decision(outcome).rationale,
+    );
+    expect(promptsOf(run.calls)).toHaveLength(1);
+  },
+);
 
 test.each([
   { policy: { onInvalidDecision: "deny" as const }, kind: "deny" },

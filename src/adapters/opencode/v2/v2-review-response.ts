@@ -59,18 +59,34 @@ const UNREADABLE_OUTPUT = new Set([
   "empty-response",
 ]);
 
+function readableError(
+  error: { type: string; message: string } | undefined,
+): string | undefined {
+  return error === undefined || UNREADABLE_OUTPUT.has(error.type)
+    ? undefined
+    : modelErrorReason(error.message);
+}
+
 /** Why the turn failed, or undefined when the model may still be asked again. */
-function turnFailure(messages: ContextMessage[]): string | undefined {
-  const assistants = messages.filter((message) => message.type === "assistant");
-  const idles = messages.filter((message) => message.type === "idle");
-  const error = assistants.at(-1)?.error ?? idles.at(-1)?.error;
-  if (error !== undefined)
-    return UNREADABLE_OUTPUT.has(error.type)
-      ? undefined
-      : modelErrorReason(error.message);
-  const outcome = idles.at(-1)?.outcome;
-  return outcome !== undefined && outcome !== "succeeded"
-    ? modelErrorReason(`turn ${outcome}`)
+function turnFailure(
+  messages: ContextMessage[],
+  userIndex: number,
+): string | undefined {
+  const turn = messages.slice(userIndex < 0 ? 0 : userIndex + 1);
+  const idle = turn.filter((message) => message.type === "idle").at(-1);
+  const assistant = turn
+    .filter((message) => message.type === "assistant")
+    .at(-1);
+  if (idle?.outcome === "interrupted")
+    return (
+      readableError(idle.error) ??
+      readableError(assistant?.error) ??
+      modelErrorReason("turn interrupted")
+    );
+  const error = idle?.error ?? assistant?.error;
+  if (error !== undefined) return readableError(error);
+  return idle?.outcome === "failed"
+    ? modelErrorReason("turn failed")
     : undefined;
 }
 
@@ -101,6 +117,6 @@ export function readReviewerResponse(
       ? pending.results[0]
       : undefined
     : parseDecisionFromText(responseText(response));
-  const failure = turnFailure(afterPrompt);
+  const failure = turnFailure(messages, userIndex);
   return { ambiguous, parsed, failure };
 }

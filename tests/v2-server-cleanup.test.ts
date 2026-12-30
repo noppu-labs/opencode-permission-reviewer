@@ -11,7 +11,7 @@ import {
   type V2ReviewFixture,
   v2ReviewFixture,
 } from "./v2-review-fixture.ts";
-import { lifecycle } from "./v2-server-fixture.ts";
+import { type Input, lifecycle } from "./v2-server-fixture.ts";
 
 const { start } = lifecycle();
 cleanUpV2ReviewFixtures();
@@ -19,6 +19,10 @@ cleanUpV2ReviewFixtures();
 const never = (): Promise<never> => new Promise<never>(() => {});
 const lost = (): Promise<never> => Promise.reject(new Error("lost"));
 const denial = decision("deny");
+const CLEANUP_FAILED =
+  "Reviewer cleanup could not be confirmed; isolation guards remain active";
+const TIMEOUT_50 =
+  "Reviewer timed out after 50 ms (timeoutMs; the maximum is 600000)";
 
 function stallsCleanup(run: V2ReviewFixture): void {
   run.stubs["session.interrupt"] = never;
@@ -131,21 +135,50 @@ const CASES = ROWS.flatMap((row) =>
   })),
 );
 
+async function evaluated(
+  mode: Mode,
+  stalled: boolean,
+  setup: (run: V2ReviewFixture) => void,
+): Promise<Input> {
+  const shared = reviewerConfig(mode, stalled);
+  const run = v2ReviewFixture(shared, undefined, { inProcess: true });
+  setup(run);
+  const harness = await start({
+    config: shared,
+    review: (_evidence: ReviewEnvelope, attempt: ReviewAttempt) =>
+      run.review(attempt, { config: shared }),
+  });
+  const input = harness.input();
+  await harness.evaluate(input);
+  return input;
+}
+
 test.each(CASES)(
   "$name under onReviewerFailure $mode leaves effect $effect",
   async ({ setup, stalled, mode, effect, reason }) => {
     shortenTimeouts();
-    const shared = reviewerConfig(mode, stalled === true);
-    const run = v2ReviewFixture(shared, undefined, { inProcess: true });
-    setup(run);
-    const harness = await start({
-      config: shared,
-      review: (_evidence: ReviewEnvelope, attempt: ReviewAttempt) =>
-        run.review(attempt, { config: shared }),
-    });
-    const input = harness.input();
-    await harness.evaluate(input);
+    const input = await evaluated(mode, stalled === true, setup);
     expect(input.effect).toBe(effect);
     if (reason !== undefined) expect(input.message).toBe(reason);
   },
 );
+
+test("a stalled escalation keeps its reason after the cleanup failure", async () => {
+  shortenTimeouts();
+  const input = await evaluated("manual", true, (run) => {
+    run.stubs["session.wait"] = never;
+    stallsCleanup(run);
+  });
+  expect(input.message).toBe(
+    `reviewer session call failed (Error): ${CLEANUP_FAILED} Before that: reviewer session call failed (Error): ${TIMEOUT_50}`,
+  );
+});
+
+test("an allow whose cleanup fails does not carry the allow", async () => {
+  shortenTimeouts();
+  const input = await evaluated("manual", false, stallsCleanup);
+  expect(input.message).toBe(
+    `reviewer session call failed (Error): ${CLEANUP_FAILED}`,
+  );
+  expect(input.message).not.toContain(decision("allow").rationale);
+});
