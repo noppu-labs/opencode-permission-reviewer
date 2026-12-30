@@ -25,6 +25,10 @@ import {
 } from "../../../modules/review/services/review-engine.ts";
 import { createServerUiStatus } from "../../../modules/status/services/ui-action-segments.ts";
 import { normalizeV2Permission } from "./permission-codec.ts";
+import {
+  denyFailedAutomationReview,
+  isUnattended,
+} from "./server-automation-run.ts";
 import { askBrakeQuestion, PARTIAL_COMMAND } from "./server-brake-question.ts";
 import { exactToolInput, snapshotAction } from "./server-events.ts";
 import {
@@ -72,20 +76,6 @@ function failureSafeEscalation(
     },
     run.config,
     "general",
-  );
-}
-
-/** The tool calls of a code automation's run belong to no message. OpenCode
- *  gives them the ID `msg_<automation ID>_<run>`; in the ID of a model's
- *  message a hexadecimal time follows the `msg_`. */
-const AUTOMATION_MESSAGE = /^msg_aut_/;
-
-/** Whether nobody watches: the request creates an automation and stands for
- *  its later runs, or it comes from the run of a code automation. */
-function isUnattended({ input }: ReviewRun): boolean {
-  return (
-    input.metadata?.unattended === true ||
-    AUTOMATION_MESSAGE.test(input.source?.messageID ?? "")
   );
 }
 
@@ -193,6 +183,7 @@ export async function runReview(
   } catch (error) {
     result = settleFailedReview(server, run, finding, run.setupError ?? error);
   }
+  result = denyFailedAutomationReview(run, result);
   const partial = run.normalized?.actionEvidenceComplete !== true;
   if (isBrakeQuestion(result) && partial)
     result = { ...result, reason: `${PARTIAL_COMMAND} ${result.reason}` };
