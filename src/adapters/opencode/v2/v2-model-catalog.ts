@@ -10,9 +10,13 @@ import { withAbort } from "./with-abort.ts";
 export type ModelCatalog = Awaited<ReturnType<V2HostApi["model"]["list"]>>;
 
 type CatalogModel = ModelCatalog["data"][number];
+/** The other fields are unread host data, so they stay unknown. */
+export type ListedModel = Pick<CatalogModel, "id" | "providerID"> & {
+  readonly [K in Exclude<keyof CatalogModel, "id" | "providerID">]?: unknown;
+};
 type CatalogModelLookup =
   | { readonly listed: false }
-  | { readonly listed: true; readonly model: CatalogModel };
+  | { readonly listed: true; readonly model: ListedModel };
 
 /** Bounds a model lookup by its own limit and the review's remaining time. */
 export function modelLookupSignal(
@@ -39,7 +43,7 @@ export function findCatalogModel(
 ): CatalogModelLookup | undefined {
   if (!isRecord(catalog) || !Array.isArray(catalog.data)) return undefined;
   const model = catalog.data.find(
-    (entry): entry is CatalogModel =>
+    (entry): entry is ListedModel =>
       isRecord(entry) &&
       entry.providerID === providerID &&
       entry.id === modelID,

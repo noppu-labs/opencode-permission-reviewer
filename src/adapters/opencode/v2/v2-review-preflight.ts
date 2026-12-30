@@ -16,19 +16,18 @@ import { isRecord } from "../../../utils/is-record.ts";
 import type { V2HostApi } from "./host-api.ts";
 import {
   findCatalogModel,
+  type ListedModel,
   type ModelCatalog,
   modelListRequest,
 } from "./v2-model-catalog.ts";
 import { withAbort } from "./with-abort.ts";
-
-type CatalogModel = ModelCatalog["data"][number];
 
 /** OpenCode 2 adds the decision tool (1,153 characters of JSON on 2.0.22,
  *  2.2.5 and 2.7.0) and the tool text (78), rounded up to 1,500. */
 const V2_ADDED_CHARS = 1_500;
 
 export function catalogModelFacts(
-  model: CatalogModel,
+  model: ListedModel,
 ): Extract<ReviewerModelFacts, { listed: true }> {
   const limit: Record<string, unknown> = isRecord(model.limit)
     ? model.limit
@@ -70,16 +69,17 @@ async function assertNoMcpServers(
 }
 
 /**
- * A missing `medium` falls back to the model's own default even when it was set
- * explicitly, because the resolved config cannot tell it apart from the built-in
- * default. Any other missing variant fails closed.
+ * `default` always means no variant, even when a model lists that name. A
+ * missing `medium` falls back to the model's own default even when it was set
+ * explicitly, because the resolved config cannot tell it apart from the
+ * built-in default. Any other missing variant fails closed.
  */
 export function selectVariant(
   configured: string,
   available: readonly string[],
 ): string | undefined {
-  if (!configured || available.includes(configured))
-    return configured || undefined;
+  if (!configured || configured === MODEL_DEFAULT_VARIANT) return undefined;
+  if (available.includes(configured)) return configured;
   if (configured === DEFAULT_CONFIG.variant) return undefined;
   const offered = available.length
     ? `model offers: ${available.join(", ")}`
@@ -90,7 +90,7 @@ export function selectVariant(
 }
 
 function assertReviewerModel(
-  model: CatalogModel | undefined,
+  model: ListedModel | undefined,
   config: ReviewerConfig,
   attempt: ReviewAttempt,
 ): { variant: string | undefined } {
@@ -105,11 +105,9 @@ function assertReviewerModel(
     };
   }
   if (!model) throw new Error("Reviewer model is unavailable");
-  const variant = selectVariant(
-    config.variant,
-    model.variants?.map((item) => item.id) ?? [],
-  );
-  if (config.outputFormat === "json_schema" && !model.capabilities.tools) {
+  const facts = catalogModelFacts(model);
+  const variant = selectVariant(config.variant, facts.variants ?? []);
+  if (config.outputFormat === "json_schema" && !facts.tools) {
     throw new Error("Reviewer model does not support structured tool output");
   }
   return { variant };

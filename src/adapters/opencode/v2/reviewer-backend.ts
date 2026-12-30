@@ -1,10 +1,7 @@
 import type { Plugin } from "@opencode/plugin";
 import type { OnHandoff } from "../../../kernel/review-handoff.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
-import {
-  type ReviewerConfig,
-  SESSION_MODEL,
-} from "../../../kernel/reviewer-config.ts";
+import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import {
   type LiveKey,
   MODEL_BACKEND_KEYS,
@@ -128,10 +125,7 @@ export class V2ReviewerBackend {
     const base = overlayLive(this.run.config, options.config, this.liveKeys);
     const run = {
       ...this.run,
-      config:
-        this.run.config.model === SESSION_MODEL
-          ? withChosenReviewer(base, attempt)
-          : base,
+      config: withChosenReviewer(base, attempt),
       ...(modelCatalog === undefined ? {} : { modelCatalog }),
     };
     const job = runV2Review(run, envelope, attempt, client).finally(() =>

@@ -87,8 +87,7 @@ export async function promptReviewer(
 }> {
   const start = performance.now();
   attempt.signal.throwIfAborted();
-  const omitVariant =
-    attempt.reviewer !== undefined && config.variant === MODEL_DEFAULT_VARIANT;
+  const omitVariant = config.variant === MODEL_DEFAULT_VARIANT;
   const response = await attempt.wait(
     withTimeout(
       client.session.prompt({
