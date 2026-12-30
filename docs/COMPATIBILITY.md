@@ -102,8 +102,8 @@ authentication, then restart.
 `Reviewer timed out after 120000 ms (timeoutMs; the maximum is 600000)`. Raise `timeoutMs` (up to
 600000); for an `escalationReviewer`, raise `escalationReviewer.timeoutMs`.
 
-If the reason contains `all that reviewBudgetMs left`, the review budget ended the try, and raising
-`timeoutMs` does not help. Raise or remove `reviewBudgetMs` instead.
+If you set `reviewBudgetMs` and the reason contains `all that reviewBudgetMs left`, raise or remove
+`reviewBudgetMs`; raising `timeoutMs` alone does not help.
 
 ### `GIT_STATE_ANALYSIS` shows `spawn git ENOENT`
 

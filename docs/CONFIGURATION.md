@@ -764,6 +764,8 @@ own case:
 }
 ```
 
+An answer that breaks off in the middle counts as invalid output, so set both to cover it.
+
 With an `escalationReviewer`, a System One failure in either `systemOneEscalation` mode is handed
 to the reasoning reviewer before `onReviewerFailure` applies. `onReviewerFailure` then applies
 only when the reasoning reviewer fails as well or no review time is left. When the reasoning
