@@ -16,6 +16,7 @@ import type { ReviewExecutionResult } from "../../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../../src/kernel/reviewer-config.ts";
 import { ReviewAttempt } from "../../src/modules/review/services/review-attempt.ts";
 import { config, decision, MockClient, request, runtime } from "../helpers.ts";
+import { longMessages } from "./runtime-fixtures.ts";
 
 const TOO_SMALL =
   "This model's context window (8,000 tokens) is too small for a review.";
@@ -67,19 +68,6 @@ function listed(contextTokens: number): () => Promise<{ data: unknown }> {
       ],
     },
   });
-}
-
-function longMessages(): unknown[] {
-  return [
-    ...Array.from({ length: 8 }, (_, index) => ({
-      info: { id: `a${index}`, role: "assistant" },
-      parts: [{ type: "text", text: `old ${index} ${"x".repeat(5000)}` }],
-    })),
-    {
-      info: { id: "newest", role: "assistant" },
-      parts: [{ type: "text", text: NEWEST }],
-    },
-  ];
 }
 
 function longIntentMessages(): unknown[] {

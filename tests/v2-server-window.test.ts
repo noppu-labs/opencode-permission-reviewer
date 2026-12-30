@@ -23,6 +23,11 @@ import {
   type V2ReviewFixture,
   v2ReviewFixture,
 } from "./v2-review-fixture.ts";
+import {
+  capturedPrompt,
+  longContext,
+  waitForAbort,
+} from "./v2-session-model-fixture.ts";
 
 cleanUpV2ReviewFixtures();
 
@@ -46,29 +51,6 @@ afterEach(async () => {
 
 function limitFor(tokens: number): number {
   return Math.floor(tokens * 0.75 * 3.2);
-}
-
-function longContext(): unknown[] {
-  return [
-    ...Array.from({ length: 8 }, (_, index) => ({
-      type: "assistant",
-      id: `a${index}`,
-      content: [{ type: "text", text: `old ${index} ${"x".repeat(5000)}` }],
-      time: { created: index + 1 },
-    })),
-    {
-      type: "user",
-      id: "user-newest",
-      text: "LATEST_REQUEST",
-      time: { created: 100 },
-    },
-    {
-      type: "assistant",
-      id: "newest",
-      content: [{ type: "text", text: NEWEST }],
-      time: { created: 101 },
-    },
-  ];
 }
 
 interface SentPrompt {
@@ -136,45 +118,6 @@ function installModelList(
     if (options.listMs !== undefined) await Bun.sleep(options.listMs);
     return modelListAnswer(options, calls);
   };
-}
-
-function capturedPrompt(event: {
-  system: unknown[];
-  messages: unknown[];
-}): SentPrompt {
-  const system = (event.system as Array<{ text?: string }>)
-    .map((part) => part.text ?? "")
-    .join("");
-  const messages = event.messages as Array<{
-    role?: string;
-    content?: unknown;
-  }>;
-  const prompt = messages
-    .flatMap((message) => {
-      if (typeof message.content === "string") return [message.content];
-      if (!Array.isArray(message.content)) return [];
-      return message.content.map((part) =>
-        typeof part === "object" &&
-        part !== null &&
-        "text" in part &&
-        typeof (part as { text?: unknown }).text === "string"
-          ? (part as { text: string }).text
-          : "",
-      );
-    })
-    .join("\n");
-  return { system, prompt };
-}
-
-function waitForAbort(signal?: AbortSignal): Promise<never> {
-  return new Promise((_resolve, reject) => {
-    if (signal === undefined) return;
-    if (signal.aborted) reject(signal.reason);
-    else
-      signal.addEventListener("abort", () => reject(signal.reason), {
-        once: true,
-      });
-  });
 }
 
 function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void> {

@@ -156,7 +156,10 @@ function defaultMainContext(): unknown[] {
   ];
 }
 
-function capturedPrompt(event: { system: unknown[]; messages: unknown[] }): {
+export function capturedPrompt(event: {
+  system: unknown[];
+  messages: unknown[];
+}): {
   system: string;
   prompt: string;
 } {
@@ -184,7 +187,7 @@ function capturedPrompt(event: { system: unknown[]; messages: unknown[] }): {
   return { system, prompt };
 }
 
-function waitForAbort(signal?: AbortSignal): Promise<never> {
+export function waitForAbort(signal?: AbortSignal): Promise<never> {
   return new Promise((_resolve, reject) => {
     if (signal === undefined) return;
     if (signal.aborted) reject(signal.reason);

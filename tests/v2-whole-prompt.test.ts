@@ -5,7 +5,6 @@ import {
   MODEL_DEFAULT_VARIANT,
   type ReviewerConfig,
 } from "../src/kernel/reviewer-config.ts";
-import { DEFAULT_RISK_POLICY } from "../src/modules/config/models/config-risk-policy.ts";
 import { NOT_COMPARED_WARNING } from "../src/modules/decision/whole-prompt.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { config, decision } from "./helpers.ts";
@@ -25,24 +24,17 @@ import {
   type V2Harness,
   v2Harness,
 } from "./v2-session-model-fixture.ts";
+import {
+  expectQuestion,
+  failTokens,
+  type Outcome,
+  type OutputFormat,
+  wholePromptCases,
+} from "./whole-prompt-cases.ts";
 
 cleanUpV2ReviewFixtures();
 
-type OutputFormat = ReviewerConfig["outputFormat"];
-type Outcome = "allow" | "deny" | "escalate";
 type ContextEvent = Parameters<V2ReviewFixture["host"]["context"]>[0];
-
-const PARTIAL_REASON =
-  "The model read only part of this review, so its approval does not count. Give it a larger context window (Ollama: num_ctx).";
-
-const partial = (sessionID: unknown): string =>
-  JSON.stringify({
-    kind: "escalate",
-    reason: PARTIAL_REASON,
-    reviewSessionID: sessionID,
-    decisionSource: "failure-safe",
-    escalationDisposition: "manual",
-  });
 
 const contextEvent = (sessionID: string): ContextEvent => ({
   sessionID,
@@ -81,26 +73,6 @@ async function contextStep(
   await run.host.context(event);
   return sentLength(event);
 }
-
-const failTokens = (sent: number): unknown => ({
-  input: Math.max(1, Math.floor(sent / 7)),
-});
-
-const matchTokens = (sent: number): unknown => ({
-  input: Math.ceil(sent / 4),
-});
-
-const zeroTokens = (): unknown => ({
-  input: 0,
-  cache: { read: 0, write: 0 },
-});
-
-const cachedTokens = (sent: number): unknown => {
-  const total = Math.max(3, Math.ceil(sent / 5));
-  const rest = total - 1;
-  const read = Math.floor(rest / 2);
-  return { input: 1, cache: { read, write: rest - read } };
-};
 
 function assistantReply(
   outputFormat: OutputFormat,
@@ -149,84 +121,10 @@ function decisionRun(
 const promptCount = (run: V2ReviewFixture): number =>
   run.calls.filter(([name]) => name === "session.prompt").length;
 
-test.each(["json_schema", "text"] as const)(
-  "an allow for a partly read prompt asks with the exact reason (%s)",
-  async (outputFormat) => {
-    const run = decisionRun(outputFormat, "allow", failTokens);
-    const result = await run.review();
-    expect(result.kind).toBe("escalate");
-    expectQuestion(result);
-    expect(promptCount(run)).toBe(1);
-  },
-);
-
-test.each(["json_schema", "text"] as const)(
-  "onReviewerFailure deny denies a partly read approval (%s)",
-  async (outputFormat) => {
-    const run = decisionRun(outputFormat, "allow", failTokens, {
-      overrides: {
-        riskPolicy: { ...DEFAULT_RISK_POLICY, onReviewerFailure: "deny" },
-      },
-    });
-    const result = await run.review();
-    expect(JSON.stringify(result)).toBe(
-      JSON.stringify({
-        kind: "deny",
-        reason: PARTIAL_REASON,
-        reviewSessionID: result.reviewSessionID,
-        decisionSource: "failure-safe",
-        escalationDisposition: "deny",
-      }),
-    );
-    expect(promptCount(run)).toBe(1);
-  },
-);
-
-test.each(["json_schema", "text"] as const)(
-  "a deny stays a deny with its own reason (%s)",
-  async (outputFormat) => {
-    const run = decisionRun(outputFormat, "deny", failTokens);
-    const result = await run.review();
-    expect(result.kind).toBe("deny");
-    expect(result.reason).toBe(decision("deny").rationale);
-    expect(result.reason).not.toBe(PARTIAL_REASON);
-  },
-);
-
-test.each(["json_schema", "text"] as const)(
-  "an escalate keeps its own reason (%s)",
-  async (outputFormat) => {
-    const run = decisionRun(outputFormat, "escalate", failTokens);
-    const result = await run.review();
-    expect(result.kind).toBe("escalate");
-    expect(result.reason).toBe(decision("escalate").rationale);
-    expect(result.decisionSource).toBe("llm-reviewer");
-  },
-);
-
-test.each(["json_schema", "text"] as const)(
-  "an allow with matching counts allows (%s)",
-  async (outputFormat) => {
-    const run = decisionRun(outputFormat, "allow", matchTokens);
-    expect((await run.review()).kind).toBe("allow");
-  },
-);
-
-test.each(["json_schema", "text"] as const)(
-  "an allow with zero counts allows (%s)",
-  async (outputFormat) => {
-    const run = decisionRun(outputFormat, "allow", zeroTokens);
-    expect((await run.review()).kind).toBe("allow");
-  },
-);
-
-test.each(["json_schema", "text"] as const)(
-  "cached tokens count toward the whole prompt (%s)",
-  async (outputFormat) => {
-    const run = decisionRun(outputFormat, "allow", cachedTokens);
-    expect((await run.review()).kind).toBe("allow");
-  },
-);
+wholePromptCases((outputFormat, outcome, tokensFor, overrides = {}) => {
+  const run = decisionRun(outputFormat, outcome, tokensFor, { overrides });
+  return { review: () => run.review(), promptCount: () => promptCount(run) };
+});
 
 test.each(["json_schema", "text"] as const)(
   "a message without counts after the decision changes nothing (%s)",
@@ -378,13 +276,6 @@ function allowFailRun(
   overrides: Partial<ReviewerConfig> = {},
 ): V2ReviewFixture {
   return decisionRun("json_schema", "allow", failTokens, { overrides });
-}
-
-function expectQuestion(result: {
-  kind: string;
-  reviewSessionID?: string;
-}): void {
-  expect(JSON.stringify(result)).toBe(partial(result.reviewSessionID));
 }
 
 function forbidLookup(run: V2ReviewFixture): {
