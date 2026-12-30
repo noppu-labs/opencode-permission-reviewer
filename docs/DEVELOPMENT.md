@@ -251,10 +251,11 @@ versions:
   (`minimatch`).
 - `cross-spawn` 7.1.2: GHSA-ghv9-86vm-4v8m (critical, Windows only) and GHSA-w3gc-668g-rf8f
   (high). `@opencode-ai/sdk` and `@opencode/util` both pin 7.0.6 exactly.
-- `tar` 8.0.2: the `node-tar` advisories, among them GHSA-25mm-r35j-6hgm and GHSA-7c32-79xj-j3jp,
-  have no 7.x fix. This override crosses the `^7` ranges that `pacote` and `node-gyp` ask for.
-  Both come in through the npm install code in `@opencode/util`, which nothing in this repository
-  runs: `src/` imports only types from `@opencode/plugin`.
+- `tar` 8.1.9: `node-tar` advisories such as GHSA-7c32-79xj-j3jp and GHSA-2h56-6pjq-xv8m have no
+  7.x fix, and GHSA-4fq2-59rh-c7cw affects 8.x up to 8.1.8. This override crosses the `^7` ranges
+  that `pacote` and `node-gyp` ask for. Both come in through the npm install code in
+  `@opencode/util`, which nothing in this repository runs: `src/` imports only types from
+  `@opencode/plugin`.
 
 Overrides apply to this repository's tree only. A consumer install doesn't pull in
 `@opencode-ai/plugin` or `@opencode/plugin`, so none of these packages reaches it
