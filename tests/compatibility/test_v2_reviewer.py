@@ -196,7 +196,7 @@ def open_session(host, decision_outcome):
     return session.get("data", session)["id"]
 
 
-def review_in_new_session(host, index):
+def review_in_new_session(host, index) -> tuple[str, dict]:
     session_id = open_session(host, "allow")
     outcome = request(
         host,

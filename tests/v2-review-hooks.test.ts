@@ -119,7 +119,7 @@ test("an unrelated session keeps its tools and context but loses the reviewer to
   const run = v2ReviewFixture();
   await run.review();
   const unrelated = event("ses_other", { [TOOL]: {}, shell: {} });
-  run.host.context(unrelated);
+  await run.host.context(unrelated);
   expect(unrelated).toEqual({
     sessionID: "ses_other",
     system: ["host system"],
@@ -200,6 +200,23 @@ test("ends the session before a second step once a decision was captured", async
   expect(after?.messages).toEqual(["host history"]);
 });
 
+test("ends the session before a second step after two decisions", async () => {
+  const run = v2ReviewFixture();
+  let sessionID = "";
+  duringPrompt(run, async (id) => {
+    sessionID = id;
+    await run.host.tool.execute(decision("allow"), { sessionID: id });
+    await expect(
+      run.host.tool.execute(decision("deny"), { sessionID: id }),
+    ).rejects.toThrow("Multiple review decisions are ambiguous");
+    await expect(
+      run.host.context(event(id, { [TOOL]: { name: TOOL } })),
+    ).rejects.toThrow("Decision captured; no further step");
+  });
+  expect((await run.review()).kind).toBe("escalate");
+  expect(run.interrupts).toEqual([{ sessionID }]);
+});
+
 test("the step also ends when the interrupt fails", async () => {
   const run = v2ReviewFixture();
   run.stubs["session.interrupt"] = async (): Promise<never> =>
@@ -223,7 +240,7 @@ test("a text review gets the bare system prompt, no tools and no decision tool",
   const seen = event("", {});
   duringPrompt(run, async (sessionID) => {
     Object.assign(seen, event(sessionID, { [TOOL]: {}, shell: {} }));
-    run.host.context(seen);
+    await run.host.context(seen);
     await expect(
       run.host.tool.execute(decision("allow"), { sessionID }),
     ).rejects.toThrow("Not an active structured reviewer session");
@@ -252,7 +269,7 @@ test("a rejected call is explained at the next step", async () => {
   let next: ContextEvent | undefined;
   duringPrompt(run, async (sessionID) => {
     const initial = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(initial);
+    await run.host.context(initial);
     prompt = (initial.messages as [{ content: [{ text: string }] }])[0]
       .content[0].text;
     run.host.toolAfter({
@@ -262,7 +279,7 @@ test("a rejected call is explained at the next step", async () => {
       input: without("confidence"),
     });
     next = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(next);
+    await run.host.context(next);
     expect(
       await run.host.tool.execute(decision("allow"), { sessionID }),
     ).toEqual({
@@ -298,7 +315,7 @@ test("the explanation survives a new prompt", async () => {
         input: without("confidence"),
       });
     const context = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(context);
+    await run.host.context(context);
     seen.push(context);
     if (prompts === 2)
       await run.host.tool.execute(decision("allow"), { sessionID });
@@ -346,7 +363,7 @@ test("a decision that only the parser rejects is explained too", async () => {
       ),
     ).rejects.toThrow("Invalid review decision");
     const next = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(next);
+    await run.host.context(next);
     content = (
       next.messages as [{ content: Array<{ type: string; text: string }> }]
     )[0].content;
@@ -368,7 +385,7 @@ test("only a failed decision call in this session adds a note", async () => {
   let after: ContextEvent | undefined;
   duringPrompt(run, async (sessionID) => {
     initial = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(initial);
+    await run.host.context(initial);
     const calls = [
       {
         sessionID: "ses_other",
@@ -392,7 +409,7 @@ test("only a failed decision call in this session adds a note", async () => {
     for (const call of calls)
       expect(() => run.host.toolAfter(call)).not.toThrow();
     after = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(after);
+    await run.host.context(after);
     await run.host.tool.execute(decision("allow"), { sessionID });
   });
   expect((await run.review()).kind).toBe("allow");
@@ -405,7 +422,7 @@ test("a failed call in a text review adds no note", async () => {
   let after: unknown;
   duringPrompt(run, async (sessionID) => {
     const initial = event(sessionID, { [TOOL]: {}, shell: {} });
-    run.host.context(initial);
+    await run.host.context(initial);
     clean = initial.messages;
     run.host.toolAfter({
       sessionID,
@@ -414,7 +431,7 @@ test("a failed call in a text review adds no note", async () => {
       input: without("confidence"),
     });
     const seen = event(sessionID, { [TOOL]: {}, shell: {} });
-    run.host.context(seen);
+    await run.host.context(seen);
     after = seen.messages;
   });
   run.stubs["session.context"] = returns(
