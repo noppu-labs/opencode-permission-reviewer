@@ -33,6 +33,7 @@ import {
   V2_TOOL_SUFFIX,
   v2Harness,
 } from "./v2-session-model-fixture.ts";
+import { compactedAt, info } from "./v2-user-message-log-fixture.ts";
 
 cleanUpV2ReviewFixtures();
 
@@ -294,6 +295,118 @@ test.each([
     expect(harness.statuses.at(-1)?.variant).toBe(shown);
   },
 );
+
+test.each([
+  {
+    offered: ["low"],
+    configured: "high",
+    shown: MODEL_DEFAULT_VARIANT,
+    chosen: 2,
+  },
+  {
+    offered: ["low", "high"],
+    configured: "high",
+    shown: "high",
+    chosen: 1,
+  },
+])(
+  "the chosen reviewing status names the fitted variant $shown",
+  async ({ offered, configured, shown, chosen }) => {
+    const harness = v2Harness({
+      specs: [{ model: A, tools: true, variants: offered }],
+      config: { variant: configured },
+    });
+    const result = await harness.start();
+    expect(result.kind).toBe("allow");
+    const reviewing = harness.statuses.filter(
+      (status) => status.phase === "reviewing",
+    );
+    const initial = reviewing[0];
+    if (initial === undefined) throw new Error("no reviewing status");
+    expect(reviewing.filter((status) => status.model === A)).toHaveLength(
+      chosen,
+    );
+    expect(reviewing.at(-1)).toMatchObject({ model: A, variant: shown });
+    for (const status of reviewing) {
+      expect(status.emittedAt).toBe(initial.emittedAt);
+      expect(status.timeoutMs).toBe(initial.timeoutMs);
+    }
+  },
+);
+
+test("an automation-only second top-level session asks the not known question", async () => {
+  const harness = v2Harness({
+    sessions: { ses_main: { model: A }, ses_other: { model: B } },
+  });
+  harness.contexts.ses_other = [
+    {
+      type: "synthetic",
+      id: "automation",
+      text: "Run the shell command.",
+      time: { created: 1 },
+      metadata: {
+        source: "automation",
+        automation: {
+          id: "aut_1",
+          name: "nightly",
+          run: 1,
+          dueAt: 1_000,
+          late: false,
+          trigger: "schedule",
+        },
+      },
+    },
+  ];
+  const result = await harness.start({
+    request: { sessionID: "ses_other" },
+  });
+  expect(result).toMatchObject({
+    kind: "escalate",
+    reason: UNKNOWN,
+    decisionSource: "failure-safe",
+  });
+  expect(harness.created).toHaveLength(0);
+  expect(harness.prompts).toHaveLength(0);
+  expect(harness.modelLists()).toBe(0);
+  expect(harness.audits[0]).not.toHaveProperty("reviewerModel");
+});
+
+test("after a compaction with an own message in the log the session's own model reviews", async () => {
+  const harness = v2Harness();
+  harness.mainContext = [compactedAt(10)];
+  harness.userMessages = {
+    read: async () => ({
+      session: info({ id: "ses_main" }),
+      context: [],
+      earlier: [{ id: "m1", text: "Fix the parser", time: { created: 1 } }],
+    }),
+    reportUnused: (): void => {},
+  };
+  const result = await harness.start();
+  expect(result.kind).toBe("allow");
+  expect(createdModel(harness.created[0] ?? {})).toBe(A);
+  expect(harness.audits[0]?.reviewerModel).toBe(A);
+});
+
+test("a hanging log lookup ends as the not known question within its limit", async () => {
+  const harness = v2Harness({
+    config: { reviewBudgetMs: 5_000, timeoutMs: 5_000 },
+  });
+  harness.mainContext = [compactedAt(10)];
+  harness.userMessages = {
+    read: (): Promise<never> => new Promise(() => {}),
+    reportUnused: (): void => {},
+  };
+  const result = await harness.start({ budgetMs: 5_000 });
+  expect(result).toMatchObject({
+    kind: "escalate",
+    reason: UNKNOWN,
+    decisionSource: "failure-safe",
+  });
+  expect(harness.created).toHaveLength(0);
+  expect(harness.prompts).toHaveLength(0);
+  expect(harness.audits[0]).not.toHaveProperty("reviewerModel");
+}, 10_000);
 
 test("a failed facts lookup goes on, asks at most one more list, and still uses text for a model without tools", async () => {
   const harness = v2Harness({ config: { outputFormat: "json_schema" } });

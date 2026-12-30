@@ -1,0 +1,448 @@
+import { expect, test } from "bun:test";
+import type {
+  MessageListInput,
+  SessionInfo,
+  SessionMessageInfo,
+  SessionMessagesResponse,
+  SessionMessageUser,
+} from "@opencode/client";
+import type { V2HostApi } from "../src/adapters/opencode/v2/host-api.ts";
+import { createV2SessionModelReader } from "../src/adapters/opencode/v2/session-model-reader.ts";
+import { KnownStarts } from "../src/adapters/opencode/v2/session-start.ts";
+import type { SessionModelReader } from "../src/modules/review/services/main-session-model.ts";
+import {
+  compactedAt,
+  FakeHost,
+  info,
+  user,
+} from "./v2-user-message-log-fixture.ts";
+
+const signal: AbortSignal = new AbortController().signal;
+const AUTOMATION = {
+  source: "automation",
+  automation: {
+    id: "aut_1",
+    name: "nightly",
+    run: 1,
+    dueAt: 1_000,
+    late: false,
+    trigger: "schedule",
+  },
+};
+const GOAL = { source: "goal", goalID: "goal_1" };
+
+function synthetic(
+  id: string,
+  metadata?: Record<string, unknown>,
+  created = 1,
+): SessionMessageInfo {
+  const message = {
+    type: "synthetic",
+    id,
+    text: "notice",
+    time: { created },
+    ...(metadata === undefined ? {} : { metadata }),
+  };
+  return message as unknown as SessionMessageInfo;
+}
+
+function otherMessage(
+  type: string,
+  id = `m_${type}`,
+  created = 1,
+): SessionMessageInfo {
+  return { type, id, time: { created } } as unknown as SessionMessageInfo;
+}
+
+function paginated(
+  messages: SessionMessageInfo[],
+): (input: MessageListInput) => SessionMessagesResponse {
+  return (input: MessageListInput): SessionMessagesResponse => {
+    const matching = input.type
+      ? messages.filter((message) => message.type === input.type)
+      : messages;
+    const ordered = input.order === "desc" ? [...matching].reverse() : matching;
+    const limit = input.limit ?? ordered.length;
+    const page = ordered.slice(0, limit);
+    return {
+      data: page,
+      cursor: { next: ordered.length > limit ? "next" : null },
+    };
+  };
+}
+
+interface ReaderOptions {
+  context?: SessionMessageInfo[];
+  list?: SessionMessageInfo[];
+  earlier?: (id: string) => Promise<boolean>;
+  starts?: KnownStarts;
+  session?: SessionInfo | undefined;
+  rejectEarlier?: boolean;
+  hangEarlier?: boolean;
+}
+
+interface ReaderResult {
+  reader: SessionModelReader;
+  starts: KnownStarts;
+  earlierCalls: () => number;
+  listCalls: () => number;
+}
+
+function v2Reader(options: ReaderOptions = {}): ReaderResult {
+  const starts = options.starts ?? new KnownStarts();
+  let earlierCalls = 0;
+  let listCalls = 0;
+  const session =
+    "session" in options ? options.session : info({ id: "ses_main" });
+  const context = options.context ?? [];
+  const message =
+    options.list === undefined
+      ? undefined
+      : {
+          list: async (
+            input: MessageListInput,
+          ): Promise<SessionMessagesResponse> => {
+            listCalls += 1;
+            return paginated(options.list ?? [])(input);
+          },
+        };
+  const client = {
+    session: {
+      get: async (): Promise<SessionInfo | undefined> => session,
+      context: async (): Promise<SessionMessageInfo[]> => context,
+    },
+    ...(message === undefined ? {} : { message }),
+  } as unknown as V2HostApi;
+  const earlier =
+    options.rejectEarlier === true
+      ? async (): Promise<boolean> => Promise.reject(new Error("log failed"))
+      : options.hangEarlier === true
+        ? (): Promise<boolean> => new Promise(() => {})
+        : options.earlier;
+  const reader = createV2SessionModelReader(
+    client,
+    signal,
+    starts,
+    earlier === undefined
+      ? undefined
+      : async (id: string): Promise<boolean> => {
+          earlierCalls += 1;
+          return earlier(id);
+        },
+  );
+  return {
+    reader,
+    starts,
+    earlierCalls: () => earlierCalls,
+    listCalls: () => listCalls,
+  };
+}
+
+function both(
+  messages: SessionMessageInfo[],
+  extra: ReaderOptions = {},
+): { context: SessionModelReader; list: SessionModelReader } {
+  return {
+    context: v2Reader({ ...extra, context: messages }).reader,
+    list: v2Reader({
+      ...extra,
+      context: messages,
+      list: messages,
+    }).reader,
+  };
+}
+
+test("V2 startedBy step 1: an own user message in the context or the list is user", async () => {
+  const readers = both([user("own", "Fix the parser", 1)]);
+  expect(await readers.context.startedBy("ses_main")).toEqual({ by: "user" });
+  expect(await readers.list.startedBy("ses_main")).toEqual({ by: "user" });
+});
+
+test("V2 startedBy step 2: an earlier own message in the log makes a compacted session user", async () => {
+  const earlier = async (): Promise<boolean> => true;
+  const context = v2Reader({
+    context: [compactedAt(10)],
+    earlier,
+  });
+  expect(await context.reader.startedBy("ses_main")).toEqual({ by: "user" });
+  const list = v2Reader({
+    context: [compactedAt(10)],
+    list: [compactedAt(10)],
+    earlier,
+  });
+  expect(await list.reader.startedBy("ses_main")).toEqual({ by: "unknown" });
+  expect(list.earlierCalls()).toBe(0);
+  const listedOwn = v2Reader({
+    context: [compactedAt(10)],
+    list: [user("own", "Fix the parser", 1), compactedAt(10)],
+  });
+  expect(await listedOwn.reader.startedBy("ses_main")).toEqual({ by: "user" });
+});
+
+test("V2 startedBy step 2: no log, an empty log, or a rejecting log stays unknown", async () => {
+  for (const options of [
+    { context: [compactedAt(10)] },
+    { context: [compactedAt(10)], earlier: async () => false },
+    { context: [compactedAt(10)], rejectEarlier: true },
+  ]) {
+    expect(await v2Reader(options).reader.startedBy("ses_main")).toEqual({
+      by: "unknown",
+    });
+  }
+});
+
+test("V2 startedBy step 3: the oldest sessionOrigin sender wins in context and list", async () => {
+  const messages = [
+    user("first", "One", 1, { sessionOrigin: { sessionID: "ses_first" } }),
+    user("second", "Two", 2, { sessionOrigin: { sessionID: "ses_second" } }),
+  ];
+  const readers = both(messages);
+  expect(await readers.context.startedBy("ses_main")).toEqual({
+    by: "session",
+    sessionID: "ses_first",
+  });
+  expect(await readers.list.startedBy("ses_main")).toEqual({
+    by: "session",
+    sessionID: "ses_first",
+  });
+});
+
+test("V2 startedBy step 3: a remembered sender survives empty and goal contexts, then a compaction", async () => {
+  const starts = new KnownStarts();
+  const origin = v2Reader({
+    context: [
+      user("origin", "Open", 1, { sessionOrigin: { sessionID: "ses_sender" } }),
+    ],
+    starts,
+  });
+  expect(await origin.reader.startedBy("ses_main")).toEqual({
+    by: "session",
+    sessionID: "ses_sender",
+  });
+  const empty = v2Reader({ context: [], starts });
+  expect(await empty.reader.startedBy("ses_main")).toEqual({
+    by: "session",
+    sessionID: "ses_sender",
+  });
+  const goal = v2Reader({
+    context: [synthetic("goal", GOAL)],
+    starts,
+  });
+  expect(await goal.reader.startedBy("ses_main")).toEqual({
+    by: "session",
+    sessionID: "ses_sender",
+  });
+  const compacted = v2Reader({ context: [compactedAt(10)], starts });
+  expect(await compacted.reader.startedBy("ses_main")).toEqual({
+    by: "session",
+    sessionID: "ses_sender",
+  });
+  const listed = v2Reader({
+    context: [compactedAt(10)],
+    list: [],
+    starts,
+  });
+  expect(await listed.reader.startedBy("ses_main")).toEqual({
+    by: "session",
+    sessionID: "ses_sender",
+  });
+});
+
+test("V2 startedBy step 3: an own message in the log wins over an origin in the context", async () => {
+  const reader = v2Reader({
+    context: [
+      user("origin", "Open", 1, { sessionOrigin: { sessionID: "ses_sender" } }),
+    ],
+    earlier: async () => true,
+  });
+  expect(await reader.reader.startedBy("ses_main")).toEqual({ by: "user" });
+});
+
+test("V2 startedBy step 4: only switch messages, or none, is user on both paths", async () => {
+  const switches = [
+    otherMessage("agent-switched", "a", 1),
+    otherMessage("model-switched", "m", 2),
+    otherMessage("location-switched", "l", 3),
+  ];
+  for (const messages of [[], switches]) {
+    const readers = both(messages);
+    expect(await readers.context.startedBy("ses_main")).toEqual({ by: "user" });
+    expect(await readers.list.startedBy("ses_main")).toEqual({ by: "user" });
+  }
+});
+
+test("V2 startedBy step 5: a synthetic goal message is user on both paths", async () => {
+  const readers = both([synthetic("goal", GOAL)]);
+  expect(await readers.context.startedBy("ses_main")).toEqual({ by: "user" });
+  expect(await readers.list.startedBy("ses_main")).toEqual({ by: "user" });
+});
+
+test("V2 startedBy step 5: a goal set with attachments as a user message is user", async () => {
+  const message = {
+    ...user("goal", "Push the branch", 1, GOAL),
+    files: [{ name: "notes.txt" }],
+  } as unknown as SessionMessageUser;
+  const readers = both([message as SessionMessageInfo]);
+  expect(await readers.context.startedBy("ses_main")).toEqual({ by: "user" });
+  expect(await readers.list.startedBy("ses_main")).toEqual({ by: "user" });
+});
+
+test("V2 startedBy: an origin and a later goal message follow the sender", async () => {
+  const messages = [
+    user("origin", "Open", 1, { sessionOrigin: { sessionID: "ses_sender" } }),
+    synthetic("goal", GOAL, 2),
+  ];
+  const readers = both(messages);
+  expect(await readers.context.startedBy("ses_main")).toEqual({
+    by: "session",
+    sessionID: "ses_sender",
+  });
+  expect(await readers.list.startedBy("ses_main")).toEqual({
+    by: "session",
+    sessionID: "ses_sender",
+  });
+});
+
+test.each([
+  ["automation", synthetic("auto", AUTOMATION)],
+  [
+    "a shell result",
+    synthetic("shell", {
+      source: "shell",
+      shellID: "sh_1",
+      state: "completed",
+    }),
+  ],
+  ["a btw handoff", synthetic("btw", { source: "btw", sideID: "side_1" })],
+  [
+    "a subagent result",
+    synthetic("subagent", {
+      source: "subagent",
+      childID: "ses_child",
+      agent: "general",
+      state: "completed",
+    }),
+  ],
+  ["a synthetic message without metadata", synthetic("plain")],
+  ["a type nobody knows", otherMessage("future-type")],
+  ["only a completed compaction", compactedAt(10)],
+])(
+  "V2 startedBy step 6: %s alone is unknown on both paths",
+  async (_name, message) => {
+    const readers = both([message]);
+    expect(await readers.context.startedBy("ses_main")).toEqual({
+      by: "unknown",
+    });
+    expect(await readers.list.startedBy("ses_main")).toEqual({ by: "unknown" });
+  },
+);
+
+test.each([
+  ["a goal without goalID", { source: "goal" }],
+  ["a goal with an empty goalID", { source: "goal", goalID: "" }],
+  ["a goal with a non-string goalID", { source: "goal", goalID: 7 }],
+])("V2 startedBy step 5: %s is unknown", async (_name, metadata) => {
+  const readers = both([synthetic("goal", metadata)]);
+  expect(await readers.context.startedBy("ses_main")).toEqual({
+    by: "unknown",
+  });
+  expect(await readers.list.startedBy("ses_main")).toEqual({ by: "unknown" });
+});
+
+test("V2 startedBy: inherited automation and compaction messages do not count", async () => {
+  const fork = info({
+    id: "ses_main",
+    fork: {
+      sessionID: "ses_parent",
+      boundary: { type: "before", messageID: "msg_0" },
+    },
+    time: { created: 100, updated: 100 },
+  });
+  for (const inherited of [
+    synthetic("auto", AUTOMATION, 50),
+    compactedAt(50),
+  ]) {
+    const reader = v2Reader({
+      session: fork,
+      context: [inherited, otherMessage("agent-switched", "own", 150)],
+    });
+    expect(await reader.reader.startedBy("ses_main")).toEqual({ by: "user" });
+  }
+});
+
+test("V2 startedBy: an inherited goal message is not a reason", async () => {
+  const fork = info({
+    id: "ses_main",
+    fork: {
+      sessionID: "ses_parent",
+      boundary: { type: "before", messageID: "msg_0" },
+    },
+    time: { created: 100, updated: 100 },
+  });
+  const reader = v2Reader({
+    session: fork,
+    context: [
+      synthetic("goal", GOAL, 50),
+      otherMessage("assistant", "own", 150),
+    ],
+  });
+  expect(await reader.reader.startedBy("ses_main")).toEqual({ by: "unknown" });
+});
+
+test("V2 startedBy: a session that cannot be read is unknown", async () => {
+  const reader = v2Reader({ session: undefined });
+  expect(await reader.reader.startedBy("ses_main")).toEqual({ by: "unknown" });
+});
+
+function contextOf(host: FakeHost): unknown[] {
+  const completed = host.rows.map(
+    (row) => row.type === "compaction" && row.status === "completed",
+  );
+  const start = Math.max(completed.lastIndexOf(true), 0);
+  return structuredClone(host.rows.slice(start));
+}
+
+function hostReader(
+  host: FakeHost,
+  plugin: ReturnType<FakeHost["start"]>,
+): SessionModelReader {
+  const client = {
+    session: {
+      get: async (): Promise<SessionInfo> => host.session,
+      context: async (): Promise<unknown[]> => contextOf(host),
+    },
+  } as unknown as V2HostApi;
+  return createV2SessionModelReader(
+    client,
+    signal,
+    new KnownStarts(),
+    async (id: string): Promise<boolean> => {
+      const reading = await plugin.log.read(id);
+      return reading !== undefined && reading.earlier.length > 0;
+    },
+  );
+}
+
+test("V2 startedBy: the real log keeps only the user's own messages before a compaction", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", "Open", { sessionOrigin: { sessionID: "ses_sender" } });
+  await host.send("m2", "Auto", { automation: { id: "aut_1" } });
+  host.rows.push(
+    user("m3", "Auto context", 3, { automation: { id: "aut_2" } }),
+  );
+  await host.compact();
+  expect((await plugin.log.read("s"))?.earlier).toEqual([]);
+  expect(await hostReader(host, plugin).startedBy("s")).toEqual({
+    by: "unknown",
+  });
+});
+
+test("V2 startedBy: the real log keeps the user's own message before a compaction", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", "Fix the parser");
+  await host.compact();
+  expect((await plugin.log.read("s"))?.earlier).toHaveLength(1);
+  expect(await hostReader(host, plugin).startedBy("s")).toEqual({ by: "user" });
+});

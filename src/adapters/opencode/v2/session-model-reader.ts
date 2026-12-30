@@ -29,6 +29,7 @@ export function createV2SessionModelReader(
   client: V2HostApi,
   signal: AbortSignal,
   starts: KnownStarts,
+  earlierUserMessages?: (id: string) => Promise<boolean>,
 ): SessionModelReader {
   // Its reads are shared, so one reader serves one lookup.
   const sessions = new Map<string, Promise<SessionInfo | undefined>>();
@@ -73,13 +74,23 @@ export function createV2SessionModelReader(
 
     async startedBy(id: string): Promise<SessionStart> {
       const session = await fetchSession(id);
-      if (session === undefined) return { by: "user" };
-      const start =
-        client.message !== undefined
-          ? await listedStart(session, id, client.message, signal, starts)
-          : await contextStart(session, id, fetchContext, starts);
-      starts.remember(id, start);
-      return start;
+      if (session === undefined) return { by: "unknown" };
+      return client.message !== undefined
+        ? await listedStart(
+            session,
+            id,
+            client.message,
+            signal,
+            starts,
+            fetchContext,
+          )
+        : await contextStart(
+            session,
+            id,
+            fetchContext,
+            starts,
+            earlierUserMessages,
+          );
     },
   };
 }

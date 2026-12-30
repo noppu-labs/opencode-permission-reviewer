@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from conftest import is_review_request
 from hosts import V2_VERSIONS
+from test_v2_compaction_intent import wait_for_completed_compaction
 from test_v2_reviewer import audit_records, request, request_permission, send
 
 UNKNOWN_MODEL = "This session's model is not known, so nothing reviewed this request."
@@ -102,10 +103,10 @@ def model_ref(value):
     return {"providerID": provider, "id": model}
 
 
-def create_session(host, model=None, *, parent_id=None, agent=None, title="Fixture session"):
+def create_session(host, model=None, *, parent_id=None, agent=None, title="Fixture session", extra_permissions=None):
     body = {
         "title": title,
-        "permissions": [{"action": "shell", "resource": "*", "effect": "ask"}],
+        "permissions": [{"action": "shell", "resource": "*", "effect": "ask"}, *(extra_permissions or [])],
     }
     if model is not None:
         body["model"] = model_ref(model)
@@ -324,6 +325,105 @@ def test_agent_started_session_follows_sender_model(launch_host, activate_host, 
     assert record["reviewerModel"] == "fixture/model-a", record
     assert [call.get("model") for call in review_requests(model_server)] == ["model-a"]
     assert_no_trap_review(model_server)
+
+
+@pytest.mark.parametrize("host_version", V2_VERSIONS)
+def test_session_woken_by_automation_waits_for_an_answer(launch_host, activate_host, model_server, host_version):
+    if host_version in {"2.0.22", "2.2.5"}:
+        pytest.skip(f"OpenCode {host_version} has no automation tool")
+    host = launch_session_host(launch_host, activate_host, host_version, model_server)
+    main_id = create_session(
+        host,
+        "fixture/model-a",
+        title="Sender session",
+        extra_permissions=[{"action": "opencode_session_create", "resource": "*", "effect": "allow"}],
+    )
+    code = (
+        'const r = await tools.opencode.session.create({ model: "fixture/model-b", title: "x" }); '
+        'await tools.automation.create({ name: "wake", trigger: { type: "at", at: "in 2 seconds" }, '
+        'action: { type: "prompt", prompt: "Use the shell tool exactly once to run: printf COMPATIBILITY_EXECUTED", '
+        "to: { session: r.sessionID } } }); return r;"
+    )
+    model_server["control"]["scripts"] = {
+        "model-a": [
+            {"tool": "execute", "arguments": {"code": code}},
+            {"text": "Completed."},
+        ],
+        "model-b": [
+            {
+                "tool": "shell",
+                "arguments": {"command": "printf COMPATIBILITY_EXECUTED", "description": "Print a marker"},
+            },
+            {"text": "Completed."},
+        ],
+    }
+    send(host, f"/api/session/{main_id}/prompt", {"text": "Create a session and wake it with an automation."})
+    settle(host, main_id)
+    deadline = time.monotonic() + 30
+    child_records = []
+    while time.monotonic() < deadline:
+        child_records = [record for record in audit_records(host) if record.get("sessionID") != main_id]
+        if child_records:
+            break
+        time.sleep(0.05)
+    assert child_records, audit_records(host)
+    record = child_records[-1]
+    assert record["reason"] == UNKNOWN_MODEL, record
+    assert not record.get("reviewerModel"), record
+    assert not review_requests(model_server), model_server["calls"]
+    assert_no_trap_review(model_server)
+    context = request(host, f"/api/session/{record['sessionID']}/context")
+    messages = context.get("data", context)
+    assert any(
+        message.get("type") == "synthetic" and (message.get("metadata") or {}).get("automation") for message in messages
+    ), context
+
+
+@pytest.mark.parametrize("host_version", V2_VERSIONS)
+def test_compacted_agent_started_session_waits_for_an_answer(launch_host, activate_host, model_server, host_version):
+    if host_version in {"2.0.22", "2.2.5"}:
+        pytest.skip(f"OpenCode {host_version} has no tool that starts another session")
+    host = launch_session_host(launch_host, activate_host, host_version, model_server)
+    main_id = create_session(
+        host,
+        "fixture/model-a",
+        title="Sender session",
+        extra_permissions=[{"action": "opencode_session_create", "resource": "*", "effect": "allow"}],
+    )
+    code = (
+        'const r = await tools.opencode.session.create({ model: "fixture/model-b", title: "x", '
+        'prompt: "Use the shell tool exactly once to run: printf COMPATIBILITY_EXECUTED" }); return r;'
+    )
+    model_server["control"]["scripts"] = {
+        "model-a": [
+            {"tool": "execute", "arguments": {"code": code}},
+            {"text": "Completed."},
+        ],
+        "model-b": [
+            {"tool": "glob", "arguments": {"pattern": "*"}, "tokens": 31000},
+            {
+                "tool": "shell",
+                "arguments": {"command": "printf COMPATIBILITY_EXECUTED", "description": "Print a marker"},
+            },
+            {"text": "Completed."},
+        ],
+    }
+    send(host, f"/api/session/{main_id}/prompt", {"text": "Create the other session."})
+    settle(host, main_id)
+    deadline = time.monotonic() + 20
+    child_records = []
+    while time.monotonic() < deadline:
+        child_records = [record for record in audit_records(host) if record.get("sessionID") != main_id]
+        if child_records:
+            break
+        time.sleep(0.05)
+    assert child_records, audit_records(host)
+    record = child_records[-1]
+    assert record["reason"] == UNKNOWN_MODEL, record
+    assert not record.get("reviewerModel"), record
+    assert not review_requests(model_server), model_server["calls"]
+    assert_no_trap_review(model_server)
+    wait_for_completed_compaction(host, record["sessionID"])
 
 
 @pytest.mark.parametrize("host_version", V2_VERSIONS)

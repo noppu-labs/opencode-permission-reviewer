@@ -106,7 +106,15 @@ export function reviewPorts(
         return sessionReviewRefusal(envelope, run.config, run.attempt, {
           findModel: (signal: AbortSignal): Promise<string | undefined> =>
             mainSessionModel(
-              createV2SessionModelReader(client, signal, server.knownStarts),
+              createV2SessionModelReader(
+                client,
+                signal,
+                server.knownStarts,
+                async (id: string): Promise<boolean> => {
+                  const reading = await server.userMessages?.read(id);
+                  return reading !== undefined && reading.earlier.length > 0;
+                },
+              ),
               permission.request.sessionID,
             ),
           facts: (model: string): Promise<ReviewerModelFacts | undefined> =>

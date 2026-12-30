@@ -14,6 +14,7 @@ import { DEFAULT_RISK_POLICY } from "../../src/modules/config/models/config-risk
 import { renderVerifiedSshScriptCommand } from "../../src/modules/evidence/ssh/verified-ssh-command.ts";
 import { sessionLookupTimeoutMs } from "../../src/modules/review/services/session-reviewer.ts";
 import type { ReviewUiStatus } from "../../src/modules/status/models/ui-protocol.ts";
+import { ReviewUiState } from "../../src/modules/status/services/ui-state.ts";
 import { decision, MockClient, request, runtime } from "../helpers.ts";
 import { NO_LOOKUP_CASES } from "../no-lookup-cases.ts";
 import { longMessages, manualReply } from "./runtime-fixtures.ts";
@@ -510,6 +511,51 @@ test.each([
     expect(result.kind).toBe("allow");
     expect(promptBody(client).variant).toBe(sent);
     expect(lastStatus(client)?.variant).toBe(shown);
+  },
+);
+
+test.each([
+  {
+    offered: ["low"],
+    configured: "high",
+    shown: MODEL_DEFAULT_VARIANT,
+    chosen: 2,
+  },
+  {
+    offered: ["low", "high"],
+    configured: "high",
+    shown: "high",
+    chosen: 1,
+  },
+])(
+  "the chosen reviewing status names the fitted variant $shown",
+  async ({ offered, configured, shown, chosen }) => {
+    const { client, harness } = setup({
+      specs: [{ model: A, tools: true, variants: offered }],
+      overrides: { variant: configured },
+    });
+    const result = await harness.runtime.process(request());
+    expect(result.kind).toBe("allow");
+    const reviewing = client.uiStatuses.filter(
+      (status) => status.phase === "reviewing",
+    );
+    expect(reviewing.filter((status) => status.model === A)).toHaveLength(
+      chosen,
+    );
+    expect(reviewing.at(-1)).toMatchObject({ model: A, variant: shown });
+    const timeoutMs = reviewing[0]?.timeoutMs ?? 0;
+    const state = new ReviewUiState({
+      model: SESSION_MODEL,
+      variant: MODEL_DEFAULT_VARIANT,
+      timeoutMs,
+    });
+    const asked = state.asked(request(), 1_000);
+    for (const status of reviewing) {
+      expect(status.timeoutMs).toBe(timeoutMs);
+      state.apply(status);
+    }
+    expect(state.get("per_1")?.emittedAt).toBe(asked.emittedAt);
+    expect(state.get("per_1")?.variant).toBe(shown);
   },
 );
 

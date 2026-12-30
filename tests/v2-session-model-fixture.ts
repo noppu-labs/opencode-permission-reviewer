@@ -101,6 +101,18 @@ export interface V2Harness {
   modelLists: () => number;
   modelLookups: () => number;
   mainContext: unknown[];
+  contexts: Record<string, unknown[]>;
+  userMessages?: {
+    read(id: string): Promise<
+      | {
+          session?: unknown;
+          context?: unknown[];
+          earlier: readonly unknown[];
+        }
+      | undefined
+    >;
+    reportUnused?(error: unknown): void;
+  };
   start(options?: StartOptions): Promise<ReviewExecutionResult>;
 }
 
@@ -275,7 +287,7 @@ function fakeServer(args: {
     scriptRegistry: args.scriptRegistry,
     knownStarts: args.knownStarts,
     askDecisions: undefined,
-    userMessages: undefined,
+    userMessages: state.userMessages,
     requests: new Map(),
     tools: new Map(),
     statuses: new Map(),
@@ -331,6 +343,7 @@ export function v2Harness(
     statuses: [],
     audits: [],
     mainContext: defaultMainContext(),
+    contexts: {},
     modelLists: () => modelListCalls,
     modelLookups: () => modelLookupCalls,
     start: async (_options = {}) => {
@@ -377,7 +390,7 @@ export function v2Harness(
         },
       ];
     if (structuredBySession.has(id)) return answer(completed());
-    return state.mainContext;
+    return state.contexts[id] ?? state.mainContext;
   };
 
   run.stubs["model.list"] = async (): Promise<unknown> => {

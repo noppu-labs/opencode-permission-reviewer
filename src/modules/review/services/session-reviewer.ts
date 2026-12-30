@@ -85,12 +85,15 @@ export async function sessionReviewRefusal(
     variant: config.variant,
     outputFormat: config.outputFormat,
   };
+  const announceChosen = (): void => {
+    try {
+      ports.chosen();
+    } catch {
+      // Presenting the chosen model must not hold up or fail the review.
+    }
+  };
   attempt.reviewer = chosen;
-  try {
-    ports.chosen();
-  } catch {
-    // Presenting the chosen model must not hold up or fail the review.
-  }
+  announceChosen();
   if (isSystemOneReviewerModel(model, config.systemOneProvider))
     return sessionModelUnavailable(model);
   let facts: ReviewerModelFacts | undefined;
@@ -102,7 +105,11 @@ export async function sessionReviewRefusal(
   if (facts !== undefined && !facts.listed)
     return sessionModelUnavailable(model);
   const known = facts?.listed === true ? facts : undefined;
-  if (known !== undefined) attempt.reviewer = fittedReviewer(chosen, known);
+  if (known !== undefined) {
+    const fitted = fittedReviewer(chosen, known);
+    attempt.reviewer = fitted;
+    if (fitted.variant !== chosen.variant) announceChosen();
+  }
   return fitReviewToWindow(
     envelope,
     withChosenReviewer(config, attempt),

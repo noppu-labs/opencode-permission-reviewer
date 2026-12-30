@@ -81,6 +81,7 @@ function v2(
   options: V2Options,
   starts = new KnownStarts(),
   readerSignal: AbortSignal = signal,
+  earlierUserMessages?: (id: string) => Promise<boolean>,
 ): { reader: SessionModelReader; calls: V2Calls; starts: KnownStarts } {
   const calls: V2Calls = { get: [], context: [], list: [] };
   const getInfo = options.info ?? ((id: string): SessionInfo => info({ id }));
@@ -117,7 +118,12 @@ function v2(
     ...(message === undefined ? {} : { message }),
   } as unknown as V2HostApi;
   return {
-    reader: createV2SessionModelReader(client, readerSignal, starts),
+    reader: createV2SessionModelReader(
+      client,
+      readerSignal,
+      starts,
+      earlierUserMessages,
+    ),
     calls,
     starts,
   };
@@ -129,9 +135,26 @@ function bothStartedBy(
 ): { list: SessionModelReader; context: SessionModelReader } {
   const getInfo = (id: string): SessionInfo => info({ id, ...session });
   return {
-    list: v2({ info: getInfo, list: paginated(messages) }).reader,
+    list: v2({
+      info: getInfo,
+      list: paginated(messages),
+      context: () => messages,
+    }).reader,
     context: v2({ info: getInfo, context: () => messages }).reader,
   };
+}
+
+function synthetic(
+  id: string,
+  metadata?: Record<string, unknown>,
+): SessionMessageInfo {
+  return {
+    type: "synthetic",
+    id,
+    text: "notice",
+    time: { created: 1 },
+    ...(metadata === undefined ? {} : { metadata }),
+  } as unknown as SessionMessageInfo;
 }
 
 test("V2 session reads parent and model from a session in another directory", async () => {
@@ -246,14 +269,21 @@ test("V2 startedBy ignores messages a fork inherited", async () => {
 });
 
 test("V2 startedBy returns unknown for automation, schedule, or a wrongly typed origin", async () => {
-  const cases: Array<SessionMessageUser["metadata"]> = [
+  const userCases: Array<SessionMessageUser["metadata"]> = [
     { automation: { id: "aut_1" } },
     { schedule: { id: "sch_1" } },
     { sessionOrigin: { sessionID: 7 } },
     { sessionOrigin: "ses_sender" },
   ];
-  for (const [index, metadata] of cases.entries()) {
-    const readers = bothStartedBy([user(`m${index}`, "Auto", 1, metadata)]);
+  const cases: SessionMessageInfo[] = [
+    ...userCases.map((metadata, index) =>
+      user(`m${index}`, "Auto", 1, metadata),
+    ),
+    synthetic("auto", { source: "automation", automation: { id: "aut_1" } }),
+    synthetic("plain"),
+  ];
+  for (const message of cases) {
+    const readers = bothStartedBy([message]);
     expect(await readers.list.startedBy("ses_main")).toEqual({
       by: "unknown",
     });
@@ -263,14 +293,24 @@ test("V2 startedBy returns unknown for automation, schedule, or a wrongly typed 
   }
 });
 
-test("V2 startedBy returns user when a compaction left no user message", async () => {
-  const list = v2({ list: paginated([compactedAt(10)]) }).reader;
-  const context = v2({ context: () => [compactedAt(10)] }).reader;
+test("V2 startedBy returns user after a compaction with an own message in the list or the log, else unknown", async () => {
+  const list = v2({
+    list: paginated([user("own", "Fix the parser", 1), compactedAt(10)]),
+    context: () => [compactedAt(10)],
+  }).reader;
   expect(await list.startedBy("ses_main")).toEqual({ by: "user" });
-  expect(await context.startedBy("ses_main")).toEqual({ by: "user" });
+  const withLog = v2(
+    { context: () => [compactedAt(10)] },
+    new KnownStarts(),
+    signal,
+    async () => true,
+  ).reader;
+  expect(await withLog.startedBy("ses_main")).toEqual({ by: "user" });
+  const withoutLog = v2({ context: () => [compactedAt(10)] }).reader;
+  expect(await withoutLog.startedBy("ses_main")).toEqual({ by: "unknown" });
 });
 
-test("V2 startedBy remembers a session or unknown start after a compaction hides it", async () => {
+test("V2 startedBy remembers a sender after a compaction hides it, and does not remember unknown", async () => {
   const sessionStarts = new KnownStarts();
   const sessionFirst = v2(
     {
@@ -323,7 +363,7 @@ test("V2 startedBy removes a remembered start when the user writes", async () =>
   const own = v2({ context: () => [user("own", "Fix the parser", 2)] }, starts);
   expect(await own.reader.startedBy("ses_main")).toEqual({ by: "user" });
   const after = v2({ context: () => [compactedAt(10)] }, starts);
-  expect(await after.reader.startedBy("ses_main")).toEqual({ by: "user" });
+  expect(await after.reader.startedBy("ses_main")).toEqual({ by: "unknown" });
 });
 
 test("V2 startedBy remembers 256 starts and drops the oldest for the 257th", async () => {
@@ -351,7 +391,7 @@ test("V2 startedBy remembers 256 starts and drops the oldest for the 257th", asy
     },
     starts,
   );
-  expect(await after.reader.startedBy("ses_0")).toEqual({ by: "user" });
+  expect(await after.reader.startedBy("ses_0")).toEqual({ by: "unknown" });
   expect(await after.reader.startedBy("ses_1")).toEqual({
     by: "session",
     sessionID: "ses_sender",
