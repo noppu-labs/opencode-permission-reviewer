@@ -1,8 +1,10 @@
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
+import { modelErrorReason } from "../../../modules/decision/model-error.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
-import type { OpenCodeClientLike } from "../types.ts";
+import { responseData, v1ModelError } from "../transport.ts";
+import type { ClientResponse, OpenCodeClientLike } from "../types.ts";
 import { reviewerDecision } from "./v1-review-decision.ts";
 import {
   parseReviewerResponse,
@@ -37,8 +39,10 @@ export async function promptForDecision(
   // invalid response still carries `reviewerMs` in the audit.
   recordReviewerMs(envelope, first.ms);
   const parsed = parseReviewerResponse(first.response, outputFormat);
-  if (parsed || outputFormat !== "text")
-    return reviewerDecision(parsed, request.sessionID, config);
+  if (parsed) return reviewerDecision(parsed, request.sessionID, config);
+  throwIfModelError(first.response);
+  if (outputFormat !== "text")
+    return reviewerDecision(undefined, request.sessionID, config);
   const retry = await promptReviewer(
     client,
     config,
@@ -47,9 +51,15 @@ export async function promptForDecision(
     TEXT_MODE_RETRY_NOTE,
   );
   recordReviewerMs(envelope, first.ms + retry.ms);
-  return reviewerDecision(
-    parseReviewerResponse(retry.response, outputFormat),
-    request.sessionID,
-    config,
-  );
+  const retried = parseReviewerResponse(retry.response, outputFormat);
+  if (retried) return reviewerDecision(retried, request.sessionID, config);
+  throwIfModelError(retry.response);
+  return reviewerDecision(undefined, request.sessionID, config);
+}
+
+function throwIfModelError(
+  response: ClientResponse<Record<string, unknown>>,
+): void {
+  const message = v1ModelError(responseData(response, "session.prompt"));
+  if (message !== undefined) throw new Error(modelErrorReason(message));
 }

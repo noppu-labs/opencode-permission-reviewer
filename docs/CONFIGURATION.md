@@ -124,8 +124,9 @@ System One timeout. An explicit `reviewBudgetMs` under that line raises a
 [config warning](#config-warnings).
 
 `timeoutMs` limits each try of a normal model; an `escalationReviewer` has its own `timeoutMs`. For a
-System One model it limits the whole call, retries included. On V2, a try of a normal model ends at
-the latest one second before `reviewBudgetMs` runs out, and `riskPolicy.onReviewerFailure` applies.
+System One model it limits the whole call, retries included. A model error or a try that times out
+follows `riskPolicy.onReviewerFailure` on both hosts. On V2, a try of a normal model also ends at the
+latest one second before `reviewBudgetMs` runs out.
 
 ## Cost
 
@@ -759,7 +760,7 @@ own case:
 {
   "riskPolicy": {
     "onInvalidDecision": "deny", // invalid structured output → reject
-    "onReviewerFailure": "deny", // timeout / transport failure → reject
+    "onReviewerFailure": "deny", // timeout / transport or provider failure → reject
   },
 }
 ```

@@ -89,6 +89,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what System One receives as it was.
 - `recentFor` of the exported `AskDecisionRegistry` returns one entry per question. Its optional
   limit counts dialogs, and without it all kept dialogs are returned; the old default was six.
+- On OpenCode 1, when the reviewer's model cannot answer, the reason now names the provider's error.
+  Such an error now follows `riskPolicy.onReviewerFailure`, not `onInvalidDecision`, so an unattended
+  setup that only denies invalid answers now asks you instead of denying.
+- On OpenCode 2, a reviewer whose model server is not running now asks you within seconds instead of
+  after about a minute and a half. Short server failures such as a rate limit or an overload are
+  still retried.
+- Review sessions are never summarized, so the reviewer decides on its own review and not on a
+  summary.
 
 ### Fixed
 

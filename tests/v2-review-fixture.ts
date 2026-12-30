@@ -33,6 +33,12 @@ export const returns =
   async (): Promise<unknown> =>
     value;
 
+interface RetryEvent {
+  sessionID: string;
+  error?: unknown;
+  decision?: unknown;
+}
+
 /** The hooks the reviewer registers in its isolated location. */
 interface ReviewHost {
   tool: {
@@ -45,6 +51,7 @@ interface ReviewHost {
     messages: unknown[];
     tools: Record<string, unknown>;
   }): Promise<void>;
+  retry(event: RetryEvent): void;
   toolHook(event: { sessionID: string; tool: string }): void;
   toolAfter(event: {
     sessionID: string;
@@ -199,10 +206,12 @@ export function v2ReviewFixture(
     },
     session: {
       hook: (
-        _name: string,
-        hook: ReviewHost["context"],
+        name: string,
+        hook: ReviewHost["context"] | ReviewHost["retry"],
       ): Promise<Registration> => {
-        host.context = hook;
+        if (name === "context") host.context = hook as ReviewHost["context"];
+        else if (name === "retry") host.retry = hook as ReviewHost["retry"];
+        else throw new Error(`Unexpected session hook: ${name}`);
         return registered();
       },
       interrupt: async (input: StubInput): Promise<unknown> => {
