@@ -1,13 +1,20 @@
 import { expect, test } from "bun:test";
 import { createV2ReviewerBackend } from "../src/adapters/opencode/v2/backend-factory.ts";
 import type { Context } from "../src/adapters/opencode/v2/server-state.ts";
+import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import {
   MODEL_DEFAULT_VARIANT,
   type ReviewerConfig,
+  SESSION_MODEL,
 } from "../src/kernel/reviewer-config.ts";
-import { NOT_COMPARED_WARNING } from "../src/modules/decision/whole-prompt.ts";
+import { resolveConfig } from "../src/modules/config/services/config.ts";
+import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import {
+  countChars,
+  NOT_COMPARED_WARNING,
+} from "../src/modules/decision/whole-prompt.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
-import { config, decision } from "./helpers.ts";
+import { config, decision, request } from "./helpers.ts";
 import {
   cleanUpV2ReviewFixtures,
   completed,
@@ -29,6 +36,8 @@ import {
   failTokens,
   type Outcome,
   type OutputFormat,
+  PADDED_TABLE_40_TOKENS,
+  paddedTable,
   wholePromptCases,
 } from "./whole-prompt-cases.ts";
 
@@ -51,15 +60,15 @@ interface UserMessage {
   content: TextPart[];
 }
 
-function sentLength(event: ContextEvent): number {
+function countedLength(event: ContextEvent): number {
   const system = event.system as TextPart[];
   const messages = event.messages as UserMessage[];
   return (
-    system.reduce((sum, part) => sum + part.text.length, 0) +
+    system.reduce((sum, part) => sum + countChars(part.text), 0) +
     messages.reduce(
       (total, message) =>
         total +
-        message.content.reduce((sum, part) => sum + part.text.length, 0),
+        message.content.reduce((sum, part) => sum + countChars(part.text), 0),
       0,
     )
   );
@@ -71,7 +80,7 @@ async function contextStep(
 ): Promise<number> {
   const event = contextEvent(sessionID);
   await run.host.context(event);
-  return sentLength(event);
+  return countedLength(event);
 }
 
 function assistantReply(
@@ -125,6 +134,38 @@ wholePromptCases((outputFormat, outcome, tokensFor, overrides = {}) => {
   const run = decisionRun(outputFormat, outcome, tokensFor, { overrides });
   return { review: () => run.review(), promptCount: () => promptCount(run) };
 });
+
+async function reviewWithEnvelope(
+  run: V2ReviewFixture,
+  envelope: ReviewEnvelope,
+  tokens: unknown,
+): Promise<ReviewExecutionResult> {
+  run.stubs["session.prompt"] = async (input: StubInput): Promise<unknown> => {
+    await contextStep(run, `${input.sessionID}`);
+    return { id: "inbox_review" };
+  };
+  run.stubs["session.context"] = async (): Promise<unknown> => [
+    { type: "user", id: "inbox_review", text: "evidence" },
+    {
+      type: "assistant",
+      id: "reply",
+      content: [{ type: "text", text: JSON.stringify(decision("allow")) }],
+      tokens,
+    },
+  ];
+  const attempt = new ReviewAttempt("generation_fixture", 5000);
+  try {
+    return await run.backend.review(envelope, attempt, run.client, undefined, {
+      config: config({
+        model: "fixture/reviewer",
+        variant: "max",
+        outputFormat: "text",
+      }),
+    });
+  } finally {
+    attempt.close("finished");
+  }
+}
 
 test.each(["json_schema", "text"] as const)(
   "a message without counts after the decision changes nothing (%s)",
@@ -496,10 +537,119 @@ test("the package looked up after a hand-over is the escalation reviewer's", asy
   }
 });
 
+test("the escalation reviewer with variant default creates a session without a variant", async () => {
+  const saved = process.env.OPENCODE_API_KEY;
+  delete process.env.OPENCODE_API_KEY;
+  const escalation = {
+    model: LUNA,
+    variant: MODEL_DEFAULT_VARIANT,
+    outputFormat: "json_schema" as const,
+    timeoutMs: 5_000,
+  };
+  const settings = config({
+    model: JEV,
+    variant: MODEL_DEFAULT_VARIANT,
+    timeoutMs: 5_000,
+    escalationReviewer: escalation,
+  });
+  const backend = createV2ReviewerBackend(
+    {} as Context,
+    settings,
+    scratchBase(),
+  );
+  try {
+    const harness = v2Harness({
+      config: { model: JEV, timeoutMs: 5_000, escalationReviewer: escalation },
+      specs: [
+        { model: JEV, tools: true, variants: ["high", "max"] },
+        { model: LUNA, tools: true, variants: ["default", "high"] },
+      ],
+      backend,
+    });
+    withPackages(harness, {
+      [JEV]: "@opencode/ai/providers/openai-compatible",
+      [LUNA]: "@opencode/ai/providers/anthropic",
+    });
+    addTokens(harness.run, { input: 1 });
+    const result = await harness.start({ budgetMs: 30_000 });
+    expect(result.kind).toBe("allow");
+    const created = harness.created.find(
+      (entry) =>
+        (entry.model as { providerID?: string; id?: string } | undefined)
+          ?.id === "gpt-6-luna",
+    );
+    expect(created?.model).toBeDefined();
+    expect(created?.model).not.toHaveProperty("variant");
+  } finally {
+    await backend.dispose();
+    if (saved === undefined) delete process.env.OPENCODE_API_KEY;
+    else process.env.OPENCODE_API_KEY = saved;
+  }
+});
+
 test("a deny makes no lookup", async () => {
   const run = decisionRun("json_schema", "deny", failTokens);
   const { lists, providers } = forbidLookup(run);
   expect((await run.review()).kind).toBe("deny");
   expect(lists()).toBe(1);
   expect(providers()).toBe(0);
+});
+
+test("a full prompt with a padded 40-row table is approved and a third of its tokens is a question", async () => {
+  const table = paddedTable(40);
+  const command = `cat <<'EOF' > notes.md\n${table}\nEOF`;
+  const envelope: ReviewEnvelope = {
+    request: request({
+      permission: "bash",
+      patterns: [command],
+      metadata: { command },
+    }),
+    directory: "/workspace/operational",
+    worktree: "/workspace/operational",
+    transcript: "Run printf safe",
+    intentHistory: "Run printf safe",
+    enrichment: "",
+    sshAudit: [],
+  };
+  const full = v2ReviewFixture({ outputFormat: "text" });
+  expect(
+    (
+      await reviewWithEnvelope(full, envelope, {
+        input: PADDED_TABLE_40_TOKENS,
+      })
+    ).kind,
+  ).toBe("allow");
+  const cut = v2ReviewFixture({ outputFormat: "text" });
+  expectQuestion(
+    await reviewWithEnvelope(cut, envelope, {
+      input: Math.ceil(PADDED_TABLE_40_TOKENS / 3),
+    }),
+  );
+});
+
+test("a saved default with session sends no variant once the model is fixed", async () => {
+  const saved = resolveConfig({ model: SESSION_MODEL });
+  expect(saved.variant).toBe(MODEL_DEFAULT_VARIANT);
+  const run = decisionRun("text", "allow", () => ({ input: 100_000 }), {
+    overrides: {
+      model: "fixture/reviewer",
+      variant: saved.variant,
+    },
+  });
+  run.stubs["model.list"] = async (): Promise<unknown> => ({
+    data: [
+      {
+        providerID: "fixture",
+        id: "reviewer",
+        capabilities: { tools: true },
+        variants: [{ id: "default" }, { id: "max" }],
+      },
+    ],
+  });
+  expect((await run.review()).kind).toBe("allow");
+  const created = run.calls.find(([name]) => name === "session.create")?.[1] as
+    | { model: Record<string, unknown> }
+    | undefined;
+  if (created === undefined) throw new Error("no session created");
+  expect(created.model).not.toHaveProperty("variant");
 });

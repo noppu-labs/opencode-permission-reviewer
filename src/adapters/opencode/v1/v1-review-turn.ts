@@ -6,6 +6,7 @@ import { REVIEWER_SYSTEM_PROMPT } from "../../../modules/context/services/prompt
 import { modelErrorReason } from "../../../modules/decision/model-error.ts";
 import {
   addNotComparedWarning,
+  countChars,
   requireWholePrompt,
 } from "../../../modules/decision/whole-prompt.ts";
 import { modelLookupTimeoutMs } from "../../../modules/review/services/model-window.ts";
@@ -30,7 +31,7 @@ interface ReviewTurn {
 }
 
 function promptChars(request: ReviewerPrompt): number {
-  return REVIEWER_SYSTEM_PROMPT.length + request.prompt.length;
+  return countChars(REVIEWER_SYSTEM_PROMPT) + countChars(request.prompt);
 }
 
 function responseTokens(
@@ -115,12 +116,12 @@ export async function promptForDecision(
   const { outputFormat } = config;
   const settle = (
     parsed: ReviewDecision,
-    sentChars: number,
+    countedChars: number,
     tokens: unknown,
   ): Promise<ReviewExecutionResult> =>
     requireWholePrompt(
       reviewerDecision(parsed, request.sessionID, config),
-      sentChars,
+      countedChars,
       tokens,
       config,
       request.sessionID,
@@ -156,7 +157,7 @@ export async function promptForDecision(
   if (retried)
     return settle(
       retried,
-      promptChars(request) + TEXT_MODE_RETRY_NOTE.length,
+      promptChars(request) + countChars(TEXT_MODE_RETRY_NOTE),
       responseTokens(retry.response),
     );
   throwIfModelError(retry.response);

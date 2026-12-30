@@ -15,8 +15,12 @@ import {
   type ReviewerConfig,
   SESSION_MODEL,
 } from "../src/kernel/reviewer-config.ts";
+import { resolveConfig } from "../src/modules/config/services/config.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
-import { NOT_COMPARED_WARNING } from "../src/modules/decision/whole-prompt.ts";
+import {
+  countChars,
+  NOT_COMPARED_WARNING,
+} from "../src/modules/decision/whole-prompt.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { config, decision, MockClient, request, runtime } from "./helpers.ts";
 import {
@@ -24,6 +28,8 @@ import {
   failTokens,
   type Outcome,
   type OutputFormat,
+  PADDED_TABLE_40_TOKENS,
+  paddedTable,
   wholePromptCases,
 } from "./whole-prompt-cases.ts";
 
@@ -43,11 +49,11 @@ function bodyOf(options: unknown): PromptBody {
   return (options as { body: PromptBody }).body;
 }
 
-function sentChars(options: unknown): number {
+function countedBody(options: unknown): number {
   const body = bodyOf(options);
   return (
-    body.system.length +
-    body.parts.reduce((sum, part) => sum + part.text.length, 0)
+    countChars(body.system) +
+    body.parts.reduce((sum, part) => sum + countChars(part.text), 0)
   );
 }
 
@@ -59,7 +65,10 @@ interface Harness {
   ) => Promise<Awaited<ReturnType<V1ReviewerBackend["review"]>>>;
 }
 
-function harness(overrides: Partial<ReviewerConfig> = {}): Harness {
+function harness(
+  overrides: Partial<ReviewerConfig> = {},
+  envelopeOverrides: Partial<ReviewEnvelope> = {},
+): Harness {
   const base = mkdtempSync(join(tmpdir(), "reviewer-v1-whole-prompt-"));
   bases.push(base);
   const client = new MockClient();
@@ -97,6 +106,7 @@ function harness(overrides: Partial<ReviewerConfig> = {}): Harness {
       intentHistory: "Run printf safe",
       enrichment: "",
       sshAudit: [],
+      ...envelopeOverrides,
     };
     const attempt = given ?? new ReviewAttempt("generation_fixture", 5000);
     try {
@@ -136,7 +146,7 @@ function decisionRun(
   run.client.promptImpl = async (
     options: unknown,
   ): Promise<ClientResponse<Record<string, unknown>>> =>
-    replyResponse(outputFormat, outcome, tokensFor(sentChars(options)));
+    replyResponse(outputFormat, outcome, tokensFor(countedBody(options)));
   return run;
 }
 
@@ -156,7 +166,7 @@ test("the second text try measures the prompt and the retry note", async () => {
   ): Promise<ClientResponse<Record<string, unknown>>> => {
     attempts += 1;
     if (attempts === 1) {
-      base = sentChars(options);
+      base = countedBody(options);
       return {
         data: {
           info: {},
@@ -165,8 +175,8 @@ test("the second text try measures the prompt and the retry note", async () => {
       };
     }
     expect(bodyOf(options).parts.at(-1)?.text).toBe(TEXT_MODE_RETRY_NOTE);
-    const sent = sentChars(options);
-    expect(sent).toBe(base + TEXT_MODE_RETRY_NOTE.length);
+    const sent = countedBody(options);
+    expect(sent).toBe(base + countChars(TEXT_MODE_RETRY_NOTE));
     const tokens = Math.ceil(base / 6);
     expect(base / tokens).toBeLessThanOrEqual(6);
     expect(sent / tokens).toBeGreaterThan(6);
@@ -411,7 +421,9 @@ test("the package looked up is the session's model after a switch", async () => 
   expect(harness.ctx.auditRecords[1]?.warnings).toContain(NOT_COMPARED_WARNING);
 });
 
-test("the package looked up after a hand-over is the escalation reviewer's", async () => {
+async function afterHandover(
+  variant: string,
+): Promise<{ body: PromptBody; warnings: unknown }> {
   const saved = process.env.OPENCODE_API_KEY;
   delete process.env.OPENCODE_API_KEY;
   const client = new MockClient();
@@ -426,7 +438,7 @@ test("the package looked up after a hand-over is the escalation reviewer's", asy
     systemOneEscalation: "reasoning-first",
     escalationReviewer: {
       model: LUNA,
-      variant: "high",
+      variant,
       outputFormat: "json_schema",
       timeoutMs: 5_000,
     },
@@ -434,13 +446,25 @@ test("the package looked up after a hand-over is the escalation reviewer's", asy
   try {
     const result = await harness.runtime.process(request());
     expect(result.kind).toBe("allow");
-    expect(harness.ctx.auditRecords[0]?.warnings).toContain(
-      NOT_COMPARED_WARNING,
-    );
+    return {
+      body: bodyOf(client.prompts[0]),
+      warnings: harness.ctx.auditRecords[0]?.warnings,
+    };
   } finally {
     if (saved === undefined) delete process.env.OPENCODE_API_KEY;
     else process.env.OPENCODE_API_KEY = saved;
   }
+}
+
+test("the package looked up after a hand-over is the escalation reviewer's", async () => {
+  const { body, warnings } = await afterHandover("high");
+  expect(warnings).toContain(NOT_COMPARED_WARNING);
+  expect(body).toHaveProperty("variant", "high");
+});
+
+test("the escalation reviewer with variant default sends no variant", async () => {
+  const { body } = await afterHandover(MODEL_DEFAULT_VARIANT);
+  expect(body).not.toHaveProperty("variant");
 });
 
 test("a deny makes no lookup", async () => {
@@ -448,4 +472,42 @@ test("a deny makes no lookup", async () => {
   const providers = installModels(run.client, ANTHROPIC);
   expect((await run.review()).kind).toBe("deny");
   expect(providers.calls()).toBe(0);
+});
+
+test("a full prompt with a padded 40-row table is approved and a third of its tokens is a question", async () => {
+  const table = paddedTable(40);
+  const command = `cat <<'EOF' > notes.md\n${table}\nEOF`;
+  const envelope = {
+    request: request({
+      permission: "bash",
+      patterns: [command],
+      metadata: { command },
+    }),
+  };
+  const full = harness({ outputFormat: "text" }, envelope);
+  full.client.promptImpl = async (): Promise<
+    ClientResponse<Record<string, unknown>>
+  > => replyResponse("text", "allow", { input: PADDED_TABLE_40_TOKENS });
+  expect((await full.review()).kind).toBe("allow");
+  const cut = harness({ outputFormat: "text" }, envelope);
+  cut.client.promptImpl = async (): Promise<
+    ClientResponse<Record<string, unknown>>
+  > =>
+    replyResponse("text", "allow", {
+      input: Math.ceil(PADDED_TABLE_40_TOKENS / 3),
+    });
+  expectQuestion(await cut.review());
+});
+
+test("a saved default with session sends no variant once the model is fixed", async () => {
+  const saved = resolveConfig({ model: SESSION_MODEL });
+  expect(saved.variant).toBe(MODEL_DEFAULT_VARIANT);
+  const run = harness({
+    model: "fixture/reviewer",
+    variant: saved.variant,
+    outputFormat: "text",
+  });
+  run.client.nextText = JSON.stringify(decision("allow"));
+  expect((await run.review()).kind).toBe("allow");
+  expect(bodyOf(run.client.prompts[0])).not.toHaveProperty("variant");
 });

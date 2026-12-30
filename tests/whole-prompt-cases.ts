@@ -137,3 +137,19 @@ export function wholePromptCases(
     },
   );
 }
+
+export function paddedTable(rows: number): string {
+  const width = 40;
+  const valueWidth = 80;
+  const header = `| ${"Name".padEnd(width)} | ${"Value".padEnd(valueWidth)} |`;
+  const rule = `| ${"-".repeat(width)} | ${"-".repeat(valueWidth)} |`;
+  const body = Array.from(
+    { length: rows },
+    (_, index) =>
+      `| ${`item-${index + 1}`.padEnd(width)} | ${`value-${index + 1}`.padEnd(valueWidth)} |`,
+  );
+  return [header, rule, ...body].join("\n");
+}
+
+// o200k_base tokens for this full text prompt, from the case measurement.
+export const PADDED_TABLE_40_TOKENS = 3894;

@@ -71,7 +71,7 @@ export interface PendingGeneration {
   prompt: string;
   structured: boolean;
   results: ReviewDecision[];
-  sentChars: number;
+  countedChars: number;
   closing?: boolean;
   rejection?: string;
 }
@@ -93,6 +93,6 @@ export function pendingGeneration(
     ),
     structured: config.outputFormat === "json_schema",
     results: [],
-    sentChars: 0,
+    countedChars: 0,
   };
 }

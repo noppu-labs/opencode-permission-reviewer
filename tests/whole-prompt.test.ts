@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  countChars,
   promptTokenVerdict,
   speaksAnthropicFormat,
 } from "../src/modules/decision/whole-prompt.ts";
@@ -95,3 +96,32 @@ test("the package list names only packages that speak Anthropic's format", () =>
       `${String(packageName)} should not speak Anthropic format`,
     ).toBe(false);
 });
+
+test("a run of 3 stays 3, and runs of 4 and 10,000 become 3", () => {
+  expect(countChars("aaa")).toBe(3);
+  expect(countChars("aaaa")).toBe(3);
+  expect(countChars("a".repeat(10_000))).toBe(3);
+});
+
+test("mixed runs keep each run at most 3", () => {
+  expect(countChars("aaaaaaabbbccdddd")).toBe(11);
+  expect(countChars("ababab")).toBe(6);
+});
+
+test("newlines count as characters in runs", () => {
+  expect(countChars("a\n\n\n\nb")).toBe(5);
+  expect(countChars("\n".repeat(5))).toBe(3);
+  expect(countChars("ab\n\ncd")).toBe(6);
+});
+
+test("empty text counts 0 and text without runs keeps its length", () => {
+  expect(countChars("")).toBe(0);
+  expect(countChars("abcdef")).toBe(6);
+  expect(countChars("ordinary text with spaces")).toBe(25);
+});
+
+test("five million equal characters count quickly", () => {
+  const started = performance.now();
+  expect(countChars("x".repeat(5_000_000))).toBe(3);
+  expect(performance.now() - started).toBeLessThan(5_000);
+}, 20_000);

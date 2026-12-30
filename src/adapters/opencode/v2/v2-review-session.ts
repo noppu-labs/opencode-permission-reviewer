@@ -148,7 +148,7 @@ export async function promptUntilDecided(
     if (parsed)
       return requireWholePrompt(
         reviewerResult(parsed, sessionID, config),
-        pending.sentChars,
+        pending.countedChars,
         tokens,
         config,
         sessionID,

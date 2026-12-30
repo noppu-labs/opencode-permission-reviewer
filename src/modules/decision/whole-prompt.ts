@@ -1,3 +1,4 @@
+import type { EvidenceCompleteness } from "../../kernel/actor-context-types.ts";
 import type { ReviewExecutionResult } from "../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../kernel/reviewer-config.ts";
 import { isRecord } from "../../utils/is-record.ts";
@@ -66,25 +67,44 @@ function tokenCount(tokens: unknown): number {
 
 export type PromptTokenVerdict = "whole" | "partial" | "needs-package";
 
+/** Count each run of one character as at most three characters, in one pass. */
+export function countChars(text: string): number {
+  let total = 0;
+  let run = 0;
+  let previous = "";
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text.charAt(index);
+    if (char === previous) {
+      run += 1;
+      if (run <= 3) total += 1;
+    } else {
+      previous = char;
+      run = 1;
+      total += 1;
+    }
+  }
+  return total;
+}
+
 /**
- * Whether the reported tokens cover the whole prompt. `sentChars` is the text
- * the plugin sent; text the host adds itself is not counted, which only makes
- * the check more cautious about asking. A server that reports nothing is
- * whole. Without cached tokens, a count too small to match the prompt needs
- * its package checked.
+ * Whether the reported tokens cover the whole prompt. `countedChars` is the
+ * text the plugin sent, with runs of one character capped at three; text the
+ * host adds itself is not counted, which only makes the check more cautious
+ * about asking. A server that reports nothing is whole. Without cached tokens,
+ * a count too small to match the prompt needs its package checked.
  */
 export function promptTokenVerdict(
-  sentChars: number,
+  countedChars: number,
   tokens: unknown,
 ): PromptTokenVerdict {
   const read = tokenCount(tokens);
-  if (read === 0 || sentChars / read <= MAX_CHARS_PER_TOKEN) return "whole";
+  if (read === 0 || countedChars / read <= MAX_CHARS_PER_TOKEN) return "whole";
   if (cachedTokenCount(tokens) > 0) return "partial";
   return "needs-package";
 }
 
 export function addNotComparedWarning(envelope: {
-  evidenceCompleteness?: { reasons?: string[] };
+  evidenceCompleteness?: Pick<EvidenceCompleteness, "reasons">;
 }): void {
   const reasons = envelope.evidenceCompleteness?.reasons;
   if (reasons !== undefined && !reasons.includes(NOT_COMPARED_WARNING))
@@ -114,7 +134,7 @@ function partialResult(
  */
 export async function requireWholePrompt(
   result: ReviewExecutionResult,
-  sentChars: number,
+  countedChars: number,
   tokens: unknown,
   config: ReviewerConfig,
   reviewSessionID: string,
@@ -122,7 +142,7 @@ export async function requireWholePrompt(
   onNotCompared: () => void,
 ): Promise<ReviewExecutionResult> {
   if (result.kind !== "allow") return result;
-  const verdict = promptTokenVerdict(sentChars, tokens);
+  const verdict = promptTokenVerdict(countedChars, tokens);
   if (verdict === "whole") return result;
   if (verdict === "partial") return partialResult(config, reviewSessionID);
   let packageName: string | undefined;

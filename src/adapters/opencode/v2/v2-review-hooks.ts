@@ -4,6 +4,7 @@ import type { ToolContext } from "@opencode/plugin/promise/tool";
 import type { z } from "zod";
 import { REVIEWER_SYSTEM_PROMPT } from "../../../modules/context/services/prompt/policy.ts";
 import { parseDecision } from "../../../modules/decision/decision.ts";
+import { countChars } from "../../../modules/decision/whole-prompt.ts";
 import { labelOpenRouterRequest } from "./v2-review-attribution.ts";
 import {
   type PendingGeneration,
@@ -70,7 +71,8 @@ async function isolateContext(
         : [{ type: "text", text: pending.prompt }],
     },
   ];
-  pending.sentChars = systemText.length + pending.prompt.length + note.length;
+  pending.countedChars =
+    countChars(systemText) + countChars(pending.prompt) + countChars(note);
   const definition = event.tools[TOOL];
   event.tools = pending.structured && definition ? { [TOOL]: definition } : {};
 }
