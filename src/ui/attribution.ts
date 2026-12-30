@@ -46,7 +46,6 @@ export function modelLabel(model: string): string {
   return shortModelName(model) || model;
 }
 
-/** `modelLabel` at the start of a sentence. */
 export function sentenceModelLabel(model: string): string {
   const label = modelLabel(model);
   return label === SESSION_LABEL ? "The session's model" : label;

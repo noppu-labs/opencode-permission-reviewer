@@ -75,7 +75,8 @@ function publishHandoff(
   notify(server, () => publishStatus(server, status));
 }
 
-/** Names the model the review chose, keeping the first status's `emittedAt`. */
+/** Keeps the first status's `emittedAt`, so the elapsed time does not start
+ *  again. */
 function publishChosen(
   server: ServerRuntime,
   run: ReviewRun,

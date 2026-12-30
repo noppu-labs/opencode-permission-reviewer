@@ -178,6 +178,32 @@ test.each(["json_schema", "text"] as const)(
   },
 );
 
+test("the last of several answers gives the token count", async () => {
+  const run = v2ReviewFixture({ outputFormat: "text" });
+  let sent = 0;
+  run.stubs["session.prompt"] = async (input: StubInput): Promise<unknown> => {
+    sent = await contextStep(run, `${input.sessionID}`);
+    return { id: "inbox_review" };
+  };
+  run.stubs["session.context"] = async (): Promise<unknown> => [
+    { type: "user", id: "inbox_review", text: "evidence" },
+    {
+      type: "assistant",
+      id: "earlier",
+      content: [{ type: "text", text: " " }],
+      tokens: failTokens(sent),
+    },
+    {
+      type: "assistant",
+      id: "last",
+      content: [{ type: "text", text: JSON.stringify(decision("allow")) }],
+      tokens: { input: 0 },
+    },
+  ];
+  const result = await run.review();
+  expect(result.kind).toBe("allow");
+});
+
 test("after a rejected call the deciding step's own length and counts are used", async () => {
   const run = v2ReviewFixture();
   let first = 0;

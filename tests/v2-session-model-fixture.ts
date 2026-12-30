@@ -14,7 +14,10 @@ import {
 import { KnownStarts } from "../src/adapters/opencode/v2/session-start.ts";
 import type { UserMessageLog } from "../src/adapters/opencode/v2/user-message-log.ts";
 import type { PermissionRequest } from "../src/kernel/permission-request.ts";
-import type { ReviewDecision } from "../src/kernel/review-decision.ts";
+import type {
+  ReviewDecision,
+  ReviewOutcome,
+} from "../src/kernel/review-decision.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import {
   MODEL_DEFAULT_VARIANT,
@@ -28,6 +31,7 @@ import { evaluateReview } from "../src/modules/review/services/review-engine.ts"
 import type { ReviewUiStatus } from "../src/modules/status/models/ui-protocol.ts";
 import { createServerUiStatus } from "../src/modules/status/services/ui-action-segments.ts";
 import { config, decision, request } from "./helpers.ts";
+import type { ModelSpec } from "./runtime/runtime-session-model-fixture.ts";
 import {
   answer,
   completed,
@@ -55,13 +59,6 @@ export const V2_TOOL_SUFFIX =
   "\nReturn the decision using permission_reviewer_result exactly once, then stop.";
 export const NEWEST = "NEWEST_MESSAGE";
 
-export interface ModelSpec {
-  model: string;
-  context?: number;
-  tools?: boolean;
-  variants?: readonly string[];
-}
-
 export interface SessionSpec {
   model?: string;
   parentID?: string;
@@ -69,8 +66,7 @@ export interface SessionSpec {
   directory?: string;
 }
 
-type Outcome =
-  "allow" | "deny" | "escalate" | "hang" | "unreadable" | "serverError";
+type Outcome = ReviewOutcome | "hang" | "unreadable" | "serverError";
 
 interface SentPrompt {
   sessionID: string;
@@ -114,6 +110,10 @@ export interface V2Harness {
 
 export function unavailable(model: string): string {
   return `The session's model "${model}" is not available to the reviewer. If only this project sets it up, add it to your global OpenCode config.`;
+}
+
+export function systemOneByProvider(model: string): string {
+  return `The session's model "${model}" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models.`;
 }
 
 export function limitFor(tokens: number): number {

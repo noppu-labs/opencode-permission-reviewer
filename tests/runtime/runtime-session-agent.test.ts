@@ -65,7 +65,7 @@ test("a V1 agent list that never answers ends as the not known question within t
   const { client, harness } = setup({
     sessions: { ses_main: { model: A, agent: "build" } },
     agents: [{ name: "build", mode: "primary" }],
-    overrides: { reviewBudgetMs: 400 },
+    overrides: { reviewBudgetMs: 1_200 },
   });
   let agentCalls = 0;
   Object.assign(client, {

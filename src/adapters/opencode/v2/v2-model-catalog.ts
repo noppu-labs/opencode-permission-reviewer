@@ -1,7 +1,8 @@
-// Model list reads and package lookup for the V2 review: one request shape,
-// one lookup of the model in the list, and the package that names its API.
 import { splitModel } from "../../../modules/config/services/reviewer-model.ts";
-import { modelLookupTimeoutMs } from "../../../modules/review/services/model-window.ts";
+import {
+  type ModelLookup,
+  modelLookupTimeoutMs,
+} from "../../../modules/review/services/model-window.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 import type { V2HostApi } from "./host-api.ts";
@@ -10,13 +11,12 @@ import { withAbort } from "./with-abort.ts";
 export type ModelCatalog = Awaited<ReturnType<V2HostApi["model"]["list"]>>;
 
 type CatalogModel = ModelCatalog["data"][number];
-/** The other fields are unread host data, so they stay unknown. */
+/** The host does not guarantee the other fields, so check each one before
+ *  use. */
 export type ListedModel = Pick<CatalogModel, "id" | "providerID"> & {
   readonly [K in Exclude<keyof CatalogModel, "id" | "providerID">]?: unknown;
 };
-type CatalogModelLookup =
-  | { readonly listed: false }
-  | { readonly listed: true; readonly model: ListedModel };
+type CatalogModelLookup = ModelLookup<ListedModel>;
 
 export function modelLookupSignal(
   attempt: Pick<ReviewAttempt, "signal" | "remainingMs">,

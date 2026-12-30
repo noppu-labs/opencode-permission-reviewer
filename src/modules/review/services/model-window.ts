@@ -17,6 +17,9 @@ export type ReviewerModelFacts =
       variants?: readonly string[];
     };
 
+export type ModelLookup<M> =
+  { readonly listed: false } | { readonly listed: true; readonly model: M };
+
 const MAX_LOOKUP_MS = 10_000;
 
 /** A whole number, because Node's `AbortSignal.timeout` rejects fractions. */

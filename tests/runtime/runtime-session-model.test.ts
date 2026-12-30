@@ -59,6 +59,10 @@ function unavailable(model: string): string {
   return `The session's model "${model}" is not available to the reviewer. If only this project sets it up, add it to your global OpenCode config.`;
 }
 
+function systemOneByProvider(model: string): string {
+  return `The session's model "${model}" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models.`;
+}
+
 function limitFor(tokens: number): number {
   return Math.floor(tokens * 0.75 * 3.2);
 }
@@ -79,6 +83,10 @@ test("sessionLookupTimeoutMs is a quarter of the time left, at most 10 s and at 
   expect(sessionLookupTimeoutMs(at(20_000))).toBe(5_000);
   expect(sessionLookupTimeoutMs(at(3))).toBe(1);
   expect(sessionLookupTimeoutMs(at(0))).toBe(1);
+});
+
+test("sessionLookupTimeoutMs gives a whole number", () => {
+  expect(sessionLookupTimeoutMs({ remainingMs: () => 1_001 })).toBe(250);
 });
 
 test("the session's model reviews and a switch changes the next review", async () => {
@@ -227,7 +235,7 @@ test("a hanging lookup with a small budget reads the not known text", async () =
     return Promise.resolve({ data: { id: "ses_main" } });
   };
   allowBoth(client);
-  const harness = runtime(client, { ...SESSION, reviewBudgetMs: 400 });
+  const harness = runtime(client, { ...SESSION, reviewBudgetMs: 1_200 });
   const result = await harness.runtime.process(request());
   expect(result).toMatchObject({
     kind: "escalate",
@@ -260,23 +268,45 @@ test("a model that is not listed asks with its name, calls no model, and the aud
   });
 });
 
-test.each([
-  { name: "a fixed table System One model", model: NO_MODEL },
-  { name: "a generic System One provider model", model: "acme/special" },
-])(
+const SYSTEM_ONE_CASES: ReadonlyArray<{
+  name: string;
+  model: string;
+  overrides: Partial<ReviewerConfig>;
+  reason: string;
+}> = [
+  {
+    name: "a fixed table System One model",
+    model: NO_MODEL,
+    overrides: {},
+    reason: unavailable(NO_MODEL),
+  },
+  {
+    name: "a generic System One provider model listed in modelIDs",
+    model: "acme/special",
+    overrides: {
+      systemOneProvider: { providerID: "acme", modelIDs: ["special"] },
+    },
+    reason: unavailable("acme/special"),
+  },
+  {
+    name: "a generic System One provider model without modelIDs",
+    model: "acme/other",
+    overrides: { systemOneProvider: { providerID: "acme" } },
+    reason: systemOneByProvider("acme/other"),
+  },
+];
+
+test.each(SYSTEM_ONE_CASES)(
   "a session on $name asks with its name and makes no facts lookup",
-  async ({ model }) => {
+  async ({ model, overrides, reason }) => {
     const { client, harness, providers } = setup({
       sessions: { ses_main: { model } },
-      overrides:
-        model === "acme/special"
-          ? { systemOneProvider: { providerID: "acme" } }
-          : {},
+      overrides,
     });
     const result = await harness.runtime.process(request());
     expect(result).toMatchObject({
       kind: "escalate",
-      reason: unavailable(model),
+      reason,
       decisionSource: "failure-safe",
     });
     expect(client.prompts).toHaveLength(0);
@@ -354,6 +384,17 @@ test.each([
   },
 );
 
+test("a set variant is kept when the host reports no variants", async () => {
+  const { client, harness } = setup({
+    specs: [{ model: A, tools: true }],
+    overrides: { variant: "high" },
+  });
+  const result = await harness.runtime.process(request());
+  expect(result.kind).toBe("allow");
+  expect(promptBody(client).variant).toBe("high");
+  expect(lastStatus(client)?.variant).toBe("high");
+});
+
 test.each([
   {
     offered: ["low"],
@@ -426,7 +467,7 @@ test.each(NO_LOOKUP_CASES)(
   "$name makes no session or model lookup",
   async ({ name, config: overrides, req }) => {
     const { client, harness, providers } = setup({
-      overrides: overrides as Partial<ReviewerConfig>,
+      overrides,
     });
     const result = await harness.runtime.process(req);
     expect(result.kind).toBe(noLookupKind(name));

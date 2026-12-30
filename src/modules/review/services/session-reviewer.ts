@@ -1,9 +1,13 @@
+import type { ReviewAttemptView } from "../../../kernel/review-attempt.ts";
 import {
   MODEL_DEFAULT_VARIANT,
   type ReviewerConfig,
 } from "../../../kernel/reviewer-config.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
-import { isSystemOneReviewerModel } from "../../config/services/reviewer-model.ts";
+import {
+  isSystemOneReviewerModel,
+  systemOneProviderFor,
+} from "../../config/services/reviewer-model.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
 import type { ReviewerModelFacts } from "./model-window.ts";
 import { fitReviewToWindow } from "./model-window.ts";
@@ -22,10 +26,25 @@ export function sessionModelUnavailable(model: string): string {
   return `The session's model "${model}" is not available to the reviewer. If only this project sets it up, add it to your global OpenCode config.`;
 }
 
+function sessionModelSystemOneByProvider(model: string): string {
+  return `The session's model "${model}" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models.`;
+}
+
+function countsAsSystemOneByProviderName(
+  model: string,
+  config: ReviewerConfig,
+): boolean {
+  return (
+    config.systemOneProvider?.modelIDs === undefined &&
+    systemOneProviderFor(model, config.systemOneProvider)?.provider.generic ===
+      true
+  );
+}
+
 /** A whole number, because Node's `AbortSignal.timeout` rejects fractions. */
-export function sessionLookupTimeoutMs(attempt: {
-  remainingMs(): number;
-}): number {
+export function sessionLookupTimeoutMs(
+  attempt: Pick<ReviewAttemptView, "remainingMs">,
+): number {
   return Math.max(
     1,
     Math.floor(Math.min(MAX_SESSION_LOOKUP_MS, attempt.remainingMs() / 4)),
@@ -94,8 +113,11 @@ export async function sessionReviewRefusal(
   };
   attempt.reviewer = chosen;
   announceChosen();
-  if (isSystemOneReviewerModel(model, config.systemOneProvider))
-    return sessionModelUnavailable(model);
+  if (isSystemOneReviewerModel(model, config.systemOneProvider)) {
+    return countsAsSystemOneByProviderName(model, config)
+      ? sessionModelSystemOneByProvider(model)
+      : sessionModelUnavailable(model);
+  }
   let facts: ReviewerModelFacts | undefined;
   try {
     facts = await ports.facts(model);

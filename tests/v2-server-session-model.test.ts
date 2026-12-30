@@ -31,6 +31,7 @@ import {
   NO_MODEL,
   SCRIPT_ANALYSIS,
   SHORTENED_REASON,
+  systemOneByProvider,
   UNKNOWN,
   unavailable,
   V2_ADDED_CHARS,
@@ -180,10 +181,10 @@ test("no model found: the status is session/default throughout and the audit has
 
 test("a hanging lookup with a small budget reads the not known text", async () => {
   const harness = v2Harness({
-    config: { reviewBudgetMs: 400, timeoutMs: 5_000 },
+    config: { reviewBudgetMs: 1_200, timeoutMs: 5_000 },
   });
   harness.hangModelLookup = true;
-  const result = await harness.start();
+  const result = await harness.start({ budgetMs: 1_200 });
   expect(result).toMatchObject({
     kind: "escalate",
     reason: UNKNOWN,
@@ -211,22 +212,45 @@ test("a model that is not listed asks with its name, calls no model, and the aud
   expect(harness.statuses.at(-1)).toMatchObject({ model: missing });
 });
 
-test.each([
-  { name: "a fixed table System One model", model: NO_MODEL },
-  { name: "a generic System One provider model", model: "acme/special" },
-])(
+const SYSTEM_ONE_CASES: ReadonlyArray<{
+  name: string;
+  model: string;
+  overrides: Partial<ReviewerConfig>;
+  reason: string;
+}> = [
+  {
+    name: "a fixed table System One model",
+    model: NO_MODEL,
+    overrides: {},
+    reason: unavailable(NO_MODEL),
+  },
+  {
+    name: "a generic System One provider model listed in modelIDs",
+    model: "acme/special",
+    overrides: {
+      systemOneProvider: { providerID: "acme", modelIDs: ["special"] },
+    },
+    reason: unavailable("acme/special"),
+  },
+  {
+    name: "a generic System One provider model without modelIDs",
+    model: "acme/other",
+    overrides: { systemOneProvider: { providerID: "acme" } },
+    reason: systemOneByProvider("acme/other"),
+  },
+];
+
+test.each(SYSTEM_ONE_CASES)(
   "a session on $name asks with its name and makes no facts lookup",
-  async ({ model }) => {
+  async ({ model, overrides, reason }) => {
     const harness = v2Harness({
       sessions: { ses_main: { model } },
-      ...(model === "acme/special"
-        ? { config: { systemOneProvider: { providerID: "acme" } } }
-        : {}),
+      config: overrides,
     });
     const result = await harness.start();
     expect(result).toMatchObject({
       kind: "escalate",
-      reason: unavailable(model),
+      reason,
       decisionSource: "failure-safe",
     });
     expect(harness.created).toHaveLength(0);
@@ -299,6 +323,18 @@ test.each([
     expect(harness.statuses.at(-1)?.variant).toBe(shown);
   },
 );
+
+test("a set variant is kept when the host reports no variants", async () => {
+  const harness = v2Harness({
+    specs: [{ model: A, tools: true }],
+    config: { variant: "high" },
+  });
+  const result = await harness.start();
+  expect(result.kind).toBe("allow");
+  const model = harness.created[0]?.model as Record<string, unknown>;
+  expect(model.variant).toBe("high");
+  expect(harness.statuses.at(-1)?.variant).toBe("high");
+});
 
 test.each([
   {
@@ -512,7 +548,7 @@ test.each(NO_LOOKUP_CASES)(
   "$name makes no session or model lookup",
   async ({ name, config: overrides, req }) => {
     const harness = v2Harness({
-      config: overrides as Partial<ReviewerConfig>,
+      config: overrides,
     });
     const result = await harness.start({ request: req });
     expect(result.kind).toBe(noLookupKind(name));

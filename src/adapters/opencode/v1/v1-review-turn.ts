@@ -9,7 +9,10 @@ import {
   countChars,
   requireWholePrompt,
 } from "../../../modules/decision/whole-prompt.ts";
-import { modelLookupTimeoutMs } from "../../../modules/review/services/model-window.ts";
+import {
+  type ModelLookup,
+  modelLookupTimeoutMs,
+} from "../../../modules/review/services/model-window.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
@@ -41,8 +44,7 @@ function responseTokens(
   return isRecord(info) ? info.tokens : undefined;
 }
 
-type ProviderModel =
-  { listed: false } | { listed: true; model: Record<string, unknown> };
+type ProviderModel = ModelLookup<Record<string, unknown>>;
 
 export function findProviderModel(
   data: unknown,
@@ -74,7 +76,7 @@ function packageFromProviders(
 async function lookupModelPackage(
   client: OpenCodeClientLike,
   attempt: ReviewAttempt,
-  model: { providerID: string; modelID: string },
+  model: ReviewerPrompt["model"],
   directory: string,
   timeoutCap: number,
 ): Promise<string | undefined> {
