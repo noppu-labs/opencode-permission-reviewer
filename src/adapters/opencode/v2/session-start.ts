@@ -1,6 +1,7 @@
 import type {
   SessionInfo,
   SessionMessageInfo,
+  SessionMessagesResponse,
   SessionMessageUser,
 } from "@opencode/client";
 import type { SessionStart } from "../../../modules/review/services/main-session-model.ts";
@@ -63,7 +64,7 @@ function isOwnUser(message: SessionMessageInfo): boolean {
   return message.type === "user" && isUsersOwn(message.metadata);
 }
 
-/** Only the user's `/goal` writes this synthetic message; no tool of an agent can. */
+/** The message `/goal` stores in the session. */
 function isGoalMessage(message: SessionMessageInfo): boolean {
   if (message.type !== "synthetic" || !isRecord(message.metadata)) return false;
   return (
@@ -89,7 +90,7 @@ function listUserMessages(
   );
 }
 
-function hasNextPage(cursor: { next?: string | null }): boolean {
+function hasNextPage(cursor: SessionMessagesResponse["cursor"]): boolean {
   return typeof cursor.next === "string" && cursor.next !== "";
 }
 
@@ -110,8 +111,8 @@ async function hasEarlierOwnMessage(
   }
 }
 
-/** A sender, a session where nothing ran yet, or a goal is a reason. Anything
- *  else is unknown, so the user is asked. */
+/** The session that sent the first prompt, or the user when nothing ran yet
+ *  or a goal started it. Anything else is unknown, so the user is asked. */
 function senderOrLater(
   messages: readonly SessionMessageInfo[],
   id: string,
@@ -173,11 +174,12 @@ export async function listedStart(
     if (newest.some(isOwnUser)) return ownStart(starts, id);
   }
   const deciding = oldest.length > 0 ? oldest : [...newest].reverse();
+  const context = ownMessages(session, await fetchContext(id));
+  if (context.some(isOwnUser)) return ownStart(starts, id);
   const origin = oldestOrigin(deciding);
   if (origin !== undefined) {
     starts.remember(id, { by: "session", sessionID: origin });
     return { by: "session", sessionID: origin };
   }
-  const context = ownMessages(session, await fetchContext(id));
   return senderOrLater(context, id, starts, false);
 }

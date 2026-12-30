@@ -3,10 +3,10 @@ import type {
   MessageListInput,
   SessionInfo,
   SessionMessageInfo,
+  SessionMessageSynthetic,
   SessionMessagesResponse,
   SessionMessageUser,
 } from "@opencode/client";
-import type { V2HostApi } from "../src/adapters/opencode/v2/host-api.ts";
 import { createV2SessionModelReader } from "../src/adapters/opencode/v2/session-model-reader.ts";
 import { KnownStarts } from "../src/adapters/opencode/v2/session-start.ts";
 import {
@@ -36,17 +36,16 @@ const GOAL = { source: "goal", goalID: "goal_1" };
 
 function synthetic(
   id: string,
-  metadata?: Record<string, unknown>,
+  metadata?: SessionMessageSynthetic["metadata"],
   created = 1,
 ): SessionMessageInfo {
-  const message = {
+  return {
     type: "synthetic",
     id,
     text: "notice",
     time: { created },
     ...(metadata === undefined ? {} : { metadata }),
   };
-  return message as unknown as SessionMessageInfo;
 }
 
 function otherMessage(
@@ -80,8 +79,6 @@ interface ReaderOptions {
   earlier?: (id: string) => Promise<boolean>;
   starts?: KnownStarts;
   session?: SessionInfo | undefined;
-  rejectEarlier?: boolean;
-  hangEarlier?: boolean;
 }
 
 interface ReaderResult {
@@ -111,17 +108,15 @@ function v2Reader(options: ReaderOptions = {}): ReaderResult {
         };
   const client = {
     session: {
-      get: async (): Promise<SessionInfo | undefined> => session,
+      get: async (): Promise<SessionInfo> => {
+        if (session === undefined) throw { _tag: "SessionNotFoundError" };
+        return session;
+      },
       context: async (): Promise<SessionMessageInfo[]> => context,
     },
     ...(message === undefined ? {} : { message }),
-  } as unknown as V2HostApi;
-  const earlier =
-    options.rejectEarlier === true
-      ? async (): Promise<boolean> => Promise.reject(new Error("log failed"))
-      : options.hangEarlier === true
-        ? (): Promise<boolean> => new Promise(() => {})
-        : options.earlier;
+  };
+  const earlier = options.earlier;
   const reader = createV2SessionModelReader(
     client,
     signal,
@@ -186,7 +181,10 @@ test("V2 startedBy step 2: no log, an empty log, or a rejecting log stays unknow
   for (const options of [
     { context: [compactedAt(10)] },
     { context: [compactedAt(10)], earlier: async () => false },
-    { context: [compactedAt(10)], rejectEarlier: true },
+    {
+      context: [compactedAt(10)],
+      earlier: async () => Promise.reject(new Error("log failed")),
+    },
   ]) {
     expect(await v2Reader(options).reader.startedBy("ses_main")).toEqual({
       by: "unknown",
@@ -293,11 +291,74 @@ test("V2 startedBy step 5: a synthetic message with a goalID and another source 
 test("V2 startedBy step 5: a goal set with attachments as a user message is user", async () => {
   const message = {
     ...user("goal", "Push the branch", 1, GOAL),
-    files: [{ name: "notes.txt" }],
-  } as unknown as SessionMessageUser;
-  const readers = both([message as SessionMessageInfo]);
+    files: [
+      {
+        name: "notes.txt",
+        data: "",
+        mime: "text/plain",
+        source: { type: "inline" },
+      },
+    ],
+  } satisfies SessionMessageUser;
+  const readers = both([message]);
   expect(await readers.context.startedBy("ses_main")).toEqual({ by: "user" });
   expect(await readers.list.startedBy("ses_main")).toEqual({ by: "user" });
+});
+
+test("V2 startedBy: an own user message between the oldest and newest user pages is user on both paths", async () => {
+  const messages: SessionMessageInfo[] = Array.from(
+    { length: 45 },
+    (_, index) =>
+      index + 1 === 23
+        ? user("own", "Fix the parser", 23)
+        : user(`other_${index + 1}`, "From another session", index + 1, {
+            sessionOrigin: { sessionID: "ses_other" },
+          }),
+  );
+  const contextStarts = new KnownStarts();
+  contextStarts.remember("ses_main", {
+    by: "session",
+    sessionID: "ses_remembered",
+  });
+  const context = v2Reader({
+    context: messages,
+    starts: contextStarts,
+  }).reader;
+  expect(await context.startedBy("ses_main")).toEqual({ by: "user" });
+  expect(contextStarts.get("ses_main")).toBeUndefined();
+
+  const listStarts = new KnownStarts();
+  listStarts.remember("ses_main", {
+    by: "session",
+    sessionID: "ses_remembered",
+  });
+  const list = v2Reader({
+    context: messages,
+    list: messages,
+    starts: listStarts,
+  }).reader;
+  expect(await list.startedBy("ses_main")).toEqual({ by: "user" });
+  expect(listStarts.get("ses_main")).toBeUndefined();
+});
+
+test("V2 startedBy: a sender between the oldest and newest user pages is unknown on the listed path", async () => {
+  const messages: SessionMessageInfo[] = Array.from(
+    { length: 45 },
+    (_, index) =>
+      index + 1 === 23
+        ? user("origin", "Open", 23, {
+            sessionOrigin: { sessionID: "ses_middle" },
+          })
+        : user(`auto_${index + 1}`, "Auto", index + 1, {
+            automation: { id: `aut_${index + 1}` },
+          }),
+  );
+  const readers = both(messages);
+  expect(await readers.context.startedBy("ses_main")).toEqual({
+    by: "session",
+    sessionID: "ses_middle",
+  });
+  expect(await readers.list.startedBy("ses_main")).toEqual({ by: "unknown" });
 });
 
 test("V2 startedBy: an origin and a later goal message follow the sender", async () => {
@@ -407,7 +468,7 @@ test("V2 startedBy: a session that cannot be read is unknown", async () => {
   expect(await reader.reader.startedBy("ses_main")).toEqual({ by: "unknown" });
 });
 
-function contextOf(host: FakeHost): unknown[] {
+function contextOf(host: FakeHost): SessionMessageInfo[] {
   const completed = host.rows.map(
     (row) => row.type === "compaction" && row.status === "completed",
   );
@@ -422,9 +483,9 @@ function hostReader(
   const client = {
     session: {
       get: async (): Promise<SessionInfo> => host.session,
-      context: async (): Promise<unknown[]> => contextOf(host),
+      context: async (): Promise<SessionMessageInfo[]> => contextOf(host),
     },
-  } as unknown as V2HostApi;
+  };
   return createV2SessionModelReader(
     client,
     signal,
@@ -487,7 +548,7 @@ function multiReader(
       }): Promise<SessionMessageInfo[]> =>
         sessions[input.sessionID]?.context ?? [],
     },
-  } as unknown as V2HostApi;
+  };
   return createV2SessionModelReader(client, signal, starts);
 }
 

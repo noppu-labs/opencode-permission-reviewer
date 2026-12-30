@@ -27,13 +27,18 @@ async function contextAnswer(
   return undefined;
 }
 
+export type SessionReadApi = Pick<V2HostApi, "message"> & {
+  session: Pick<V2HostApi["session"], "get" | "context">;
+};
+
 export function createV2SessionModelReader(
-  client: V2HostApi,
+  client: SessionReadApi,
   signal: AbortSignal,
   starts: KnownStarts,
   earlierUserMessages?: (id: string) => Promise<boolean>,
 ): SessionModelReader {
-  // Its reads are shared, so one reader serves one lookup.
+  // Make a new reader for each lookup: it caches its reads, so a reused one
+  // misses a model switch.
   const sessions = new Map<string, Promise<SessionInfo | undefined>>();
   const contexts = new Map<string, Promise<SessionMessageInfo[]>>();
 

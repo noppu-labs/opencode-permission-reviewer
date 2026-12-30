@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import type { SessionInfo, SessionMessageInfo } from "@opencode/client";
-import type { V2HostApi } from "../src/adapters/opencode/v2/host-api.ts";
 import { createV2SessionModelReader } from "../src/adapters/opencode/v2/session-model-reader.ts";
 import { KnownStarts } from "../src/adapters/opencode/v2/session-start.ts";
 import {
@@ -35,7 +34,7 @@ function readerFor(host: Host, starts = new KnownStarts()): SessionModelReader {
         return host.contexts[input.sessionID] ?? [];
       },
     },
-  } as unknown as V2HostApi;
+  };
   return createV2SessionModelReader(client, signal, starts);
 }
 

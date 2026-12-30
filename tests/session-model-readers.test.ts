@@ -4,12 +4,12 @@ import type {
   SessionInfo,
   SessionMessageAssistant,
   SessionMessageInfo,
+  SessionMessageSynthetic,
   SessionMessagesResponse,
   SessionMessageUser,
 } from "@opencode/client";
 import type { ClientResponse } from "../src/adapters/opencode/types.ts";
 import { createV1SessionModelReader } from "../src/adapters/opencode/v1/session-model-reader.ts";
-import type { V2HostApi } from "../src/adapters/opencode/v2/host-api.ts";
 import { createV2SessionModelReader } from "../src/adapters/opencode/v2/session-model-reader.ts";
 import { KnownStarts } from "../src/adapters/opencode/v2/session-start.ts";
 import {
@@ -91,7 +91,7 @@ function v2(
     ? {
         list: async (
           input: MessageListInput,
-          requestOptions: { signal?: AbortSignal },
+          requestOptions: { signal?: AbortSignal } = {},
         ): Promise<SessionMessagesResponse> => {
           calls.list.push({ input, options: requestOptions });
           return list(input);
@@ -102,21 +102,23 @@ function v2(
     session: {
       get: async (
         input: { sessionID: string },
-        requestOptions: { signal?: AbortSignal },
-      ): Promise<SessionInfo | undefined> => {
+        requestOptions: { signal?: AbortSignal } = {},
+      ): Promise<SessionInfo> => {
         calls.get.push({ input, options: requestOptions });
-        return getInfo(input.sessionID);
+        const session = getInfo(input.sessionID);
+        if (session === undefined) throw { _tag: "SessionNotFoundError" };
+        return session;
       },
       context: async (
         input: { sessionID: string },
-        requestOptions: { signal?: AbortSignal },
+        requestOptions: { signal?: AbortSignal } = {},
       ): Promise<SessionMessageInfo[]> => {
         calls.context.push({ input, options: requestOptions });
         return getContext(input.sessionID);
       },
     },
     ...(message === undefined ? {} : { message }),
-  } as unknown as V2HostApi;
+  };
   return {
     reader: createV2SessionModelReader(
       client,
@@ -146,7 +148,7 @@ function bothStartedBy(
 
 function synthetic(
   id: string,
-  metadata?: Record<string, unknown>,
+  metadata?: SessionMessageSynthetic["metadata"],
 ): SessionMessageInfo {
   return {
     type: "synthetic",
@@ -154,7 +156,7 @@ function synthetic(
     text: "notice",
     time: { created: 1 },
     ...(metadata === undefined ? {} : { metadata }),
-  } as unknown as SessionMessageInfo;
+  };
 }
 
 test("V2 session reads parent and model from a session in another directory", async () => {
@@ -308,6 +310,24 @@ test("V2 startedBy returns user after a compaction with an own message in the li
   expect(await withLog.startedBy("ses_main")).toEqual({ by: "user" });
   const withoutLog = v2({ context: () => [compactedAt(10)] }).reader;
   expect(await withoutLog.startedBy("ses_main")).toEqual({ by: "unknown" });
+});
+
+test("V2 startedBy: a failing context read rejects on the listed path", async () => {
+  const fail = (): SessionMessageInfo[] => {
+    throw new Error("context read failed");
+  };
+  for (const messages of [
+    [],
+    [user("origin", "Open", 1, { sessionOrigin: { sessionID: "ses_sender" } })],
+  ]) {
+    const reader = v2({
+      list: paginated(messages),
+      context: fail,
+    }).reader;
+    await expect(reader.startedBy("ses_main")).rejects.toThrow(
+      "context read failed",
+    );
+  }
 });
 
 test("V2 startedBy remembers a sender after a compaction hides it, and does not remember unknown", async () => {

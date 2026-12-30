@@ -11,12 +11,9 @@ import {
   type SessionStart,
 } from "../src/modules/review/services/main-session-model.ts";
 
-interface Entry {
-  parentID?: string;
-  model?: string;
+interface Entry extends SessionRef {
   answer?: string;
   start?: SessionStart;
-  fork?: string;
   fails?: boolean;
 }
 
