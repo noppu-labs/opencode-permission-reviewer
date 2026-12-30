@@ -1,0 +1,85 @@
+import type { SessionInfo, SessionMessageInfo } from "@opencode/client";
+import type {
+  SessionModelReader,
+  SessionStart,
+} from "../../../modules/review/services/main-session-model.ts";
+import { modelText, sessionRef } from "../session-ref.ts";
+import type { V2HostApi } from "./host-api.ts";
+import {
+  contextStart,
+  type KnownStarts,
+  listedStart,
+} from "./session-start.ts";
+
+async function contextAnswer(
+  fetchContext: (id: string) => Promise<SessionMessageInfo[]>,
+  id: string,
+): Promise<string | undefined> {
+  const messages = await fetchContext(id);
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.type !== "assistant") continue;
+    const model = modelText(message.model);
+    if (model !== undefined) return model;
+  }
+  return undefined;
+}
+
+export function createV2SessionModelReader(
+  client: V2HostApi,
+  signal: AbortSignal,
+  starts: KnownStarts,
+): SessionModelReader {
+  // Its reads are shared, so one reader serves one lookup.
+  const sessions = new Map<string, Promise<SessionInfo | undefined>>();
+  const contexts = new Map<string, Promise<SessionMessageInfo[]>>();
+
+  const fetchSession = (id: string): Promise<SessionInfo | undefined> => {
+    const known = sessions.get(id);
+    if (known !== undefined) return known;
+    const pending = client.session.get({ sessionID: id }, { signal });
+    sessions.set(id, pending);
+    return pending;
+  };
+
+  const fetchContext = (id: string): Promise<SessionMessageInfo[]> => {
+    const known = contexts.get(id);
+    if (known !== undefined) return known;
+    const pending = client.session.context({ sessionID: id }, { signal });
+    contexts.set(id, pending);
+    return pending;
+  };
+
+  return {
+    async session(
+      id: string,
+    ): Promise<{ parentID?: string; model?: string } | undefined> {
+      const session = await fetchSession(id);
+      return session === undefined ? undefined : sessionRef(session);
+    },
+
+    async newestAnswerModel(id: string): Promise<string | undefined> {
+      if (client.message !== undefined) {
+        const { data } = await client.message.list(
+          { sessionID: id, type: "assistant", order: "desc", limit: 1 },
+          { signal },
+        );
+        const newest = data[0];
+        if (newest?.type !== "assistant") return undefined;
+        return modelText(newest.model);
+      }
+      return contextAnswer(fetchContext, id);
+    },
+
+    async startedBy(id: string): Promise<SessionStart> {
+      const session = await fetchSession(id);
+      if (session === undefined) return { by: "user" };
+      const start =
+        client.message !== undefined
+          ? await listedStart(session, id, client.message, signal, starts)
+          : await contextStart(session, id, fetchContext, starts);
+      starts.remember(id, start);
+      return start;
+    },
+  };
+}
