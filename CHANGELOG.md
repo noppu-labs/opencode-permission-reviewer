@@ -41,9 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For every chat reviewer, also a fixed model, the plugin now compares the prompt with the input
   tokens the server reports. When they are too few, an approval becomes a question, or a denial with
   `riskPolicy.onReviewerFailure: "deny"` or `escalationMode: "deny"`; a denial stays a denial. This
-  notices when a large part was not read, not every cut: depending on the text, a sixth to two
-  thirds of the prompt can be missing unnoticed, and more on OpenCode 1. Only `limit.context`
-  prevents a cut. See
+  notices when a large part was not read, not every cut: for ordinary text, a sixth to two thirds
+  of the prompt can be missing unnoticed, and more on OpenCode 1. A text made to hide a cut can
+  hide far more, so only `limit.context` protects. See
   [Long commands and small context windows](docs/CONFIGURATION.md#long-commands-and-small-context-windows).
 - On OpenCode 2, with the default `outputFormat: "json_schema"`, a review whose first decision is
   valid now makes one model request instead of two. It is faster and costs less. The rules for an

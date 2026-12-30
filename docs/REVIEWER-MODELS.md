@@ -45,7 +45,8 @@ project's OpenCode config sets the session's model, the reviewer follows that to
 does not.
 
 A subagent is reviewed by the main session's model, also when the subagent runs on another one. On
-OpenCode 2 this also holds for a fork of a subagent and for a `/btw` side thread opened in one. A
+OpenCode 2 this also holds for a fork of a subagent and for a `/btw` side thread opened in one, as
+long as the session it was forked from still exists; after that the fork's own model reviews it. A
 session that another session started is reviewed there by the model of the main session behind it,
 until you write in it yourself; from then on its own model reviews it, also when an agent chose that
 model. When it is not known who started a session, for example because only an automation has
@@ -53,14 +54,16 @@ written in it, or because it was compacted before the plugin saw who wrote in it
 fixed `model` never asks for that reason.
 
 A session of your own keeps its own model. On OpenCode 2 this also holds when another session sends a
-prompt to it. On OpenCode 1, an agent can continue your session with the `task` tool and another
-agent. The session then runs on the model configured for that agent, which a project's agent file can
-set too, or on the model of the calling session, until you write in it again. The plugin notices
-this when that agent is a subagent, and you are asked. It does not notice an agent of mode `primary`
-or `all`. A command file with a subagent and `subtask: false` leads to the same question until your
-next message. In every case the model must be in your global OpenCode config. A new OpenCode
-process, for example from an approved `opencode run --model`, is a main session with the model it
-was started with.
+prompt to it. If the session was compacted before the plugin saw your message, the model of the
+sender's main session reviews until you write again. On OpenCode 1, an agent can continue your session
+with the `task` tool and another agent. The session then runs on the model configured for that
+agent, which a project's agent file can set too, or on the model of the calling session, until you
+write in it again. The plugin notices this when that agent is a subagent, and you are asked. It does
+not notice an agent of mode `primary` or `all`. A command file with a subagent and `subtask: false`
+leads to the same question until your next message. In every case OpenCode must offer that model
+outside the project (from your global config, or from a provider you connected with a key or a
+sign-in). A new OpenCode process, for example from an approved `opencode run --model`, is a main
+session with the model it was started with.
 
 A local server that holds only one model at a time has to load the main model again for the review
 of a subagent on another model, and that takes time. For local models, see
@@ -79,8 +82,8 @@ is left out when OpenCode reports that the model does not have it. OpenCode 2 ca
 `escalationReviewer.model` cannot be `session`. When the session itself runs on a System One model,
 it cannot review: you are asked.
 
-The session's model must be visible to the reviewer, which reads the global OpenCode config, not the
-project's. If only the project sets the model up, you are asked, with the text
+The reviewer sees only the models OpenCode offers outside the project, not those a project sets up.
+If only the project sets the model up, you are asked, with the text
 `The session's model "<id>" is not available to the reviewer. If only this project sets it up, add it to your global OpenCode config.`
 If the session's model cannot be found, no other model steps in: you are asked, with
 `This session's model is not known, so nothing reviewed this request.`

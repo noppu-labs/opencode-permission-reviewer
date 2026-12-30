@@ -78,7 +78,8 @@ before each review, so a missing model, or a `variant` a fixed model does not of
 rejects the prompt or `timeoutMs` expires.
 
 With `"model": "session"`, a variant the model does not offer is left out. You are asked when the
-session's model is not known or not in the global OpenCode config; see
+session's model is not known or OpenCode does not offer it outside the project (from your global
+config, or from a provider you connected with a key or a sign-in); see
 [Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
 
 ### The plugin does nothing

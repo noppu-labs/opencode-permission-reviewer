@@ -31,7 +31,9 @@ are not converted or reordered.
 For both host generations, place model, variant, policy, and retention settings
 in the trusted global `permission-reviewer.jsonc`. Repository config and
 unknown-origin inline options cannot redirect the reviewer model or weaken
-trusted restrictions.
+trusted restrictions. With `"model": "session"`, the project's OpenCode config
+can choose the model, because it can set the session's model; see
+[Safety](SAFETY.md#decisions).
 The reviewer model must be configured globally in OpenCode so its isolated
 location can resolve it without loading project providers or instructions.
 

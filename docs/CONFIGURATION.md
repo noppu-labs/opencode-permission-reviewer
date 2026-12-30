@@ -255,12 +255,13 @@ refuses the prompt and you are asked. Choose a larger window for those.
 - **Ollama:** OpenCode 2 reads the model's maximum window, not what is loaded, so set `num_ctx` to
   40,000 or more. OpenCode 1 knows only the `limit.context` you set for the model in your OpenCode
   config; set it to your `num_ctx`.
-- **Whole prompt:** for every chat reviewer, also a fixed model, an approval counts only when the
-  token count the server reports fits the prompt. Some servers cut a prompt that is too long without
-  an error, Ollama for example. The plugin compares the characters it sent with the reported input
-  tokens; a run of the same character, as in a padded table, counts as three at most. It takes more
-  than 6 characters per token as a sign that a large part was not read. An approval then becomes a
-  question (`The model read only part of this review, so its approval does not count. Give it a larger context window (Ollama: num_ctx).`),
+- **Whole prompt:** for every chat reviewer, also a fixed model, an approval does not count when the
+  server reports too few input tokens for the prompt. Some servers cut a prompt that is too long
+  without an error, Ollama for example. The plugin compares the characters it sent with the reported
+  input tokens; a run of spaces, line breaks or characters such as `-` and `=`, as in a padded
+  table, counts as three at most. It takes more than 6 characters per token as a sign that a large
+  part was not read. An approval then becomes a question
+  (`The model read only part of this review, so its approval does not count. Give it a larger context window (Ollama: num_ctx).`),
   or a denial with `riskPolicy.onReviewerFailure: "deny"` or `escalationMode: "deny"`. A denial
   stays a denial. A server that reports no tokens is not checked. Models whose provider package is
   known to use Anthropic's message format are not checked either when the server reports no cached
@@ -268,10 +269,11 @@ refuses the prompt and you are asked. Choose a larger window for those.
   prompt, the audit record's `warnings` say that it was not compared. If the package is not
   recognized, or a gateway leaves the cached tokens out of its count, you can be asked although the
   prompt was read.
-- **What the check can miss:** How much can be missing unnoticed depends on the text: about a sixth
-  to a third for commands and code, about half for minified JSON, up to two thirds for Chinese. It is
-  more on OpenCode 1, whose own text counts as tokens too. Only `limit.context` prevents a cut: set
-  it to the size the server loads, and the prompt is made to fit before it is sent.
+- **What the check can miss:** For ordinary text, how much can be missing unnoticed depends on the
+  text: about a sixth to two fifths for commands and code, about half for minified JSON, up to two
+  thirds for Chinese. It is more on OpenCode 1, whose own text counts as tokens too. A text made to
+  hide a cut can hide far more, so only `limit.context` protects: set it to the size the server
+  loads, and the prompt is made to fit before it is sent.
 - **Answer length on OpenCode 1:** it asks for up to `limit.output` answer tokens, whatever the
   prompt needs. For a model with a small window, set it low in your OpenCode config, for example to
   4,000.
@@ -340,7 +342,8 @@ base URL, show as `(error)`.
 - Trusting the endpoint is your responsibility; set it in the global file only. A project config
   and untrusted inline options cannot add or change `systemOneProvider`.
 - Without `modelIDs`, every model on the provider is treated as a System One decision model. A
-  config warning says so.
+  config warning says so. With `"model": "session"`, you are then asked whenever the session runs on
+  that provider; set `modelIDs` to avoid it.
 - The base URL comes from `baseURL`; when that is unset, from the provider's `options.baseURL` in
   your global OpenCode provider config. The key comes from the environment variable `apiKeyEnv`
   names, read in the OpenCode server's environment; when `apiKeyEnv` is unset, from the provider's
@@ -494,7 +497,9 @@ The project layer cannot:
 
 - Choose the reviewer `model`, `escalationReviewer`, `variant`, or `outputFormat`, add or change
   `systemOneProvider`, or replace the `policy` text. These decide where code and context travel
-  and how the reviewer enforces and reports.
+  and how the reviewer enforces and reports. With `"model": "session"`, the project's OpenCode
+  config can choose the model, because it can set the session's model; see
+  [Safety](SAFETY.md#decisions).
 - Redirect `auditPath`.
 - Flip `retainReviewSessions`, `askDecisions`, `debug`, or `protectedConfigEscalation`.
 - Grant `actorProfiles`.

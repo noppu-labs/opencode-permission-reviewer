@@ -42,10 +42,12 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   another one. No other model steps in when the session's model is not found, is set up only by the
   project or is a System One model, or when it is not known who started the session: you are asked,
   or the request is denied with `riskPolicy.onReviewerFailure: "deny"` or
-  `escalationMode: "deny"`. Someone other than you can choose the judging model in the following
-  cases, if that model is in your global OpenCode config. A fixed `model` avoids them:
+  `escalationMode: "deny"`. Someone other than you can choose the judging model, for example in the
+  following cases, if OpenCode offers that model outside the project (from your global config, or
+  from a provider you connected with a key or a sign-in). A fixed `model` avoids them:
   - a project's OpenCode config can set the session's model;
-  - an approved `opencode run --model` starts a main session with that model;
+  - an approved `opencode run --model` starts a main session with that model; with `--session` it
+    changes an existing session;
   - on OpenCode 2 an agent can create a session with a model it chose, which the main session's
     model reviews until you write in it yourself, and its own model from then on;
   - on OpenCode 1 an agent can continue your session with the `task` tool and an agent of mode
@@ -88,9 +90,10 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 - For every chat reviewer, also a fixed model, the plugin compares the prompt with the input tokens
   the server reports. When they are too few, an approval becomes a question, or a denial with
   `riskPolicy.onReviewerFailure: "deny"` or `escalationMode: "deny"`. A denial stays a denial. The
-  check notices when a large part was not read, not every cut: depending on the text, a sixth to two
-  thirds of the prompt can be missing unnoticed, and more on OpenCode 1. A server that gives no
-  comparable count is not checked. Only `limit.context` prevents a cut. See
+  check notices when a large part was not read, not every cut: for ordinary text, a sixth to two
+  thirds of the prompt can be missing unnoticed, and more on OpenCode 1. A text made to hide a cut
+  can hide far more, so only `limit.context` protects. A server that gives no comparable count is
+  not checked. See
   [Long commands and small context windows](CONFIGURATION.md#long-commands-and-small-context-windows).
 - A degraded trusted config (see [Degraded config](CONFIGURATION.md#degraded-config)), or evidence
   where a material part of the action itself was elided, truncated or hidden by secret redaction, blocks
