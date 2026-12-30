@@ -617,7 +617,10 @@ const REVIEWER_BLOCKS = [
     ),
   ]
     .map((match) => parseJsoncStrict(match[1] ?? ""))
-    .filter((block) => !("plugin" in block || "plugins" in block))
+    .filter(
+      (block) =>
+        !["plugin", "plugins", "providers"].some((key) => key in block),
+    )
     .map((block): [string, Record<string, unknown>] => [file, block]),
 );
 

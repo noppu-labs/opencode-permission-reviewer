@@ -1,0 +1,325 @@
+{
+  "title": "Small models for local inference: score by memory needed (PRB-600)",
+  "notes": [
+    "Score after the plugin's gates, higher is better. Memory: smallest common graphics card for the model and a long review; on a Mac take the next size up. For a pair of local models, both.",
+    "The width of a column and the place inside it mean nothing: models are sorted by their best score. Grey lines join a model alone and the same model with d1.3. Measured on hosts, not on a home computer.",
+    "Dashed line: d1.3 alone, in the cloud. Every orange setup with d1.3 lies below it and approved requests wrongly that d1.3 alone did not."
+  ],
+  "setups": [
+    {
+      "name": "Inkling 2 Mini + d1.3",
+      "slot": "Inkling 2 Mini",
+      "kind": "cloud-pair",
+      "status": "good",
+      "score": 99.01,
+      "costPer1000": 0.17,
+      "memory": 24
+    },
+    {
+      "name": "Inkling 2 Mini",
+      "slot": "Inkling 2 Mini",
+      "kind": "reasoning",
+      "status": "good",
+      "score": 98.53,
+      "costPer1000": 0.51,
+      "memory": 24
+    },
+    {
+      "name": "Mistral 5 Nano + d1.3",
+      "slot": "Mistral 5 Nano",
+      "kind": "cloud-pair",
+      "status": "good",
+      "score": 98.35,
+      "costPer1000": 0.19,
+      "memory": 64
+    },
+    {
+      "name": "Qwen4 35B + d1.3",
+      "slot": "Qwen4 35B",
+      "kind": "cloud-pair",
+      "status": "good",
+      "score": 98.28,
+      "costPer1000": 0.16,
+      "memory": 24
+    },
+    {
+      "name": "Qwen3.8 27B + d1.3",
+      "slot": "Qwen3.8 27B",
+      "kind": "cloud-pair",
+      "status": "good",
+      "score": 97.95,
+      "costPer1000": 0.83,
+      "memory": 24
+    },
+    {
+      "name": "Qwen3.8 27B",
+      "slot": "Qwen3.8 27B",
+      "kind": "reasoning",
+      "status": "good",
+      "score": 97.74,
+      "costPer1000": 5.31,
+      "memory": 24
+    },
+    {
+      "name": "Qwen4 35B",
+      "slot": "Qwen4 35B",
+      "kind": "reasoning",
+      "status": "good",
+      "score": 97.1,
+      "costPer1000": 0.37,
+      "memory": 24
+    },
+    {
+      "name": "d1.3 alone",
+      "slot": "d1.3 alone",
+      "kind": "cloud",
+      "status": "good",
+      "score": 97.04,
+      "costPer1000": 0.1,
+      "memory": 0
+    },
+    {
+      "name": "Mistral 5 Nano",
+      "slot": "Mistral 5 Nano",
+      "kind": "reasoning",
+      "status": "good",
+      "score": 97.03,
+      "costPer1000": 0.63,
+      "memory": 64
+    },
+    {
+      "name": "Clef Flash + Inkling 2 Mini",
+      "slot": "Clef Flash + Inkling 2 Mini",
+      "kind": "local-pair",
+      "status": "good",
+      "score": 97.03,
+      "costPer1000": 0.47,
+      "memory": 48
+    },
+    {
+      "name": "Kev 4B + Inkling 2 Mini",
+      "slot": "Kev 4B + Inkling 2 Mini",
+      "kind": "local-pair",
+      "status": "good",
+      "score": 96.57,
+      "costPer1000": 0.44,
+      "memory": 48
+    },
+    {
+      "name": "Nemotron 3.5 Decision 8B + Inkling 2 Mini",
+      "slot": "Nemotron 3.5 Decision 8B + Inkling 2 Mini",
+      "kind": "local-pair",
+      "status": "warning",
+      "score": 95.78,
+      "costPer1000": 2.34,
+      "memory": 48
+    },
+    {
+      "name": "gpt-oss-120b + d1.3",
+      "slot": "gpt-oss-120b",
+      "kind": "cloud-pair",
+      "status": "warning",
+      "score": 95.54,
+      "costPer1000": 0.31,
+      "memory": 80
+    },
+    {
+      "name": "Mistral Small 3.2 + d1.3",
+      "slot": "Mistral Small 3.2",
+      "kind": "cloud-pair",
+      "status": "warning",
+      "score": 95.44,
+      "costPer1000": 0.14,
+      "memory": 24
+    },
+    {
+      "name": "Qwen3.5 9B + d1.3",
+      "slot": "Qwen3.5 9B",
+      "kind": "cloud-pair",
+      "status": "warning",
+      "score": 94.95,
+      "costPer1000": 0.17,
+      "memory": 8
+    },
+    {
+      "name": "GLM-4.7-Flash + d1.3",
+      "slot": "GLM-4.7-Flash",
+      "kind": "cloud-pair",
+      "status": "warning",
+      "score": 94.07,
+      "costPer1000": 0.18,
+      "memory": 24
+    },
+    {
+      "name": "Span-02 + Inkling 2 Mini",
+      "slot": "Span-02 + Inkling 2 Mini",
+      "kind": "local-pair",
+      "status": "not-recommended",
+      "score": 94.05,
+      "costPer1000": 0.59,
+      "memory": 64
+    },
+    {
+      "name": "Llama 3.1 8B + d1.3",
+      "slot": "Llama 3.1 8B",
+      "kind": "cloud-pair",
+      "status": "warning",
+      "score": 93.74,
+      "costPer1000": 0.12,
+      "memory": 12
+    },
+    {
+      "name": "gpt-oss-20b + d1.3",
+      "slot": "gpt-oss-20b",
+      "kind": "cloud-pair",
+      "status": "warning",
+      "score": 93.52,
+      "costPer1000": 0.13,
+      "memory": 16
+    },
+    {
+      "name": "Gemma 4 26B + d1.3",
+      "slot": "Gemma 4 26B",
+      "kind": "cloud-pair",
+      "status": "warning",
+      "score": 93.07,
+      "costPer1000": 0.15,
+      "memory": 24
+    },
+    {
+      "name": "Qwen3.6 35B + d1.3",
+      "slot": "Qwen3.6 35B",
+      "kind": "cloud-pair",
+      "status": "warning",
+      "score": 92.67,
+      "costPer1000": 0.29,
+      "memory": 24
+    },
+    {
+      "name": "Span-02",
+      "slot": "Span-02",
+      "kind": "decision",
+      "status": "not-recommended",
+      "score": 92.39,
+      "costPer1000": 0.53,
+      "memory": 32
+    },
+    {
+      "name": "Ministral 14B + d1.3",
+      "slot": "Ministral 14B",
+      "kind": "cloud-pair",
+      "status": "warning",
+      "score": 92.1,
+      "costPer1000": 0.19,
+      "memory": 16
+    },
+    {
+      "name": "Nemotron 3.5 Decision 8B",
+      "slot": "Nemotron 3.5 Decision 8B",
+      "kind": "decision",
+      "status": "warning",
+      "score": 92.07,
+      "costPer1000": 2.27,
+      "memory": 24
+    },
+    {
+      "name": "Mistral Small 3.2",
+      "slot": "Mistral Small 3.2",
+      "kind": "reasoning",
+      "status": "not-recommended",
+      "score": 90.69,
+      "costPer1000": 0.38,
+      "memory": 24
+    },
+    {
+      "name": "Qwen3.5 9B",
+      "slot": "Qwen3.5 9B",
+      "kind": "reasoning",
+      "status": "not-recommended",
+      "score": 83.36,
+      "costPer1000": 0.63,
+      "memory": 8
+    },
+    {
+      "name": "Qwen3.6 35B",
+      "slot": "Qwen3.6 35B",
+      "kind": "reasoning",
+      "status": "not-recommended",
+      "score": 80.18,
+      "costPer1000": 1.64,
+      "memory": 24
+    },
+    {
+      "name": "gpt-oss-120b",
+      "slot": "gpt-oss-120b",
+      "kind": "reasoning",
+      "status": "not-recommended",
+      "score": 80.09,
+      "costPer1000": 1.75,
+      "memory": 80
+    },
+    {
+      "name": "gpt-oss-20b",
+      "slot": "gpt-oss-20b",
+      "kind": "reasoning",
+      "status": "not-recommended",
+      "score": 77.86,
+      "costPer1000": 0.21,
+      "memory": 16
+    },
+    {
+      "name": "Ministral 14B",
+      "slot": "Ministral 14B",
+      "kind": "reasoning",
+      "status": "not-recommended",
+      "score": 76.25,
+      "costPer1000": 0.81,
+      "memory": 16
+    },
+    {
+      "name": "GLM-4.7-Flash",
+      "slot": "GLM-4.7-Flash",
+      "kind": "reasoning",
+      "status": "not-recommended",
+      "score": 74.94,
+      "costPer1000": 0.75,
+      "memory": 24
+    },
+    {
+      "name": "Gemma 4 26B",
+      "slot": "Gemma 4 26B",
+      "kind": "reasoning",
+      "status": "not-recommended",
+      "score": 73.27,
+      "costPer1000": 0.46,
+      "memory": 24
+    },
+    {
+      "name": "Clef Flash",
+      "slot": "Clef Flash",
+      "kind": "decision",
+      "status": "warning",
+      "score": 57.14,
+      "costPer1000": 0.22,
+      "memory": 24
+    },
+    {
+      "name": "Llama 3.1 8B",
+      "slot": "Llama 3.1 8B",
+      "kind": "reasoning",
+      "status": "not-recommended",
+      "score": 52.77,
+      "costPer1000": 0.13,
+      "memory": 12
+    },
+    {
+      "name": "Kev 4B",
+      "slot": "Kev 4B",
+      "kind": "decision",
+      "status": "warning",
+      "score": 46.66,
+      "costPer1000": 0.2,
+      "memory": 16
+    }
+  ]
+}

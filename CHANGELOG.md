@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   System One also said allow, but was unsure. The setting never applies to a request that System One
   rated critical or flagged with a strong danger signal. It is in the `/permission-reviewer` menu
   under Reviewer, applies at the next review on V2, and a project config can only make it stricter.
+- 13 small reasoning models and four decision models that you can run yourself are benchmarked, with
+  suggestions by graphics memory and a chart. For a 24 GB card we suggest Inkling 2 Mini (98.53). See
+  [Small models for local inference](docs/REVIEWER-MODELS.md#small-models-for-local-inference).
+- Inkling 2 Small is benchmarked at high effort, alone (97.66) and as the second reviewer behind
+  `liquid/d1.3` (98.87 at $0.39 per 1,000 reviews). The pairing joins the recommendations. The
+  small-model scores and the Inkling 2 Small scores come from different plugin versions and settings
+  and do not compare.
+- `cloudflare/clef-flash`, `jaredpalmer/kev-4b` and `respan/span-02` are marked benchmarked, so selecting
+  one no longer raises the unbenchmarked config notice. Marked benchmarked does not mean recommended.
 
 ### Changed
 

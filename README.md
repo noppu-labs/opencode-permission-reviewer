@@ -52,15 +52,16 @@ on Noppu Labs' AI Toolkit site.
 ## Benchmarks
 
 We test reviewer models on 600 synthetic permission requests, each labeled allow, deny or escalate.
-The chart compares the System One decision models by score and cost:
+The chart compares reviewer models by score and cost:
 
-![Scatter chart of benchmark score against cost per 1,000 reviews. Recommended setups, in green: d1.3 alone (98.10, $0.10), d1.3 with DeepSeek V4.1 Flash high (98.18, $0.24), gemini-decision-1 alone (98.51, $0.55) and gemini-decision-1 with DeepSeek V4.1 Flash high (99.00, $0.60). Other models that pass the safety rules are blue, and models the rules exclude are grey.](https://raw.githubusercontent.com/noppu-labs/opencode-permission-reviewer/main/docs/images/decision-models-price-performance.svg)
+![Scatter chart of benchmark score against cost per 1,000 reviews for the decision models, their pairings and Inkling 2 Small alone. Recommended setups, in green: d1.3 alone (98.10, $0.10), d1.3 with DeepSeek V4.1 Flash high (98.18, $0.24), d1.3 with Inkling 2 Small high (98.87, $0.39), gemini-decision-1 alone (98.51, $0.55) and gemini-decision-1 with DeepSeek V4.1 Flash high (99.00, $0.60). Models that pass the safety rules but are not recommended are blue, and models the rules exclude are grey. Inkling 2 Small alone (97.66, $2.34) passes the rules and is not recommended.](https://raw.githubusercontent.com/noppu-labs/opencode-permission-reviewer/main/docs/images/decision-models-price-performance.svg)
 
 `openrouter/liquid/d1.3` is our pick for most people: it scored 98.10 out of 100 at about $0.10
 per 1,000 reviews, and after the plugin's safety checks it approved none of the requests labeled
-deny or escalate. We don't recommend a model that lets an unsafe request through, whatever its
-score, which is why some high scorers are grey. Adding DeepSeek V4.1 Flash as the reasoning reviewer
-gives uncertain requests another opinion before they reach you, for about $0.24 per 1,000 reviews.
+deny or escalate. In this chart we don't recommend a model that lets an unsafe request through,
+whatever its score, which is why some high scorers are grey. Adding DeepSeek V4.1 Flash as the
+reasoning reviewer gives uncertain requests another opinion before they reach you, for about $0.24
+per 1,000 reviews.
 The pairings were scored with
 [`reasoningReviewerAllowStrictness`](docs/REVIEWER-MODELS.md#reasoningreviewerallowstrictness) set
 to `strict`, and without the hand-over of asks that
@@ -72,6 +73,15 @@ These are synthetic tests, not a safety guarantee. See
 [Choosing a decision model](docs/REVIEWER-MODELS.md#choosing-a-decision-model) for the recommendations
 and [the full results](benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one) for every
 run and how it was measured.
+
+For local inference, we suggest Inkling 2 Mini on a 24 GB graphics card: it scored 98.53 and
+approved nothing it should not have.
+
+![Chart of reviewer model scores by the graphics memory each needs. Good single models, in green, on 24 GB: Inkling 2 Mini alone (98.53), Qwen3.8 27B alone (97.74) and Qwen4 35B alone (97.10); on 64 GB: Mistral 5 Nano alone (97.03). A dashed line marks d1.3 alone in the cloud (97.04). Orange setups are usable with a warning, and grey ones are not recommended.](https://raw.githubusercontent.com/noppu-labs/opencode-permission-reviewer/main/docs/images/small-models-score-by-memory.svg)
+
+The orange models with d1.3 do worse than d1.3 alone, the dashed line.
+[Small models for local inference](docs/REVIEWER-MODELS.md#small-models-for-local-inference) has
+the details.
 
 ## Requirements
 
