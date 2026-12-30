@@ -231,7 +231,10 @@ Code then enforces the invariants listed in [Safety](SAFETY.md#decisions). A sin
 boundary disposes of every internal `escalate` according to
 [`escalationMode`](CONFIGURATION.md#interactive-vs-autonomous): `manual` sends it to a human, and
 `deny` rejects it with the original reason. V2 also denies requests invalidated by cancellation,
-the review deadline, or loss of the host event connection, in either mode.
+the review deadline, or loss of the host event connection, in either mode. A reviewer that does
+not answer within `timeoutMs` is a reviewer failure instead and follows
+`riskPolicy.onReviewerFailure`. The review deadline is reached only when something else uses up the
+budget, for example a System One call under a small `reviewBudgetMs`.
 
 ### 6. Reply
 

@@ -80,6 +80,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On OpenCode 2, `timeoutMs` now ends a review by a model that does not answer, instead of holding
+  the request until `reviewBudgetMs` (300 seconds by default) runs out and denying it. Each try
+  ends after `timeoutMs` (120 seconds by default), or one second before the budget ends if that
+  comes first, and `riskPolicy.onReviewerFailure` applies: by default you are asked. Thanks
+  @guillempuche for the report and the measurements
+  ([#342](https://github.com/noppu-labs/opencode-permission-reviewer/issues/342)).
+  - If your reviewer is a slow model, usually a local one, and its reviews took 120 to 300 seconds,
+    they used to count on OpenCode 2. Now you are asked instead. Raise `timeoutMs` (up to
+    `600000`); it applies at the next review, with no restart. For an `escalationReviewer`, set
+    `escalationReviewer.timeoutMs`; it is read at start-up.
+  - `opencode run --auto` and the TUI on autoaccept answer OpenCode's questions with yes, so a
+    request whose reviewer does not answer in time now runs there instead of being denied. For
+    unattended agents, set `escalationMode: "deny"`, or `riskPolicy.onReviewerFailure: "deny"` to
+    deny only when the reviewer fails.
+  - A provider error, such as a server that is not running, now ends the review once OpenCode has
+    given up its own retries, with the provider's message, instead of prompting the reviewer up to
+    two more times. With default settings the question comes after about 85 seconds instead of
+    about 250. `riskPolicy.onReviewerFailure` applies to it, no longer `onInvalidDecision`.
 - On OpenCode 2, messages that a schedule, an automation or another session sent do not appear
   among the user's requests (`intentMessages`), before or after a compaction.
 - On OpenCode 2, the reviewer now sees the task assigned to a subagent session in
