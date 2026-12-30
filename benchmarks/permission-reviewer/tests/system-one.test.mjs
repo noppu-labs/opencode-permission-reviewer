@@ -3,6 +3,10 @@ import { createServer } from "node:http";
 import test from "node:test";
 import { requestSystemOne } from "../lib/system-one.mjs";
 import { resolveSystemOneModel } from "../lib/system-one-provider.mjs";
+import {
+  assertNoOpenRouterLabels,
+  assertOpenRouterLabels,
+} from "./helpers.mjs";
 import { adapter, allowAnswers, bashInput } from "./plugin-fixtures.mjs";
 
 const model = {
@@ -239,11 +243,6 @@ test("returned model", async () => {
   );
 });
 
-const attributionHeaders = [
-  "http-referer",
-  "x-openrouter-title",
-  "x-openrouter-categories",
-];
 const openRouterSystemOneModel = {
   ...model,
   endpoint: "https://openrouter.ai/api",
@@ -283,22 +282,7 @@ test("System One sends OpenRouter attribution headers with an unchanged request"
     const openRouter = await captureSystemOne(openRouterSystemOneModel);
     const gateway = await captureSystemOne(gatewaySystemOneModel);
     assert.equal(openRouter.url, "https://openrouter.ai/api/v1/systemone");
-    assert.equal(
-      openRouter.headers.get("HTTP-Referer"),
-      "https://github.com/noppu-labs/opencode-permission-reviewer",
-    );
-    assert.equal(
-      openRouter.headers.get("X-OpenRouter-Title"),
-      "Noppu Permission Reviewer",
-    );
-    assert.equal(openRouter.headers.get("X-OpenRouter-Categories"), "security");
-    const remaining = Object.fromEntries(
-      [...openRouter.headers].filter(
-        ([name]) => !attributionHeaders.includes(name),
-      ),
-    );
-    assert.deepEqual(remaining, Object.fromEntries(gateway.headers));
-    assert.deepEqual(openRouter.body, gateway.body);
+    assertOpenRouterLabels(openRouter, gateway);
     assert.equal(openRouter.body.model, openRouterSystemOneModel.model);
   } finally {
     delete process.env.PRB_SYSTEM_ONE_TEST_KEY;
@@ -309,12 +293,7 @@ test("a gateway endpoint receives none of the OpenRouter attribution headers in 
   try {
     const gateway = await captureSystemOne(gatewaySystemOneModel);
     assert.equal(gateway.url, "https://llm-gateway.example.com/v1/systemone");
-    for (const name of [
-      "HTTP-Referer",
-      "X-OpenRouter-Title",
-      "X-OpenRouter-Categories",
-    ])
-      assert.equal(gateway.headers.get(name), null);
+    assertNoOpenRouterLabels(gateway);
   } finally {
     delete process.env.PRB_SYSTEM_ONE_TEST_KEY;
   }

@@ -5,7 +5,12 @@ import { buildBody } from "../lib/chat-body.mjs";
 import { extractResponse } from "../lib/chat-response.mjs";
 import { validateModel } from "../lib/model-validation.mjs";
 import { requestCompletion } from "../lib/providers.mjs";
-import { decision, model } from "./helpers.mjs";
+import {
+  assertNoOpenRouterLabels,
+  assertOpenRouterLabels,
+  decision,
+  model,
+} from "./helpers.mjs";
 
 const prepared = {
   system: "POLICY",
@@ -256,11 +261,6 @@ test("network failure returned separately from model decision", async () => {
 });
 const openRouterEndpoint = "https://openrouter.ai/api/v1/chat/completions";
 const gatewayEndpoint = "https://llm-gateway.example.com/v1/chat/completions";
-const attributionHeaders = [
-  "http-referer",
-  "x-openrouter-title",
-  "x-openrouter-categories",
-];
 const captureCompletion = async (endpoint) => {
   let request;
   const result = await requestCompletion({ ...model, endpoint }, prepared, {
@@ -287,33 +287,13 @@ const captureCompletion = async (endpoint) => {
 test("OpenRouter attribution headers are sent with an unchanged completion request", async () => {
   const openRouter = await captureCompletion(openRouterEndpoint);
   const gateway = await captureCompletion(gatewayEndpoint);
-  assert.equal(
-    openRouter.headers.get("HTTP-Referer"),
-    "https://github.com/noppu-labs/opencode-permission-reviewer",
-  );
-  assert.equal(
-    openRouter.headers.get("X-OpenRouter-Title"),
-    "Noppu Permission Reviewer",
-  );
-  assert.equal(openRouter.headers.get("X-OpenRouter-Categories"), "security");
-  const remaining = Object.fromEntries(
-    [...openRouter.headers].filter(
-      ([name]) => !attributionHeaders.includes(name),
-    ),
-  );
-  assert.deepEqual(remaining, Object.fromEntries(gateway.headers));
-  assert.deepEqual(openRouter.body, gateway.body);
+  assertOpenRouterLabels(openRouter, gateway);
   assert.equal(openRouter.body.model, model.model);
 });
 test("a gateway endpoint receives none of the OpenRouter attribution headers", async () => {
   const gateway = await captureCompletion(gatewayEndpoint);
   assert.equal(gateway.url, gatewayEndpoint);
-  for (const name of [
-    "HTTP-Referer",
-    "X-OpenRouter-Title",
-    "X-OpenRouter-Categories",
-  ])
-    assert.equal(gateway.headers.get(name), null);
+  assertNoOpenRouterLabels(gateway);
 });
 test("malformed choice and non-string tool arguments are protocol failures, not crashes", () => {
   assert(extractResponse({ choices: [null] }, "text").protocolError);
