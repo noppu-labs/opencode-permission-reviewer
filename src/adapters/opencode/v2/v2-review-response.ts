@@ -1,5 +1,6 @@
 import type { ReviewDecision } from "../../../kernel/review-decision.ts";
 import { parseDecisionFromText } from "../../../modules/decision/decision.ts";
+import { modelErrorReason } from "../../../modules/decision/model-error.ts";
 import type { V2HostApi } from "./host-api.ts";
 import { type PendingGeneration, TOOL } from "./v2-review-pending.ts";
 
@@ -50,16 +51,62 @@ function responseText(response: AssistantMessage[]): string {
     .join("\n");
 }
 
+// Malformed answers are retried, not failures: the model answered, but unreadably.
+const UNREADABLE_OUTPUT = new Set([
+  "provider.invalid-output",
+  "tool.result-missing",
+  "output-limit",
+  "empty-response",
+]);
+
+function readableError(
+  error: { type: string; message: string } | undefined,
+): string | undefined {
+  return error === undefined || UNREADABLE_OUTPUT.has(error.type)
+    ? undefined
+    : modelErrorReason(error.message);
+}
+
+/** Why the turn failed, or undefined when the model may still be asked again. */
+function turnFailure(
+  messages: ContextMessage[],
+  userIndex: number,
+): string | undefined {
+  const turn = messages.slice(userIndex < 0 ? 0 : userIndex + 1);
+  const idle = turn.filter((message) => message.type === "idle").at(-1);
+  const assistant = turn
+    .filter((message) => message.type === "assistant")
+    .at(-1);
+  if (idle?.outcome === "interrupted")
+    return (
+      readableError(idle.error) ??
+      readableError(assistant?.error) ??
+      modelErrorReason("turn interrupted")
+    );
+  const error = idle?.error ?? assistant?.error;
+  if (error !== undefined) return readableError(error);
+  return idle?.outcome === "failed"
+    ? modelErrorReason("turn failed")
+    : undefined;
+}
+
 /** Read the reply to the admitted prompt; the session is exclusively this attempt's. */
 export function readReviewerResponse(
   messages: ContextMessage[],
   admittedID: string,
   pending: PendingGeneration,
-): { ambiguous: boolean; parsed: ReviewDecision | undefined } {
+): {
+  ambiguous: boolean;
+  parsed: ReviewDecision | undefined;
+  failure: string | undefined;
+} {
   const userIndex = messages.findIndex((message) => message.id === admittedID);
-  const response = messages
-    .slice(userIndex < 0 ? messages.length : userIndex + 1)
-    .filter((message) => message.type === "assistant");
+  const afterPrompt = messages.slice(
+    userIndex < 0 ? messages.length : userIndex + 1,
+  );
+  const response = afterPrompt.filter(
+    (message) => message.type === "assistant",
+  );
   const ambiguous = isAmbiguous(
     pending.results.length,
     userIndex >= 0,
@@ -70,5 +117,6 @@ export function readReviewerResponse(
       ? pending.results[0]
       : undefined
     : parseDecisionFromText(responseText(response));
-  return { ambiguous, parsed };
+  const failure = turnFailure(messages, userIndex);
+  return { ambiguous, parsed, failure };
 }

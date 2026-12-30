@@ -55,6 +55,11 @@ export interface ServerFixture {
 
 export interface FixtureOptions {
   result?: ReviewExecutionResult;
+  /** Replaces the fake backend's review result. */
+  review?: (
+    evidence: ReviewEnvelope,
+    attempt: ReviewAttempt,
+  ) => Promise<ReviewExecutionResult>;
   delay?: Promise<void>;
   connectionError?: boolean;
   /** Makes the host's session context read fail. */
@@ -222,7 +227,7 @@ export async function fixture(
       dispose: options.backendDispose ?? (async () => {}),
       review: async (
         evidence: ReviewEnvelope,
-        _attempt: ReviewAttempt,
+        attempt: ReviewAttempt,
         _client: OpenCodeClient,
         onHandoff?: OnHandoff,
       ) => {
@@ -232,6 +237,7 @@ export async function fixture(
         if (options.handoff) onHandoff?.(options.handoff);
         await options.delay;
         if (options.fail) throw options.fail;
+        if (options.review) return options.review(evidence, attempt);
         return (
           options.result ?? {
             kind: "allow",

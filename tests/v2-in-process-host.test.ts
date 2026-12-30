@@ -54,13 +54,16 @@ test("isolated contexts fall back to resolved paths when realpath fails", () => 
 
 function recordingHost(): {
   host: V2HostApi;
-  calls: Array<{ name: string; input: unknown }>;
+  calls: Array<{ name: string; input: unknown; options: unknown }>;
 } {
-  const calls: Array<{ name: string; input: unknown }> = [];
+  const calls: Array<{ name: string; input: unknown; options: unknown }> = [];
   const record =
     (name: string) =>
-    async (input: unknown): Promise<{ forwarded: string }> => {
-      calls.push({ name, input });
+    async (
+      input: unknown,
+      options?: unknown,
+    ): Promise<{ forwarded: string }> => {
+      calls.push({ name, input, options });
       return { forwarded: name };
     };
   const ctx = {
@@ -114,15 +117,168 @@ test("in-process host forwards session methods and mcp.list unchanged", async ()
   const mcpOut: unknown = await host.mcp.list(mcpInput);
   expect(mcpOut).toEqual({ forwarded: "mcp.list" });
   expect(calls).toEqual([
-    { name: "session.create", input: createInput },
-    { name: "session.get", input: getInput },
-    { name: "session.context", input: contextInput },
-    { name: "session.prompt", input: promptInput },
-    { name: "session.wait", input: waitInput },
-    { name: "session.interrupt", input: interruptInput },
-    { name: "session.remove", input: removeInput },
-    { name: "mcp.list", input: mcpInput },
+    { name: "session.create", input: createInput, options: undefined },
+    { name: "session.get", input: getInput, options: undefined },
+    { name: "session.context", input: contextInput, options: undefined },
+    { name: "session.prompt", input: promptInput, options: undefined },
+    { name: "session.wait", input: waitInput, options: undefined },
+    { name: "session.interrupt", input: interruptInput, options: undefined },
+    { name: "session.remove", input: removeInput, options: undefined },
+    { name: "mcp.list", input: mcpInput, options: undefined },
   ]);
+});
+
+test("in-process host passes the options of cancellable calls on", async () => {
+  const { host, calls } = recordingHost();
+  const options = { signal: new AbortController().signal };
+  const createInput = { location: { directory: "/workspace" }, options: {} };
+  const getInput = { sessionID: "ses_1" };
+  const contextInput = { sessionID: "ses_1" };
+  const promptInput = {
+    sessionID: "ses_1",
+    text: "hello",
+  };
+  const waitInput = { sessionID: "ses_1" };
+  const interruptInput = { sessionID: "ses_1" };
+  const removeInput = { sessionID: "ses_1" };
+  const mcpInput = { location: { directory: "/other" } };
+  await host.session.create(createInput, options);
+  await host.session.get(getInput, options);
+  await host.session.context(contextInput, options);
+  await host.session.prompt(promptInput, options);
+  await host.session.wait(waitInput, options);
+  await host.session.interrupt(interruptInput, options);
+  await host.session.remove(removeInput, options);
+  await host.mcp.list(mcpInput, options);
+  expect(calls).toEqual([
+    { name: "session.create", input: createInput, options },
+    { name: "session.get", input: getInput, options },
+    { name: "session.context", input: contextInput, options },
+    { name: "session.prompt", input: promptInput, options },
+    { name: "session.wait", input: waitInput, options },
+    { name: "session.interrupt", input: interruptInput, options: undefined },
+    { name: "session.remove", input: removeInput, options: undefined },
+    { name: "mcp.list", input: mcpInput, options },
+  ]);
+});
+
+const never = (): Promise<never> => new Promise<never>(() => {});
+
+type HostCall = {
+  name: string;
+  call: (
+    host: V2HostApi,
+    directory: string,
+    options: { signal: AbortSignal },
+  ) => Promise<unknown>;
+};
+
+const hostCall = (name: string): HostCall => ({
+  name,
+  call: (
+    host: V2HostApi,
+    directory: string,
+    options: { signal: AbortSignal },
+  ): Promise<unknown> => {
+    switch (name) {
+      case "session.create":
+        return host.session.create(undefined, options);
+      case "session.get":
+        return host.session.get({ sessionID: "ses_1" }, options);
+      case "session.context":
+        return host.session.context({ sessionID: "ses_1" }, options);
+      case "session.prompt":
+        return host.session.prompt(
+          {
+            sessionID: "ses_1",
+            text: "hello",
+          },
+          options,
+        );
+      case "session.wait":
+        return host.session.wait({ sessionID: "ses_1" }, options);
+      case "session.interrupt":
+        return host.session.interrupt({ sessionID: "ses_1" }, options);
+      case "session.remove":
+        return host.session.remove({ sessionID: "ses_1" }, options);
+      case "mcp.list":
+        return host.mcp.list(undefined, options);
+      case "model.list":
+        return host.model.list({ location: { directory } }, options);
+      case "provider.get":
+        return host.provider.get(
+          { providerID: "provider", location: { directory } },
+          options,
+        );
+      case "plugin.list":
+        return host.plugin.list({ location: { directory } }, options);
+      default:
+        throw new Error(`Unknown host call: ${name}`);
+    }
+  },
+});
+
+const HOST_CALLS: HostCall[] = [
+  hostCall("session.create"),
+  hostCall("session.get"),
+  hostCall("session.context"),
+  hostCall("session.prompt"),
+  hostCall("session.wait"),
+  hostCall("session.interrupt"),
+  hostCall("session.remove"),
+  hostCall("mcp.list"),
+  hostCall("model.list"),
+  hostCall("provider.get"),
+  hostCall("plugin.list"),
+];
+
+test.each(HOST_CALLS)(
+  "every in-process host call ends with its signal although the host never answers: $name",
+  async ({ call }) => {
+    const directory = await mkdtemp(join(tmpdir(), "opencode-reviewer-test-"));
+    try {
+      const isolated = {
+        location: { directory },
+        model: { list: never },
+        provider: { get: never },
+        plugin: { list: never },
+      } as unknown as Context;
+      rememberIsolatedContext(directory, isolated);
+      const ctx = {
+        location: { directory: HOST_LOCATION },
+        session: {
+          create: never,
+          get: never,
+          context: never,
+          prompt: never,
+          wait: never,
+          interrupt: never,
+          remove: never,
+        },
+        mcp: { list: never },
+      } as unknown as Context;
+      const host = createInProcessHost(ctx);
+      const controller = new AbortController();
+      const reason = new DOMException(
+        "The operation timed out.",
+        "TimeoutError",
+      );
+      const pending = call(host, directory, {
+        signal: controller.signal,
+      }).catch((error: unknown) => error);
+      controller.abort(reason);
+      expect(await pending).toBe(reason);
+    } finally {
+      forgetIsolatedContext(directory);
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test("an in-process host call without a signal waits for the host", async () => {
+  const { host } = recordingHost();
+  const out: unknown = await host.session.get({ sessionID: "ses_1" });
+  expect(out).toEqual({ forwarded: "session.get" });
 });
 
 test("in-process host model.list uses the isolated ctx's inventory", async () => {

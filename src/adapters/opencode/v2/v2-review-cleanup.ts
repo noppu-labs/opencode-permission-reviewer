@@ -47,8 +47,8 @@ async function cleanupPass(
 /**
  * Close a review session and drop its guards once cleanup is confirmed. The
  * tool guard stays until interruption and deletion have settled; when cleanup
- * cannot be confirmed it stays for good and this throws, so a caller's
- * `finally` overrides the provisional decision and fails closed.
+ * cannot be confirmed it stays for good and this throws, so the caller can keep
+ * a denial and turn every other result into a reviewer failure.
  */
 export async function finishReviewSession(
   client: V2HostApi,

@@ -12,6 +12,7 @@ import {
 import { globalConfigPath } from "../../config/services/loader.ts";
 import { noModelReason } from "../../config/services/startup-reasons.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
+import { applyEscalationDisposition } from "../../decision/escalation.ts";
 import { evaluatePolicy } from "../../policy/policy-engine.ts";
 import {
   checkedAsk,
@@ -54,7 +55,15 @@ export async function evaluateReview(
     // review context. The deterministic denials and routes above still apply.
     const noModel = noModelReason(config);
     if (noModel !== undefined)
-      return escalate(`No model reviewed this request: ${noModel}`, config);
+      return applyEscalationDisposition(
+        {
+          kind: "escalate",
+          reason: `No model reviewed this request: ${noModel}`,
+          decisionSource: "failure-safe",
+        },
+        config,
+        "general",
+      );
     const result = await ports.review(envelope);
     if (!ports.active()) return superseded();
     return gateReviewedResult(request, config, envelope, result);

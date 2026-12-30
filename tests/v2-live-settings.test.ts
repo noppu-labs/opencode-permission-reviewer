@@ -290,7 +290,7 @@ test("a model invalid at startup is never reviewed for, before or after the file
       effect: "ask",
       reviews: 0,
       shown: NOT_SHOWN,
-      record: { decisionSource: "deterministic-policy" },
+      record: { decisionSource: "failure-safe" },
     });
     expect(seen?.record).not.toHaveProperty("reviewerModel");
   }

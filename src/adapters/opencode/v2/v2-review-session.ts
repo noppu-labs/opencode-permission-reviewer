@@ -1,9 +1,11 @@
+import type { ReviewDecision } from "../../../kernel/review-decision.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { enforceDecision } from "../../../modules/decision/decision-gates.ts";
 import { applyEscalationDisposition } from "../../../modules/decision/escalation.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 import type { V2HostApi } from "./host-api.ts";
+import { withinReviewerLimit } from "./reviewer-limit.ts";
 import { type PendingGeneration, TOOL } from "./v2-review-pending.ts";
 import { readReviewerResponse } from "./v2-review-response.ts";
 
@@ -29,6 +31,7 @@ export async function createReviewSession(
     variant,
   }: ReviewSessionRequest,
   attempt: ReviewAttempt,
+  signal: AbortSignal,
 ): Promise<void> {
   const created = await attempt.wait(
     client.session.create(
@@ -48,13 +51,46 @@ export async function createReviewSession(
             : []),
         ],
       },
-      { signal: attempt.signal },
+      { signal },
     ),
   );
   if (created.id !== id || created.location.directory !== directory)
     throw new Error(
       "Reviewer session identity or isolation location does not match",
     );
+}
+
+function reviewerResult(
+  decision: ReviewDecision,
+  sessionID: string,
+  config: ReviewerConfig,
+): ReviewExecutionResult {
+  return {
+    ...enforceDecision(decision, config),
+    reviewSessionID: sessionID,
+    decisionSource: "llm-reviewer",
+  };
+}
+
+function onlyCapturedDenial(
+  pending: PendingGeneration,
+): ReviewDecision | undefined {
+  const [only] = pending.results;
+  return pending.results.length === 1 && only?.outcome === "deny"
+    ? only
+    : undefined;
+}
+
+function capturedDenialOrError(
+  pending: PendingGeneration,
+  sessionID: string,
+  config: ReviewerConfig,
+  error: unknown,
+): ReviewExecutionResult {
+  // A denial stands although its turn did not end; an allow needs a finished turn.
+  const denial = onlyCapturedDenial(pending);
+  if (denial !== undefined) return reviewerResult(denial, sessionID, config);
+  throw error;
 }
 
 /**
@@ -72,31 +108,34 @@ export async function promptUntilDecided(
   const tries = pending.structured ? 3 : 2;
   for (let index = 0; index < tries; index++) {
     pending.results = [];
-    const signal = AbortSignal.any([
-      attempt.signal,
-      AbortSignal.timeout(config.timeoutMs),
-    ]);
     // biome-ignore lint/performance/noAwaitInLoops: re-prompts the same exclusively owned reviewer session only after the previous answer was invalid, appending a correction to the prompt; prompts on one session must not overlap
-    const admitted = await attempt.wait(
-      client.session.prompt({ sessionID, text: pending.prompt }, { signal }),
+    const response = await withinReviewerLimit(
+      attempt,
+      config.timeoutMs,
+      async (signal) => {
+        const admitted = await attempt.wait(
+          client.session.prompt(
+            { sessionID, text: pending.prompt },
+            { signal },
+          ),
+        );
+        await attempt.wait(client.session.wait({ sessionID }, { signal }));
+        if (!attempt.active()) throw new Error("Review no longer active");
+        const messages = await attempt.wait(
+          client.session.context({ sessionID }, { signal }),
+        );
+        return readReviewerResponse(messages, admitted.id, pending);
+      },
+    ).catch((error: unknown) =>
+      capturedDenialOrError(pending, sessionID, config, error),
     );
-    await attempt.wait(client.session.wait({ sessionID }, { signal }));
-    if (!attempt.active()) throw new Error("Review no longer active");
-    const messages = await attempt.wait(
-      client.session.context({ sessionID }, { signal }),
-    );
-    const { ambiguous, parsed } = readReviewerResponse(
-      messages,
-      admitted.id,
-      pending,
-    );
+    if ("kind" in response) return response;
+    const denial = onlyCapturedDenial(pending);
+    if (denial !== undefined) return reviewerResult(denial, sessionID, config);
+    const { ambiguous, parsed, failure } = response;
     if (ambiguous) break;
-    if (parsed)
-      return {
-        ...enforceDecision(parsed, config),
-        reviewSessionID: sessionID,
-        decisionSource: "llm-reviewer",
-      };
+    if (parsed) return reviewerResult(parsed, sessionID, config);
+    if (failure !== undefined) throw new Error(failure);
     pending.prompt +=
       "\nThe prior response was invalid. Return exactly one valid decision using the requested format.";
   }

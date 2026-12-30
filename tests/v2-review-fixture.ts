@@ -7,7 +7,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { OpenCodeClient } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin";
+import { createInProcessHost } from "../src/adapters/opencode/v2/in-process-host.ts";
 import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
+import { withAbort } from "../src/adapters/opencode/v2/with-abort.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import type { LiveKey } from "../src/modules/config/models/live-keys.ts";
@@ -84,6 +86,41 @@ export function cleanUpV2ReviewFixtures(): void {
   });
 }
 
+export const reviewUser = {
+  type: "user",
+  id: "inbox_review",
+  text: "evidence",
+} as const;
+
+export const assistantMessage = (
+  content: unknown[] = [],
+  error?: Record<string, unknown>,
+): Record<string, unknown> => ({
+  type: "assistant",
+  id: "reply",
+  content,
+  ...(error === undefined ? {} : { finish: "error", error }),
+});
+
+export const idleMessage = (
+  outcome: "succeeded" | "failed" | "interrupted",
+  error?: Record<string, unknown>,
+): Record<string, unknown> => ({
+  type: "idle",
+  id: "turn",
+  outcome,
+  ...(error === undefined ? {} : { error }),
+});
+
+export const capturesDecision =
+  (run: V2ReviewFixture, outcome: "allow" | "deny"): Stub =>
+  async (input: StubInput): Promise<unknown> => {
+    await run.host.tool.execute(decision(outcome), {
+      sessionID: `${input.sessionID}`,
+    });
+    return { id: "inbox_review" };
+  };
+
 /** The context reply to a review prompt: the admitted user message, then `content`. */
 export const answer = (...content: unknown[]): unknown[] => [
   { type: "user", id: "inbox_review", text: "evidence" },
@@ -97,9 +134,39 @@ export const completed = (name = TOOL, status = "completed"): unknown => ({
   state: { status },
 });
 
+export const noCapture = returns({ id: "inbox_review" });
+
+export const AMBIGUOUS_OUTPUT =
+  "Reviewer returned missing, invalid, or ambiguous output.";
+
+export const unreadableAssistant = assistantMessage([], {
+  type: "provider.invalid-output",
+  message: "unreadable output",
+});
+
+const interrupted = (
+  content: unknown[],
+  error?: Record<string, unknown>,
+): unknown[] => [
+  reviewUser,
+  assistantMessage(content, error),
+  idleMessage("interrupted"),
+];
+export const incompleteInterrupted = interrupted([completed(TOOL, "error")], {
+  type: "aborted",
+  message: "The turn was aborted",
+});
+export const completedInterrupted = interrupted([completed()]);
+
+export const refreshFailed = idleMessage("failed", {
+  type: "provider.auth",
+  message: "Token refresh failed",
+});
+
 export function v2ReviewFixture(
   overrides: Partial<ReviewerConfig> = {},
   liveKeys?: readonly LiveKey[],
+  { inProcess }: { inProcess?: boolean } = {},
 ): V2ReviewFixture {
   const host = {} as ReviewHost;
   const calls: Array<[string, unknown]> = [];
@@ -214,6 +281,24 @@ export function v2ReviewFixture(
     enrichment: "",
     sshAudit: [],
   };
+  const hostClient = inProcess
+    ? {
+        ...createInProcessHost(client as unknown as Context),
+        model: {
+          list: (
+            input: StubInput,
+            options?: { signal?: AbortSignal },
+          ): Promise<unknown> => {
+            const list = client.model?.list;
+            if (!list) throw new Error("fixture has no model.list stub");
+            const signal = options?.signal;
+            const pending = list(input);
+            return signal ? withAbort(pending, signal) : pending;
+          },
+        },
+        plugin: client.plugin,
+      }
+    : client;
   return {
     backend,
     host,
@@ -226,7 +311,7 @@ export function v2ReviewFixture(
       backend.review(
         envelope,
         attempt,
-        client as unknown as OpenCodeClient,
+        hostClient as unknown as OpenCodeClient,
         undefined,
         { ...options, config: options?.config ?? startupConfig },
       ),

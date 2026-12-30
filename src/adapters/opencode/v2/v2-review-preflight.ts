@@ -12,9 +12,10 @@ async function assertNoMcpServers(
   client: V2HostApi,
   directory: string,
   attempt: ReviewAttempt,
+  signal: AbortSignal,
 ): Promise<void> {
   const inventory = await attempt.wait(
-    client.mcp.list({ location: { directory } }, { signal: attempt.signal }),
+    client.mcp.list({ location: { directory } }, { signal }),
   );
   if (inventory.location.directory !== directory)
     throw new Error("Reviewer MCP inventory belongs to another location");
@@ -64,10 +65,11 @@ export async function assertReviewerLocation(
   attempt: ReviewAttempt,
   { providerID, modelID }: { providerID: string; modelID: string },
   config: ReviewerConfig,
+  signal: AbortSignal,
 ): Promise<{ variant: string | undefined }> {
-  await assertNoMcpServers(client, directory, attempt);
+  await assertNoMcpServers(client, directory, attempt, signal);
   const catalog = await attempt.wait(
-    client.model.list({ location: { directory } }, { signal: attempt.signal }),
+    client.model.list({ location: { directory } }, { signal }),
   );
   return assertReviewerModel(
     catalog.data.find(

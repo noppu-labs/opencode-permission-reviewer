@@ -123,6 +123,10 @@ System One's call, so a `reviewBudgetMs` at or below `timeoutMs + 15000` leaves 
 System One timeout. An explicit `reviewBudgetMs` under that line raises a
 [config warning](#config-warnings).
 
+`timeoutMs` limits each try of a normal model; an `escalationReviewer` has its own `timeoutMs`. For a
+System One model it limits the whole call, retries included. On V2, a try of a normal model ends at
+the latest one second before `reviewBudgetMs` runs out, and `riskPolicy.onReviewerFailure` applies.
+
 ## Cost
 
 Every `ask` action makes one reviewer call, which can take up to `timeoutMs`. Normal models use an
@@ -149,7 +153,7 @@ back to the default with a [warning](#config-warnings), with four exceptions:
 | `variant`                                        | `medium`                                                           | non-empty string                     | Reasoning variant passed to OpenCode                                                                                                                            |
 | `outputFormat`                                   | `json_schema`                                                      | `json_schema` / `text`               | How the reviewer returns its decision (`text` for models without structured output)                                                                             |
 | `escalationReviewer`                             | unset                                                              | trusted object                       | Optional reasoning reviewer for difficult System One decisions and System One failures, and for `systemOneEscalation` and `systemOneDenialReview`               |
-| `timeoutMs`                                      | `120000`                                                           | `5000` to `600000`                   | Review timeout                                                                                                                                                  |
+| `timeoutMs`                                      | `120000`                                                           | `5000` to `600000`                   | Limit for one try of the reviewer                                                                                                                               |
 | `reviewBudgetMs`                                 | `timeoutMs + max(timeoutMs, escalationReviewer.timeoutMs) + 60000` | `5000` to `900000`                   | Total budget for one review, including retries; a hand-off needs 15 s of it left                                                                                |
 | `confidenceThreshold`                            | `0.7`                                                              | `0.5` to `1`                         | Minimum confidence to auto-act; below it escalates                                                                                                              |
 | `systemOneConfidenceThreshold`                   | `0.4`                                                              | `0.3` to `1`                         | Calibrated System One outcome-confidence floor; below it escalates                                                                                              |
@@ -722,8 +726,12 @@ checked with `opencode run`.
 
 With no one at a terminal, a manual escalation has nobody to answer it. Use fail-closed mode for
 unattended agents, as described in the next section, so that escalations become denials with a
-reason. This matters most with `opencode run --auto`, which approves any permission that is not
-explicitly denied.
+reason. This matters most with `opencode run --auto` and with the TUI on autoaccept: they approve any
+permission that is not explicitly denied, also when the reviewer timed out or failed. Questions
+that OpenCode marks as required are not approved this way, such as an
+[emergency brake question](SAFETY.md#emergency-brake-settings). In the run of a code automation
+nobody can answer, so a failed review is denied. `riskPolicy.onReviewerFailure: "deny"` denies the
+requests whose reviewer failed; `escalationMode: "deny"` denies every escalation.
 
 When you script `opencode run`, close its standard input (`</dev/null`) or pipe the prompt in. If
 stdin is not a terminal, it reads stdin to the end before it starts.
@@ -755,6 +763,8 @@ own case:
   },
 }
 ```
+
+An answer that breaks off in the middle counts as invalid output, so set both to cover it.
 
 With an `escalationReviewer`, a System One failure in either `systemOneEscalation` mode is handed
 to the reasoning reviewer before `onReviewerFailure` applies. `onReviewerFailure` then applies

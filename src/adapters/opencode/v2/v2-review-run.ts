@@ -7,6 +7,7 @@ import { applyEscalationDisposition } from "../../../modules/decision/escalation
 import { formatFailureReason } from "../../../modules/decision/failure-reason.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 import type { V2HostApi } from "./host-api.ts";
+import { withinReviewerLimit } from "./reviewer-limit.ts";
 import { finishReviewSession } from "./v2-review-cleanup.ts";
 import type { ReviewerLocation } from "./v2-review-location.ts";
 import {
@@ -26,6 +27,23 @@ export interface V2ReviewRun {
   location(client: V2HostApi): Promise<ReviewerLocation>;
 }
 
+function reviewerFailure(
+  sessionID: string,
+  error: unknown,
+  config: ReviewerConfig,
+): ReviewExecutionResult {
+  return applyEscalationDisposition(
+    {
+      kind: "escalate",
+      reason: formatFailureReason("reviewer session call", error),
+      reviewSessionID: sessionID,
+      decisionSource: "failure-safe",
+    },
+    config,
+    "reviewer-failure",
+  );
+}
+
 export async function runV2Review(
   run: V2ReviewRun,
   envelope: ReviewEnvelope,
@@ -36,43 +54,55 @@ export async function runV2Review(
   const { providerID, modelID } = splitModel(config.model);
   const id = `ses_${randomBytes(16).toString("hex")}`;
   let createIssued = false;
+  let result: ReviewExecutionResult;
   try {
     const { directory } = await attempt.wait(run.location(client));
-    const { variant } = await assertReviewerLocation(
-      client,
-      directory,
+    const pending = await withinReviewerLimit(
       attempt,
-      { providerID, modelID },
-      config,
-    );
-    const pending = pendingGeneration(envelope, attempt, config);
-    sessions.set(id, pending);
-    createIssued = true;
-    await createReviewSession(
-      client,
-      {
-        id,
-        directory,
-        providerID,
-        modelID,
-        structured: pending.structured,
-        variant,
+      config.timeoutMs,
+      async (signal) => {
+        const { variant } = await assertReviewerLocation(
+          client,
+          directory,
+          attempt,
+          { providerID, modelID },
+          config,
+          signal,
+        );
+        const pending = pendingGeneration(envelope, attempt, config);
+        sessions.set(id, pending);
+        createIssued = true;
+        await createReviewSession(
+          client,
+          {
+            id,
+            directory,
+            providerID,
+            modelID,
+            structured: pending.structured,
+            variant,
+          },
+          attempt,
+          signal,
+        );
+        return pending;
       },
-      attempt,
     );
-    return await promptUntilDecided(client, id, pending, config);
+    result = await promptUntilDecided(client, id, pending, config);
   } catch (error) {
-    return applyEscalationDisposition(
-      {
-        kind: "escalate",
-        reason: formatFailureReason("reviewer session call", error),
-        reviewSessionID: id,
-        decisionSource: "failure-safe",
-      },
-      config,
-      "reviewer-failure",
-    );
-  } finally {
-    await finishReviewSession(client, sessions, id, { createIssued, config });
+    result = reviewerFailure(id, error, config);
   }
+  try {
+    await finishReviewSession(client, sessions, id, { createIssued, config });
+  } catch (error) {
+    if (result.kind === "deny") return result;
+    const cleanup = reviewerFailure(id, error, config);
+    return result.kind === "escalate"
+      ? {
+          ...cleanup,
+          reason: `${cleanup.reason} Before that: ${result.reason}`,
+        }
+      : cleanup;
+  }
+  return result;
 }
