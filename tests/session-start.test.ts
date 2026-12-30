@@ -259,16 +259,19 @@ test("V2 startedBy step 3: an own message in the log wins over an origin in the 
   expect(await reader.reader.startedBy("ses_main")).toEqual({ by: "user" });
 });
 
-test("V2 startedBy step 4: only switch messages, or none, is user on both paths", async () => {
-  const switches = [
-    otherMessage("agent-switched", "a", 1),
-    otherMessage("model-switched", "m", 2),
-    otherMessage("location-switched", "l", 3),
-  ];
-  for (const messages of [[], switches]) {
+const SWITCHES = [
+  otherMessage("agent-switched", "a", 1),
+  otherMessage("model-switched", "m", 2),
+  otherMessage("location-switched", "l", 3),
+];
+
+test("V2 startedBy step 4: a session in which nothing ran is nobody on both paths", async () => {
+  for (const messages of [[], SWITCHES]) {
     const readers = both(messages);
-    expect(await readers.context.startedBy("ses_main")).toEqual({ by: "user" });
-    expect(await readers.list.startedBy("ses_main")).toEqual({ by: "user" });
+    expect(await readers.context.startedBy("ses_main")).toEqual({
+      by: "nobody",
+    });
+    expect(await readers.list.startedBy("ses_main")).toEqual({ by: "nobody" });
   }
 });
 
@@ -440,7 +443,9 @@ test("V2 startedBy: inherited automation and compaction messages do not count", 
       session: fork,
       context: [inherited, otherMessage("agent-switched", "own", 150)],
     });
-    expect(await reader.reader.startedBy("ses_main")).toEqual({ by: "user" });
+    expect(await reader.reader.startedBy("ses_main")).toEqual({
+      by: "nobody",
+    });
   }
 });
 
@@ -521,36 +526,207 @@ test("V2 startedBy: the real log keeps the user's own message before a compactio
   expect(await hostReader(host, plugin).startedBy("s")).toEqual({ by: "user" });
 });
 
-function sessionWithModel(id: string, model: string): SessionInfo {
+function sessionWithModel(
+  id: string,
+  model: string,
+  extra: Partial<SessionInfo> = {},
+): SessionInfo {
   const slash = model.indexOf("/");
   return info({
     id,
     model: { providerID: model.slice(0, slash), id: model.slice(slash + 1) },
+    ...extra,
   });
 }
 
-function multiReader(
-  sessions: Record<
-    string,
-    { session: SessionInfo; context: SessionMessageInfo[] }
-  >,
-  starts: KnownStarts,
-): SessionModelReader {
-  const client = {
-    session: {
-      get: async (input: { sessionID: string }): Promise<SessionInfo> => {
-        const entry = sessions[input.sessionID];
-        if (entry === undefined) throw { _tag: "SessionNotFoundError" };
-        return entry.session;
-      },
-      context: async (input: {
-        sessionID: string;
-      }): Promise<SessionMessageInfo[]> =>
-        sessions[input.sessionID]?.context ?? [],
-    },
-  };
-  return createV2SessionModelReader(client, signal, starts);
+interface FixtureSession {
+  session: SessionInfo;
+  messages: SessionMessageInfo[];
 }
+
+function multiReaderPaths(
+  sessions: Record<string, FixtureSession>,
+  earlier?: (id: string) => Promise<boolean>,
+  starts = new KnownStarts(),
+): { context: SessionModelReader; list: SessionModelReader } {
+  const build = (listed: boolean): SessionModelReader => {
+    const client = {
+      session: {
+        get: async (input: { sessionID: string }): Promise<SessionInfo> => {
+          const entry = sessions[input.sessionID];
+          if (entry === undefined) throw { _tag: "SessionNotFoundError" };
+          return entry.session;
+        },
+        context: async (input: {
+          sessionID: string;
+        }): Promise<SessionMessageInfo[]> =>
+          sessions[input.sessionID]?.messages ?? [],
+      },
+      ...(listed
+        ? {
+            message: {
+              list: async (
+                input: MessageListInput,
+              ): Promise<SessionMessagesResponse> =>
+                paginated(sessions[input.sessionID]?.messages ?? [])(input),
+            },
+          }
+        : {}),
+    };
+    return createV2SessionModelReader(client, signal, starts, earlier);
+  };
+  return { context: build(false), list: build(true) };
+}
+
+test("V2 mainSessionModel: a session in which nothing ran gives no model on both paths", async () => {
+  const session = sessionWithModel("ses_main", "fixture/model-a");
+  for (const messages of [[], SWITCHES]) {
+    const readers = both(messages, { session });
+    expect(await mainSessionModel(readers.context, "ses_main")).toBeUndefined();
+    expect(await mainSessionModel(readers.list, "ses_main")).toBeUndefined();
+  }
+});
+
+test("V2 mainSessionModel: a child with an own message uses an empty or switch-only parent's model on both paths", async () => {
+  for (const parentMessages of [[], SWITCHES]) {
+    const readers = multiReaderPaths({
+      parent: {
+        session: sessionWithModel("parent", "fixture/model-a"),
+        messages: parentMessages,
+      },
+      child: {
+        session: sessionWithModel("child", "fixture/model-b", {
+          parentID: "parent",
+        }),
+        messages: [user("own", "Fix the parser", 1)],
+      },
+    });
+    for (const path of ["context", "list"] as const)
+      expect(await mainSessionModel(readers[path], "child")).toBe(
+        "fixture/model-a",
+      );
+  }
+});
+
+test("V2 mainSessionModel: a child of an empty parent follows the first message's sender on both paths", async () => {
+  const readers = multiReaderPaths({
+    parent: {
+      session: sessionWithModel("parent", "fixture/model-parent"),
+      messages: [],
+    },
+    child: {
+      session: sessionWithModel("child", "fixture/model-child", {
+        parentID: "parent",
+      }),
+      messages: [
+        user("origin", "Open", 1, { sessionOrigin: { sessionID: "sender" } }),
+      ],
+    },
+    sender: {
+      session: sessionWithModel("sender", "fixture/model-sender", {
+        parentID: "root",
+      }),
+      messages: [user("sender_own", "Fix", 1)],
+    },
+    root: {
+      session: sessionWithModel("root", "fixture/model-root"),
+      messages: [user("root_own", "Fix", 1)],
+    },
+  });
+  for (const path of ["context", "list"] as const)
+    expect(await mainSessionModel(readers[path], "child")).toBe(
+      "fixture/model-root",
+    );
+});
+
+test("V2 mainSessionModel: a child with an automation message or no messages gives an empty parent no model on both paths", async () => {
+  for (const childMessages of [[], [synthetic("auto", AUTOMATION)]]) {
+    const readers = multiReaderPaths({
+      parent: {
+        session: sessionWithModel("parent", "fixture/model-a"),
+        messages: [],
+      },
+      child: {
+        session: sessionWithModel("child", "fixture/model-b", {
+          parentID: "parent",
+        }),
+        messages: childMessages,
+      },
+    });
+    for (const path of ["context", "list"] as const)
+      expect(await mainSessionModel(readers[path], "child")).toBeUndefined();
+  }
+});
+
+test("V2 mainSessionModel: a parent with a subagent summary gives no model although the child wrote on both paths", async () => {
+  const readers = multiReaderPaths({
+    parent: {
+      session: sessionWithModel("parent", "fixture/model-a"),
+      messages: [
+        synthetic("sub", {
+          source: "subagent",
+          childID: "child",
+          agent: "general",
+          state: "completed",
+        }),
+      ],
+    },
+    child: {
+      session: sessionWithModel("child", "fixture/model-b", {
+        parentID: "parent",
+      }),
+      messages: [user("own", "Fix the parser", 1)],
+    },
+  });
+  for (const path of ["context", "list"] as const)
+    expect(await mainSessionModel(readers[path], "child")).toBeUndefined();
+});
+
+test("V2 mainSessionModel: a grandchild follows the child's first message through an empty parent on both paths", async () => {
+  const readers = multiReaderPaths({
+    parent: {
+      session: sessionWithModel("parent", "fixture/model-a"),
+      messages: [],
+    },
+    child: {
+      session: sessionWithModel("child", "fixture/model-b", {
+        parentID: "parent",
+      }),
+      messages: [user("child_own", "Fix", 1)],
+    },
+    grandchild: {
+      session: sessionWithModel("grandchild", "fixture/model-c", {
+        parentID: "child",
+      }),
+      messages: [user("grandchild_own", "Fix", 2)],
+    },
+  });
+  for (const path of ["context", "list"] as const)
+    expect(await mainSessionModel(readers[path], "grandchild")).toBe(
+      "fixture/model-a",
+    );
+});
+
+test("V2 mainSessionModel: a compacted child whose own message is in the log uses the empty parent's model", async () => {
+  const readers = multiReaderPaths(
+    {
+      parent: {
+        session: sessionWithModel("parent", "fixture/model-a"),
+        messages: [],
+      },
+      child: {
+        session: sessionWithModel("child", "fixture/model-b", {
+          parentID: "parent",
+        }),
+        messages: [compactedAt(10)],
+      },
+    },
+    async (id: string): Promise<boolean> => id === "child",
+  );
+  expect(await mainSessionModel(readers.context, "child")).toBe(
+    "fixture/model-a",
+  );
+});
 
 function rememberedSender(cContext: SessionMessageInfo[]): {
   first: SessionModelReader;
@@ -560,34 +736,36 @@ function rememberedSender(cContext: SessionMessageInfo[]): {
   const a = sessionWithModel("ses_a", "fixture/model-a");
   const b = sessionWithModel("ses_b", "fixture/model-b");
   const c = sessionWithModel("ses_c", "fixture/model-c");
-  const first = multiReader(
+  const first = multiReaderPaths(
     {
-      ses_a: { session: a, context: [user("own", "Fix", 1)] },
+      ses_a: { session: a, messages: [user("own", "Fix", 1)] },
       ses_b: {
         session: b,
-        context: [
+        messages: [
           user("open", "Open", 1, { sessionOrigin: { sessionID: "ses_a" } }),
         ],
       },
     },
+    undefined,
     starts,
-  );
-  const later = multiReader(
+  ).context;
+  const later = multiReaderPaths(
     {
-      ses_a: { session: a, context: [user("own", "Fix", 1)] },
+      ses_a: { session: a, messages: [user("own", "Fix", 1)] },
       ses_b: {
         session: b,
-        context: [
+        messages: [
           compactedAt(10),
           user("from_c", "From C", 11, {
             sessionOrigin: { sessionID: "ses_c" },
           }),
         ],
       },
-      ses_c: { session: c, context: cContext },
+      ses_c: { session: c, messages: cContext },
     },
+    undefined,
     starts,
-  );
+  ).context;
   return { first, later };
 }
 

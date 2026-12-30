@@ -5,7 +5,13 @@ import {
   UserMessageLog,
 } from "../src/adapters/opencode/v2/user-message-log.ts";
 import { cleanUpV2ReviewFixtures } from "./v2-review-fixture.ts";
-import { A, B, createdModel, v2Harness } from "./v2-session-model-fixture.ts";
+import {
+  A,
+  B,
+  createdModel,
+  UNKNOWN,
+  v2Harness,
+} from "./v2-session-model-fixture.ts";
 import {
   compactedAt,
   info,
@@ -23,6 +29,52 @@ test("a V2 server fork of a subagent on B under a main session on A is reviewed 
       ses_fork: { model: B, fork: "ses_child" },
     },
   });
+  harness.contexts.ses_fork = [user("fork_own", "Fix the parser", 150)];
+  const result = await harness.start({
+    request: { sessionID: "ses_fork" },
+  });
+  expect(result.kind).toBe("allow");
+  expect(createdModel(harness.created[0] ?? {})).toBe(A);
+  expect(harness.audits[0]?.reviewerModel).toBe(A);
+});
+
+test("a V2 server review in a session in which nothing ran asks without calling a model", async () => {
+  const harness = v2Harness({ sessions: { ses_main: { model: A } } });
+  harness.contexts.ses_main = [];
+  const result = await harness.start();
+  expect(result).toMatchObject({ kind: "escalate", reason: UNKNOWN });
+  expect(harness.created).toHaveLength(0);
+  expect(harness.prompts).toHaveLength(0);
+  expect(harness.audits[0]).not.toHaveProperty("reviewerModel");
+});
+
+test("a V2 server child with an own message under a session in which nothing ran uses the parent's model", async () => {
+  const harness = v2Harness({
+    sessions: {
+      ses_parent: { model: A },
+      ses_child: { model: B, parentID: "ses_parent" },
+    },
+  });
+  harness.contexts.ses_parent = [];
+  harness.contexts.ses_child = [user("child_own", "Fix the parser", 1)];
+  const result = await harness.start({
+    request: { sessionID: "ses_child" },
+  });
+  expect(result.kind).toBe("allow");
+  expect(createdModel(harness.created[0] ?? {})).toBe(A);
+  expect(harness.audits[0]?.reviewerModel).toBe(A);
+});
+
+test("a V2 server fork of a child whose parent is empty uses the source's first message", async () => {
+  const harness = v2Harness({
+    sessions: {
+      ses_parent: { model: A },
+      ses_source: { model: B, parentID: "ses_parent" },
+      ses_fork: { model: B, fork: "ses_source" },
+    },
+  });
+  harness.contexts.ses_parent = [];
+  harness.contexts.ses_source = [user("source_own", "Fix the parser", 1)];
   harness.contexts.ses_fork = [user("fork_own", "Fix the parser", 150)];
   const result = await harness.start({
     request: { sessionID: "ses_fork" },

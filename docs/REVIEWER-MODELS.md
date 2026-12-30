@@ -49,9 +49,14 @@ OpenCode 2 this also holds for a fork of a subagent and for a `/btw` side thread
 long as the session it was forked from still exists; after that the fork's own model reviews it. A
 session that another session started is reviewed there by the model of the main session behind it,
 until you write in it yourself; from then on its own model reviews it, also when an agent chose that
-model. When it is not known who started a session, for example because only an automation has
-written in it, or because it was compacted before the plugin saw who wrote in it, you are asked. A
-fixed `model` never asks for that reason.
+model.
+
+When it is not known who started a session, you are asked until you write in it. Examples: nothing
+has run in it yet, only an automation has written in it, or it was compacted before the plugin saw
+who wrote in it. A command that runs in a subagent stores your message only in the subagent. As the
+first thing in a new session it is still reviewed by that session's model; once its result has come
+back, the next such command asks, until you write in the session. A fixed `model` never asks for
+that reason.
 
 A session of your own keeps its own model. On OpenCode 2 this also holds when another session sends a
 prompt to it. If the session was compacted before the plugin saw your message, the model of the

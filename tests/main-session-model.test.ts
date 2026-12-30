@@ -177,6 +177,129 @@ test("an unknown start gives undefined", async () => {
   expect(await mainSessionModel(reader, "main")).toBeUndefined();
 });
 
+test("a session whose start is nobody gives no model", async () => {
+  const { reader } = fake({
+    main: {
+      model: "openai/gpt-6-luna",
+      answer: "anthropic/other",
+      start: { by: "nobody" },
+    },
+  });
+  expect(await mainSessionModel(reader, "main")).toBeUndefined();
+});
+
+test("a sender whose start is nobody gives no model", async () => {
+  const { reader } = fake({
+    agent: {
+      model: "anthropic/agent",
+      start: { by: "session", sessionID: "sender" },
+    },
+    sender: { model: "openai/sender", start: { by: "nobody" } },
+  });
+  expect(await mainSessionModel(reader, "agent")).toBeUndefined();
+});
+
+test("a child with the user's own message gives an empty parent's model", async () => {
+  const { reader } = fake({
+    parent: { model: "openai/parent", start: { by: "nobody" } },
+    child: {
+      parentID: "parent",
+      model: "anthropic/child",
+      start: { by: "user" },
+    },
+  });
+  expect(await mainSessionModel(reader, "child")).toBe("openai/parent");
+});
+
+test("a child's user message lets an empty parent follow its fork source", async () => {
+  const { reader } = fake({
+    upstream: { model: "openai/upstream", start: { by: "user" } },
+    source: { parentID: "upstream", model: "anthropic/source" },
+    parent: { model: "google/parent", fork: "source", start: { by: "nobody" } },
+    child: {
+      parentID: "parent",
+      model: "anthropic/child",
+      start: { by: "user" },
+    },
+  });
+  expect(await mainSessionModel(reader, "child")).toBe("openai/upstream");
+});
+
+test("a child started by another session follows the sender from an empty parent", async () => {
+  const { reader } = fake({
+    parent: { model: "openai/parent", start: { by: "nobody" } },
+    child: {
+      parentID: "parent",
+      model: "anthropic/child",
+      start: { by: "session", sessionID: "sender" },
+    },
+    sender: { parentID: "root", model: "anthropic/sender" },
+    root: { model: "google/root", start: { by: "user" } },
+  });
+  expect(await mainSessionModel(reader, "child")).toBe("google/root");
+});
+
+test.each([
+  ["nobody", { by: "nobody" }],
+  ["unknown", { by: "unknown" }],
+] as const)(
+  "a child whose start is %s gives an empty parent no model",
+  async (_name, start) => {
+    const { reader } = fake({
+      parent: { model: "openai/parent", start: { by: "nobody" } },
+      child: { parentID: "parent", model: "anthropic/child", start },
+    });
+    expect(await mainSessionModel(reader, "child")).toBeUndefined();
+  },
+);
+
+test("a parent whose start is unknown gives no model although the child wrote", async () => {
+  const { reader } = fake({
+    parent: { model: "openai/parent", start: { by: "unknown" } },
+    child: {
+      parentID: "parent",
+      model: "anthropic/child",
+      start: { by: "user" },
+    },
+  });
+  expect(await mainSessionModel(reader, "child")).toBeUndefined();
+});
+
+test("a grandchild with a ran child and an empty parent follows the child's first message", async () => {
+  const { reader } = fake({
+    parent: { model: "openai/parent", start: { by: "nobody" } },
+    child: {
+      parentID: "parent",
+      model: "anthropic/child",
+      start: { by: "user" },
+    },
+    grandchild: {
+      parentID: "child",
+      model: "google/grandchild",
+      start: { by: "unknown" },
+    },
+  });
+  expect(await mainSessionModel(reader, "grandchild")).toBe("openai/parent");
+});
+
+test("a parent with a user message uses its model without asking for the child's start", async () => {
+  const { reader, starts } = fake({
+    parent: { model: "openai/parent", start: { by: "user" } },
+    child: { parentID: "parent", model: "anthropic/child" },
+  });
+  expect(await mainSessionModel(reader, "child")).toBe("openai/parent");
+  expect(starts).toEqual(["parent"]);
+});
+
+test("a fork of an ordinary source whose start is nobody keeps its own model", async () => {
+  const { reader, starts } = fake({
+    source: { model: "anthropic/source", start: { by: "nobody" } },
+    fork: { model: "google/fork", fork: "source", start: { by: "user" } },
+  });
+  expect(await mainSessionModel(reader, "fork")).toBe("google/fork");
+  expect(starts).toEqual(["fork"]);
+});
+
 test("eight levels up finds the main session's model", async () => {
   const entries: Record<string, Entry> = {};
   for (let level = 0; level < 8; level += 1)

@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import type { SessionInfo, SessionMessageInfo } from "@opencode/client";
+import type {
+  MessageListInput,
+  SessionInfo,
+  SessionMessageInfo,
+  SessionMessagesResponse,
+} from "@opencode/client";
 import { createV2SessionModelReader } from "../src/adapters/opencode/v2/session-model-reader.ts";
 import { KnownStarts } from "../src/adapters/opencode/v2/session-start.ts";
 import {
@@ -18,7 +23,27 @@ interface Host {
   contextCalls: string[];
 }
 
-function readerFor(host: Host, starts = new KnownStarts()): SessionModelReader {
+function paginated(
+  messages: SessionMessageInfo[],
+): (input: MessageListInput) => SessionMessagesResponse {
+  return (input: MessageListInput): SessionMessagesResponse => {
+    const matching = input.type
+      ? messages.filter((message) => message.type === input.type)
+      : messages;
+    const ordered = input.order === "desc" ? [...matching].reverse() : matching;
+    const limit = input.limit ?? ordered.length;
+    return {
+      data: ordered.slice(0, limit),
+      cursor: { next: ordered.length > limit ? "next" : null },
+    };
+  };
+}
+
+function readerFor(
+  host: Host,
+  starts = new KnownStarts(),
+  listed = false,
+): SessionModelReader {
   const client = {
     session: {
       get: async (input: { sessionID: string }): Promise<SessionInfo> => {
@@ -34,6 +59,16 @@ function readerFor(host: Host, starts = new KnownStarts()): SessionModelReader {
         return host.contexts[input.sessionID] ?? [];
       },
     },
+    ...(listed
+      ? {
+          message: {
+            list: async (
+              input: MessageListInput,
+            ): Promise<SessionMessagesResponse> =>
+              paginated(host.contexts[input.sessionID] ?? [])(input),
+          },
+        }
+      : {}),
   };
   return createV2SessionModelReader(client, signal, starts);
 }
@@ -81,7 +116,7 @@ function answer(model: string, created: number): SessionMessageInfo {
   };
 }
 
-test("a V2 fork of a subagent before the user writes uses the main session's model", async () => {
+test("a V2 fork of a subagent in which nothing ran is not known", async () => {
   const host: Host = {
     sessions: {
       main: modelInfo("main", "fixture/model-a"),
@@ -94,9 +129,7 @@ test("a V2 fork of a subagent before the user writes uses the main session's mod
     },
     contextCalls: [],
   };
-  expect(await mainSessionModel(readerFor(host), "fork")).toBe(
-    "fixture/model-a",
-  );
+  expect(await mainSessionModel(readerFor(host), "fork")).toBeUndefined();
 });
 
 test("a V2 fork of a subagent after the user writes uses the main session's model", async () => {
@@ -205,6 +238,30 @@ test("a V2 fork whose source fails for another reason is not known", async () =>
     contextCalls: [],
   };
   expect(await mainSessionModel(readerFor(host), "fork")).toBeUndefined();
+});
+
+test("a V2 fork of a child whose parent is empty follows the source's first message on both paths", async () => {
+  for (const listed of [false, true]) {
+    const host: Host = {
+      sessions: {
+        parent: modelInfo("parent", "fixture/model-a"),
+        source: modelInfo("source", "fixture/model-b", { parentID: "parent" }),
+        fork: forkInfo("fork", "source", "fixture/model-c"),
+      },
+      contexts: {
+        parent: [],
+        source: [user("source_own", "Fix the parser", 1)],
+        fork: [user("fork_own", "Fix the parser", 150)],
+      },
+      contextCalls: [],
+    };
+    expect(
+      await mainSessionModel(
+        readerFor(host, new KnownStarts(), listed),
+        "fork",
+      ),
+    ).toBe("fixture/model-a");
+  }
 });
 
 test.each<[string, SessionEntry]>([

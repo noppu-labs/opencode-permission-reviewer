@@ -111,8 +111,8 @@ async function hasEarlierOwnMessage(
   }
 }
 
-/** The session that sent the first prompt, or the user when nothing ran yet
- *  or a goal started it. Anything else is unknown, so the user is asked. */
+/** The session that sent the first prompt, or the user when a goal started it.
+ *  Anything else is not known. */
 function senderOrLater(
   messages: readonly SessionMessageInfo[],
   id: string,
@@ -131,7 +131,7 @@ function senderOrLater(
   }
   // With only switch messages, nothing has run in the session yet.
   if (messages.every((message) => SWITCH_TYPES.has(message.type)))
-    return { by: "user" };
+    return { by: "nobody" };
   if (messages.some(isGoalMessage)) return { by: "user" };
   return { by: "unknown" };
 }
