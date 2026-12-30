@@ -3,7 +3,6 @@ import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { resolveEmergencyBrake } from "../models/config-emergency-brake.ts";
 import {
   isStringArray,
-  nonEmptyStringOr,
   optional,
   resolveActorProfiles,
   resolveEscalationMode,
@@ -28,8 +27,9 @@ import {
 import { resolveSystemOneProvider } from "../models/system-one-provider-config.ts";
 import { namesFixedFile } from "./panel-values.ts";
 import {
-  isProviderModelId,
+  isReviewerModel,
   resolveEscalationReviewer,
+  resolveVariant,
 } from "./reviewer-model.ts";
 import { withSystemOneRoutingWarnings } from "./system-one-routing.ts";
 import { withInvalidModel } from "./trusted-degradation.ts";
@@ -112,10 +112,8 @@ export function resolveConfig(
   );
   // Key order is part of the output: the server hashes the serialized config.
   const resolved: ReviewerConfig = {
-    model: isProviderModelId(source.model)
-      ? source.model
-      : DEFAULT_CONFIG.model,
-    variant: nonEmptyStringOr(source.variant, DEFAULT_CONFIG.variant),
+    model: isReviewerModel(source.model) ? source.model : DEFAULT_CONFIG.model,
+    variant: resolveVariant(source, DEFAULT_CONFIG.variant),
     outputFormat: source.outputFormat === "text" ? "text" : "json_schema",
     ...optional(
       "escalationReviewer",

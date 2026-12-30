@@ -360,6 +360,14 @@ describe("the published JSON Schema", () => {
     expect(Object.keys(properties)).toEqual(Object.keys(CONFIG_SCHEMA.shape));
   });
 
+  test('describes "session" as the reviewer model', () => {
+    expect(verdict({ model: "session" })).toBe("ok");
+    expect(properties.model).toMatchObject({
+      description:
+        'Reviewer model, as provider/model, or "session" for the model of the main session',
+    });
+  });
+
   test("describes every setting and gives its default", () => {
     for (const [key, property] of Object.entries(properties)) {
       expect([key, typeof property.description]).toEqual([key, "string"]);

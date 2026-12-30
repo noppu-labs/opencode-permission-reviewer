@@ -39,7 +39,10 @@ export type KeySpec = BaseSpec &
         readonly max: number;
         readonly loosen?: "lower";
       }
-    | { readonly kind: "text"; readonly shape?: "provider/model" | "file-path" }
+    | {
+        readonly kind: "text";
+        readonly shape?: "provider/model" | "file-path" | "reviewer-model";
+      }
   );
 
 export type PanelKey =
@@ -101,7 +104,7 @@ export const PANEL_KEYS = {
   model: {
     kind: "text",
     path: ["model"],
-    shape: "provider/model",
+    shape: "reviewer-model",
   },
   variant: { kind: "text", path: ["variant"] },
   escalationReviewerModel: {

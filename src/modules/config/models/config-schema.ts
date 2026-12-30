@@ -127,7 +127,12 @@ const EMERGENCY_BRAKE: ShapeOf<EmergencyBrakeSettings> = {
 const SETTINGS: ShapeOf<
   Omit<ReviewerConfig, "configDegraded" | "configWarnings">
 > = {
-  model: z.string().optional().describe("Reviewer model, as provider/model"),
+  model: z
+    .string()
+    .optional()
+    .describe(
+      'Reviewer model, as provider/model, or "session" for the model of the main session',
+    ),
   variant: text().optional().describe("Reasoning variant passed to OpenCode"),
   outputFormat: outputFormat.describe("How the reviewer returns its decision"),
   escalationReviewer: z
