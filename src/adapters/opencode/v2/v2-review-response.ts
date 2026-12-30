@@ -51,6 +51,29 @@ function responseText(response: AssistantMessage[]): string {
     .join("\n");
 }
 
+// Malformed answers are retried, not failures: the model answered, but unreadably.
+const UNREADABLE_OUTPUT = new Set([
+  "provider.invalid-output",
+  "tool.result-missing",
+  "output-limit",
+  "empty-response",
+]);
+
+/** Why the turn failed, or undefined when the model may still be asked again. */
+function turnFailure(messages: ContextMessage[]): string | undefined {
+  const assistants = messages.filter((message) => message.type === "assistant");
+  const idles = messages.filter((message) => message.type === "idle");
+  const error = assistants.at(-1)?.error ?? idles.at(-1)?.error;
+  if (error !== undefined)
+    return UNREADABLE_OUTPUT.has(error.type)
+      ? undefined
+      : modelErrorReason(error.message);
+  const outcome = idles.at(-1)?.outcome;
+  return outcome !== undefined && outcome !== "succeeded"
+    ? modelErrorReason(`turn ${outcome}`)
+    : undefined;
+}
+
 /** Read the reply to the admitted prompt; the session is exclusively this attempt's. */
 export function readReviewerResponse(
   messages: ContextMessage[],
@@ -62,9 +85,12 @@ export function readReviewerResponse(
   failure: string | undefined;
 } {
   const userIndex = messages.findIndex((message) => message.id === admittedID);
-  const response = messages
-    .slice(userIndex < 0 ? messages.length : userIndex + 1)
-    .filter((message) => message.type === "assistant");
+  const afterPrompt = messages.slice(
+    userIndex < 0 ? messages.length : userIndex + 1,
+  );
+  const response = afterPrompt.filter(
+    (message) => message.type === "assistant",
+  );
   const ambiguous = isAmbiguous(
     pending.results.length,
     userIndex >= 0,
@@ -75,10 +101,6 @@ export function readReviewerResponse(
       ? pending.results[0]
       : undefined
     : parseDecisionFromText(responseText(response));
-  const last = response.at(-1);
-  const failure =
-    last?.error === undefined
-      ? undefined
-      : modelErrorReason(last.error.message);
+  const failure = turnFailure(afterPrompt);
   return { ambiguous, parsed, failure };
 }

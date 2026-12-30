@@ -306,7 +306,7 @@ describe("the V2 reviewer backend reads its live keys from the review's config",
       expect(result.reason).toContain("timed out after 50 ms");
     });
 
-    test("each try has its own limit", async () => {
+    test("a second try is not cut short by the time the first one took", async () => {
       const fixture = v2ReviewFixture({ timeoutMs: 500 }, undefined, {
         inProcess: true,
       });

@@ -243,6 +243,32 @@ const failedReply = (error: Record<string, unknown> = hostError): unknown[] => [
     error,
   },
 ];
+const idleTurn = (
+  outcome: "succeeded" | "failed" | "interrupted",
+  error?: Record<string, unknown>,
+): unknown[] => [
+  { type: "user", id: "inbox_review", text: "evidence" },
+  {
+    type: "idle",
+    id: "turn",
+    outcome,
+    ...(error === undefined ? {} : { error }),
+  },
+];
+const unreadableTurn = (type: string, outcome: string): unknown[] => {
+  const error = { type, message: "unreadable output" };
+  return [
+    { type: "user", id: "inbox_review", text: "evidence" },
+    {
+      type: "assistant",
+      id: "reply",
+      content: [],
+      finish: "error",
+      error,
+    },
+    { type: "idle", id: "turn", outcome, error },
+  ];
+};
 
 test.each(["json_schema", "text"] as const)(
   "a turn that ended with a host error is not repeated (%s)",
@@ -356,6 +382,196 @@ test("an unreadable answer after a failed step is still repeated", async () => {
     "Reviewer returned missing, invalid, or ambiguous output.",
   );
 });
+
+test.each(["json_schema", "text"] as const)(
+  "a failed idle with an error is a reviewer failure (%s)",
+  async (outputFormat) => {
+    const run = v2ReviewFixture({ outputFormat });
+    run.stubs["session.prompt"] = returns({ id: "inbox_review" });
+    run.stubs["session.context"] = returns(
+      idleTurn("failed", {
+        type: "provider.auth",
+        message: "Token refresh failed",
+      }),
+    );
+    const result = await run.review();
+    expect(promptsOf(run.calls)).toHaveLength(1);
+    expect(result.kind).toBe("escalate");
+    expect(result.reason).toBe(
+      "reviewer session call failed (Error): The reviewer's model could not answer: Token refresh failed",
+    );
+  },
+);
+
+test("a failed idle's error follows onReviewerFailure", async () => {
+  const run = v2ReviewFixture({
+    riskPolicy: { ...DEFAULT_RISK_POLICY, onReviewerFailure: "deny" },
+  });
+  run.stubs["session.prompt"] = returns({ id: "inbox_review" });
+  run.stubs["session.context"] = returns(
+    idleTurn("failed", {
+      type: "provider.auth",
+      message: "Token refresh failed",
+    }),
+  );
+  const result = await run.review();
+  expect(promptsOf(run.calls)).toHaveLength(1);
+  expect(result.kind).toBe("deny");
+});
+
+test("a failed idle's error text reaches the reason without its key", async () => {
+  const run = v2ReviewFixture();
+  run.stubs["session.prompt"] = returns({ id: "inbox_review" });
+  run.stubs["session.context"] = returns(
+    idleTurn("failed", {
+      type: "provider.auth",
+      message: `Incorrect key provided: ${KEY}.`,
+    }),
+  );
+  const result = await run.review();
+  expect(result.reason).toBe(
+    "reviewer session call failed (Error): The reviewer's model could not answer: Incorrect key provided: [REDACTED:openai].",
+  );
+});
+
+test.each([
+  { outcome: "failed" as const },
+  { outcome: "interrupted" as const },
+])(
+  "an idle with outcome $outcome and no error is a reviewer failure",
+  async ({ outcome }) => {
+    const run = v2ReviewFixture();
+    run.stubs["session.prompt"] = returns({ id: "inbox_review" });
+    run.stubs["session.context"] = returns(idleTurn(outcome));
+    const result = await run.review();
+    expect(promptsOf(run.calls)).toHaveLength(1);
+    expect(result.kind).toBe("escalate");
+    expect(result.reason).toEndWith(
+      `The reviewer's model could not answer: turn ${outcome}`,
+    );
+  },
+);
+
+const UNREADABLE_TYPES = [
+  "provider.invalid-output",
+  "tool.result-missing",
+  "output-limit",
+  "empty-response",
+] as const;
+
+test.each(UNREADABLE_TYPES)(
+  "a succeeded idle after an unreadable answer is retried (%s)",
+  async (type) => {
+    const run = v2ReviewFixture();
+    run.stubs["session.prompt"] = returns({ id: "inbox_review" });
+    run.stubs["session.context"] = returns(unreadableTurn(type, "succeeded"));
+    const result = await run.review();
+    expect(promptsOf(run.calls)).toHaveLength(3);
+    expect(result.reason).toBe(
+      "Reviewer returned missing, invalid, or ambiguous output.",
+    );
+  },
+);
+
+test.each(
+  UNREADABLE_TYPES.flatMap((type) =>
+    (["json_schema", "text"] as const).map((outputFormat) => ({
+      type,
+      outputFormat,
+      prompts: outputFormat === "json_schema" ? 3 : 2,
+    })),
+  ),
+)(
+  "an unreadable answer with a failed idle behind it is retried ($type, $outputFormat)",
+  async ({ type, outputFormat, prompts }) => {
+    const run = v2ReviewFixture({ outputFormat });
+    run.stubs["session.prompt"] = returns({ id: "inbox_review" });
+    run.stubs["session.context"] = returns(unreadableTurn(type, "failed"));
+    const result = await run.review();
+    expect(promptsOf(run.calls)).toHaveLength(prompts);
+    expect(result.reason).toBe(
+      "Reviewer returned missing, invalid, or ambiguous output.",
+    );
+  },
+);
+
+test("an unreadable answer follows onInvalidDecision, not onReviewerFailure", async () => {
+  const outcome = async (
+    policy: Partial<typeof DEFAULT_RISK_POLICY>,
+  ): Promise<string> => {
+    const run = v2ReviewFixture({
+      riskPolicy: { ...DEFAULT_RISK_POLICY, ...policy },
+    });
+    run.stubs["session.prompt"] = returns({ id: "inbox_review" });
+    run.stubs["session.context"] = returns(
+      unreadableTurn("provider.invalid-output", "failed"),
+    );
+    const result = await run.review();
+    expect(promptsOf(run.calls)).toHaveLength(3);
+    return result.kind;
+  };
+  expect(await outcome({ onInvalidDecision: "deny" })).toBe("deny");
+  expect(await outcome({ onReviewerFailure: "deny" })).toBe("escalate");
+});
+
+test.each([
+  { type: "aborted", message: "The turn was aborted" },
+  { type: "provider.rate-limit", message: "Rate limit exceeded" },
+  { type: "provider.no-route", message: "No route for the model" },
+  { type: "provider.invented", message: "Unexpected error" },
+])(
+  "$type on an assistant message is a reviewer failure",
+  async ({ type, message }) => {
+    const run = v2ReviewFixture();
+    run.stubs["session.prompt"] = returns({ id: "inbox_review" });
+    run.stubs["session.context"] = returns(failedReply({ type, message }));
+    const result = await run.review();
+    expect(promptsOf(run.calls)).toHaveLength(1);
+    expect(result.kind).toBe("escalate");
+    expect(result.reason).toBe(
+      `reviewer session call failed (Error): The reviewer's model could not answer: ${message}`,
+    );
+  },
+);
+
+test("a captured allow stands before a failed idle with an error", async () => {
+  const run = v2ReviewFixture();
+  run.stubs["session.context"] = returns([
+    { type: "user", id: "inbox_review", text: "evidence" },
+    { type: "assistant", id: "reply", content: [completed()] },
+    { type: "idle", id: "turn", outcome: "failed", error: hostError },
+  ]);
+  const result = await run.review();
+  expect(result.kind).toBe("allow");
+  expect(promptsOf(run.calls)).toHaveLength(1);
+});
+
+test.each([
+  { policy: { onInvalidDecision: "deny" as const }, kind: "deny" },
+  { policy: { onReviewerFailure: "deny" as const }, kind: "escalate" },
+])(
+  "an ambiguous answer with a provider error follows onInvalidDecision ($kind)",
+  async ({ policy, kind }) => {
+    const run = v2ReviewFixture({
+      riskPolicy: { ...DEFAULT_RISK_POLICY, ...policy },
+    });
+    run.stubs["session.prompt"] = async (
+      input: StubInput,
+    ): Promise<unknown> => {
+      const event = { sessionID: `${input.sessionID}` };
+      await run.host.tool.execute(decision("allow"), event);
+      await run.host.tool.execute(decision("deny"), event).catch(() => {});
+      return { id: "inbox_review" };
+    };
+    run.stubs["session.context"] = returns(failedReply());
+    const result = await run.review();
+    expect(promptsOf(run.calls)).toHaveLength(1);
+    expect(result.kind).toBe(kind);
+    expect(result.reason).toBe(
+      "Reviewer returned missing, invalid, or ambiguous output.",
+    );
+  },
+);
 
 const failed = completed(TOOL, "error");
 const replies = (...messages: unknown[][]): unknown[] => [
