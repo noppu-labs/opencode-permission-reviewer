@@ -10,6 +10,7 @@ import type {
   RuntimeContext,
 } from "../src/adapters/opencode/types.ts";
 import { V1ReviewerBackend } from "../src/adapters/opencode/v1/reviewer-backend.ts";
+import { TEXT_MODE_RETRY_NOTE } from "../src/adapters/opencode/v1/v1-review-prompt.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import { DEFAULT_RISK_POLICY } from "../src/modules/config/models/config-risk-policy.ts";
@@ -227,6 +228,41 @@ test("reviewer time is recorded per prompt, cumulatively across the text retry",
     }),
   );
   expect(run.recorded).toEqual([7, 7 + 11]);
+});
+
+test("a text retry sends only the note and keeps the rest of the prompt body", async () => {
+  const run = harness({ outputFormat: "text" });
+  run.client.nextTexts = ["not a decision", JSON.stringify(decision("allow"))];
+  const { result } = await run.review();
+  expect(result.kind).toBe("allow");
+  expect(run.client.prompts).toHaveLength(2);
+  const bodies = run.client.prompts.map(
+    (options) =>
+      (
+        options as {
+          body: {
+            system: string;
+            model: unknown;
+            variant: unknown;
+            tools: unknown;
+            format: unknown;
+            parts: Array<{ type: string; text: string }>;
+          };
+        }
+      ).body,
+  );
+  const first = defined(bodies[0], "first prompt body");
+  const retry = defined(bodies[1], "retry prompt body");
+  expect(first.parts).toHaveLength(1);
+  expect(defined(first.parts[0], "first part").text).toContain(
+    "# Tenant policy",
+  );
+  expect(retry.parts).toEqual([{ type: "text", text: TEXT_MODE_RETRY_NOTE }]);
+  expect(retry.system).toBe(first.system);
+  expect(retry.model).toEqual(first.model);
+  expect(retry.variant).toBe(first.variant);
+  expect(retry.tools).toEqual(first.tools);
+  expect(retry.format).toEqual(first.format);
 });
 
 test("reviewer time is recorded before an invalid prompt response fails", async () => {

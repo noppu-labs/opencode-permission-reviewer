@@ -103,13 +103,8 @@ export async function promptReviewer(
                   schema: DECISION_SCHEMA,
                   retryCount: 2,
                 },
-          parts:
-            retryNote === undefined
-              ? [{ type: "text", text: request.prompt }]
-              : [
-                  { type: "text", text: request.prompt },
-                  { type: "text", text: retryNote },
-                ],
+          // The retry shares the session, so the first prompt is already there.
+          parts: [{ type: "text", text: retryNote ?? request.prompt }],
         },
       }),
       config.timeoutMs,

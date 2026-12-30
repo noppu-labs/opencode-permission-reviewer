@@ -190,7 +190,7 @@ describe("event boundary", () => {
     expect(harness.client.prompts).toHaveLength(2);
   });
 
-  test("text mode retry appends a corrective note in the same review session", async () => {
+  test("text mode retry sends only the corrective note in the same review session", async () => {
     const harness = runtime(new MockClient(), { outputFormat: "text" });
     harness.client.nextTexts = [
       "bad output",
@@ -206,10 +206,15 @@ describe("event boundary", () => {
     const retry = defined(prompts[1], "retry prompt");
     // Both prompts target the same review session (first-writer-wins on the reply).
     expect(retry.path.id).toBe(first.path.id);
-    expect(retry.body.parts).toHaveLength(2);
-    const note = defined(retry.body.parts[1], "retry note");
+    expect(first.body.parts).toHaveLength(1);
+    expect(defined(first.body.parts[0], "prompt part").text).toContain(
+      "# Tenant policy",
+    );
+    expect(retry.body.parts).toHaveLength(1);
+    const note = defined(retry.body.parts[0], "retry note");
     expect(note.text).toMatch(/could not be parsed/i);
     expect(note.text).toMatch(/exactly one JSON object/i);
+    expect(note.text).not.toContain("# Tenant policy");
   });
 
   test("text mode retries once and escalates when both responses are unparseable", async () => {
