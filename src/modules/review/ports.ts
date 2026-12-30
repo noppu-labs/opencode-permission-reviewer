@@ -6,6 +6,7 @@ import type { ReviewAuditRecord } from "../audit/models/audit-record.ts";
 import type { ReviewEnvelope } from "../context/models/review-envelope.ts";
 import type { ContextReader } from "../context/ports.ts";
 import type { ReviewUiStatus } from "../status/models/ui-protocol.ts";
+import type { ReviewerModelFacts } from "./services/model-window.ts";
 import type { ReviewAttempt } from "./services/review-attempt.ts";
 
 /** A host call's outcome: failures arrive as `error`, not as a rejection. */
@@ -26,6 +27,7 @@ export interface ReviewHostContext {
 
 export interface ReviewerBackend {
   owns(sessionID: string): boolean;
+  modelFacts?(attempt: ReviewAttempt): Promise<ReviewerModelFacts | undefined>;
   review(
     envelope: ReviewEnvelope,
     attempt: ReviewAttempt,

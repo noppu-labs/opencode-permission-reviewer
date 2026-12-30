@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A normal reviewer model with a small context window now gets a prompt that fits: the oldest
+  messages are left out and the model is told so; a command or a script is never cut for this. If
+  the request still does not fit, you are asked and the model is not called. Nothing changes with a
+  large or unknown window, or with a System One model.
 - On OpenCode 2, with the default `outputFormat: "json_schema"`, a review whose first decision is
   valid now makes one model request instead of two. It is faster and costs less. The rules for an
   approval stay the same.
@@ -90,12 +94,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `recentFor` of the exported `AskDecisionRegistry` returns one entry per question. Its optional
   limit counts dialogs, and without it all kept dialogs are returned; the old default was six.
 - On OpenCode 1, when the reviewer's model cannot answer, the reason now names the provider's error.
-  Such an error now follows `riskPolicy.onReviewerFailure`, not `onInvalidDecision`, so an unattended
-  setup that only denies invalid answers now asks you instead of denying.
-- On OpenCode 2, a reviewer whose model server is not running now asks you within seconds instead of
-  after about a minute and a half. Short server failures such as a rate limit or an overload are
-  still retried.
-- Review sessions are never summarized, so the reviewer decides on its own review and not on a
+  Such an error now follows `riskPolicy.onReviewerFailure`, not `onInvalidDecision`. If only one of
+  the two is `"deny"`, a question becomes a denial or the other way round.
+- On OpenCode 2, a reviewer whose model server is not running now asks you within seconds. Short
+  server failures such as a rate limit or an overload are still retried.
+- Review sessions are never summarized, so the reviewer decides on the evidence and not on a
   summary.
 
 ### Fixed
@@ -118,10 +121,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A provider error, such as a server that is not running, now ends the review once OpenCode has
     given up its own retries, with the provider's message, instead of prompting the reviewer up to
     two more times. With default settings, a server that refuses connections leads to a question
-    after about 85 seconds instead of about 250. When OpenCode retries for longer than `timeoutMs`,
-    the review times out first. `riskPolicy.onReviewerFailure` applies, no longer
-    `onInvalidDecision`. An answer that the plugin cannot read, or two decisions in one answer,
-    still follows `onInvalidDecision`.
+    within seconds. When OpenCode retries for longer than `timeoutMs`, the review times out first.
+    `riskPolicy.onReviewerFailure` applies, no longer `onInvalidDecision`. An answer that the plugin
+    cannot read, or two decisions in one answer, still follows `onInvalidDecision`.
   - A denial that the reviewer gave before the limit stands, with the default
     `outputFormat: "json_schema"`. A denial also stands when OpenCode does not confirm that the
     reviewer's session was closed. Any other result is then a reviewer failure and follows

@@ -88,11 +88,13 @@ export function renderSection(
     metadata,
     tool: request.tool,
   };
+  const full = stableJson(section, Number.POSITIVE_INFINITY);
   const text = stableJson(section, maxSection);
   return {
     section,
     text,
     elided,
-    truncated: text.includes('<truncated characters="'),
+    truncated:
+      full.length > maxSection || text.includes('<truncated characters="'),
   };
 }

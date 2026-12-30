@@ -25,6 +25,54 @@ export interface EvidenceText {
   addedReasons: string[];
 }
 
+/** The redacted transcript section, split at the label boundary that is safe
+ *  to cut. Undefined when redaction reaches across the start of the
+ *  transcript or changes its label. */
+function redactedTranscriptStart(
+  sectionsBefore: readonly string[],
+  transcriptSection: string,
+): { before: string; body: string } | undefined {
+  const label = transcriptSection.slice(0, transcriptSection.indexOf("\n") + 1);
+  // Redact everything before the cut: a key is hidden only as long as its
+  // header is there, and that may stand in the part to cut or further up.
+  const whole = redactSecrets(
+    [...sectionsBefore, transcriptSection].join("\n\n"),
+  );
+  const before = redactSecrets([...sectionsBefore, label].join("\n\n"));
+  if (!before.endsWith(label) || !whole.startsWith(before)) return undefined;
+  return { before, body: whole.slice(before.length) };
+}
+
+/** The redacted transcript body, or undefined when redaction reaches across
+ *  the start of the transcript or changes its label. */
+export function redactedTranscriptBody(
+  envelope: ReviewEnvelope,
+  config: ReviewerConfig,
+): string | undefined {
+  const askDecisions = renderAskDecisions(envelope.askDecisions);
+  const first = pendingPermissionSection(envelope.request, config);
+  const attempts: Array<{
+    envelope: ReviewEnvelope;
+    pending: PendingSectionResult;
+  }> = [{ envelope, pending: first }];
+  if (first.wide) {
+    const usual = withUsualSection(envelope, config);
+    attempts.push({ envelope: usual.envelope, pending: usual.pending });
+  }
+  for (const { envelope: current, pending } of attempts) {
+    const sections = evidenceSections(
+      current,
+      config,
+      pending.text,
+      askDecisions,
+    );
+    const transcriptSection = sections.pop() ?? "";
+    const start = redactedTranscriptStart(sections, transcriptSection);
+    if (start !== undefined) return start.body;
+  }
+  return undefined;
+}
+
 /** The evidence with the whole command: only the transcript is cut, down to its
  *  newest 4,000 characters. Undefined when that is still too long, or when
  *  redaction hides or changes the start of the transcript. */
@@ -41,18 +89,14 @@ function wideEvidence(
     askDecisions,
   );
   const transcript = sections.pop() ?? "";
-  const label = transcript.slice(0, transcript.indexOf("\n") + 1);
-  // Redact everything before the cut: a key is hidden only as long as its
-  // header is there, and that may stand in the part to cut or further up.
-  const whole = redactSecrets([...sections, transcript].join("\n\n"));
-  const before = redactSecrets([...sections, label].join("\n\n"));
-  if (!before.endsWith(label) || !whole.startsWith(before)) return;
+  const start = redactedTranscriptStart(sections, transcript);
+  if (start === undefined) return;
   const room = evidenceBudget(envelope, config, pending.growth);
   const text =
-    before +
+    start.before +
     truncateKeepEnd(
-      whole.slice(before.length),
-      Math.max(room - before.length, transcriptFloor(config)),
+      start.body,
+      Math.max(room - start.before.length, transcriptFloor(config)),
     );
   return text.length > evidenceBudget(envelope, config) + pending.growth
     ? undefined

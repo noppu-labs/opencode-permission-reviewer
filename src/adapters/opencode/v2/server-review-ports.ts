@@ -9,6 +9,7 @@ import {
   defaultEvidenceProviders,
 } from "../../../modules/context/services/evidence-assembler.ts";
 import type { NormalizedReviewRequest } from "../../../modules/review/models/contracts.ts";
+import { fitReviewToWindow } from "../../../modules/review/services/model-window.ts";
 import type { ReviewEnginePorts } from "../../../modules/review/services/review-engine.ts";
 import { createServerUiStatus } from "../../../modules/status/services/ui-action-segments.ts";
 import { createV2ContextReader } from "./context-reader.ts";
@@ -75,6 +76,13 @@ export function reviewPorts(
     active: () => !server.disposed && run.attempt.active(server.generation),
     auxiliarySession: (id: string) => server.backend.owns(id),
     collect: () => collectEvidence(server, run, permission, client),
+    refusal: async (envelope: ReviewEnvelope) => {
+      const modelFacts = server.backend.modelFacts;
+      if (modelFacts === undefined) return undefined;
+      return fitReviewToWindow(envelope, run.config, () =>
+        modelFacts.call(server.backend, client, run.attempt),
+      );
+    },
     review: (evidence: ReviewEnvelope) =>
       server.backend.review(
         evidence,

@@ -8,6 +8,7 @@ import {
   systemOneProviderFor,
 } from "../../../modules/config/services/reviewer-model.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
+import type { ReviewerModelFacts } from "../../../modules/review/services/model-window.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 import { SystemOneReviewerBackend } from "../../../modules/reviewer/services/backend.ts";
 import type { V2HostApi } from "./host-api.ts";
@@ -21,6 +22,10 @@ type Context = Parameters<Plugin.Plugin["setup"]>[0];
 
 export interface V2ReviewBackend {
   owns(sessionID: string): boolean;
+  modelFacts?(
+    client: V2HostApi,
+    attempt: ReviewAttempt,
+  ): Promise<ReviewerModelFacts | undefined>;
   review(
     envelope: ReviewEnvelope,
     attempt: ReviewAttempt,

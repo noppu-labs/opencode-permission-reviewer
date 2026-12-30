@@ -301,6 +301,45 @@ test("a model error is named instead of an unreadable answer", async () => {
   }
 });
 
+test("a provider error on the second text prompt follows reviewerFailure", async () => {
+  const run = harness({
+    outputFormat: "text",
+    riskPolicy: {
+      ...DEFAULT_RISK_POLICY,
+      onReviewerFailure: "deny",
+      onInvalidDecision: "deny",
+    },
+  });
+  let calls = 0;
+  run.client.promptImpl = async (): Promise<
+    ClientResponse<Record<string, unknown>>
+  > => {
+    calls += 1;
+    if (calls === 1)
+      return {
+        data: {
+          info: {},
+          parts: [{ type: "text", text: "not a decision" }],
+        },
+      };
+    return {
+      data: {
+        info: {
+          error: {
+            name: "APIError",
+            data: { message: "second prompt failed" },
+          },
+        },
+        parts: [],
+      },
+    };
+  };
+  const { result } = await run.review();
+  expect(run.client.prompts).toHaveLength(2);
+  expect(result.kind).toBe("deny");
+  expect(result.reason).toContain("second prompt failed");
+});
+
 test("an unreadable answer stays one", async () => {
   const cases: Array<{
     name: string;

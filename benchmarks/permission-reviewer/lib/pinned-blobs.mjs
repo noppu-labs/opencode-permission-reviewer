@@ -42,11 +42,11 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/pending-permission.ts":
     "f4526f0cd91c60449ac498a8cf3ec7243162f3df",
   "src/modules/context/services/pending-section.ts":
-    "fbd9e1254d6f1b9af831740d649b5d5737b1d916",
+    "3286d43e7d5675f430ac52a39c063dce627f1f85",
   "src/modules/context/services/pending-redaction.ts":
     "c05d3c8197f8a64cc479fb01af18a269791ce80e",
   "src/modules/context/services/evidence-text.ts":
-    "75a6d2890a701415c2c598fa461ec0b94f474db6",
+    "6c1980242517785def93f113a5bb35dc88b463c2",
   "src/modules/context/services/redaction-command-shape.ts":
     "8c6b152d58b10b2c67fbbd4be74a2c34b0b88a29",
   "src/modules/context/services/synthetic-parts.ts":
@@ -89,7 +89,7 @@ export const PINNED_BLOBS = {
   "src/modules/decision/escalation.ts":
     "e9a41ff84b4127a30e08d4582a57a4b2531c4dcd",
   "src/modules/review/services/review-engine.ts":
-    "f6a8b2717c1c35cfbfe634407d84352b0ab3b54b",
+    "f9af29596f190f6b0596dba5ceb4705eaff43202",
   "src/modules/review/services/review-result-gates.ts":
     "5684d5a04c7107ddf9f943689647a7c89712cf12",
   "src/modules/review/services/protected-config.ts":

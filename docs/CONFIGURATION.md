@@ -226,9 +226,28 @@ same redaction as a short command.
 Some models have a context window of only 16,000 or 32,000 tokens. When a prompt is larger than
 that, the provider refuses it and the review counts as failed. If that happens to a System One model
 and you have set an `escalationReviewer`, the reasoning reviewer decides alone, so a very long
-request can go without a System One opinion. For a model with a small window, lower
-`maxContextChars`, `maxEnrichmentChars`, `maxPartChars` and `maxIntentChars`, and `maxCommandChars`
-if you set it. About 3.6 characters are one token, 3.2 in the worst case we measured.
+request can go without a System One opinion.
+
+For a normal reviewer model, the plugin looks up the context window that OpenCode reports. If a
+prompt does not fit, the oldest messages of the transcript are left out, and the model is told so. A
+quarter of the window stays free for the answer, and the plugin counts 3.2 characters per token. A
+command or a script is never cut for this: if the request still does not fit, you are asked and the
+model is not called. `riskPolicy.onReviewerFailure` can turn these questions into denials.
+
+- **Smallest window:** with the default policy, every request asks below about 9,500 tokens on
+  OpenCode 2 and below about 13,000 on OpenCode 1, which adds a long text of its own to each request.
+  Very long OpenCode instructions of your own take room as well: if the model then cannot answer,
+  you are asked.
+- **Long commands and scripts:** with 16,000 tokens, above all on OpenCode 1, they often do not fit
+  and you are asked. For those, use a window of 32,000 tokens or more.
+- **Unknown window:** a window that OpenCode does not report changes nothing.
+- **Ollama:** OpenCode reads the model's maximum window, not what is loaded, so set `num_ctx` to
+  40,000 or more.
+
+The plugin does not look up the window when `model` is a System One model, nor that of an
+`escalationReviewer` behind it. If one of the two has a small window, lower `maxContextChars`,
+`maxEnrichmentChars`, `maxPartChars` and `maxIntentChars`, and `maxCommandChars` if you set it.
+About 3.6 characters are one token, 3.2 in the worst case we measured.
 
 - **Default settings:** the evidence can reach 80,000 characters (32,000 + 2 x 8,000 + 24,000 +
   8,000), about 25,000 tokens at 3.2 characters each. The fixed text for a System One model adds

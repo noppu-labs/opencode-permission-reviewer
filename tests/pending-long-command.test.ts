@@ -11,6 +11,10 @@ import {
   pendingPermissionSection,
 } from "../src/modules/context/services/pending-permission.ts";
 import {
+  renderSection,
+  shownPatterns,
+} from "../src/modules/context/services/pending-section.ts";
+import {
   buildEvidenceResult,
   buildTranscript,
 } from "../src/modules/context/services/prompt/context.ts";
@@ -119,6 +123,12 @@ describe("a pending command that fits the new limits", () => {
 });
 
 describe("commands shown in full up to the command limit", () => {
+  test("a section limit of 22 characters reports a cut", () => {
+    const req = pendingRequest(commandOfLength(100));
+    const rendered = renderSection(req, 100, 22, shownPatterns(req, false));
+    expect(rendered.truncated).toBe(true);
+  });
+
   test.each([8_001, 12_000, 16_000])(
     "a command of %d characters stands whole and is complete",
     (length) => {
