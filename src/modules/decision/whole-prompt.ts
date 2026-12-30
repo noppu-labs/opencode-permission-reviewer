@@ -65,15 +65,31 @@ function tokenCount(tokens: unknown): number {
 
 export type PromptTokenVerdict = "whole" | "partial" | "needs-package";
 
-/** A long run of one character, as in a padded table, costs few tokens, so
- *  each run counts as three characters at most. */
+// Most tokenizers pack long runs of these characters into few tokens, as in a
+// padded table or a separator line. Of others, each can cost a token or more.
+const PACKED_CHARS: ReadonlySet<string> = new Set([
+  " ",
+  "\t",
+  "\n",
+  "-",
+  "=",
+  "_",
+  "*",
+  "#",
+  ".",
+  "~",
+  "\u2500",
+]);
+
+/** The characters of a text, a run of one `PACKED_CHARS` character as three at
+ *  most. */
 export function countChars(text: string): number {
   let total = 0;
   let run = 0;
   let previous = "";
   for (let index = 0; index < text.length; index += 1) {
     const char = text.charAt(index);
-    if (char === previous) {
+    if (char === previous && PACKED_CHARS.has(char)) {
       run += 1;
       if (run <= 3) total += 1;
     } else {

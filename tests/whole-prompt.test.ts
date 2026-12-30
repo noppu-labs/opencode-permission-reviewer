@@ -97,14 +97,45 @@ test("the package list names only packages that speak Anthropic's format", () =>
     ).toBe(false);
 });
 
-test("a run of 3 stays 3, and runs of 4 and 10,000 become 3", () => {
-  expect(countChars("aaa")).toBe(3);
-  expect(countChars("aaaa")).toBe(3);
-  expect(countChars("a".repeat(10_000))).toBe(3);
+test.each([
+  ["space", " "],
+  ["tab", "\t"],
+  ["line feed", "\n"],
+  ["hyphen", "-"],
+  ["equals", "="],
+  ["underscore", "_"],
+  ["asterisk", "*"],
+  ["hash", "#"],
+  ["period", "."],
+  ["tilde", "~"],
+  ["box-drawing dash", "\u2500"],
+])(
+  "a run of %s stays 3 at length 3 and collapses at 4 and 10,000",
+  (_name, char) => {
+    expect(countChars(char.repeat(3))).toBe(3);
+    expect(countChars(char.repeat(4))).toBe(3);
+    expect(countChars(char.repeat(10_000))).toBe(3);
+  },
+);
+
+test.each([
+  ["a", "a"],
+  ["zero", "0"],
+  ["seven", "7"],
+  ["euro", "€"],
+  ["section", "§"],
+  ["CJK", "中"],
+  ["repeated letter pair", "ab"],
+])("%s counts in full when repeated", (_name, unit) => {
+  expect(countChars(unit.repeat(10_000))).toBe(unit.length * 10_000);
+});
+
+test("10,000 sevens count 10,000", () => {
+  expect(countChars("7".repeat(10_000))).toBe(10_000);
 });
 
 test("mixed runs keep each run at most 3", () => {
-  expect(countChars("aaaaaaabbbccdddd")).toBe(11);
+  expect(countChars("-------===__....")).toBe(11);
   expect(countChars("ababab")).toBe(6);
 });
 
@@ -120,8 +151,14 @@ test("empty text counts 0 and text without runs keeps its length", () => {
   expect(countChars("ordinary text with spaces")).toBe(25);
 });
 
-test("five million equal characters count quickly", () => {
+test("five million spaces count quickly", () => {
   const started = performance.now();
-  expect(countChars("x".repeat(5_000_000))).toBe(3);
+  expect(countChars(" ".repeat(5_000_000))).toBe(3);
+  expect(performance.now() - started).toBeLessThan(5_000);
+}, 20_000);
+
+test("five million sevens count quickly", () => {
+  const started = performance.now();
+  expect(countChars("7".repeat(5_000_000))).toBe(5_000_000);
   expect(performance.now() - started).toBeLessThan(5_000);
 }, 20_000);

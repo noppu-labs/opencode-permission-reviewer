@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
+import type { ReviewOutcome } from "../src/kernel/review-decision.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import { DEFAULT_RISK_POLICY } from "../src/modules/config/models/config-risk-policy.ts";
 import { decision } from "./helpers.ts";
 
 export type OutputFormat = ReviewerConfig["outputFormat"];
-export type Outcome = "allow" | "deny" | "escalate";
+export type Outcome = ReviewOutcome;
 
 const PARTIAL_REASON =
   "The model read only part of this review, so its approval does not count. Give it a larger context window (Ollama: num_ctx).";
@@ -151,5 +152,6 @@ export function paddedTable(rows: number): string {
   return [header, rule, ...body].join("\n");
 }
 
-// o200k_base tokens for this full text prompt, from the case measurement.
+// o200k_base tokens of the whole text-format prompt for a command that holds
+// paddedTable(40).
 export const PADDED_TABLE_40_TOKENS = 3894;
