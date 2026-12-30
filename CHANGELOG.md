@@ -91,14 +91,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `600000`); it applies at the next review, with no restart. For an `escalationReviewer`, set
     `escalationReviewer.timeoutMs`; it is read at start-up.
   - `opencode run --auto` and the TUI on autoaccept answer OpenCode's questions with yes, so a
-    request whose reviewer does not answer in time now runs there instead of being denied. For
-    unattended agents, set `escalationMode: "deny"`, or `riskPolicy.onReviewerFailure: "deny"` to
-    deny only when the reviewer fails.
+    request whose reviewer does not answer in time now runs there instead of being denied. In the
+    run of a code automation nobody can answer, so a failed review is denied. For unattended
+    agents, set `escalationMode: "deny"`, or `riskPolicy.onReviewerFailure: "deny"` to deny only
+    when the reviewer fails.
   - A provider error, such as a server that is not running, now ends the review once OpenCode has
     given up its own retries, with the provider's message, instead of prompting the reviewer up to
-    two more times. With default settings the question comes after about 85 seconds instead of
-    about 250. `riskPolicy.onReviewerFailure` applies to it, no longer `onInvalidDecision`. When
-    OpenCode retries for longer than `timeoutMs`, the review times out first.
+    two more times. With default settings, a server that refuses connections leads to a question
+    after about 85 seconds instead of about 250. When OpenCode retries for longer than `timeoutMs`,
+    the review times out first. `riskPolicy.onReviewerFailure` applies, no longer
+    `onInvalidDecision`. An answer that the plugin cannot read, or two decisions in one answer,
+    still follows `onInvalidDecision`.
+  - A denial that the reviewer gave before the limit stands, with the default
+    `outputFormat: "json_schema"`. A denial also stands when OpenCode does not confirm that the
+    reviewer's session was closed. Any other result is then a reviewer failure and follows
+    `riskPolicy.onReviewerFailure`.
 - On OpenCode 2, messages that a schedule, an automation or another session sent do not appear
   among the user's requests (`intentMessages`), before or after a compaction.
 - On OpenCode 2, the reviewer now sees the task assigned to a subagent session in
