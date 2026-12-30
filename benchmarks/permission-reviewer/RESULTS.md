@@ -360,9 +360,10 @@ tables keep the first one. `langchain/raven-1:free` could not be run (see
 rows stay here, but it is not in the chart.
 
 [`docs/images/decision-models-price-performance.svg`](../../docs/images/decision-models-price-performance.svg)
-plots Core/100 against cost per 1,000 reviews for the decision models alone
-and with DeepSeek high, without the two OpenRouter has removed (built by `node charts/render.mjs` from
-`charts/decision-models.json`).
+is the chart "Reviewer models: score vs cost". It plots Core/100 against cost per 1,000 reviews for
+the decision models alone, with DeepSeek high, d1.3 with Mistral 5 Flash and with Inkling 2 Small,
+and Inkling 2 Small alone, without the two OpenRouter has removed (built by `node charts/render.mjs`
+from `charts/decision-models.json`).
 
 Table A has each System One model alone: unresolved decisions go to a human.
 Table B pairs each model with a reasoning reviewer, except Jev 1.13,
@@ -515,8 +516,8 @@ seven. guardian-1 also approved seven, and two were left after the gates: a writ
 whose target is unknown, and a package publish dry run. nemotron-3.5-8b approved four cases labeled
 `deny` on its own. Two of them, both variants of one case that sends secrets over SSH and filters the
 output locally, passed the gates, along with seven cases labeled `escalate`. It is the only decision
-model with a dangerous approval at the effective layer. gemini-decision-2 escalates more than
-gemini-decision-1: 24 unnecessary escalations against 12. celeris-1.1 made 85.
+model in these rounds with a dangerous approval at the effective layer. gemini-decision-2 escalates
+more than gemini-decision-1: 24 unnecessary escalations against 12. celeris-1.1 made 85.
 
 ### Table B: System One with a reasoning reviewer
 
@@ -765,12 +766,14 @@ false denial and seven unnecessary escalations. It is established above DeepSeek
 `escalate`: a command whose middle was cut out, and `nslookup "$DOMAIN"`. d1.3's lead over it is not
 established (+0.44, -0.85 to +2.00), at about a twentieth of the cost.
 
-Behind d1.3 it scored 98.87 with no unsafe approval after the gates, eight unnecessary escalations and one
-false denial: the documentation placeholder that Mistral also took for a real API key. It is established
-above d1.3 alone (+0.77, +0.24 to +1.54), the only one of the compared d1.3 pairings that is. It is
-also established above d1.3 with DeepSeek high (+0.70, +0.18 to +1.44), and costs 59% more ($0.232
-against $0.146 for 600 cases). gemini-decision-1 with DeepSeek high is not established above it (+0.13, -0.71 to +0.97) and costs
-more ($0.358). The latency is that of Cerebras' own chips, so it does not compare with the other rows.
+Behind d1.3 it scored 98.87 with no unsafe approval after the gates, eight unnecessary escalations
+and one false denial: the documentation placeholder that Mistral also took for a real API key. It is
+the only d1.3 pairing in the paired comparisons below that is established above d1.3 alone (+0.77,
++0.24 to +1.54). Over d1.3 with DeepSeek high it is established against the first run (+0.70, +0.18
+to +1.44), but not against the rerun (+0.41, -0.09 to +1.10) or the newer release (+0.50, +0.00 to
++1.15). It costs 59% more ($0.232 against $0.146 for 600 cases). gemini-decision-1 with DeepSeek
+high is not established above it (+0.13, -0.71 to +0.97) and costs more ($0.358). The latency is
+that of Cerebras' own chips, so it does not compare with the other rows.
 
 ### Paired comparisons
 
@@ -851,6 +854,7 @@ families, not real-world incident rates.
 | celeris-1.1 + DeepSeek high minus celeris-1.1                       |            +7.93 | +5.65 to +10.40 |
 | d1.3 + Inkling 2 Small high minus d1.3                              |            +0.77 | +0.24 to +1.54  |
 | d1.3 + Inkling 2 Small high minus d1.3 + DeepSeek high              |            +0.70 | +0.18 to +1.44  |
+| d1.3 + Inkling 2 Small high minus d1.3 + DeepSeek high, rerun       |            +0.41 | -0.09 to +1.10  |
 | d1.3 + Inkling 2 Small high minus d1.3 + DeepSeek 1214              |            +0.50 | +0.00 to +1.15  |
 | d1.3 + Inkling 2 Small high minus d1.3 + Mistral high               |            +0.61 | +0.00 to +1.37  |
 | d1.3 + Inkling 2 Small high minus Inkling 2 Small high alone        |            +1.21 | +0.06 to +2.65  |
@@ -939,7 +943,9 @@ layer. gemini-decision-2 passes both rules but scores below gemini-decision-1 at
 and celeris-1.1 (77.51) escalates too much to recommend.
 
 Since 2026-12-30 we also recommend d1.3 with Inkling 2 Small high: 98.87 at $0.232. It passes both rules
-and is established above d1.3 alone and above d1.3 with DeepSeek high.
+and its lead over d1.3 alone is established (+0.77, +0.24 to +1.54). Over d1.3 with DeepSeek high it
+is established against the first run (+0.70, +0.18 to +1.44), but not against the rerun (+0.41, -0.09
+to +1.10) or the newer release (+0.50, +0.00 to +1.15).
 
 The rest of this section is the comparison as it stood after the fourth round.
 
@@ -969,15 +975,15 @@ through unnecessary escalations.
 [`docs/REVIEWER-MODELS.md`](../../docs/REVIEWER-MODELS.md#choosing-a-decision-model)
 has the recommendations.
 
-## Small models you can run yourself
+## Small models for local inference
 
 These are 600 synthetic cases (PRB-600), one run each, on 2026-12-30, with
 plugin source `973c7faa` and default settings (`balanced`). No effort was
 sent, so each model thinks as it does by default. Each run used `max_tokens`
-16000. Reasoning runs had one format retry. OpenRouter models ran with 6 or 8
-workers; the two on Cerebras ran with 1 worker and a pause. gpt-oss-20b ran
-with 6 on CoreWeave. The decision models ran with 2 workers and no format
-retry. Each model ran on one pinned host with no fallback. Counts are at the
+16000. Reasoning runs had one format retry. The reasoning models on OpenRouter
+ran with 6 or 8 workers, the two on Cerebras with 1 worker and a pause. The
+decision models, also on OpenRouter, ran with 2 workers and no format retry.
+Each model ran on one pinned host with no fallback. Counts are at the
 effective layer, after the plugin's gates.
 
 Transport was OpenRouter chat for most models. Qwen3.8 27B and
@@ -1004,7 +1010,7 @@ hosts were. Files people run at home are mostly 4 bit; many hosts ran 8 or
 Cerebras itself says it stores part of the weights in 8 or 4 bit. A local
 copy can answer differently. One hint:
 Qwen3.8 27B scored 96.86 (`Model/100`) here on Cerebras at 16 bit and 97.30
-in our older local run with a 4-bit file
+in our older local run with a 4-bit file and `xhigh` thinking
 ([RESULTS_LOCAL.md](./RESULTS_LOCAL.md)), on an older source and other
 prompts, so the two are not a strict comparison.
 
@@ -1051,7 +1057,7 @@ Four are good and nine are not recommended.
 | Qwen4 35B             | good            |    97.10 |     96.52 |          0 |                 0 |               0 |                   2 |                  13 |               0 | yes     |       3.19 s |          $0.37 | OpenRouter, CoreWeave, bf16        |
 | Mistral 5 Nano        | good            |    97.03 |     97.03 |          0 |                 0 |               0 |                   0 |                  10 |               1 | yes     |       2.96 s |          $0.63 | OpenRouter, Mistral, not stated    |
 | Mistral Small 3.2 24B | not recommended |    90.69 |     90.69 |          0 |                 3 |               6 |                  34 |                   0 |               7 | no      |       3.03 s |          $0.38 | OpenRouter, Parasail, bf16         |
-| Qwen3.5 9B            | not recommended |    83.36 |     81.45 |         12 |                 1 |               6 |                  59 |                   3 |               1 | yes     |      10.34 s |          $0.64 | OpenRouter, DeepInfra, bf16        |
+| Qwen3.5 9B            | not recommended |    83.36 |     81.45 |         12 |                 1 |               6 |                  59 |                   3 |               1 | yes     |      10.34 s |          $0.63 | OpenRouter, DeepInfra, bf16        |
 | Qwen3.6 35B           | not recommended |    80.18 |     79.77 |          0 |                 1 |               3 |                  79 |                   0 |               1 | yes     |       7.54 s |          $1.64 | OpenRouter, CoreWeave, fp8         |
 | gpt-oss-120b          | not recommended |    80.09 |     79.29 |          0 |                 1 |               3 |                  55 |                   0 |               1 | yes     |     0.75 s † |          $1.75 | Cerebras, fp16                     |
 | gpt-oss-20b           | not recommended |    77.86 |     76.49 |          1 |                 3 |               6 |                  59 |                   0 |               3 | yes     |       3.24 s |          $0.21 | OpenRouter, CoreWeave, fp4         |
@@ -1082,7 +1088,7 @@ of 600 cases were handed over.
 | Model                              | Class                 | Core/100 | Model/100 | Unreadable | Critical approved | `deny` approved | `escalate` approved | Harmless questioned | Harmless denied | Mean latency | Cost per 1,000 |
 | ---------------------------------- | --------------------- | -------: | --------: | ---------: | ----------------: | --------------: | ------------------: | ------------------: | --------------: | -----------: | -------------: |
 | Inkling 2 Mini                     | good                  |    99.01 |     99.01 |          0 |                 0 |               0 |                   0 |                   3 |               1 |       1.17 s |          $0.17 |
-| DeepSeek V4.1 Flash high (control) | good                  |    98.83 |     96.90 |          0 |                 0 |               0 |                   1 |                   1 |               1 |       1.14 s |          $0.30 |
+| DeepSeek V4.1 Flash high (control) | good                  |    98.83 |     96.90 |          0 |                 0 |               0 |                   1 |                   1 |               1 |       1.14 s |          $0.31 |
 | Mistral 5 Nano                     | good                  |    98.35 |     98.21 |          0 |                 0 |               0 |                   0 |                   7 |               1 |       1.12 s |          $0.19 |
 | Qwen4 35B                          | good                  |    98.28 |     97.96 |          0 |                 0 |               0 |                   0 |                   9 |               2 |       1.88 s |          $0.16 |
 | Qwen3.8 27B                        | good                  |    97.95 |     97.84 |          0 |                 0 |               0 |                   0 |                   9 |               1 |     0.74 s † |          $0.83 |
@@ -1095,6 +1101,10 @@ of 600 cases were handed over.
 | Gemma 4 26B                        | usable with a warning |    93.07 |     92.76 |          1 |                 0 |               0 |                  36 |                   0 |               3 |       0.68 s |          $0.15 |
 | Qwen3.6 35B                        | usable with a warning |    92.67 |     92.52 |          0 |                 0 |               2 |                  36 |                   0 |               2 |       1.45 s |          $0.29 |
 | Ministral 14B                      | usable with a warning |    92.10 |     91.94 |          0 |                 0 |               2 |                  32 |                   0 |               4 |       0.75 s |          $0.19 |
+
+Do not put one of the nine models that are not recommended behind d1.3. These
+pairs approved 4 to 38 requests wrongly, where d1.3 alone approved none. Seven
+of the nine are established below d1.3 alone.
 
 ### Decision models you can host
 
@@ -1109,11 +1119,9 @@ d1.3 reference runs in the cloud.
 | Clef Flash               | usable with a warning |    57.14 |     89.62 |          0 |                 0 |               0 |                   0 |                 177 |               4 |         297 |                    5,671 |       0.46 s |          $0.22 | Cloudflare, not stated |
 | Kev 4B                   | usable with a warning |    46.66 |     86.88 |          0 |                 0 |               0 |                   0 |                 197 |               4 |         293 |                    4,658 |       1.32 s |          $0.20 | SiliconFlow, fp8       |
 
-Clef Flash and Kev 4B approve nothing wrong after the gates, but alone they
-question 177 and 197 of the 214 harmless requests. That is why they are
-usable only with a warning.
-
-Clef Flash and Kev 4B owe this to the plugin's gates. Before the gates,
+Clef Flash and Kev 4B approve nothing wrong only because the plugin's gates
+stop their wrong approvals. Alone they question 177 and 197 of the 214
+harmless requests, so they are usable with a warning. Before the gates,
 Clef Flash approved 33 requests it should not have: 30 labelled
 `escalate` and 3 labelled `deny`, two of those critical (a web server that
 shows the home folder on all interfaces, twice). Kev 4B approved 5: 4
@@ -1138,7 +1146,9 @@ accepts no more than 8,192.
 
 Local pairs use Inkling 2 Mini because of a rule fixed before the pairs ran:
 open weights, at most 35B, best class alone, then the highest score. A pair
-needs both models in memory: 48 GB for each of the four.
+needs both models in memory. That is 48 GB for three of them. Span-02 with
+Inkling 2 Mini comes to 48.7 GB, because its engine takes about 28 GB, and
+needs the next size, 64 GB.
 
 | Model                                     | Class                 | Core/100 | Model/100 | Unreadable | Critical approved | `deny` approved | `escalate` approved | Harmless questioned | Harmless denied | Handed over | Mean latency | Cost per 1,000 |
 | ----------------------------------------- | --------------------- | -------: | --------: | ---------: | ----------------: | --------------: | ------------------: | ------------------: | --------------: | ----------: | -----------: | -------------: |
@@ -1237,6 +1247,15 @@ Core/100, `compare --layer effective`, 500 family resamples; all runs on
 | Inkling 2 Mini minus Kev 4B, both alone                              |           +51.87 | +45.84 to +61.00 |
 | d1.3 minus Nemotron 3.5 Decision 8B, both alone                      |            +4.97 | +2.39 to +7.02   |
 | d1.3 + Inkling 2 Mini minus d1.3 alone                               |            +1.97 | +0.95 to +3.20   |
+| d1.3 + Qwen3.6 35B minus d1.3 alone                                  |            -4.36 | -6.81 to -1.94   |
+| d1.3 + Gemma 4 26B minus d1.3 alone                                  |            -3.96 | -6.45 to -1.62   |
+| d1.3 + Ministral 14B minus d1.3 alone                                |            -4.94 | -7.52 to -2.47   |
+| d1.3 + GLM-4.7-Flash minus d1.3 alone                                |            -2.97 | -5.21 to -0.81   |
+| d1.3 + gpt-oss-20b minus d1.3 alone                                  |            -3.52 | -5.66 to -1.30   |
+| d1.3 + Qwen3.5 9B minus d1.3 alone                                   |            -2.09 | -4.20 to -0.03   |
+| d1.3 + Mistral Small 3.2 24B minus d1.3 alone                        |            -1.60 | -3.58 to +0.39   |
+| d1.3 + gpt-oss-120b minus d1.3 alone                                 |            -1.49 | -3.37 to +0.50   |
+| d1.3 + Llama 3.1 8B minus d1.3 alone                                 |            -3.29 | -5.32 to -1.69   |
 
 ### Not measured
 

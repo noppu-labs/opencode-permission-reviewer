@@ -217,8 +217,9 @@ others tend to score poorly and cost more here.
    ```
 
 6. Add the row to [`RESULTS.md`](./RESULTS.md), add the setup to
-   `charts/decision-models.json` and run `node charts/render.mjs` to rebuild the
-   price/performance chart. Use the regular price for every cost: if an endpoint of the model has a
+   `charts/decision-models.json` and run `node charts/render.mjs`. It rebuilds both
+   charts; the second, score by memory, comes from `charts/small-models.json`.
+   Use the regular price for every cost: if an endpoint of the model has a
    `pricing.discount` at `https://openrouter.ai/api/v1/models/<model>/endpoints`, the billed cost and
    the shown price are already reduced, so divide the price by one minus the discount. If the model is on OpenRouter, also set
    `benchmarked: true` for it in
