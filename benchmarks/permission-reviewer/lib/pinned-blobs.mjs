@@ -28,7 +28,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/evidence-sections.ts":
     "d603456c48b1e684536ec85dadb47ca9a8c79b1b",
   "src/modules/context/services/prompt-budget.ts":
-    "c87448d4b44388d6c51f141ce897944e4ab27c45",
+    "bf5ebe50ef9e19ac8ecfd4908013e03f895fbda0",
   "src/modules/context/services/actor-sections.ts":
     "eceb157103b5861dab0381b18914caa5c73f9e43",
   "src/modules/context/services/capability-section.ts":
@@ -42,7 +42,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/pending-permission.ts":
     "f4526f0cd91c60449ac498a8cf3ec7243162f3df",
   "src/modules/context/services/pending-section.ts":
-    "3286d43e7d5675f430ac52a39c063dce627f1f85",
+    "828a395a0306403b1ee84f62c3e7b8eb488e3f58",
   "src/modules/context/services/pending-redaction.ts":
     "c05d3c8197f8a64cc479fb01af18a269791ce80e",
   "src/modules/context/services/evidence-text.ts":
