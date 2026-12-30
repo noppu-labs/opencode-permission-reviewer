@@ -23,7 +23,6 @@ export class KnownStarts {
     return this.starts.get(sessionID);
   }
 
-  /** Only a sender is worth keeping; user and unknown answers are not stored. */
   remember(sessionID: string, start: SessionStart): void {
     if (start.by !== "session") return;
     this.starts.delete(sessionID);
@@ -111,9 +110,8 @@ async function hasEarlierOwnMessage(
   }
 }
 
-/** Steps 3 to 6, shared by the context path and the list path's fallback.
- *  A sender, no turn yet, or a goal is a reason; anything else is unknown
- *  so the user is asked. */
+/** A sender, a session where nothing ran yet, or a goal is a reason. Anything
+ *  else is unknown, so the user is asked. */
 function senderOrLater(
   messages: readonly SessionMessageInfo[],
   id: string,
@@ -130,7 +128,7 @@ function senderOrLater(
       return { by: "session", sessionID: origin };
     }
   }
-  // Switches only record an API choice before anything ran.
+  // With only switch messages, nothing has run in the session yet.
   if (messages.every((message) => SWITCH_TYPES.has(message.type)))
     return { by: "user" };
   if (messages.some(isGoalMessage)) return { by: "user" };

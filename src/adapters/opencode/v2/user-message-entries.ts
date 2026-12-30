@@ -62,7 +62,6 @@ export function parsedEntries(value: unknown): LogEntry[] | undefined {
   return Array.isArray(value) && value.every(isEntry) ? value : undefined;
 }
 
-/** Whether a stored row holds a message. A damaged row does not. */
 export function holdsMessage(row: unknown): boolean {
   return parsedEntries(row)?.some((entry) => !isMark(entry)) ?? false;
 }

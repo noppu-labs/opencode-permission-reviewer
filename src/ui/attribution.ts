@@ -39,7 +39,8 @@ export function shortModelName(model: string): string {
 
 const SESSION_LABEL = "the session's model";
 
-/** The last non-blank path segment, or the whole id when there is none ("///"). */
+/** "the session's model" for `session`; otherwise the last non-blank path
+ *  segment, or the whole id when there is none ("///"). */
 export function modelLabel(model: string): string {
   if (model === SESSION_MODEL) return SESSION_LABEL;
   return shortModelName(model) || model;

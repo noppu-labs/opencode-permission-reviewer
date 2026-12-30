@@ -22,7 +22,7 @@ export function sessionModelUnavailable(model: string): string {
   return `The session's model "${model}" is not available to the reviewer. If only this project sets it up, add it to your global OpenCode config.`;
 }
 
-/** At most 10 s and at most a quarter of the time left, as a whole number. */
+/** A whole number, because Node's `AbortSignal.timeout` rejects fractions. */
 export function sessionLookupTimeoutMs(attempt: {
   remainingMs(): number;
 }): number {
@@ -32,7 +32,7 @@ export function sessionLookupTimeoutMs(attempt: {
   );
 }
 
-/** The variant and format this model can really take. */
+/** What the host does not report about the model stays as configured. */
 export function fittedReviewer(
   chosen: ChosenReviewer,
   facts: Extract<ReviewerModelFacts, { listed: true }>,

@@ -95,8 +95,6 @@ function capturedDenialOrError(
   throw error;
 }
 
-/** What the whole-prompt check needs beyond the decision: the location, the
- *  model that was asked and how to record an uncompared count. */
 interface Plan {
   directory: string;
   model: string;

@@ -44,7 +44,6 @@ function responseTokens(
 type ProviderModel =
   { listed: false } | { listed: true; model: Record<string, unknown> };
 
-/** Finds the model under its provider in the host's provider list. */
 export function findProviderModel(
   data: unknown,
   providerID: string,
@@ -72,8 +71,6 @@ function packageFromProviders(
   return typeof npm === "string" && npm.trim() !== "" ? npm : undefined;
 }
 
-/** The package of the model that ran the review, bounded by its own limit and
- *  the review's remaining time. Any failure answers undefined. */
 async function lookupModelPackage(
   client: OpenCodeClientLike,
   attempt: ReviewAttempt,

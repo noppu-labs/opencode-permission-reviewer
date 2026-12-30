@@ -4,21 +4,20 @@ import type { ReviewerConfig } from "../../kernel/reviewer-config.ts";
 import { isRecord } from "../../utils/is-record.ts";
 import { applyEscalationDisposition } from "./escalation.ts";
 
-// Benchmark runs have at most 4.7 characters per reported token, and a deeply
-// indented text measured with six tokenizers has 5.4. Above 6, a part was not
-// read.
-// Anthropic's message format reports only uncached input, so a count without
-// cached tokens from it is not comparable with the prompt.
+// Ordinary whole prompts stay below this: at most 5.1 characters per token,
+// measured with six tokenizers on full prompts with commands, code, tables,
+// JSON, German and Chinese.
 const MAX_CHARS_PER_TOKEN = 6;
 
-/** Why an approval whose prompt was only partly read does not count. */
 const PARTIAL_PROMPT_REASON =
   "The model read only part of this review, so its approval does not count. Give it a larger context window (Ollama: num_ctx).";
 
 export const NOT_COMPARED_WARNING =
   "the reported token count leaves out cached tokens in this model's format, so it was not compared with the prompt";
 
-// Packages whose language API is Anthropic Messages, compared as whole strings.
+// Packages whose language API is Anthropic Messages. Its input count leaves out
+// cached tokens, so a count without any cached tokens cannot be compared with
+// the prompt.
 const ANTHROPIC_FORMAT_PACKAGES: ReadonlySet<string> = new Set([
   "@opencode/ai/providers/anthropic",
   "@opencode/ai/providers/anthropic-compatible",
@@ -38,7 +37,6 @@ const ANTHROPIC_FORMAT_PACKAGES: ReadonlySet<string> = new Set([
   "aisdk:@ai-sdk/google-vertex/anthropic",
 ]);
 
-/** Whether the package's whole name speaks Anthropic's message format. */
 export function speaksAnthropicFormat(
   packageName: string | undefined,
 ): boolean {
@@ -67,7 +65,8 @@ function tokenCount(tokens: unknown): number {
 
 export type PromptTokenVerdict = "whole" | "partial" | "needs-package";
 
-/** Count each run of one character as at most three characters, in one pass. */
+/** A long run of one character, as in a padded table, costs few tokens, so
+ *  each run counts as three characters at most. */
 export function countChars(text: string): number {
   let total = 0;
   let run = 0;
@@ -86,13 +85,8 @@ export function countChars(text: string): number {
   return total;
 }
 
-/**
- * Whether the reported tokens cover the whole prompt. `countedChars` is the
- * text the plugin sent, with runs of one character capped at three; text the
- * host adds itself is not counted, which only makes the check more cautious
- * about asking. A server that reports nothing is whole. Without cached tokens,
- * a count too small to match the prompt needs its package checked.
- */
+/** `countedChars` leaves out text the host adds, so a cut prompt can pass. A
+ *  server that reports no tokens counts as whole. */
 export function promptTokenVerdict(
   countedChars: number,
   tokens: unknown,
@@ -127,11 +121,8 @@ function partialResult(
   );
 }
 
-/**
- * Turn a final allow into a question when the server read only part of the
- * prompt. A deny or another escalate stays as it is. The package lookup runs
- * only for a too-small count that reports no cached tokens.
- */
+/** Turn a final allow into a question when the server read only part of the
+ *  prompt. A failed package lookup counts as partly read. */
 export async function requireWholePrompt(
   result: ReviewExecutionResult,
   countedChars: number,

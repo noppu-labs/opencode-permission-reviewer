@@ -18,7 +18,6 @@ type CatalogModelLookup =
   | { readonly listed: false }
   | { readonly listed: true; readonly model: ListedModel };
 
-/** Bounds a model lookup by its own limit and the review's remaining time. */
 export function modelLookupSignal(
   attempt: Pick<ReviewAttempt, "signal" | "remainingMs">,
 ): AbortSignal {
@@ -55,8 +54,6 @@ function packageText(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value : undefined;
 }
 
-/** The package of the model that ran the review, bounded by its own limit and
- *  the review's remaining time. Any failure answers undefined. */
 export async function lookupModelPackage(
   client: V2HostApi,
   attempt: Pick<ReviewAttempt, "signal" | "remainingMs">,
