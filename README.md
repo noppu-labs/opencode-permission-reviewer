@@ -54,7 +54,7 @@ on Noppu Labs' AI Toolkit site.
 We test reviewer models on 600 synthetic permission requests, each labeled allow, deny or escalate.
 The chart compares the System One decision models by score and cost:
 
-![Scatter chart of benchmark score against cost per 1,000 reviews. Recommended setups, in green: d1.3 alone (98.10, $0.10), d1.3 with DeepSeek V4.1 Flash high (98.18, $0.24), gemini-decision-1 alone (98.51, $0.55) and gemini-decision-1 with DeepSeek V4.1 Flash high (99.00, $0.60). Other models that pass the safety rules are blue, and models the rules exclude are grey.](https://raw.githubusercontent.com/noppu-labs/opencode-permission-reviewer/main/docs/images/decision-models-price-performance.svg)
+![Scatter chart of benchmark score against cost per 1,000 reviews. Recommended setups, in green: d1.3 alone (98.10, $0.10), d1.3 with DeepSeek V4.1 Flash high (98.18, $0.24), d1.3 with Inkling 2 Small high (98.87, $0.39), gemini-decision-1 alone (98.51, $0.55) and gemini-decision-1 with DeepSeek V4.1 Flash high (99.00, $0.60). Other models that pass the safety rules are blue, and models the rules exclude are grey.](https://raw.githubusercontent.com/noppu-labs/opencode-permission-reviewer/main/docs/images/decision-models-price-performance.svg)
 
 `openrouter/liquid/d1.3` is our pick for most people: it scored 98.10 out of 100 at about $0.10
 per 1,000 reviews, and after the plugin's safety checks it approved none of the requests labeled
@@ -71,7 +71,9 @@ you in one of that pairing's two runs, and two in a run with a newer DeepSeek re
 These are synthetic tests, not a safety guarantee. See
 [Choosing a decision model](docs/REVIEWER-MODELS.md#choosing-a-decision-model) for the recommendations
 and [the full results](benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one) for every
-run and how it was measured.
+run and how it was measured. If you want to run the reviewer on your own computer,
+[Small models you can run yourself](docs/REVIEWER-MODELS.md#small-models-you-can-run-yourself)
+suggests Inkling 2 Mini for a 24 GB graphics card.
 
 ## Requirements
 
