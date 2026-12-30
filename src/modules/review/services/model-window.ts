@@ -6,7 +6,6 @@ import {
   markTranscriptShortened,
 } from "../../context/services/window-budget.ts";
 
-/** What the host knows about the reviewer model's context window. */
 export interface ReviewerModelFacts {
   contextTokens?: number;
   /** Characters the host adds to every request. */
@@ -15,8 +14,7 @@ export interface ReviewerModelFacts {
 
 const MAX_LOOKUP_MS = 10_000;
 
-/** The time a window lookup may take, a tenth of the budget left, as a whole
- *  number because Node's `AbortSignal.timeout` rejects fractions. */
+/** A whole number, because Node's `AbortSignal.timeout` rejects fractions. */
 export function modelLookupTimeoutMs(
   attempt: Pick<ReviewAttemptView, "remainingMs">,
   cap = MAX_LOOKUP_MS,
@@ -27,8 +25,8 @@ export function modelLookupTimeoutMs(
   );
 }
 
-/** The smaller of a model's context and input limit, ignoring every value
- *  that is not a finite number above zero. */
+/** OpenCode reports a context limit it does not know as 0, so only values
+ *  above zero count. */
 export function contextWindowTokens(
   context: unknown,
   input: unknown,
@@ -41,9 +39,8 @@ export function contextWindowTokens(
   return values.length === 0 ? undefined : Math.min(...values);
 }
 
-/** Look up the model's window and fit the envelope's transcript to it. A
- *  failed or missing lookup leaves the review unchanged; a refusal text means
- *  the model must not be called. */
+/** Shortens `envelope.transcript` in place. A failed or missing lookup changes
+ *  nothing; a returned text means the model must not be called. */
 export async function fitReviewToWindow(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
@@ -64,6 +61,7 @@ export async function fitReviewToWindow(
   if ("refusal" in fit) return fit.refusal;
   if (fit.transcript !== undefined) {
     envelope.transcript = fit.transcript;
+    envelope.transcriptMarks = fit.transcriptMarks;
     markTranscriptShortened(envelope);
   }
   return undefined;

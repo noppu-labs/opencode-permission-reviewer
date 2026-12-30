@@ -253,26 +253,23 @@ describe("fitToWindow", () => {
   });
 
   test.each([
-    [
-      "OpenCode 1",
-      9_600,
-      12_857,
-      "This model's context window (12,857 tokens) is too small for a review.",
-    ],
-    [
-      "OpenCode 2",
-      1_500,
-      9_482,
-      "This model's context window (9,482 tokens) is too small for a review.",
-    ],
+    ["OpenCode 1", 9_600, 12_857],
+    ["OpenCode 2", 1_500, 9_482],
   ] as const)(
-    "the default policy line for %s is %s added chars",
-    (_name, addedChars, tooSmall, refusal) => {
-      const env = envelope({ transcript: `Run printf safe. ${NEWEST}` });
-      expect(fitToWindow(env, config(), tooSmall, addedChars)).toEqual({
-        refusal,
+    "the smallest window under the default policy on %s, which adds %s characters, decides only the text",
+    (_name, addedChars, smallest) => {
+      const short = envelope({ transcript: `Run printf safe. ${NEWEST}` });
+      expect(fitToWindow(short, config(), smallest, addedChars)).toEqual({});
+      const long = envelope({
+        transcript: `Run printf safe. ${NEWEST}`,
+        enrichment: "e".repeat(50_000),
       });
-      expect(fitToWindow(env, config(), tooSmall + 1, addedChars)).toEqual({});
+      expect(fitToWindow(long, config(), smallest, addedChars)).toEqual({
+        refusal: `This model's context window (${smallest.toLocaleString("en-US")} tokens) is too small for a review.`,
+      });
+      expect(fitToWindow(long, config(), smallest + 1, addedChars)).toEqual({
+        refusal: `This request does not fit the model's context window (${(smallest + 1).toLocaleString("en-US")} tokens).`,
+      });
     },
   );
 
@@ -399,7 +396,10 @@ describe("fitReviewToWindow", () => {
 
   test("a refusal is returned and the envelope is not changed", async () => {
     const base = config();
-    const env = envelope({ transcript: `${"t".repeat(50_000)} ${NEWEST}` });
+    const env = envelope({
+      transcript: `${"t".repeat(50_000)} ${NEWEST}`,
+      enrichment: "e".repeat(20_000),
+    });
     expect(
       await fitReviewToWindow(env, base, async () => ({
         contextTokens: 8_000,

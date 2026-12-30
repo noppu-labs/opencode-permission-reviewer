@@ -14,11 +14,19 @@ import type {
 } from "../../analysis/capability/models/capability-types.ts";
 import type { SshAuditSummary } from "../../evidence/ssh/ssh-evidence.ts";
 
+/** Where a message starts in the transcript, and its first line. An empty
+ *  label means that the author of the text from here on is not certain. */
+export interface TranscriptMark {
+  at: number;
+  label: string;
+}
+
 export interface ReviewEnvelope {
   request: PermissionRequest;
   directory: string;
   worktree: string;
   transcript: string;
+  transcriptMarks?: readonly TranscriptMark[];
   intentHistory: string;
   enrichment: string;
   verifiedScript?: import("../../evidence/ssh/verified-ssh-script.ts").VerifiedScriptEvidence;

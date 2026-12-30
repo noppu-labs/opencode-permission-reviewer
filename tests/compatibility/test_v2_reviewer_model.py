@@ -1,4 +1,4 @@
-"""The reviewer's model errors and compaction on a real V2 host."""
+"""The reviewer's model errors, compaction and context window on a real V2 host."""
 
 import json
 import os
@@ -190,7 +190,16 @@ def test_window_too_small_asks(launch_host, activate_host, model_server, host_ve
         window_provider(model_server, 8000),
     )
     session_id = open_session(host, "allow")
-    outcome = request_permission(host, session_id, "allow")
+    command = "echo " + "x" * 11995
+    outcome = request(
+        host,
+        f"/api/session/{session_id}/permission",
+        {
+            "action": "shell",
+            "resources": ["printf *"],
+            "metadata": {"command": command},
+        },
+    )
     records = settled_audit_records(host)
     record = next((record for record in records if record.get("sessionID") == session_id), records[-1])
     assert outcome["data"]["effect"] == "ask", records

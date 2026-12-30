@@ -106,6 +106,7 @@ describe("assembleEvidence", () => {
       "worktree",
       "timings",
       "transcript",
+      "transcriptMarks",
       "intentHistory",
       "enrichment",
       "sshAudit",
