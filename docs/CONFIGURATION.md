@@ -263,7 +263,10 @@ refuses the prompt and you are asked. Choose a larger window for those.
   or a denial with `riskPolicy.onReviewerFailure: "deny"`. A denial stays a denial. A server that
   reports no tokens is not checked. Models in Anthropic's message format whose server reports no
   cached tokens are not checked either, because their count covers only the uncached part. If such a
-  count is too small for the prompt, the audit record's `warnings` say that it was not compared.
+  count is too small for the prompt, the audit record's `warnings` say that it was not compared. A
+  prompt that is only a little too long can go unnoticed, above all on OpenCode 1, whose own text
+  counts as tokens too. With `limit.context` set to the size the server loads, the prompt is made to
+  fit before it is sent.
 - **Answer length on OpenCode 1:** it asks for up to `limit.output` answer tokens, whatever the
   prompt needs. For a model with a small window, set it low in your OpenCode config, for example to
   4,000.

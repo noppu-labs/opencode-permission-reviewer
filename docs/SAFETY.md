@@ -42,9 +42,11 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   project's OpenCode config can set the session's model that the reviewer follows, so a project can
   choose the reviewer model when that model is visible in the global OpenCode config. When the
   session itself runs on a System One model, it cannot review, and you are asked. When the session's
-  model cannot be found, no other model steps in: you are asked. When only the project sets it up,
-  you are asked too. Both questions become denials with `riskPolicy.onReviewerFailure: "deny"` or
-  `escalationMode: "deny"`. See
+  model cannot be found, or it is not known who started the session, no other model steps in: you are
+  asked. When only the project sets it up, you are asked too. These questions become denials with
+  `riskPolicy.onReviewerFailure: "deny"` or `escalationMode: "deny"`. An approved
+  `opencode run --model` starts a main session with that model, and a session of your own to which
+  another session sends a prompt keeps its own model; a fixed `model` reviews both. See
   [Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and
   medium-risk actions with unknown authorization are deterministically escalated. The model
@@ -84,7 +86,8 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   characters per token means a part was not read. An approval then becomes a question, or a denial
   with `riskPolicy.onReviewerFailure: "deny"`. A denial stays a denial. A server that reports no
   tokens is not checked, nor is a model in Anthropic's message format whose server reports no cached
-  tokens. See
+  tokens. A prompt that is only a little too long can go unnoticed; set `limit.context` for the
+  model. See
   [Long commands and small context windows](CONFIGURATION.md#long-commands-and-small-context-windows).
 - A degraded trusted config (see [Degraded config](CONFIGURATION.md#degraded-config)), or evidence
   where a material part of the action itself was elided, truncated or hidden by secret redaction, blocks

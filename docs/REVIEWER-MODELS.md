@@ -45,8 +45,13 @@ does not.
 
 A subagent is reviewed by the main session's model, also when the subagent runs on another one. On
 OpenCode 2, a session that another session started is reviewed by the model of the session that
-started it, until the user writes in it themselves. After a compaction of such a session and a
-restart of OpenCode, OpenCode no longer shows who started it, so its own model reviews.
+started it, until the user writes in it themselves. When it is not known who started a session, for
+example because only an automation has written in it, or because it was compacted before its first
+review, you are asked. A fixed `model` never asks for that reason.
+
+A session of your own keeps its own model, also when another session sends a prompt to it. A new
+OpenCode process, for example from an approved `opencode run --model`, is a main session with the
+model it was started with.
 
 A local server that holds only one model at a time has to load the main model again for the review
 of a subagent on another model, and that takes time. For local models, see
