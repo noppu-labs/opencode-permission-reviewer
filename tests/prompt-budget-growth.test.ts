@@ -150,7 +150,7 @@ describe("the evidence budget follows the pending section and the transcript", (
 });
 
 describe("the prompt stays inside its bounds under default settings", () => {
-  test("300 random cases never exceed the previous maximum and a full transcript loses no room", () => {
+  test("300 random cases stay in bound, and a full transcript pays for a long command without growing the prompt", () => {
     const rng = randomSource(20261230);
     const cfg = DEFAULT_CONFIG;
     const baseline = buildEvidenceResult(

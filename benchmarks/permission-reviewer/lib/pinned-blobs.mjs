@@ -24,7 +24,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/prompt/policy.ts":
     "62552cacb43e62b2ef7b69fa0180cd191c37a6b5",
   "src/modules/context/services/prompt/context.ts":
-    "1375775ffbae2aa5547b292318c18eb63762980b",
+    "b026de4410c27b3e1415afa78d1c5890e0e96ffa",
   "src/modules/context/services/evidence-sections.ts":
     "d603456c48b1e684536ec85dadb47ca9a8c79b1b",
   "src/modules/context/services/prompt-budget.ts":

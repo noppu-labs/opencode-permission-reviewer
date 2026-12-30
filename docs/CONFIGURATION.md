@@ -190,7 +190,8 @@ back to the default with a [warning](#config-warnings), with four exceptions:
 
 The reviewer sees a pending command of up to `maxCommandChars` characters in full, 16,000 with the
 default settings. Such a command can be allowed without a question. A longer one is cut in the
-middle, and an allow for it never counts. A value below `maxPartChars` has no effect.
+middle, and an allow for it never counts. A value below `maxPartChars` counts as `maxPartChars`,
+which is the way to keep the old, stricter limit of 8,000 with the default settings.
 
 The whole request, with the command, its parts and its description, also has to fit: 20,000 characters
 with the default settings, or `maxCommandChars` plus 4,000, or twice `maxPartChars`, whichever is
@@ -205,10 +206,12 @@ old message can go with them; your recent answers in agent dialogs have their ow
 section is cut for a long command. When there is so much other evidence that this is not enough, the
 command is cut after all, and an allow does not count.
 
-A long command makes the largest possible prompt longer only when other evidence has already pushed the
-transcript down to 4,000 characters, and by at most what the transcript gave up. With the default
-settings that is up to about 13,500 characters of evidence, for a command with very many quotes or
-line breaks in its middle, and a normal model gets them a second time with the pending action. Raising
+A long command makes the largest possible prompt longer only next to a lot of other evidence that has
+already pushed the transcript down to 4,000 characters. With the default settings that is up to
+about 13,500 characters of evidence, for a command with very many quotes or line breaks in its
+middle, and a normal model gets them a second time with the pending action. With a small
+`maxContextChars` the evidence can grow by more than the transcript gives up: at 4,000 the transcript
+gives nothing, and the largest evidence grows from 52,000 to about 65,500 characters. Raising
 `maxCommandChars` can add more.
 
 The full form is used only where secret redaction leaves the command's shape unchanged. The middle of
@@ -222,18 +225,22 @@ if you set it. About 3.6 characters are one token, 3.2 in the worst case we meas
 
 - **Default settings:** the evidence can reach 80,000 characters (32,000 + 2 x 8,000 + 24,000 +
   8,000), about 25,000 tokens at 3.2 characters each. The fixed text for a System One model adds
-  about 19,000 characters, or 6,000 tokens. A normal model gets about 11,000 characters of fixed
-  text and the pending action a second time.
-- **Example for 16,000 tokens with a System One model:** `maxContextChars` 9000, `maxPartChars`
-  3000, `maxEnrichmentChars` 6000 and `maxIntentChars` 3000 allow 24,000 characters of evidence.
-  With the fixed text that is about 43,000 characters, or 13,400 tokens. A long command next to a
-  lot of other evidence can add up to about 7,200 characters, for 15,600 tokens in all. An allow for
-  a command over 6,000 characters then never counts.
+  about 19,000 characters, or 6,000 tokens. A long command next to a lot of other evidence can add
+  about 13,500 characters here too, so a System One prompt can reach about 112,500 characters, or
+  35,200 tokens. Recorded answers can add up to 3,000 characters more, and a file redirected into
+  ssh up to 2,000. A normal model gets about 11,000 characters of fixed text and the pending action
+  a second time.
+- **Example for 16,000 tokens with a System One model:** `maxContextChars` 5000, `maxPartChars`
+  3000, `maxEnrichmentChars` 5000 and `maxIntentChars` 3000 allow 19,000 characters of evidence.
+  With the fixed text that is about 38,000 characters, or 11,800 tokens. A long command next to a
+  lot of other evidence can add up to about 7,400 characters, your recorded answers up to 3,000 and a
+  file redirected into ssh up to 2,000, for 15,700 tokens in all. An allow for a command over 6,000
+  characters then never counts.
 - **Lowering only `maxContextChars`:** the transcript then has little room to give, so a long command
   adds to these sums. Lower `maxPartChars` as well, which also limits the pending command.
 
-A normal model also needs room for its answer. An SSH script or your answers in agent dialogs can
-add to the evidence.
+A normal model also needs room for its answer. A verified SSH script adds its own length, which the
+example does not include.
 
 ### Generic System One provider
 

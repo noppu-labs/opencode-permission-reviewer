@@ -141,7 +141,7 @@ const SETTINGS: ShapeOf<
   maxCommandChars: bounded(z.int(), MAX_COMMAND_CHARS_BOUNDS)
     .optional()
     .describe(
-      "Longest pending command shown in full, never below maxPartChars; default twice maxPartChars",
+      "Longest pending command shown in full, never below maxPartChars; default twice maxPartChars, at most 50000",
     ),
   ...knobs(z.int, CONTEXT_BUDGETS, {
     maxContextChars: "Total transcript evidence budget",

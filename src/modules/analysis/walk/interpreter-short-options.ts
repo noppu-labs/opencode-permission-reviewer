@@ -18,7 +18,7 @@ export interface OptionReading {
   value?: string;
 }
 
-/** A file an interpreter runs, as the command names it. */
+/** A file an interpreter runs, named from the folder the interpreter changes to. */
 export interface ExecutedScript {
   path: string;
   /** The shell changes the name of the folder, so the file is not known. */

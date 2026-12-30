@@ -11,8 +11,8 @@ import { suReadsStdin } from "./login-shells.ts";
 
 /** Per interpreter, options after which stdin is not run as code although
  *  `interpreterReadsStdin` may say it is: ones that print and exit, inline
- *  code in a cluster (`-ne`), ruby's syntax check `-c`, and node's `--check`
- *  and `--test`. */
+ *  code in a cluster that the reader does not follow, ruby's syntax check
+ *  `-c`, and node's `--check` and `--test`. */
 const NOT_FROM_STDIN: ReadonlyMap<string, RegExp> = new Map([
   ["python", /^-(?:[?hV]|[bBdEiIOPqsSuvx]+[cmhV])|^--help/],
   ["node", /^-h$|^--(?:check|completion-bash|test|v8-options)$/],

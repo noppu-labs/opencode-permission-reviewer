@@ -126,8 +126,8 @@ export function buildEvidenceResult(
   };
 }
 
-/** The evidence for a reviewer. The envelope takes over that the action is not
- *  shown in full, and why. */
+/** Sets `actionEvidenceComplete` on the envelope, adds the reasons for a cut
+ *  action, and returns the evidence for a reviewer. */
 export function reviewerEvidence(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,

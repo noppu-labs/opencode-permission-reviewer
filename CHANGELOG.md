@@ -23,11 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The reviewer now sees commands of up to 16,000 characters in full; the limit was 8,000. The whole
   request, with the description and the parts, has to fit 20,000 characters. Some commands that used
   to come to you may therefore now be allowed without a question; an allow for a command that is cut
-  still never counts. The new setting `maxCommandChars` changes the limit; it is twice `maxPartChars`
-  unless you set it, and a project config cannot set it. A long command takes its room from the oldest
-  messages of the transcript. Next to a lot of other evidence it can make the largest possible prompt
-  longer, by at most what the transcript gave up. The middle of a long command, which used to be left
-  out, now goes to the model provider too, redacted like the rest. See
+  still never counts. The new setting `maxCommandChars` changes the limit; it is twice `maxPartChars`,
+  at most 50,000, unless you set it, and a project config cannot set it. A long command takes its
+  room from the oldest messages of the transcript. Next to a lot of other evidence it can make the
+  largest possible prompt longer by up to about 13,500 characters of evidence with the default
+  settings; with a small `maxContextChars` that is more than the transcript gives up (at 4,000: from
+  52,000 to about 65,500 characters). The middle of a long command, which used to be left out, now
+  goes to the model provider too, redacted like the rest. See
   [Long commands and small context windows](docs/CONFIGURATION.md#long-commands-and-small-context-windows).
 - With a System One model and an `escalationReviewer`, more System One asks go to the reasoning
   reviewer in the default `standard` mode. It can allow or deny them, so some requests that used to
