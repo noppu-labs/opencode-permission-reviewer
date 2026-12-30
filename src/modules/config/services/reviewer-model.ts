@@ -84,6 +84,18 @@ export function isReviewerModel(value: unknown): value is string {
   return value === SESSION_MODEL || isProviderModelId(value);
 }
 
+/** A followed session model: a provider, a slash, then a model that may begin
+ *  with a slash, as `llamacpp//models/q.gguf` does, with no blanks around either. */
+export function isFollowedModelId(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const slash = value.indexOf("/");
+  if (slash === -1) return false;
+  return (
+    isUnpaddedText(value.slice(0, slash)) &&
+    isUnpaddedText(value.slice(slash + 1))
+  );
+}
+
 export function resolveVariant(
   source: { model?: unknown; variant?: unknown },
   fixedDefault: string,

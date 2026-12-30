@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
+import { resolveConfig } from "../src/modules/config/services/config.ts";
+import {
+  isProviderModelId,
+  isReviewerModel,
+} from "../src/modules/config/services/reviewer-model.ts";
 import {
   mainSessionModel,
   type SessionModelReader,
+  type SessionRef,
   type SessionStart,
 } from "../src/modules/review/services/main-session-model.ts";
 
@@ -10,11 +16,14 @@ interface Entry {
   model?: string;
   answer?: string;
   start?: SessionStart;
+  fork?: string;
+  fails?: boolean;
 }
 
 interface Fake {
   reader: SessionModelReader;
   reads: string[];
+  starts: string[];
 }
 
 function fake(
@@ -22,27 +31,29 @@ function fake(
   overrides: Partial<SessionModelReader> = {},
 ): Fake {
   const reads: string[] = [];
+  const starts: string[] = [];
   const reader: SessionModelReader = {
-    async session(
-      id: string,
-    ): Promise<{ parentID?: string; model?: string } | undefined> {
+    async session(id: string): Promise<SessionRef | undefined> {
       reads.push(id);
       const entry = entries[id];
       if (entry === undefined) return undefined;
+      if (entry.fails === true) throw new Error("session read failed");
       return {
         ...(entry.parentID === undefined ? {} : { parentID: entry.parentID }),
         ...(entry.model === undefined ? {} : { model: entry.model }),
+        ...(entry.fork === undefined ? {} : { fork: entry.fork }),
       };
     },
     async newestAnswerModel(id: string): Promise<string | undefined> {
       return entries[id]?.answer;
     },
     async startedBy(id: string): Promise<SessionStart> {
+      starts.push(id);
       return entries[id]?.start ?? { by: "user" };
     },
     ...overrides,
   };
-  return { reader, reads };
+  return { reader, reads, starts };
 }
 
 test("the main session's stored model is its model", async () => {
@@ -216,4 +227,130 @@ test("a throwing session, newest answer, or start reader gives undefined without
     mainSessionModel(newest.reader, "main"),
   ).resolves.toBeUndefined();
   await expect(mainSessionModel(start.reader, "main")).resolves.toBeUndefined();
+});
+
+test("a fork of a subagent follows the source's parent", async () => {
+  const { reader, starts } = fake({
+    main: { model: "openai/gpt-6-luna" },
+    sub: { parentID: "main", model: "anthropic/sub" },
+    fork: { model: "google/fork", fork: "sub", start: { by: "user" } },
+  });
+  expect(await mainSessionModel(reader, "fork")).toBe("openai/gpt-6-luna");
+  expect(starts).toEqual(["fork", "main"]);
+});
+
+test("a fork of a fork of a subagent follows the source chain to its parent", async () => {
+  const { reader, starts } = fake({
+    main: { model: "openai/gpt-6-luna" },
+    sub: { parentID: "main", model: "anthropic/sub" },
+    first: { model: "google/first", fork: "sub", start: { by: "user" } },
+    second: { model: "google/second", fork: "first", start: { by: "user" } },
+  });
+  expect(await mainSessionModel(reader, "second")).toBe("openai/gpt-6-luna");
+  expect(starts).toEqual(["second", "main"]);
+});
+
+test("a fork of an ordinary session keeps its own model and never asks the source's start", async () => {
+  const { reader, starts } = fake({
+    source: {
+      model: "anthropic/source",
+      start: { by: "session", sessionID: "somewhere" },
+    },
+    fork: { model: "google/fork", fork: "source", start: { by: "user" } },
+  });
+  expect(await mainSessionModel(reader, "fork")).toBe("google/fork");
+  expect(starts).toEqual(["fork"]);
+});
+
+test("a fork whose source is gone keeps its own model", async () => {
+  const { reader, starts } = fake({
+    fork: { model: "google/fork", fork: "gone", start: { by: "user" } },
+  });
+  expect(await mainSessionModel(reader, "fork")).toBe("google/fork");
+  expect(starts).toEqual(["fork"]);
+});
+
+test("a fork whose source cannot be read is not known", async () => {
+  const { reader } = fake({
+    fork: { model: "google/fork", fork: "broken", start: { by: "user" } },
+    broken: { model: "anthropic/broken", fails: true },
+  });
+  expect(await mainSessionModel(reader, "fork")).toBeUndefined();
+});
+
+test("a fork whose source comes back to a seen session is not known", async () => {
+  const { reader } = fake({
+    a: { model: "one/a", fork: "b", start: { by: "user" } },
+    b: { model: "two/b", fork: "a" },
+  });
+  expect(await mainSessionModel(reader, "a")).toBeUndefined();
+});
+
+test("sources count against MAX_STEPS", async () => {
+  const entries: Record<string, Entry> = {
+    fork0: { model: "google/fork", fork: "fork1", start: { by: "user" } },
+  };
+  for (let level = 1; level <= 8; level += 1)
+    entries[`fork${level}`] = { model: "other/x", fork: `fork${level + 1}` };
+  entries.fork9 = { model: "other/ordinary" };
+  expect(await mainSessionModel(fake(entries).reader, "fork0")).toBeUndefined();
+  expect(
+    await mainSessionModel(
+      fake({ ...entries, fork8: { model: "other/ordinary" } }).reader,
+      "fork0",
+    ),
+  ).toBe("google/fork");
+});
+
+test.each([
+  [6, "google/main"],
+  [7, undefined],
+])(
+  "the walk goes on from a source with the steps already used: %p parents",
+  async (parents, expected) => {
+    const entries: Record<string, Entry> = {
+      fork: { model: "google/fork", fork: "source" },
+      source: { fork: "child" },
+      child: { parentID: "up1" },
+    };
+    for (let level = 1; level < parents; level += 1)
+      entries[`up${level}`] = { parentID: `up${level + 1}` };
+    entries[`up${parents}`] = { model: "google/main" };
+    expect(await mainSessionModel(fake(entries).reader, "fork")).toBe(expected);
+  },
+);
+
+test("a followed model whose ID starts with a slash counts", async () => {
+  const model = "llamacpp//models/q.gguf";
+  expect(await mainSessionModel(fake({ main: { model } }).reader, "main")).toBe(
+    model,
+  );
+  expect(
+    await mainSessionModel(fake({ main: { answer: model } }).reader, "main"),
+  ).toBe(model);
+});
+
+test.each([
+  "/models/q.gguf",
+  "llamacpp/",
+  " llamacpp//models/q.gguf",
+  "llamacpp//models/q.gguf ",
+  "llamacpp/ /models/q.gguf",
+  "nonsense",
+])("a followed model %p is refused", async (model) => {
+  expect(
+    await mainSessionModel(fake({ main: { model } }).reader, "main"),
+  ).toBeUndefined();
+});
+
+test("the fixed model and escalation reviewer still refuse a model ID that starts with a slash", () => {
+  const model = "llamacpp//models/q.gguf";
+  expect(isProviderModelId(model)).toBe(false);
+  expect(isReviewerModel(model)).toBe(false);
+  const resolved = resolveConfig({ model, escalationReviewer: { model } });
+  expect(resolved.model).toBe("openai/gpt-6-luna");
+  expect(resolved.escalationReviewer).toBeUndefined();
+  expect(resolved.configDegraded).toEqual([
+    "config model is invalid and was ignored",
+  ]);
 });

@@ -9,23 +9,32 @@ import {
   type ReviewerConfig,
   SESSION_MODEL,
 } from "../../src/kernel/reviewer-config.ts";
-import type { ReviewAuditRecord } from "../../src/modules/audit/models/audit-record.ts";
 import { DEFAULT_RISK_POLICY } from "../../src/modules/config/models/config-risk-policy.ts";
 import { renderVerifiedSshScriptCommand } from "../../src/modules/evidence/ssh/verified-ssh-command.ts";
 import { sessionLookupTimeoutMs } from "../../src/modules/review/services/session-reviewer.ts";
-import type { ReviewUiStatus } from "../../src/modules/status/models/ui-protocol.ts";
 import { ReviewUiState } from "../../src/modules/status/services/ui-state.ts";
 import { decision, MockClient, request, runtime } from "../helpers.ts";
 import { NO_LOOKUP_CASES } from "../no-lookup-cases.ts";
 import { longMessages, manualReply } from "./runtime-fixtures.ts";
+import {
+  A,
+  allowBoth,
+  B,
+  defaultSpecs,
+  installProviders,
+  installSessions,
+  lastAudit,
+  lastStatus,
+  promptBody,
+  promptModel,
+  promptTextOf,
+  providerPayload,
+  SESSION,
+  setup,
+  systemTextOf,
+} from "./runtime-session-model-fixture.ts";
 
-const A = "fixture/model-a";
-const B = "fixture/model-b";
 const NO_MODEL = "opencode/jev-1.13-free";
-const SESSION = {
-  model: SESSION_MODEL,
-  variant: MODEL_DEFAULT_VARIANT,
-} as const;
 const UNKNOWN =
   "This session's model is not known, so nothing reviewed this request.";
 const SHORTENED_REASON =
@@ -46,181 +55,12 @@ beforeAll(async () => {
   await mkdir("/tmp/opencode", { recursive: true });
 });
 
-interface ModelSpec {
-  model: string;
-  context?: number;
-  tools?: boolean;
-  variants?: readonly string[];
-}
-
-interface SessionSpec {
-  model?: string;
-  parentID?: string;
-}
-
 function unavailable(model: string): string {
   return `The session's model "${model}" is not available to the reviewer. If only this project sets it up, add it to your global OpenCode config.`;
 }
 
 function limitFor(tokens: number): number {
   return Math.floor(tokens * 0.75 * 3.2);
-}
-
-function providerPayload(specs: readonly ModelSpec[]): unknown {
-  const providers = new Map<string, Record<string, unknown>>();
-  for (const spec of specs) {
-    const slash = spec.model.indexOf("/");
-    const provider = spec.model.slice(0, slash);
-    const id = spec.model.slice(slash + 1);
-    const models = providers.get(provider) ?? {};
-    const entry: Record<string, unknown> = {};
-    if (spec.context !== undefined) entry.limit = { context: spec.context };
-    if (spec.tools !== undefined) entry.capabilities = { toolcall: spec.tools };
-    if (spec.variants !== undefined)
-      entry.variants = Object.fromEntries(
-        spec.variants.map((variant) => [variant, {}]),
-      );
-    models[id] = entry;
-    providers.set(provider, models);
-  }
-  return {
-    providers: [...providers].map(([id, models]) => ({ id, models })),
-  };
-}
-
-function installProviders(
-  client: MockClient,
-  specs: readonly ModelSpec[],
-): { calls: () => number } {
-  let calls = 0;
-  Object.assign(client, {
-    config: {
-      providers: async () => {
-        calls += 1;
-        return { data: providerPayload(specs) };
-      },
-    },
-  });
-  return { calls: () => calls };
-}
-
-function installSessions(
-  client: MockClient,
-  sessions: Record<string, SessionSpec>,
-): { calls: () => number } {
-  let calls = 0;
-  client.session.get = async (
-    options: unknown,
-  ): Promise<ClientResponse<unknown>> => {
-    calls += 1;
-    const id = (options as { path: { id: string } }).path.id;
-    const spec = sessions[id];
-    if (spec === undefined) return { error: { message: "not found" } };
-    const slash = spec.model?.indexOf("/") ?? -1;
-    return {
-      data: {
-        id,
-        ...(spec.parentID === undefined ? {} : { parentID: spec.parentID }),
-        ...(spec.model === undefined || slash <= 0
-          ? {}
-          : {
-              model: {
-                providerID: spec.model.slice(0, slash),
-                id: spec.model.slice(slash + 1),
-              },
-            }),
-      },
-    };
-  };
-  return { calls: () => calls };
-}
-
-function allowBoth(client: MockClient): void {
-  client.nextStructured = decision("allow");
-  client.nextText = JSON.stringify(decision("allow"));
-  client.promptImpl = async (
-    options: unknown,
-  ): Promise<ClientResponse<Record<string, unknown>>> => {
-    const body = (options as { body?: { format?: { type?: string } } }).body;
-    if (body?.format?.type === "text")
-      return {
-        data: {
-          info: { id: "msg_review", role: "assistant" },
-          parts: [{ type: "text", text: client.nextText ?? "" }],
-        },
-      };
-    return { data: { info: { structured: client.nextStructured } } };
-  };
-}
-
-function defaultSpecs(): ModelSpec[] {
-  return [A, B].map((model) => ({
-    model,
-    tools: true,
-    variants: ["low", "high", "max"],
-  }));
-}
-
-function setup(
-  options: {
-    model?: string;
-    sessions?: Record<string, SessionSpec>;
-    specs?: readonly ModelSpec[];
-    overrides?: Partial<ReviewerConfig>;
-  } = {},
-): {
-  client: MockClient;
-  harness: ReturnType<typeof runtime>;
-  sessions: Record<string, SessionSpec>;
-  providers: () => number;
-} {
-  const client = new MockClient();
-  const sessions = options.sessions ?? {
-    ses_main: { model: options.model ?? A },
-  };
-  installSessions(client, sessions);
-  const providerCounter = installProviders(
-    client,
-    options.specs ?? defaultSpecs(),
-  );
-  allowBoth(client);
-  const harness = runtime(client, { ...SESSION, ...options.overrides });
-  return { client, harness, sessions, providers: providerCounter.calls };
-}
-
-function promptBody(client: MockClient, index = 0): Record<string, unknown> {
-  return (client.prompts[index] as { body: Record<string, unknown> }).body;
-}
-
-function promptModel(client: MockClient, index = 0): string {
-  const model = promptBody(client, index).model as {
-    providerID: string;
-    modelID: string;
-  };
-  return `${model.providerID}/${model.modelID}`;
-}
-
-function promptTextOf(client: MockClient, index = 0): string {
-  const body = promptBody(client, index) as {
-    parts: Array<{ type: string; text: string }>;
-    system?: string;
-  };
-  return body.parts[0]?.text ?? "";
-}
-
-function systemTextOf(client: MockClient, index = 0): string {
-  const body = promptBody(client, index) as { system?: string };
-  return body.system ?? "";
-}
-
-function lastStatus(client: MockClient): ReviewUiStatus | undefined {
-  return client.uiStatuses.at(-1);
-}
-
-function lastAudit(
-  harness: ReturnType<typeof runtime>,
-): ReviewAuditRecord | undefined {
-  return harness.ctx.auditRecords.at(-1);
 }
 
 async function waitFor(condition: () => boolean): Promise<void> {

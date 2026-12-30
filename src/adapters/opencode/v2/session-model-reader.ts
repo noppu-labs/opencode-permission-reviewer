@@ -1,6 +1,7 @@
 import type { SessionInfo, SessionMessageInfo } from "@opencode/client";
 import type {
   SessionModelReader,
+  SessionRef,
   SessionStart,
 } from "../../../modules/review/services/main-session-model.ts";
 import { modelText, sessionRef } from "../session-ref.ts";
@@ -10,6 +11,7 @@ import {
   type KnownStarts,
   listedStart,
 } from "./session-start.ts";
+import { isSessionNotFound } from "./v2-review-cleanup.ts";
 
 async function contextAnswer(
   fetchContext: (id: string) => Promise<SessionMessageInfo[]>,
@@ -38,7 +40,12 @@ export function createV2SessionModelReader(
   const fetchSession = (id: string): Promise<SessionInfo | undefined> => {
     const known = sessions.get(id);
     if (known !== undefined) return known;
-    const pending = client.session.get({ sessionID: id }, { signal });
+    const pending = Promise.resolve()
+      .then(() => client.session.get({ sessionID: id }, { signal }))
+      .catch((error: unknown) => {
+        if (isSessionNotFound(error)) return undefined;
+        throw error;
+      });
     sessions.set(id, pending);
     return pending;
   };
@@ -52,9 +59,7 @@ export function createV2SessionModelReader(
   };
 
   return {
-    async session(
-      id: string,
-    ): Promise<{ parentID?: string; model?: string } | undefined> {
+    async session(id: string): Promise<SessionRef | undefined> {
       const session = await fetchSession(id);
       return session === undefined ? undefined : sessionRef(session);
     },

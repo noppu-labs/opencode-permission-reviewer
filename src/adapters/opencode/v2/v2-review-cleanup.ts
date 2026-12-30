@@ -4,7 +4,7 @@ import type { PendingGeneration } from "./v2-review-pending.ts";
 
 /** The HTTP client and the in-process plugin adapter tag a missing session
  *  differently: `SessionNotFoundError` vs `Session.NotFoundError`. */
-const isSessionNotFound = (error: unknown): boolean => {
+export const isSessionNotFound = (error: unknown): boolean => {
   const tag = (error as { _tag?: string })?._tag;
   return tag === "SessionNotFoundError" || tag === "Session.NotFoundError";
 };
