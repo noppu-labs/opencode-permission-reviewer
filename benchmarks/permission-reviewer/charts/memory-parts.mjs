@@ -1,4 +1,4 @@
-// SVG pieces of the small models score-by-memory chart besides the title, markers and legend.
+// SVG pieces of the score-by-memory chart.
 import { fmt, INK, xml } from "./chart-common.mjs";
 import { statuses } from "./memory-geometry.mjs";
 
@@ -39,7 +39,7 @@ export function referenceLine(g, left, right) {
 
 export function referenceText(g, right) {
   if (!g.reference) return "";
-  return `<text x="${right - 4}" y="${fmt(g.reference.y - 5)}" text-anchor="end" font-size="11" fill="#6b7280">d1.3 alone</text>`;
+  return `<text x="${right - 4}" y="${fmt(g.reference.y - 5)}" text-anchor="end" font-size="11" font-weight="700" fill="${INK}">d1.3 alone</text>`;
 }
 
 export function linksSvg(g) {

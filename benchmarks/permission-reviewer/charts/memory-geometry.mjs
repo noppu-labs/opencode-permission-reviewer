@@ -39,6 +39,15 @@ function check(s) {
   if (!Object.hasOwn(kinds, s.kind))
     throw new Error(`Unknown kind for ${s.name}: ${s.kind}`);
   if (
+    !(
+      typeof s.score === "number" &&
+      Number.isFinite(s.score) &&
+      s.score >= 0 &&
+      s.score <= 100
+    )
+  )
+    throw new Error(`Invalid score for ${s.name}: ${s.score}`);
+  if (
     s.kind !== "cloud" &&
     !(typeof s.memory === "number" && Number.isFinite(s.memory) && s.memory > 0)
   )
@@ -49,7 +58,6 @@ function check(s) {
 
 function groupByMemory(shown) {
   const memories = [...new Set(shown.map((s) => s.memory))];
-  if (!memories.includes(0)) memories.push(0);
   memories.sort((a, b) => a - b);
   const byMemory = new Map(memories.map((memory) => [memory, new Map()]));
   for (const s of shown) {
@@ -71,7 +79,7 @@ function groupByMemory(shown) {
   }));
 }
 
-function buildSlot(group, memory, x, plot) {
+function buildSlot(group, x, plot) {
   const base =
     group.points.find((p) => p.kind !== "cloud-pair") ?? group.points[0];
   const points = group.points.map((s) => ({
@@ -80,17 +88,15 @@ function buildSlot(group, memory, x, plot) {
     kind: s.kind,
     status: s.status,
     score: s.score,
-    memory,
-    costPer1000: s.costPer1000,
+    memory: group.memory,
     x,
     y: yPosition(s.score, plot),
     low: s.score < 50,
   }));
   return {
     name: group.name,
-    memory,
+    memory: group.memory,
     x,
-    bestScore: group.best,
     color: statuses[base.status].text ?? statuses[base.status].color,
     bold: base.status === "good",
     labelY: plot.bottom + 34,
@@ -109,7 +115,7 @@ function layout(grouped) {
     const start = index;
     for (const group of column.slots) {
       const x = PLOT.left + (index + 0.5) * slotWidth;
-      const slot = buildSlot(group, column.memory, x, PLOT);
+      const slot = buildSlot(group, x, PLOT);
       slots.push(slot);
       points.push(...slot.points);
       index++;
@@ -125,7 +131,6 @@ function layout(grouped) {
   return { slots, columns, points, slotWidth };
 }
 
-/** Columns by memory, slots inside them and point positions, without drawing anything. */
 export function plotMemoryGeometry(data) {
   const setups = data.setups.map((s) => {
     check(s);

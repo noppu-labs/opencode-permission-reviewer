@@ -1,19 +1,21 @@
 #!/usr/bin/env node
-// Renders charts/decision-models.json as the price/performance SVG in docs/images, then the score-by-memory chart.
+// Renders both charts in docs/images: price/performance from decision-models.json, score by memory from small-models.json.
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { fmt, INK, legend, marker, wrap, xml } from "./chart-common.mjs";
+import {
+  fmt,
+  INK,
+  legend,
+  marker,
+  NOTE_CHARS,
+  wrap,
+  xml,
+} from "./chart-common.mjs";
 import { labelText, plotGeometry } from "./chart-geometry.mjs";
 import { renderMemoryChart } from "./memory-chart.mjs";
 
 const WIDTH = 1100;
 const HEIGHT = 850;
-const LEGEND_Y = 696;
-const NOTE_CHARS = 160;
-const FOOTNOTE =
-  "* List price on Perplexity's API; free on OpenRouter for now.";
-// Shape is the setup (circle alone, diamond with DeepSeek, square with Mistral, triangle with Inkling);
-// colour is the status.
 const STATUSES = {
   recommended: { color: "#15803d", filled: true },
   passes: { color: "#2563eb", filled: false },
@@ -24,14 +26,14 @@ const KINDS = {
   paired: { shape: "diamond" },
   mistral: { shape: "square" },
   inkling: { shape: "triangle" },
+  reasoning: { shape: "star" },
 };
-const FILLED = (p) => STATUSES[p.status].filled;
 const SPEC = {
   statuses: STATUSES,
   kinds: KINDS,
-  filled: FILLED,
+  filled: (p) => STATUSES[p.status].filled,
   legend: {
-    y: LEGEND_Y,
+    y: 696,
     shapeStatus: "passes",
     shapes: [
       { kind: "alone", x: 96, text: "Decision model alone" },
@@ -42,6 +44,12 @@ const SPEC = {
         x: 730,
         text: "With Inkling 2 Small high",
         when: (data) => data.setups.some((s) => s.kind === "inkling"),
+      },
+      {
+        kind: "reasoning",
+        x: 930,
+        text: "Reasoning model alone",
+        when: (data) => data.setups.some((s) => s.kind === "reasoning"),
       },
     ],
     statusKinds: ["alone", "paired"],
@@ -54,13 +62,10 @@ const SPEC = {
   },
 };
 
-const money = (v) => `$${v < 1 ? v.toFixed(2) : String(v)}`;
-
 function label(p) {
   if (p.labelX === null) return "";
-  const rec = p.status === "recommended";
   const color = p.status === "passes" ? INK : STATUSES[p.status].color;
-  const weight = rec ? ' font-weight="700"' : "";
+  const weight = p.status === "recommended" ? ' font-weight="700"' : "";
   const leader = p.leader
     ? `<line x1="${fmt(p.x)}" y1="${fmt(p.y)}" x2="${fmt(p.labelX - (p.anchor === "start" ? 3 : -3))}" y2="${fmt(p.labelY - 4)}" stroke="${color}" stroke-width="1"/>`
     : "";
@@ -78,13 +83,13 @@ export function renderChart(data) {
     ),
     ...g.xTicks.map(
       (t) =>
-        `<line x1="${fmt(t.x)}" y1="${top}" x2="${fmt(t.x)}" y2="${bottom}" stroke="#e5e7eb"/><text x="${fmt(t.x)}" y="${bottom + 18}" text-anchor="middle" font-size="12" fill="${INK}">${money(t.value)}</text>`,
+        `<line x1="${fmt(t.x)}" y1="${top}" x2="${fmt(t.x)}" y2="${bottom}" stroke="#e5e7eb"/><text x="${fmt(t.x)}" y="${bottom + 18}" text-anchor="middle" font-size="12" fill="${INK}">${t.value < 1 ? `$${t.value.toFixed(2)}` : `$${t.value}`}</text>`,
     ),
   ];
   const notes = [
     "Top left is the best value. Score after the plugin's gates.",
     "Cost per 1,000 reviews at regular prices (the basis of each row is in RESULTS.md).",
-    FOOTNOTE,
+    "* List price on Perplexity's API; free on OpenRouter for now.",
     g.caption,
   ]
     .filter(Boolean)

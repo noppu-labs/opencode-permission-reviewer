@@ -1,5 +1,4 @@
-// Draws the small models score-by-memory chart as SVG.
-import { INK, legend, marker, wrap, xml } from "./chart-common.mjs";
+import { INK, legend, marker, NOTE_CHARS, wrap, xml } from "./chart-common.mjs";
 import {
   filled,
   kinds,
@@ -19,7 +18,6 @@ import {
   referenceText,
 } from "./memory-parts.mjs";
 
-const NOTE_CHARS = 160;
 const AXIS_TITLE = "Score (Core/100), stretched towards 100";
 
 const STYLE = {

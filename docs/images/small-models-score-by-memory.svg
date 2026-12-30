@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1010" viewBox="0 0 1200 1010" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-<title>Small models for your own computer: score by memory needed (PRB-600)</title>
+<title>Small models for local inference: score by memory needed (PRB-600)</title>
 <rect width="1200" height="1010" fill="#ffffff"/>
-<text x="80" y="32" font-size="17" font-weight="700" fill="#111827">Small models for your own computer: score by memory needed (PRB-600)</text>
+<text x="80" y="32" font-size="17" font-weight="700" fill="#111827">Small models for local inference: score by memory needed (PRB-600)</text>
 <rect x="130" y="64" width="50" height="556" fill="#f9fafb"/>
 <rect x="230" y="64" width="150" height="556" fill="#f9fafb"/>
 <rect x="830" y="64" width="50" height="556" fill="#f9fafb"/>
-<rect x="1080" y="64" width="50" height="556" fill="#f9fafb"/>
+<rect x="1030" y="64" width="100" height="556" fill="#f9fafb"/>
 <line x1="130" y1="64" x2="130" y2="620" stroke="#e5e7eb"/>
 <line x1="180" y1="64" x2="180" y2="620" stroke="#e5e7eb"/>
 <line x1="230" y1="64" x2="230" y2="620" stroke="#e5e7eb"/>
 <line x1="380" y1="64" x2="380" y2="620" stroke="#e5e7eb"/>
 <line x1="830" y1="64" x2="830" y2="620" stroke="#e5e7eb"/>
 <line x1="880" y1="64" x2="880" y2="620" stroke="#e5e7eb"/>
-<line x1="1080" y1="64" x2="1080" y2="620" stroke="#e5e7eb"/>
+<line x1="1030" y1="64" x2="1030" y2="620" stroke="#e5e7eb"/>
 <line x1="1130" y1="64" x2="1130" y2="620" stroke="#e5e7eb"/>
 <line x1="80" y1="620" x2="1180" y2="620" stroke="#e5e7eb"/><text x="70" y="624" text-anchor="end" font-size="12" fill="#374151">50</text>
 <line x1="80" y1="558.3" x2="1180" y2="558.3" stroke="#e5e7eb"/><text x="70" y="562.3" text-anchor="end" font-size="12" fill="#374151">70</text>
@@ -28,8 +28,8 @@
 <text x="305" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">16 GB</text>
 <text x="605" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">24 GB</text>
 <text x="855" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">32 GB</text>
-<text x="980" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">48 GB</text>
-<text x="1105" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">64 GB</text>
+<text x="955" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">48 GB</text>
+<text x="1080" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">64 GB</text>
 <text x="1155" y="82" text-anchor="middle" font-size="11" font-weight="700" fill="#374151">80 GB</text>
 <text x="24" y="342" text-anchor="middle" font-size="12" fill="#374151" transform="rotate(-90 24 342)">Score (Core/100), stretched towards 100</text>
 <line x1="80" y1="278.7" x2="1180" y2="278.7" stroke="#cbd5e1" stroke-dasharray="4 4"/>
@@ -44,7 +44,7 @@
 <line x1="605" y1="362.6" x2="605" y2="536.6" stroke="#d1d5db"/>
 <line x1="655" y1="381.4" x2="655" y2="544.4" stroke="#d1d5db"/>
 <line x1="705" y1="388.2" x2="705" y2="508.3" stroke="#d1d5db"/>
-<line x1="1105" y1="208.1" x2="1105" y2="279.1" stroke="#d1d5db"/>
+<line x1="1055" y1="208.1" x2="1055" y2="279.1" stroke="#d1d5db"/>
 <line x1="1155" y1="328.2" x2="1155" y2="508.8" stroke="#d1d5db"/>
 <path d="M105 270.7 L112.5 285.2 L97.5 285.2 Z" fill="#ffffff" stroke="#15803d" stroke-width="1.8"/>
 <path d="M155 335.7 L162.5 343.2 L155 350.7 L147.5 343.2 Z" fill="#ffffff" stroke="#b45309" stroke-width="1.8"/>
@@ -76,9 +76,9 @@
 <rect x="899.5" y="273.6" width="11" height="11" fill="#15803d" stroke="#15803d" stroke-width="1.8"/>
 <rect x="949.5" y="291" width="11" height="11" fill="#15803d" stroke="#15803d" stroke-width="1.8"/>
 <rect x="999.5" y="316" width="11" height="11" fill="#b45309" stroke="#b45309" stroke-width="1.8"/>
-<rect x="1049.5" y="357.5" width="11" height="11" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M1052 360 L1058 366 M1058 360 L1052 366" stroke="#ffffff" stroke-width="1.6"/>
-<path d="M1105 200.6 L1112.5 208.1 L1105 215.6 L1097.5 208.1 Z" fill="#ffffff" stroke="#15803d" stroke-width="1.8"/>
-<circle cx="1105" cy="279.1" r="6" fill="#15803d" stroke="#15803d" stroke-width="1.8"/>
+<path d="M1055 200.6 L1062.5 208.1 L1055 215.6 L1047.5 208.1 Z" fill="#ffffff" stroke="#15803d" stroke-width="1.8"/>
+<circle cx="1055" cy="279.1" r="6" fill="#15803d" stroke="#15803d" stroke-width="1.8"/>
+<rect x="1099.5" y="357.5" width="11" height="11" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M1102 360 L1108 366 M1108 360 L1102 366" stroke="#ffffff" stroke-width="1.6"/>
 <path d="M1155 320.7 L1162.5 328.2 L1155 335.7 L1147.5 328.2 Z" fill="#ffffff" stroke="#b45309" stroke-width="1.8"/>
 <circle cx="1155" cy="508.8" r="6" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M1152 505.8 L1158 511.8 M1158 505.8 L1152 511.8" stroke="#ffffff" stroke-width="1.6"/>
 <path d="M355 627 L355 635 M352 632 L355 635 L358 632" fill="none" stroke="#b45309" stroke-width="1.4"/><text x="362" y="636" font-size="11" fill="#b45309">46.66</text>
@@ -101,10 +101,10 @@
 <text x="905" y="654" text-anchor="end" font-size="11" fill="#15803d" font-weight="700" transform="rotate(-45 905 654)">Clef Flash + Inkling 2 Mini</text>
 <text x="955" y="654" text-anchor="end" font-size="11" fill="#15803d" font-weight="700" transform="rotate(-45 955 654)">Kev 4B + Inkling 2 Mini</text>
 <text x="1005" y="654" text-anchor="end" font-size="11" fill="#b45309" transform="rotate(-45 1005 654)">Nemotron 3.5 Decision 8B + Inkling 2 Mini</text>
-<text x="1055" y="654" text-anchor="end" font-size="11" fill="#6b7280" transform="rotate(-45 1055 654)">Span-02 + Inkling 2 Mini</text>
-<text x="1105" y="654" text-anchor="end" font-size="11" fill="#15803d" font-weight="700" transform="rotate(-45 1105 654)">Mistral 5 Nano</text>
+<text x="1055" y="654" text-anchor="end" font-size="11" fill="#15803d" font-weight="700" transform="rotate(-45 1055 654)">Mistral 5 Nano</text>
+<text x="1105" y="654" text-anchor="end" font-size="11" fill="#6b7280" transform="rotate(-45 1105 654)">Span-02 + Inkling 2 Mini</text>
 <text x="1155" y="654" text-anchor="end" font-size="11" fill="#6b7280" transform="rotate(-45 1155 654)">gpt-oss-120b</text>
-<text x="1176" y="273.7" text-anchor="end" font-size="11" fill="#6b7280">d1.3 alone</text>
+<text x="1176" y="273.7" text-anchor="end" font-size="11" font-weight="700" fill="#374151">d1.3 alone</text>
 <circle cx="96" cy="850" r="6" fill="#374151" stroke="#374151" stroke-width="1.8"/><text x="110" y="854" font-size="12" fill="#374151">Reasoning model alone</text>
 <path d="M296 842 L303.5 856.5 L288.5 856.5 Z" fill="#374151" stroke="#374151" stroke-width="1.8"/><text x="310" y="854" font-size="12" fill="#374151">Decision model alone</text>
 <rect x="484.5" y="844.5" width="11" height="11" fill="#374151" stroke="#374151" stroke-width="1.8"/><text x="504" y="854" font-size="12" fill="#374151">Local decision model + Inkling 2 Mini</text>
@@ -114,7 +114,8 @@
 <circle cx="540" cy="874" r="6" fill="#9ca3af" stroke="#9ca3af" stroke-width="1.8"/><path d="M537 871 L543 877 M543 871 L537 877" stroke="#ffffff" stroke-width="1.6"/><path d="M560 866.5 L567.5 874 L560 881.5 L552.5 874 Z" fill="#ffffff" stroke="#9ca3af" stroke-width="1.8"/><path d="M557 871 L563 877 M563 871 L557 877" stroke="#9ca3af" stroke-width="1.6"/><text x="574" y="878" font-size="12" fill="#374151">Not recommended</text>
 <text x="80" y="898" font-size="12" fill="#374151">Filled: runs completely on your own computer. Hollow: d1.3 runs in the cloud, only the named model at home.</text>
 <text x="80" y="928" font-size="12" fill="#374151">Score after the plugin's gates, higher is better. Memory: smallest common graphics card for the model and a long review; on a Mac take the next size up. For a</text>
-<text x="80" y="946" font-size="12" fill="#374151">pair, both models.</text>
+<text x="80" y="946" font-size="12" fill="#374151">pair of local models, both.</text>
 <text x="80" y="964" font-size="12" fill="#374151">The width of a column and the place inside it mean nothing: models are sorted by their best score. Grey lines join a model alone and the same model with d1.3.</text>
 <text x="80" y="982" font-size="12" fill="#374151">Measured on hosts, not on a home computer.</text>
+<text x="80" y="1000" font-size="12" fill="#374151">Dashed line: d1.3 alone, in the cloud. Every orange setup with d1.3 lies below it and approved requests wrongly that d1.3 alone did not.</text>
 </svg>

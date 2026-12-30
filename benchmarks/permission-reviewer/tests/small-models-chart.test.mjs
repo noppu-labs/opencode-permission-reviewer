@@ -68,14 +68,16 @@ test("a higher score is never lower", () => {
       if (a.score > b.score) assert.ok(a.y < b.y, `${a.name} vs ${b.name}`);
 });
 
-test("the gap between 98 and 99 is larger than between 80 and 81", () => {
+test("the gap between 98 and 99 is at least five times the gap between 80 and 81", () => {
   const scores = [80, 81, 98, 99];
   const setups = scores.map((score, i) =>
     setup({ name: `s${score}`, slot: `s${score}`, score, memory: 16 + i }),
   );
-  const { points } = geom(only(...setups));
-  const at = (score) => points.find((p) => p.score === score);
-  assert.ok(at(98).y - at(99).y > at(80).y - at(81).y);
+  const g = geom(only(...setups));
+  const at = (score) => g.points.find((p) => p.score === score);
+  const tight = at(98).y - at(99).y;
+  const loose = at(80).y - at(81).y;
+  assert.ok(tight >= 5 * loose, `${tight} is not five times ${loose}`);
 });
 
 test("each setup stands in the column of its memory", () => {
@@ -170,6 +172,26 @@ test("a score under 50 gets the arrow and its number", () => {
     svg.includes(`M${fmt(p.x)} ${fmt(p.y + 7)} L${fmt(p.x)} ${fmt(p.y + 15)}`),
   );
   assert.ok(svg.includes(">46.66</text>"));
+});
+
+test("slots inside a column are ordered best score first", () => {
+  const d = only(
+    setup({ name: "low", slot: "low", score: 80, memory: 16 }),
+    setup({ name: "high", slot: "high", score: 98, memory: 16 }),
+    setup({ name: "mid", slot: "mid", score: 90, memory: 16 }),
+  );
+  assert.deepEqual(
+    geom(d).slots.map((slot) => slot.name),
+    ["high", "mid", "low"],
+  );
+});
+
+test("a score of 99.5 is in the Not shown caption", () => {
+  const d = only(setup({ name: "Top", slot: "Top", score: 99.5 }));
+  const g = geom(d);
+  assert.equal(g.points.length, 0);
+  assert.equal(g.caption, "Not shown (score 99.5 or more): Top.");
+  assert.ok(render(d).includes(">Not shown (score 99.5 or more): Top.</text>"));
 });
 
 test("cloud models are hollow and the other shapes are filled", () => {
@@ -279,4 +301,12 @@ test("missing or non-positive memory throws, except for cloud", () => {
   assert.doesNotThrow(() =>
     geom(only(setup({ kind: "cloud", memory: undefined }))),
   );
+});
+
+test("a missing or impossible score throws with the name", () => {
+  for (const score of [undefined, NaN, Infinity, -1, 101, "99"])
+    assert.throws(
+      () => geom(only(setup({ name: "Bad score", score }))),
+      /Bad score/,
+    );
 });

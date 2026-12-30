@@ -1,8 +1,9 @@
 {
-  "title": "Small models for your own computer: score by memory needed (PRB-600)",
+  "title": "Small models for local inference: score by memory needed (PRB-600)",
   "notes": [
-    "Score after the plugin's gates, higher is better. Memory: smallest common graphics card for the model and a long review; on a Mac take the next size up. For a pair, both models.",
-    "The width of a column and the place inside it mean nothing: models are sorted by their best score. Grey lines join a model alone and the same model with d1.3. Measured on hosts, not on a home computer."
+    "Score after the plugin's gates, higher is better. Memory: smallest common graphics card for the model and a long review; on a Mac take the next size up. For a pair of local models, both.",
+    "The width of a column and the place inside it mean nothing: models are sorted by their best score. Grey lines join a model alone and the same model with d1.3. Measured on hosts, not on a home computer.",
+    "Dashed line: d1.3 alone, in the cloud. Every orange setup with d1.3 lies below it and approved requests wrongly that d1.3 alone did not."
   ],
   "setups": [
     {
@@ -156,7 +157,7 @@
       "status": "not-recommended",
       "score": 94.05,
       "costPer1000": 0.59,
-      "memory": 48
+      "memory": 64
     },
     {
       "name": "Llama 3.1 8B + d1.3",
@@ -236,7 +237,7 @@
       "kind": "reasoning",
       "status": "not-recommended",
       "score": 83.36,
-      "costPer1000": 0.64,
+      "costPer1000": 0.63,
       "memory": 8
     },
     {

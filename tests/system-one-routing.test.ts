@@ -298,6 +298,8 @@ describe("System One model warnings", () => {
     ["openrouter/typesafe/jev-1.14", []],
     ["openrouter/typesafe/jev-1.14:nitro", []],
     ["openrouter/cloudflare/clef-flash", []],
+    ["openrouter/jaredpalmer/kev-4b", []],
+    ["openrouter/respan/span-02", []],
     ["openrouter/cloudflare/clef-2", [unbenchmarked("cloudflare/clef-2")]],
     [
       "openrouter/cloudflare/clef-2:nitro",
