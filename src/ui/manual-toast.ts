@@ -1,8 +1,14 @@
 // The toast a manual outcome raises: title, variant and lead sentence follow
 // how the review ended, then the reason.
+import { SESSION_MODEL } from "../kernel/reviewer-config.ts";
 import { failureKind } from "../modules/status/models/failure-kind.ts";
 import type { ReviewUiStatus } from "../modules/status/models/ui-protocol.ts";
-import { handoffCause, modelLabel, shortModelName } from "./attribution.ts";
+import {
+  handoffCause,
+  modelLabel,
+  sentenceModelLabel,
+  shortModelName,
+} from "./attribution.ts";
 
 export interface ManualToast {
   variant: "warning" | "error";
@@ -30,7 +36,10 @@ const withReason = (lead: string, reason: string | undefined): string =>
 /** Without a hand-off, `status.model` is the reasoning reviewer on these
  *  resolutions. */
 const reasoningModel = (status: ReviewUiStatus): string =>
-  modelLabel(status.handoff?.to ?? status.model);
+  sentenceModelLabel(status.handoff?.to ?? status.model);
+
+const shortReviewerName = (model: string): string =>
+  model === SESSION_MODEL ? modelLabel(model) : shortModelName(model);
 
 function unavailable(status: ReviewUiStatus): ManualToast {
   const kind = failureKind(status.reason ?? "");
@@ -55,13 +64,13 @@ function noTimeLeft(
   const parts = reason === undefined ? null : BUDGET_REASON.exec(reason);
   if (handoff !== undefined)
     return withReason(
-      `${NO_TIME_LEAD} ${shortModelName(handoff.to) || GENERIC_REVIEWER} after System One (${handoffCause(handoff)}).`,
+      `${NO_TIME_LEAD} ${shortReviewerName(handoff.to) || GENERIC_REVIEWER} after System One (${handoffCause(handoff)}).`,
       parts === null ? reason : parts[2],
     );
   if (reason === undefined)
     return `${NO_TIME_LEAD} ${GENERIC_REVIEWER} after System One.`;
   if (parts === null) return reason;
-  const name = shortModelName(reviewer ?? "") || GENERIC_REVIEWER;
+  const name = shortReviewerName(reviewer ?? "") || GENERIC_REVIEWER;
   return `${NO_TIME_LEAD} ${name} after System One (${parts[1]}). ${parts[2]}`;
 }
 

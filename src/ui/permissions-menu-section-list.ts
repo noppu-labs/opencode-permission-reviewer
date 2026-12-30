@@ -34,14 +34,16 @@ export const SECTIONS = [
       {
         key: "model",
         label: "Reviewer model",
-        hint: "provider/model to review requests",
-        detail: "provider/model that reviews each permission request",
+        hint: "provider/model, or session",
+        detail:
+          "provider/model that reviews each permission request, or session for the model of the main session",
       },
       {
         key: "variant",
         label: "Reasoning variant",
         hint: "the reviewer model's variant",
-        detail: "the reviewer model's variant, such as medium",
+        detail:
+          "the reviewer model's variant, such as medium; with session, a variant is used only when the model has it",
       },
       {
         key: "escalationReviewerModel",

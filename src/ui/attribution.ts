@@ -2,6 +2,7 @@
 
 import type { HandoffInfo } from "../kernel/review-handoff.ts";
 import type { HandoffTrigger } from "../kernel/review-result.ts";
+import { SESSION_MODEL } from "../kernel/reviewer-config.ts";
 import type { ReviewUiStatus } from "../modules/status/models/ui-protocol.ts";
 
 type PhraseSource = Pick<
@@ -36,9 +37,18 @@ export function shortModelName(model: string): string {
   return segments.at(-1) ?? "";
 }
 
+const SESSION_LABEL = "the session's model";
+
 /** The last non-blank path segment, or the whole id when there is none ("///"). */
 export function modelLabel(model: string): string {
+  if (model === SESSION_MODEL) return SESSION_LABEL;
   return shortModelName(model) || model;
+}
+
+/** `modelLabel` at the start of a sentence. */
+export function sentenceModelLabel(model: string): string {
+  const label = modelLabel(model);
+  return label === SESSION_LABEL ? "The session's model" : label;
 }
 
 const jevFailed = (kind: string | undefined): string =>
@@ -100,6 +110,14 @@ export function handoffCause(handoff: HandoffInfo): string {
 export function reviewerLabel(status: ReviewUiStatus): string {
   if (status.handoff === undefined) return modelLabel(status.model);
   return attributionText(status) ?? modelLabel(status.model);
+}
+
+/** `reviewerLabel` with its variant; without one while no model is known. */
+export function reviewerWithVariant(status: ReviewUiStatus): string {
+  const label = reviewerLabel(status);
+  return status.model === SESSION_MODEL
+    ? label
+    : `${label} · ${status.variant}`;
 }
 
 /** Result strip line 2: "<attribution> — <reason>". The reason alone when no
