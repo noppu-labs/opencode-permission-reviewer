@@ -19,7 +19,7 @@ import { withAbort } from "./with-abort.ts";
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
 type CallOptions = { signal?: AbortSignal };
 
-// OpenCode before 2.4.2 ignores the signal of a call, so only the race ends the wait.
+// Some supported OpenCode versions ignore a call's signal, so the race has to end the wait.
 const bounded =
   <Input, Output>(
     call: (input: Input, options?: CallOptions) => Promise<Output>,

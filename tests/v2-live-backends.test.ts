@@ -154,6 +154,7 @@ describe("the V2 reviewer backend reads its live keys from the review's config",
       "session.wait",
       "session.context",
       "mcp.list",
+      "model.list",
     ] as const;
 
     const hang = (fixture: Fixture, name: string): void => {
@@ -240,6 +241,69 @@ describe("the V2 reviewer backend reads its live keys from the review's config",
         escalationDisposition: "manual",
       });
       expect(result.reason).toContain("all that reviewBudgetMs left");
+    });
+
+    const promptDecisions = async (
+      fixture: Fixture,
+      ...outcomes: Array<"allow" | "deny">
+    ): Promise<void> => {
+      fixture.stubs["session.prompt"] = async (
+        input: StubInput,
+      ): Promise<unknown> => {
+        const event = { sessionID: `${input.sessionID}` };
+        for (const outcome of outcomes)
+          await fixture.host.tool
+            .execute(decision(outcome), event)
+            .catch(() => {});
+        return { id: "inbox_review" };
+      };
+      fixture.stubs["session.wait"] = never;
+    };
+
+    test("a captured denial stands when the turn then times out", async () => {
+      const fixture = v2ReviewFixture({ timeoutMs: 50 }, undefined, {
+        inProcess: true,
+      });
+      await promptDecisions(fixture, "deny");
+      const result = await reviewAt(fixture);
+      expect(result).toMatchObject({
+        kind: "deny",
+        reason: decision("deny").rationale,
+        reviewerOutcome: "deny",
+        decisionSource: "llm-reviewer",
+      });
+      expect(result.reviewSessionID).toMatch(/^ses_/);
+    });
+
+    test("a captured denial stands when the host then fails", async () => {
+      const fixture = v2ReviewFixture();
+      await promptDecisions(fixture, "deny");
+      fixture.stubs["session.wait"] = (): Promise<never> =>
+        Promise.reject(new Error("synthetic host failure"));
+      expect(await reviewAt(fixture)).toMatchObject({
+        kind: "deny",
+        decisionSource: "llm-reviewer",
+      });
+    });
+
+    test("a captured allow does not stand when the turn then times out", async () => {
+      const fixture = v2ReviewFixture({ timeoutMs: 50 }, undefined, {
+        inProcess: true,
+      });
+      await promptDecisions(fixture, "allow");
+      const result = await reviewAt(fixture);
+      expect(result.kind).toBe("escalate");
+      expect(result.reason).toContain("timed out after 50 ms");
+    });
+
+    test("two captured denials stay ambiguous when the turn then times out", async () => {
+      const fixture = v2ReviewFixture({ timeoutMs: 50 }, undefined, {
+        inProcess: true,
+      });
+      await promptDecisions(fixture, "deny", "deny");
+      const result = await reviewAt(fixture);
+      expect(result.kind).toBe("escalate");
+      expect(result.reason).toContain("timed out after 50 ms");
     });
 
     test("each try has its own limit", async () => {

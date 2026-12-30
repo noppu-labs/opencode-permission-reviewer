@@ -9,6 +9,7 @@ import type { OpenCodeClient } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin";
 import { createInProcessHost } from "../src/adapters/opencode/v2/in-process-host.ts";
 import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
+import { withAbort } from "../src/adapters/opencode/v2/with-abort.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import type { LiveKey } from "../src/modules/config/models/live-keys.ts";
@@ -219,7 +220,18 @@ export function v2ReviewFixture(
   const hostClient = inProcess
     ? {
         ...createInProcessHost(client as unknown as Context),
-        model: client.model,
+        model: {
+          list: (
+            input: StubInput,
+            options?: { signal?: AbortSignal },
+          ): Promise<unknown> => {
+            const list = client.model?.list;
+            if (!list) throw new Error("fixture has no model.list stub");
+            const signal = options?.signal;
+            const pending = list(input);
+            return signal ? withAbort(pending, signal) : pending;
+          },
+        },
         plugin: client.plugin,
       }
     : client;

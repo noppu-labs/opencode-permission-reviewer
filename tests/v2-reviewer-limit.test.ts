@@ -52,13 +52,60 @@ test("ends one second before the budget", async () => {
 test("a cancelled review keeps its own reason", async () => {
   const attempt = new ReviewAttempt("generation", 60_000);
   try {
-    const error = await withinReviewerLimit(attempt, 30_000, (signal) => {
-      attempt.close("cancelled");
-      return Promise.reject(signal.reason);
+    const error = await withinReviewerLimit(
+      attempt,
+      10,
+      async (signal): Promise<never> => {
+        attempt.close("cancelled");
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        throw signal.reason;
+      },
+    ).then(
+      () => undefined,
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("Review cancelled");
+  } finally {
+    attempt.close("finished");
+  }
+});
+
+test("starts no work when the budget has no time left", async () => {
+  const attempt = new ReviewAttempt("generation", 900, () => 0);
+  let called = false;
+  try {
+    const error = await withinReviewerLimit(attempt, 30_000, async () => {
+      called = true;
+      return undefined;
     }).then(
       () => undefined,
       (caught: unknown) => caught,
     );
+    expect(called).toBe(false);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(
+      "Reviewer timed out after 0 ms, all that reviewBudgetMs left",
+    );
+    expect(attempt.active()).toBe(true);
+  } finally {
+    attempt.close("finished");
+  }
+});
+
+test("a cancelled review throws its reason before any work starts", async () => {
+  const attempt = new ReviewAttempt("generation", 900, () => 0);
+  attempt.close("cancelled");
+  try {
+    let called = false;
+    const error = await withinReviewerLimit(attempt, 30_000, async () => {
+      called = true;
+      return undefined;
+    }).then(
+      () => undefined,
+      (caught: unknown) => caught,
+    );
+    expect(called).toBe(false);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe("Review cancelled");
   } finally {

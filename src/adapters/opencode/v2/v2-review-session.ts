@@ -1,3 +1,4 @@
+import type { ReviewDecision } from "../../../kernel/review-decision.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { enforceDecision } from "../../../modules/decision/decision-gates.ts";
@@ -59,6 +60,31 @@ export async function createReviewSession(
     );
 }
 
+function reviewerResult(
+  decision: ReviewDecision,
+  sessionID: string,
+  config: ReviewerConfig,
+): ReviewExecutionResult {
+  return {
+    ...enforceDecision(decision, config),
+    reviewSessionID: sessionID,
+    decisionSource: "llm-reviewer",
+  };
+}
+
+function capturedDenialOrError(
+  pending: PendingGeneration,
+  sessionID: string,
+  config: ReviewerConfig,
+  error: unknown,
+): ReviewExecutionResult {
+  const [only] = pending.results;
+  // A denial stands although its turn did not end; an allow needs a finished turn.
+  if (pending.results.length === 1 && only?.outcome === "deny")
+    return reviewerResult(only, sessionID, config);
+  throw error;
+}
+
 /**
  * Prompt the review session until it returns one valid decision: three tries
  * for structured output, two for text, each after the previous answer was
@@ -75,7 +101,7 @@ export async function promptUntilDecided(
   for (let index = 0; index < tries; index++) {
     pending.results = [];
     // biome-ignore lint/performance/noAwaitInLoops: re-prompts the same exclusively owned reviewer session only after the previous answer was invalid, appending a correction to the prompt; prompts on one session must not overlap
-    const { ambiguous, parsed, failure } = await withinReviewerLimit(
+    const response = await withinReviewerLimit(
       attempt,
       config.timeoutMs,
       async (signal) => {
@@ -92,14 +118,13 @@ export async function promptUntilDecided(
         );
         return readReviewerResponse(messages, admitted.id, pending);
       },
+    ).catch((error: unknown) =>
+      capturedDenialOrError(pending, sessionID, config, error),
     );
+    if ("kind" in response) return response;
+    const { ambiguous, parsed, failure } = response;
     if (ambiguous) break;
-    if (parsed)
-      return {
-        ...enforceDecision(parsed, config),
-        reviewSessionID: sessionID,
-        decisionSource: "llm-reviewer",
-      };
+    if (parsed) return reviewerResult(parsed, sessionID, config);
     if (failure !== undefined) throw new Error(failure);
     pending.prompt +=
       "\nThe prior response was invalid. Return exactly one valid decision using the requested format.";
