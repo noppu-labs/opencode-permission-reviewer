@@ -97,7 +97,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A provider error, such as a server that is not running, now ends the review once OpenCode has
     given up its own retries, with the provider's message, instead of prompting the reviewer up to
     two more times. With default settings the question comes after about 85 seconds instead of
-    about 250. `riskPolicy.onReviewerFailure` applies to it, no longer `onInvalidDecision`.
+    about 250. `riskPolicy.onReviewerFailure` applies to it, no longer `onInvalidDecision`. When
+    OpenCode retries for longer than `timeoutMs`, the review times out first.
 - On OpenCode 2, messages that a schedule, an automation or another session sent do not appear
   among the user's requests (`intentMessages`), before or after a compaction.
 - On OpenCode 2, the reviewer now sees the task assigned to a subagent session in

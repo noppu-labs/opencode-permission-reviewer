@@ -727,9 +727,10 @@ checked with `opencode run`.
 With no one at a terminal, a manual escalation has nobody to answer it. Use fail-closed mode for
 unattended agents, as described in the next section, so that escalations become denials with a
 reason. This matters most with `opencode run --auto` and with the TUI on autoaccept: they approve any
-permission that is not explicitly denied. That includes a request whose reviewer timed out or failed.
-`riskPolicy.onReviewerFailure: "deny"` denies only those requests; `escalationMode: "deny"` denies
-every escalation.
+permission that is not explicitly denied, also when the reviewer timed out or failed. Only an
+[emergency brake question](SAFETY.md#emergency-brake-settings) is not approved this way.
+`riskPolicy.onReviewerFailure: "deny"` denies the requests whose reviewer failed;
+`escalationMode: "deny"` denies every escalation.
 
 When you script `opencode run`, close its standard input (`</dev/null`) or pipe the prompt in. If
 stdin is not a terminal, it reads stdin to the end before it starts.
