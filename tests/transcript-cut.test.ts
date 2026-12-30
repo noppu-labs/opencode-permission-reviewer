@@ -85,6 +85,7 @@ async function fit(
   addedChars = 0,
 ): Promise<string | undefined> {
   return fitReviewToWindow(env, cfg, async () => ({
+    listed: true,
     contextTokens: tokens,
     addedChars,
   }));

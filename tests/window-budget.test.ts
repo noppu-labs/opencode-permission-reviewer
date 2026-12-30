@@ -368,6 +368,7 @@ describe("fitReviewToWindow", () => {
     const env = completeEnvelope({ transcript });
     expect(
       await fitReviewToWindow(env, base, async () => ({
+        listed: true,
         contextTokens: 16_000,
         addedChars: 0,
       })),
@@ -386,6 +387,7 @@ describe("fitReviewToWindow", () => {
     });
     expect(
       await fitReviewToWindow(env, base, async () => ({
+        listed: true,
         contextTokens: 16_000,
         addedChars: 0,
       })),
@@ -402,6 +404,7 @@ describe("fitReviewToWindow", () => {
     });
     expect(
       await fitReviewToWindow(env, base, async () => ({
+        listed: true,
         contextTokens: 8_000,
         addedChars: 0,
       })),

@@ -27,7 +27,10 @@ export interface ReviewHostContext {
 
 export interface ReviewerBackend {
   owns(sessionID: string): boolean;
-  modelFacts?(attempt: ReviewAttempt): Promise<ReviewerModelFacts | undefined>;
+  modelFacts?(
+    attempt: ReviewAttempt,
+    model: string,
+  ): Promise<ReviewerModelFacts | undefined>;
   review(
     envelope: ReviewEnvelope,
     attempt: ReviewAttempt,
@@ -45,6 +48,11 @@ export interface ReviewHost {
     recordReviewerMs: (envelope: ReviewEnvelope, ms: number) => void,
   ): ReviewerBackend;
   createContextReader(signal?: AbortSignal): ContextReader;
+  /** Finds the model of the main session, when the host can. */
+  sessionModel?(
+    sessionID: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined>;
   /** Whether a reply error means another source already resolved the request. */
   isAlreadyResolvedError(error: unknown): boolean;
 }

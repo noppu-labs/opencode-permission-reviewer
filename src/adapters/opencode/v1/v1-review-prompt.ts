@@ -1,5 +1,8 @@
 import type { ReviewDecision } from "../../../kernel/review-decision.ts";
-import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import {
+  MODEL_DEFAULT_VARIANT,
+  type ReviewerConfig,
+} from "../../../kernel/reviewer-config.ts";
 import { REVIEWER_SYSTEM_PROMPT } from "../../../modules/context/services/prompt/policy.ts";
 import {
   parseDecision,
@@ -84,6 +87,8 @@ export async function promptReviewer(
 }> {
   const start = performance.now();
   attempt.signal.throwIfAborted();
+  const omitVariant =
+    attempt.reviewer !== undefined && config.variant === MODEL_DEFAULT_VARIANT;
   const response = await attempt.wait(
     withTimeout(
       client.session.prompt({
@@ -92,7 +97,7 @@ export async function promptReviewer(
         query: { directory: request.directory },
         body: {
           model: request.model,
-          variant: config.variant,
+          ...(omitVariant ? {} : { variant: config.variant }),
           tools: request.tools,
           system: REVIEWER_SYSTEM_PROMPT,
           format:

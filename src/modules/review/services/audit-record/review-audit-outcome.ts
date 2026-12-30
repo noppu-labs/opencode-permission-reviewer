@@ -3,7 +3,10 @@
 // reviewer session; and the resolved config's warnings.
 
 import type { ReviewExecutionResult } from "../../../../kernel/review-result.ts";
-import type { ReviewerConfig } from "../../../../kernel/reviewer-config.ts";
+import {
+  type ReviewerConfig,
+  SESSION_MODEL,
+} from "../../../../kernel/reviewer-config.ts";
 import type { ReviewAuditRecord } from "../../../audit/models/audit-record.ts";
 import { noModelReason } from "../../../config/services/startup-reasons.ts";
 
@@ -13,7 +16,7 @@ export function reviewerModelField(
 ): Pick<ReviewAuditRecord, "reviewerModel"> {
   if (result.reviewerModel !== undefined)
     return { reviewerModel: result.reviewerModel };
-  return noModelReason(config) === undefined
+  return noModelReason(config) === undefined && config.model !== SESSION_MODEL
     ? { reviewerModel: config.model }
     : {};
 }

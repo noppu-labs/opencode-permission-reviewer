@@ -21,6 +21,7 @@ import type { resolveV2Host } from "./connection.ts";
 import { V2AskDecisions } from "./event-codec.ts";
 import { canAskBrake } from "./server-brake-host.ts";
 import type { BrakeQuestion } from "./server-brake-registry.ts";
+import { KnownStarts } from "./session-start.ts";
 import {
   createUserMessageLog,
   type UserMessageLog,
@@ -85,6 +86,7 @@ export interface ServerState {
   readonly identity: string;
   readonly backend: V2ReviewBackend;
   readonly scriptRegistry: ScriptAnalysisRegistry;
+  readonly knownStarts: KnownStarts;
   readonly askDecisions: V2AskDecisions | undefined;
   /** Unset where no review reads it. */
   readonly userMessages: UserMessageLog | undefined;
@@ -118,6 +120,7 @@ export function createServerState(
   const identity = randomUUID();
   const backend = services.createBackend(ctx, config);
   const scriptRegistry = new ScriptAnalysisRegistry();
+  const knownStarts = new KnownStarts();
   const askDecisions = config.askDecisions ? new V2AskDecisions() : undefined;
   const log = (message: string, details?: unknown): void =>
     console.error(`[opencode-permission-reviewer] ${message}`, details ?? "");
@@ -135,6 +138,7 @@ export function createServerState(
     identity,
     backend,
     scriptRegistry,
+    knownStarts,
     askDecisions,
     userMessages: createUserMessageLog({
       storage: ctx.storage,

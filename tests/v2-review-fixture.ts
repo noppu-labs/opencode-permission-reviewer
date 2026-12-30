@@ -86,6 +86,7 @@ export interface V2ReviewFixture {
   ) => Promise<ReviewExecutionResult>;
   modelFacts: (
     attempt?: ReviewAttempt,
+    model?: string,
   ) => Promise<ReviewerModelFacts | undefined>;
 }
 
@@ -360,7 +361,12 @@ export function v2ReviewFixture(
       ),
     modelFacts: (
       attempt = new ReviewAttempt("generation_fixture", 5000),
+      model = startupConfig.model,
     ): Promise<ReviewerModelFacts | undefined> =>
-      backend.modelFacts(hostClient as unknown as OpenCodeClient, attempt),
+      backend.modelFacts(
+        hostClient as unknown as OpenCodeClient,
+        attempt,
+        model,
+      ),
   };
 }

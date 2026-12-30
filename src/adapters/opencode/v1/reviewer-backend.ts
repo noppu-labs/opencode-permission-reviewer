@@ -1,5 +1,8 @@
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
-import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import {
+  type ReviewerConfig,
+  SESSION_MODEL,
+} from "../../../kernel/reviewer-config.ts";
 import { splitModel } from "../../../modules/config/services/reviewer-model.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
 import { CHARS_PER_TOKEN } from "../../../modules/context/services/window-budget.ts";
@@ -8,7 +11,10 @@ import {
   modelLookupTimeoutMs,
   type ReviewerModelFacts,
 } from "../../../modules/review/services/model-window.ts";
-import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
+import {
+  type ReviewAttempt,
+  withChosenReviewer,
+} from "../../../modules/review/services/review-attempt.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 import type { Logger } from "../../../utils/logger.ts";
 import { withTimeout } from "../../../utils/with-timeout.ts";
@@ -23,7 +29,7 @@ import { runV1Review } from "./v1-review-run.ts";
  *  "gemini-", get a longer text. */
 const V1_ADDED_CHARS: number = 3_000 * CHARS_PER_TOKEN;
 
-function contextLimitFrom(
+function factsFrom(
   data: unknown,
   providerID: string,
   modelID: string,
@@ -32,16 +38,29 @@ function contextLimitFrom(
   const provider = data.providers.find(
     (entry) => isRecord(entry) && entry.id === providerID,
   );
-  if (!isRecord(provider) || !isRecord(provider.models)) return undefined;
+  if (!isRecord(provider) || !isRecord(provider.models))
+    return { listed: false };
   const model = provider.models[modelID];
-  if (!isRecord(model) || !isRecord(model.limit)) return undefined;
-  const contextTokens = contextWindowTokens(
-    model.limit.context,
-    model.limit.input,
-  );
-  return contextTokens === undefined
-    ? undefined
-    : { contextTokens, addedChars: V1_ADDED_CHARS };
+  if (!isRecord(model)) return { listed: false };
+  const limit = isRecord(model.limit) ? model.limit : undefined;
+  const contextTokens = contextWindowTokens(limit?.context, limit?.input);
+  const capabilities = isRecord(model.capabilities)
+    ? model.capabilities
+    : undefined;
+  const tools =
+    typeof capabilities?.toolcall === "boolean"
+      ? capabilities.toolcall
+      : undefined;
+  const variants = isRecord(model.variants)
+    ? Object.keys(model.variants)
+    : undefined;
+  return {
+    listed: true,
+    ...(contextTokens === undefined ? {} : { contextTokens }),
+    addedChars: V1_ADDED_CHARS,
+    ...(tools === undefined ? {} : { tools }),
+    ...(variants === undefined ? {} : { variants }),
+  };
 }
 
 /** Owns isolated reviewer sessions, model calls, and their bounded cleanup. */
@@ -78,12 +97,13 @@ export class V1ReviewerBackend {
 
   async modelFacts(
     attempt: ReviewAttempt,
+    model: string,
   ): Promise<ReviewerModelFacts | undefined> {
     const config = this.run.ctx.client.config;
     const providers = config?.providers;
     if (config === undefined || typeof providers !== "function")
       return undefined;
-    const { providerID, modelID } = splitModel(this.run.config.model);
+    const { providerID, modelID } = splitModel(model);
     try {
       const directory = await attempt.wait(
         this.run.isolatedDirectory.resolve(),
@@ -101,7 +121,7 @@ export class V1ReviewerBackend {
           timeoutMs,
         ),
       );
-      return contextLimitFrom(response.data, providerID, modelID);
+      return factsFrom(response.data, providerID, modelID);
     } catch {
       return undefined;
     }
@@ -111,7 +131,12 @@ export class V1ReviewerBackend {
     envelope: ReviewEnvelope,
     attempt: ReviewAttempt,
   ): Promise<ReviewExecutionResult> {
-    const job = runV1Review(this.run, envelope, attempt).finally(() =>
+    const config =
+      this.run.config.model === SESSION_MODEL
+        ? withChosenReviewer(this.run.config, attempt)
+        : this.run.config;
+    const run = config === this.run.config ? this.run : { ...this.run, config };
+    const job = runV1Review(run, envelope, attempt).finally(() =>
       this.jobs.delete(job),
     );
     this.jobs.add(job);

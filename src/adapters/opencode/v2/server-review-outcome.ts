@@ -5,6 +5,7 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import { noModelReason } from "../../../modules/config/services/startup-reasons.ts";
+import { withChosenReviewer } from "../../../modules/review/services/review-attempt.ts";
 import {
   NO_REVIEWER,
   type ReviewUiStatus,
@@ -76,22 +77,26 @@ export function reviewerVariant(
     systemOneReviewer,
   }: Pick<ServerState, "config" | "systemOneReviewer">,
   reviewerModel: string | undefined,
+  attempt?: Pick<ReviewRun["attempt"], "reviewer">,
 ): string {
-  if (reviewerModel && reviewerModel !== config.model)
-    return config.escalationReviewer?.variant ?? config.variant;
-  return systemOneReviewer ? "system-one" : config.variant;
+  const review =
+    attempt === undefined ? config : withChosenReviewer(config, attempt);
+  if (reviewerModel && reviewerModel !== review.model)
+    return review.escalationReviewer?.variant ?? review.variant;
+  return systemOneReviewer ? "system-one" : review.variant;
 }
 
 export function shownReviewer(
   server: Pick<ServerState, "config" | "systemOneReviewer">,
-  run: Pick<ReviewRun, "config">,
+  run: Pick<ReviewRun, "config" | "attempt">,
   reviewerModel?: string,
 ): Pick<ReviewUiStatus, "model" | "variant"> {
-  if (reviewerModel === undefined && noModelReason(run.config) !== undefined)
+  const config = withChosenReviewer(run.config, run.attempt);
+  if (reviewerModel === undefined && noModelReason(config) !== undefined)
     return NO_REVIEWER;
   return {
-    model: reviewerModel ?? server.config.model,
-    variant: reviewerVariant(server, reviewerModel),
+    model: reviewerModel ?? config.model,
+    variant: reviewerVariant(server, reviewerModel, run.attempt),
   };
 }
 
@@ -101,13 +106,14 @@ function finalStatus(
   request: PermissionRequest,
   result: ReviewExecutionResult,
 ): ReviewUiStatus {
+  const config = withChosenReviewer(run.config, run.attempt);
   return createServerUiStatus(request, finalPhase(result.kind), {
     ...shownReviewer(server, run, result.reviewerModel),
     timeoutMs: run.budget,
     reason: result.reason,
     ...(result.decision ? { decision: result.decision } : {}),
-    ...statusRouting(result, run.config),
-    ...decidedByField(result, run.config),
+    ...statusRouting(result, config),
+    ...decidedByField(result, config),
   });
 }
 

@@ -1,12 +1,54 @@
-import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import {
+  MODEL_DEFAULT_VARIANT,
+  type ReviewerConfig,
+} from "../../../kernel/reviewer-config.ts";
 import { DEFAULT_CONFIG } from "../../../modules/config/services/config.ts";
+import {
+  contextWindowTokens,
+  type ReviewerModelFacts,
+} from "../../../modules/review/services/model-window.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
+import {
+  fittedReviewer,
+  sessionModelUnavailable,
+} from "../../../modules/review/services/session-reviewer.ts";
+import { isRecord } from "../../../utils/is-record.ts";
 import type { V2HostApi } from "./host-api.ts";
 import { withAbort } from "./with-abort.ts";
 
 export type ModelCatalog = Awaited<ReturnType<V2HostApi["model"]["list"]>>;
 
 type CatalogModel = ModelCatalog["data"][number];
+
+/** OpenCode 2 adds the decision tool (1,153 characters of JSON on 2.0.22,
+ *  2.2.5 and 2.7.0) and the tool text (78), rounded up to 1,500. */
+const V2_ADDED_CHARS = 1_500;
+
+export function catalogModelFacts(
+  model: CatalogModel,
+): Extract<ReviewerModelFacts, { listed: true }> {
+  const limit: Record<string, unknown> = isRecord(model.limit)
+    ? model.limit
+    : {};
+  const contextTokens = contextWindowTokens(limit.context, limit.input);
+  const capabilities: Record<string, unknown> = isRecord(model.capabilities)
+    ? model.capabilities
+    : {};
+  const tools =
+    typeof capabilities.tools === "boolean" ? capabilities.tools : undefined;
+  const variants = Array.isArray(model.variants)
+    ? model.variants.flatMap((item) =>
+        isRecord(item) && typeof item.id === "string" ? [item.id] : [],
+      )
+    : undefined;
+  return {
+    listed: true,
+    ...(contextTokens === undefined ? {} : { contextTokens }),
+    addedChars: V2_ADDED_CHARS,
+    ...(tools === undefined ? {} : { tools }),
+    ...(variants === undefined ? {} : { variants }),
+  };
+}
 
 /** Fail unless the host reports this location MCP-free. */
 async function assertNoMcpServers(
@@ -47,7 +89,18 @@ export function selectVariant(
 function assertReviewerModel(
   model: CatalogModel | undefined,
   config: ReviewerConfig,
+  attempt: ReviewAttempt,
 ): { variant: string | undefined } {
+  if (attempt.reviewer !== undefined) {
+    if (!model)
+      throw new Error(sessionModelUnavailable(attempt.reviewer.model));
+    const fitted = fittedReviewer(attempt.reviewer, catalogModelFacts(model));
+    attempt.reviewer = fitted;
+    return {
+      variant:
+        fitted.variant === MODEL_DEFAULT_VARIANT ? undefined : fitted.variant,
+    };
+  }
   if (!model) throw new Error("Reviewer model is unavailable");
   const variant = selectVariant(
     config.variant,
@@ -81,5 +134,6 @@ export async function assertReviewerLocation(
       (item) => item.providerID === providerID && item.id === modelID,
     ),
     config,
+    attempt,
   );
 }

@@ -412,7 +412,8 @@ describe("V1 modelFacts", () => {
     const { backend, base } = backendFor(client);
     const attempt = new ReviewAttempt("generation_fixture", 5000);
     try {
-      expect(await backend.modelFacts(attempt)).toEqual({
+      expect(await backend.modelFacts(attempt, "fixture/reviewer")).toEqual({
+        listed: true,
         contextTokens: 16_000,
         addedChars: V1_ADDED_CHARS,
       });
@@ -444,7 +445,8 @@ describe("V1 modelFacts", () => {
       const { backend } = backendFor(client);
       const attempt = new ReviewAttempt("generation_fixture", 5000);
       try {
-        expect(await backend.modelFacts(attempt)).toEqual({
+        expect(await backend.modelFacts(attempt, "fixture/reviewer")).toEqual({
+          listed: true,
           contextTokens: expected,
           addedChars: V1_ADDED_CHARS,
         });
@@ -474,7 +476,8 @@ describe("V1 modelFacts", () => {
     const { backend } = backendFor(client);
     const attempt = new ReviewAttempt("generation_fixture", 5000);
     try {
-      expect(await backend.modelFacts(attempt)).toEqual({
+      expect(await backend.modelFacts(attempt, "fixture/reviewer")).toEqual({
+        listed: true,
         contextTokens: 16_000,
         addedChars: V1_ADDED_CHARS,
       });
@@ -499,7 +502,9 @@ describe("V1 modelFacts", () => {
     const { backend } = backendFor(client);
     const attempt = new ReviewAttempt("generation_fixture", 5000);
     try {
-      expect(await backend.modelFacts(attempt)).toBeUndefined();
+      expect(await backend.modelFacts(attempt, "fixture/reviewer")).toEqual({
+        listed: false,
+      });
     } finally {
       attempt.close("finished");
       await backend.waitForIdle();
@@ -520,7 +525,9 @@ describe("V1 modelFacts", () => {
       const { backend } = backendFor(client);
       const attempt = new ReviewAttempt("generation_fixture", 5000);
       try {
-        expect(await backend.modelFacts(attempt)).toBeUndefined();
+        expect(
+          await backend.modelFacts(attempt, "fixture/reviewer"),
+        ).toBeUndefined();
       } finally {
         attempt.close("finished");
         await backend.waitForIdle();
@@ -533,7 +540,9 @@ describe("V1 modelFacts", () => {
     const { backend } = backendFor(client);
     const attempt = new ReviewAttempt("generation_fixture", 5000);
     try {
-      expect(await backend.modelFacts(attempt)).toBeUndefined();
+      expect(
+        await backend.modelFacts(attempt, "fixture/reviewer"),
+      ).toBeUndefined();
     } finally {
       attempt.close("finished");
       await backend.waitForIdle();
@@ -557,7 +566,9 @@ describe("V1 modelFacts", () => {
     );
     try {
       const started = performance.now();
-      expect(await backend.modelFacts(attempt)).toBeUndefined();
+      expect(
+        await backend.modelFacts(attempt, "fixture/reviewer"),
+      ).toBeUndefined();
       expect(performance.now() - started).toBeLessThan(1_000);
       expect(seen).toContain(40);
       for (const ms of seen) expect(Number.isInteger(ms)).toBe(true);
@@ -581,7 +592,7 @@ describe("V1 modelFacts", () => {
     const { backend } = backendFor(client);
     const attempt = new ReviewAttempt("generation_fixture", 8_000);
     try {
-      const lookup = backend.modelFacts(attempt);
+      const lookup = backend.modelFacts(attempt, "fixture/reviewer");
       await called;
       const closedAt = performance.now();
       attempt.close("cancelled");

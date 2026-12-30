@@ -33,8 +33,11 @@ test("the next review asks for the model list again", async () => {
   const first = new ReviewAttempt("generation_fixture", 5_000);
   try {
     expect(await run.modelFacts(first)).toEqual({
+      listed: true,
       contextTokens: 16_000,
       addedChars: V2_ADDED_CHARS,
+      tools: true,
+      variants: ["max"],
     });
     expect((await run.review(first)).kind).toBe("allow");
     expect(lists).toBe(1);
@@ -73,8 +76,11 @@ test("modelFacts asks at the isolated directory", async () => {
     ],
   });
   expect(await run.modelFacts()).toEqual({
+    listed: true,
     contextTokens: 16_000,
     addedChars: V2_ADDED_CHARS,
+    tools: true,
+    variants: ["max"],
   });
   const modelList = run.calls.find(([name]) => name === "model.list");
   const location = (
@@ -111,8 +117,11 @@ test("modelFacts does not take another provider with the same model ID", async (
     ],
   });
   expect(await run.modelFacts()).toEqual({
+    listed: true,
     contextTokens: 16_000,
     addedChars: V2_ADDED_CHARS,
+    tools: true,
+    variants: ["max"],
   });
 });
 
@@ -134,8 +143,11 @@ test("modelFacts uses the smaller input limit", async () => {
       ],
     });
     expect(await run.modelFacts()).toEqual({
+      listed: true,
       contextTokens: expected,
       addedChars: V2_ADDED_CHARS,
+      tools: true,
+      variants: ["max"],
     });
   }
 });
@@ -179,7 +191,7 @@ test("modelFacts for a model that is not listed", async () => {
       },
     ],
   });
-  expect(await run.modelFacts()).toBeUndefined();
+  expect(await run.modelFacts()).toEqual({ listed: false });
 });
 
 test("modelFacts for a failing list", async () => {
