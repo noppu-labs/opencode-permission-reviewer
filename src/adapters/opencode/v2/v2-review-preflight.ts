@@ -4,11 +4,9 @@ import type { ReviewAttempt } from "../../../modules/review/services/review-atte
 import type { V2HostApi } from "./host-api.ts";
 import { withAbort } from "./with-abort.ts";
 
-type CatalogModel = Awaited<
-  ReturnType<V2HostApi["model"]["list"]>
->["data"][number];
-
 export type ModelCatalog = Awaited<ReturnType<V2HostApi["model"]["list"]>>;
+
+type CatalogModel = ModelCatalog["data"][number];
 
 /** Fail unless the host reports this location MCP-free. */
 async function assertNoMcpServers(

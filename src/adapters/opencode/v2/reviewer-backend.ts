@@ -71,9 +71,9 @@ export class V2ReviewerBackend {
     return this.sessions.has(sessionID);
   }
 
-  /** The startup model's context window from the isolated location, bounded by
-   *  a small part of the review budget; a missing model or a failed lookup is
-   *  no facts. */
+  /** The model list request is stopped only with the attempt, not at the
+   *  lookup's time limit, because `review` then uses the same request for its
+   *  own check. */
   async modelFacts(
     client: V2HostApi,
     attempt: ReviewAttempt,

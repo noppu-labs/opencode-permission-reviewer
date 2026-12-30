@@ -17,9 +17,10 @@ import { IsolatedReviewerDirectory } from "./v1-isolated-directory.ts";
 import type { V1ReviewRun } from "./v1-review-lifecycle.ts";
 import { runV1Review } from "./v1-review-run.ts";
 
-/** On OpenCode 1.19.6 its own system text (9,860 characters) and the
- *  decision tool (2,163) measured 2,600 tokens; the other 400 are for the
- *  user's own OpenCode instructions. */
+/** OpenCode 1.19.6 adds its default system text (9,860 characters) and the
+ *  decision tool (2,163), measured at 2,600 tokens. The other 400 are for the
+ *  user's own OpenCode instructions. Some model IDs, such as those with
+ *  "gemini-", get a longer text. */
 const V1_ADDED_CHARS: number = 3_000 * CHARS_PER_TOKEN;
 
 function contextLimitFrom(
@@ -75,8 +76,6 @@ export class V1ReviewerBackend {
     return this.reviewerSessions.has(sessionID);
   }
 
-  /** The startup model's context window from the host's provider list at the
-   *  isolated directory; a missing surface, model or failed call is no facts. */
   async modelFacts(
     attempt: ReviewAttempt,
   ): Promise<ReviewerModelFacts | undefined> {

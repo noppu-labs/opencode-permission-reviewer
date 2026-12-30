@@ -229,25 +229,37 @@ and you have set an `escalationReviewer`, the reasoning reviewer decides alone, 
 request can go without a System One opinion.
 
 For a normal reviewer model, the plugin looks up the context window that OpenCode reports. If a
-prompt does not fit, the oldest messages of the transcript are left out, and the model is told so. A
-quarter of the window stays free for the answer, and the plugin counts 3.2 characters per token. A
-command or a script is never cut for this: if the request still does not fit, you are asked and the
-model is not called. `riskPolicy.onReviewerFailure` can turn these questions into denials.
+prompt does not fit, the oldest messages of the transcript are left out, and the model is told so. An
+old message with a reason to deny can then be missing, so the decision can be different, also an
+approval. A command or a script is never cut for this: if the request still does not fit, you are
+asked and the model is not called. `riskPolicy.onReviewerFailure` can turn these questions into
+denials.
 
-- **Smallest window:** with the default policy, every request asks below about 9,500 tokens on
+The prompt may fill three quarters of the window, counted at 3.2 characters per token. That holds
+for the usual review text. JSON and minified code need more tokens, and so do older tokenizers such
+as that of Mistral 7B (2.4 characters per token). The answer then has less room, or the provider
+refuses the prompt and you are asked. Choose a larger window for those.
+
+- **Smallest window:** with the default policy, most requests ask below about 9,500 tokens on
   OpenCode 2 and below about 13,000 on OpenCode 1, which adds a long text of its own to each request.
-  Very long OpenCode instructions of your own take room as well: if the model then cannot answer,
-  you are asked.
+  On OpenCode 1, very long OpenCode instructions of your own take room as well, and so does the list
+  of your skills if a permission of your own allows them for the agent. If the model then cannot
+  answer, you are asked.
 - **Long commands and scripts:** with 16,000 tokens, above all on OpenCode 1, they often do not fit
   and you are asked. For those, use a window of 32,000 tokens or more.
 - **Unknown window:** a window that OpenCode does not report changes nothing.
-- **Ollama:** OpenCode reads the model's maximum window, not what is loaded, so set `num_ctx` to
-  40,000 or more.
+- **Ollama:** OpenCode 2 reads the model's maximum window, not what is loaded, so set `num_ctx` to
+  40,000 or more. OpenCode 1 knows only the `limit.context` you set for the model in your OpenCode
+  config; set it to your `num_ctx`.
+- **Answer length on OpenCode 1:** it asks for up to `limit.output` answer tokens, whatever the
+  prompt needs. For a model with a small window, set it low in your OpenCode config, for example to
+  4,000.
 
 The plugin does not look up the window when `model` is a System One model, nor that of an
 `escalationReviewer` behind it. If one of the two has a small window, lower `maxContextChars`,
 `maxEnrichmentChars`, `maxPartChars` and `maxIntentChars`, and `maxCommandChars` if you set it.
-About 3.6 characters are one token, 3.2 in the worst case we measured.
+Count about 3.6 characters per token for the usual review text, 3.2 to be careful, and fewer for
+JSON, minified code and older tokenizers.
 
 - **Default settings:** the evidence can reach 80,000 characters (32,000 + 2 x 8,000 + 24,000 +
   8,000), about 25,000 tokens at 3.2 characters each. The fixed text for a System One model adds

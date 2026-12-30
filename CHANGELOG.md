@@ -28,9 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A normal reviewer model with a small context window now gets a prompt that fits: the oldest
-  messages are left out and the model is told so; a command or a script is never cut for this. If
-  the request still does not fit, you are asked and the model is not called. Nothing changes with a
-  large or unknown window, or with a System One model.
+  messages are left out and the model is told so, and what is left starts with the line that names
+  its author. A command or a script is never cut for this. If the request still does not fit, you
+  are asked and the model is not called. Nothing changes with a large or unknown window, or when
+  `model` is a System One model, not even for its `escalationReviewer`.
 - On OpenCode 2, with the default `outputFormat: "json_schema"`, a review whose first decision is
   valid now makes one model request instead of two. It is faster and costs less. The rules for an
   approval stay the same.
@@ -98,8 +99,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the two is `"deny"`, a question becomes a denial or the other way round.
 - On OpenCode 2, a reviewer whose model server is not running now asks you within seconds. Short
   server failures such as a rate limit or an overload are still retried.
-- Review sessions are never summarized, so the reviewer decides on the evidence and not on a
-  summary.
+- OpenCode's automatic summary is switched off for review sessions, so the reviewer decides on the
+  evidence and not on a summary.
+- On OpenCode 1, the list of your skills is no longer sent with a review, unless a permission of your
+  own allows skills for the agent.
 
 ### Fixed
 
@@ -118,12 +121,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     run of a code automation nobody can answer, so a failed review is denied. For unattended
     agents, set `escalationMode: "deny"`, or `riskPolicy.onReviewerFailure: "deny"` to deny only
     when the reviewer fails.
-  - A provider error, such as a server that is not running, now ends the review once OpenCode has
-    given up its own retries, with the provider's message, instead of prompting the reviewer up to
-    two more times. With default settings, a server that refuses connections leads to a question
-    within seconds. When OpenCode retries for longer than `timeoutMs`, the review times out first.
-    `riskPolicy.onReviewerFailure` applies, no longer `onInvalidDecision`. An answer that the plugin
-    cannot read, or two decisions in one answer, still follows `onInvalidDecision`.
+  - A provider error now ends the review once OpenCode has given up its own retries, with the
+    provider's message, instead of prompting the reviewer up to two more times. When OpenCode
+    retries for longer than `timeoutMs`, the review times out first. `riskPolicy.onReviewerFailure`
+    applies, no longer `onInvalidDecision`. An answer that the plugin cannot read, or two decisions
+    in one answer, still follows `onInvalidDecision`.
   - A denial that the reviewer gave before the limit stands, with the default
     `outputFormat: "json_schema"`. A denial also stands when OpenCode does not confirm that the
     reviewer's session was closed. Any other result is then a reviewer failure and follows

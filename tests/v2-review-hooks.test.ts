@@ -173,6 +173,15 @@ const retryCases = [
     stopped: false,
   },
   {
+    name: "an internal error with 502 whose message names ECONNREFUSED",
+    error: {
+      type: "provider.internal",
+      status: 502,
+      message: "502: upstream ECONNREFUSED",
+    },
+    stopped: false,
+  },
+  {
     name: "an internal error with 503",
     error: { type: "provider.internal", status: 503, message: "503" },
     stopped: false,

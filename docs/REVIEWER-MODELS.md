@@ -24,7 +24,8 @@ The model options are:
 - `timeoutMs`: the review timeout.
 
 Whichever model you pick should follow structured output reliably. With a small context window, the
-plugin leaves out old messages or asks you, and a System One model needs lower limits; see
+plugin leaves out old messages or asks you. A System One model and its `escalationReviewer` need
+lower limits instead; see
 [Long commands and small context windows](CONFIGURATION.md#long-commands-and-small-context-windows).
 
 Model mistakes can cause unsupported approvals as well as unnecessary escalations, so compare both
