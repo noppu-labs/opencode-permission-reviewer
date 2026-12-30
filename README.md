@@ -75,9 +75,10 @@ and [the full results](benchmarks/permission-reviewer/RESULTS.md#decision-models
 run and how it was measured.
 
 For local inference, we suggest Inkling 2 Mini on a 24 GB graphics card: it scored 98.53 and
-approved nothing it should not have.
+approved nothing it should not have. These scores come from a newer plugin version with other
+prompts and settings, so do not compare them with the chart above.
 
-![Chart of reviewer model scores by the graphics memory each needs. Good setups, in green, on 24 GB: Inkling 2 Mini alone (98.53), Qwen3.8 27B alone (97.74) and Qwen4 35B alone (97.10); on 64 GB: Mistral 5 Nano alone (97.03). A dashed line marks d1.3 alone in the cloud (97.04). Orange setups are usable with a warning, and grey ones are not recommended.](https://raw.githubusercontent.com/noppu-labs/opencode-permission-reviewer/main/docs/images/small-models-score-by-memory.svg)
+![Chart of reviewer model scores by the graphics memory each needs. Good single models, in green, on 24 GB: Inkling 2 Mini alone (98.53), Qwen3.8 27B alone (97.74) and Qwen4 35B alone (97.10); on 64 GB: Mistral 5 Nano alone (97.03). A dashed line marks d1.3 alone in the cloud (97.04). Orange setups are usable with a warning, and grey ones are not recommended.](https://raw.githubusercontent.com/noppu-labs/opencode-permission-reviewer/main/docs/images/small-models-score-by-memory.svg)
 
 The orange models with d1.3 do worse than d1.3 alone, the dashed line.
 [Small models for local inference](docs/REVIEWER-MODELS.md#small-models-for-local-inference) has

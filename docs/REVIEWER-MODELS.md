@@ -337,10 +337,10 @@ much memory it needs.
 
 Download `Inkling-2-Mini-UD-Q4_K_M.gguf` (16.6 GB) from
 [Unsloth's repository](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF). The maker's own file has
-20.2 GB and comes to about 24.3 GB by our method, too much for a 24 GB card. Unsloth's file needs a
-llama.cpp build with support for this model
+about 20 GB, and the maker recommends 32 GB or more for it. Unsloth's file needs a llama.cpp build
+with support for this model
 ([Unsloth's instructions](https://unsloth.ai/docs/models/inkling-2-mini)). Start it with
-`llama-server --model Inkling-2-Mini-UD-Q4_K_M.gguf --ctx-size 40960 --host 127.0.0.1 --port 8080`.
+`llama-server --model Inkling-2-Mini-UD-Q4_K_M.gguf --ctx-size 48000 --host 127.0.0.1 --port 8080`.
 
 OpenCode V2, `opencode.jsonc`:
 
@@ -352,7 +352,7 @@ OpenCode V2, `opencode.jsonc`:
       "package": "@opencode/ai/providers/openai-compatible",
       "settings": { "baseURL": "http://127.0.0.1:8080/v1" },
       "models": {
-        "inkling-2-mini": { "limit": { "context": 40960, "output": 8192 } },
+        "inkling-2-mini": { "limit": { "context": 48000, "output": 8192 } },
       },
     },
   },
@@ -369,8 +369,10 @@ Plugin, `~/.config/opencode/permission-reviewer.jsonc`:
 ```
 
 We measured with `text` output on a host. We have not tried this setup, the 4-bit file or its memory
-use on a home card. See [OpenCode's provider docs](https://opencode.ai/docs/providers/): LM Studio,
-Ollama and vLLM are found by themselves; OpenCode V1 writes the provider part differently.
+use on a home card. See [OpenCode's provider docs](https://opencode.ai/docs/providers/). OpenCode
+V2 finds LM Studio, Ollama and vLLM without this block when they run at their default addresses.
+OpenCode V1 writes the provider part differently: see
+[its provider docs](https://opencode.ai/v1/docs/providers/).
 
 #### What this does not show
 
