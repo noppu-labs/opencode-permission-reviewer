@@ -59,8 +59,10 @@ credentials; use HTTPS for non-loopback connections.
 Both formats use the same decision parser and policy gates. Structured mode
 uses a validated result tool, while all operational and MCP tools are denied.
 Text mode parses the complete response and rejects ambiguous JSON. A missing
-model or unsupported variant is an explicit failure, never a silent fallback.
-Validated low-confidence denials remain denials.
+model is an explicit failure, never a silent fallback. On OpenCode 2, so is a
+variant a fixed model does not offer; `default` and a missing `medium` use the
+model's default. With `"model": "session"`, a variant the model does not have is left
+out. Validated low-confidence denials remain denials.
 
 V2 isolates each reviewer in a private location of its own with only its owned hooks.
 The total `reviewBudgetMs` includes context and retries; its default is

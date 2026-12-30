@@ -37,17 +37,22 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   hand-off is the reasoning reviewer. Under `systemOneEscalation: "reasoning-first"`, and for an
   uncertain System One denial sent for review, System One's critical label also holds through the hand-off. This
   does not guarantee that the model classifies every dangerous action correctly.
-- When `model` is `"session"`, the main session's model judges, also for a subagent, and the same
-  model then acts and judges. A fixed `model` gives a second opinion from another model. A
-  project's OpenCode config can set the session's model that the reviewer follows, so a project can
-  choose the reviewer model when that model is visible in the global OpenCode config. When the
-  session itself runs on a System One model, it cannot review, and you are asked. When the session's
-  model cannot be found, or it is not known who started the session, no other model steps in: you are
-  asked. When only the project sets it up, you are asked too. These questions become denials with
-  `riskPolicy.onReviewerFailure: "deny"` or `escalationMode: "deny"`. An approved
-  `opencode run --model` starts a main session with that model, and a session of your own to which
-  another session sends a prompt keeps its own model; a fixed `model` reviews both. See
-  [Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
+- When `model` is `"session"`, the main session's model judges, also for a subagent. In the main
+  session the same model acts and judges; a fixed `model` can give a second opinion from
+  another one. No other model steps in when the session's model is not found, is set up only by the
+  project or is a System One model, or when it is not known who started the session: you are asked,
+  or the request is denied with `riskPolicy.onReviewerFailure: "deny"` or
+  `escalationMode: "deny"`. Someone other than you can choose the judging model in the following
+  cases, if that model is in your global OpenCode config. A fixed `model` avoids them:
+  - a project's OpenCode config can set the session's model;
+  - an approved `opencode run --model` starts a main session with that model;
+  - on OpenCode 2 an agent can create a session with a model it chose, which the main session's
+    model reviews until you write in it yourself, and its own model from then on;
+  - on OpenCode 1 an agent can continue your session with the `task` tool and an agent of mode
+    `primary` or `all`, and the session then runs on that agent's model or the calling session's
+    until you write in it again.
+
+  See [Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and
   medium-risk actions with unknown authorization are deterministically escalated. The model
   cannot get them auto-approved by labeling a contradictory combination. Only trusted global
@@ -80,14 +85,12 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 - Invalid, low-confidence, or inconsistent output is never itself an approval, and neither is a
   reviewer error or timeout. When System One fails and you have set an `escalationReviewer`, that
   model reviews the request instead; otherwise the request comes to you or is denied.
-- For every chat reviewer, also a fixed model, an approval counts only when the server read the
-  whole prompt. Some servers cut a prompt that is too long without an error, Ollama for example.
-  The plugin compares the characters it sent with the input tokens the server reports; more than 6
-  characters per token means a part was not read. An approval then becomes a question, or a denial
-  with `riskPolicy.onReviewerFailure: "deny"`. A denial stays a denial. A server that reports no
-  tokens is not checked, nor is a model in Anthropic's message format whose server reports no cached
-  tokens. A prompt that is only a little too long can go unnoticed; set `limit.context` for the
-  model. See
+- For every chat reviewer, also a fixed model, the plugin compares the prompt with the input tokens
+  the server reports. When they are too few, an approval becomes a question, or a denial with
+  `riskPolicy.onReviewerFailure: "deny"` or `escalationMode: "deny"`. A denial stays a denial. The
+  check notices when a large part was not read, not every cut: depending on the text, a sixth to two
+  thirds of the prompt can be missing unnoticed, and more on OpenCode 1. A server that gives no
+  comparable count is not checked. Only `limit.context` prevents a cut. See
   [Long commands and small context windows](CONFIGURATION.md#long-commands-and-small-context-windows).
 - A degraded trusted config (see [Degraded config](CONFIGURATION.md#degraded-config)), or evidence
   where a material part of the action itself was elided, truncated or hidden by secret redaction, blocks
