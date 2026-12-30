@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { OpenCodeClient } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin";
+import type { V2HostApi } from "../src/adapters/opencode/v2/host-api.ts";
 import { createInProcessHost } from "../src/adapters/opencode/v2/in-process-host.ts";
 import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
 import { withAbort } from "../src/adapters/opencode/v2/with-abort.ts";
@@ -14,6 +15,7 @@ import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import type { LiveKey } from "../src/modules/config/models/live-keys.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import type { ReviewerModelFacts } from "../src/modules/review/services/model-window.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import type { ReviewOptions } from "../src/modules/reviewer/ports.ts";
 import { config, decision, request } from "./helpers.ts";
@@ -21,7 +23,10 @@ import { config, decision, request } from "./helpers.ts";
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
 type Registration = { dispose(): Promise<void> };
 export type StubInput = { sessionID?: string } & Record<string, unknown>;
-export type Stub = (input: StubInput) => Promise<unknown>;
+export type Stub = (
+  input: StubInput,
+  options?: { signal?: AbortSignal },
+) => Promise<unknown>;
 export const TOOL = "permission_reviewer_result";
 
 const registered = async (): Promise<Registration> => ({
@@ -32,6 +37,12 @@ export const returns =
   (value: unknown): Stub =>
   async (): Promise<unknown> =>
     value;
+
+interface RetryEvent {
+  sessionID: string;
+  error?: unknown;
+  decision?: unknown;
+}
 
 /** The hooks the reviewer registers in its isolated location. */
 interface ReviewHost {
@@ -45,6 +56,7 @@ interface ReviewHost {
     messages: unknown[];
     tools: Record<string, unknown>;
   }): Promise<void>;
+  retry(event: RetryEvent): void;
   toolHook(event: { sessionID: string; tool: string }): void;
   toolAfter(event: {
     sessionID: string;
@@ -56,6 +68,7 @@ interface ReviewHost {
 
 export interface V2ReviewFixture {
   backend: V2ReviewerBackend;
+  client: V2HostApi;
   host: ReviewHost;
   stubs: Record<string, Stub>;
   calls: Array<[string, unknown]>;
@@ -64,6 +77,9 @@ export interface V2ReviewFixture {
     attempt?: ReviewAttempt,
     options?: ReviewOptions,
   ) => Promise<ReviewExecutionResult>;
+  modelFacts: (
+    attempt?: ReviewAttempt,
+  ) => Promise<ReviewerModelFacts | undefined>;
 }
 
 const scratchBases: string[] = [];
@@ -199,10 +215,12 @@ export function v2ReviewFixture(
     },
     session: {
       hook: (
-        _name: string,
-        hook: ReviewHost["context"],
+        name: string,
+        hook: ReviewHost["context"] | ReviewHost["retry"],
       ): Promise<Registration> => {
-        host.context = hook;
+        if (name === "context") host.context = hook as ReviewHost["context"];
+        else if (name === "retry") host.retry = hook as ReviewHost["retry"];
+        else throw new Error(`Unexpected session hook: ${name}`);
         return registered();
       },
       interrupt: async (input: StubInput): Promise<unknown> => {
@@ -263,9 +281,12 @@ export function v2ReviewFixture(
   for (const name of Object.keys(stubs)) {
     const [group = "", method = ""] = name.split(".");
     client[group] ??= {};
-    client[group][method] = (input: StubInput): Promise<unknown> => {
+    client[group][method] = (
+      input: StubInput,
+      options?: { signal?: AbortSignal },
+    ): Promise<unknown> => {
       calls.push([name, input]);
-      return (stubs[name] as Stub)(input);
+      return (stubs[name] as Stub)(input, options);
     };
   }
   const startupConfig = config({
@@ -309,6 +330,7 @@ export function v2ReviewFixture(
     : client;
   return {
     backend,
+    client: hostClient as unknown as V2HostApi,
     host,
     stubs,
     calls,
@@ -324,5 +346,9 @@ export function v2ReviewFixture(
         undefined,
         { ...options, config: options?.config ?? startupConfig },
       ),
+    modelFacts: (
+      attempt = new ReviewAttempt("generation_fixture", 5000),
+    ): Promise<ReviewerModelFacts | undefined> =>
+      backend.modelFacts(hostClient as unknown as OpenCodeClient, attempt),
   };
 }

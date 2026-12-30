@@ -123,6 +123,14 @@ test("the location still holds index.js, package.json and opencode.json with mod
   );
 });
 
+test("the isolated config turns automatic compaction off", async () => {
+  const { directory } = await create();
+  const isolated = JSON.parse(
+    readFileSync(join(directory, "opencode.json"), "utf8"),
+  ) as { compaction?: unknown };
+  expect(isolated.compaction).toEqual({ auto: false });
+});
+
 const wait = (ms: number): Promise<unknown> =>
   new Promise((done) => setTimeout(done, ms));
 

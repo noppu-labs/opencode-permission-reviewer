@@ -4,6 +4,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { probeCapabilities } from "../src/adapters/opencode/capability-detection.ts";
+import { v1ModelError } from "../src/adapters/opencode/transport.ts";
 import type {
   ClientResponse,
   RuntimeContext,
@@ -11,6 +12,7 @@ import type {
 import { V1ReviewerBackend } from "../src/adapters/opencode/v1/reviewer-backend.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
+import { DEFAULT_RISK_POLICY } from "../src/modules/config/models/config-risk-policy.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
 import { REVIEWER_SYSTEM_PROMPT } from "../src/modules/context/services/prompt/policy.ts";
 import { DECISION_SCHEMA } from "../src/modules/decision/decision-schema.ts";
@@ -258,6 +260,223 @@ test("an invalid structured decision escalates with the structured reason", asyn
     }),
   );
   expect(run.client.prompts).toHaveLength(1);
+});
+
+test("a model error is named instead of an unreadable answer", async () => {
+  const message = "Cannot connect to API: ECONNREFUSED: Unable to connect.";
+  const reason = `reviewer backend failed (Error): The reviewer's model could not answer: ${message}`;
+  const policies: Array<{
+    riskPolicy: ReviewerConfig["riskPolicy"];
+    kind: "deny" | "escalate";
+    disposition: "deny" | "manual";
+  }> = [
+    {
+      riskPolicy: { ...DEFAULT_RISK_POLICY, onReviewerFailure: "deny" },
+      kind: "deny",
+      disposition: "deny",
+    },
+    {
+      riskPolicy: { ...DEFAULT_RISK_POLICY, onInvalidDecision: "deny" },
+      kind: "escalate",
+      disposition: "manual",
+    },
+  ];
+  for (const outputFormat of ["json_schema", "text"] as const) {
+    for (const { riskPolicy, kind, disposition } of policies) {
+      const run = harness({ outputFormat, riskPolicy });
+      run.client.promptImpl = async (): Promise<
+        ClientResponse<Record<string, unknown>>
+      > => ({
+        data: {
+          info: { error: { name: "APIError", data: { message } } },
+          parts: [],
+        },
+      });
+      const { result } = await run.review();
+      expect(run.client.prompts).toHaveLength(1);
+      expect(result.reason).toBe(reason);
+      expect(result.kind).toBe(kind);
+      expect(result.escalationDisposition).toBe(disposition);
+    }
+  }
+});
+
+test("a provider error on the second text prompt follows reviewerFailure", async () => {
+  const run = harness({
+    outputFormat: "text",
+    riskPolicy: {
+      ...DEFAULT_RISK_POLICY,
+      onReviewerFailure: "deny",
+      onInvalidDecision: "deny",
+    },
+  });
+  let calls = 0;
+  run.client.promptImpl = async (): Promise<
+    ClientResponse<Record<string, unknown>>
+  > => {
+    calls += 1;
+    if (calls === 1)
+      return {
+        data: {
+          info: {},
+          parts: [{ type: "text", text: "not a decision" }],
+        },
+      };
+    return {
+      data: {
+        info: {
+          error: {
+            name: "APIError",
+            data: { message: "second prompt failed" },
+          },
+        },
+        parts: [],
+      },
+    };
+  };
+  const { result } = await run.review();
+  expect(run.client.prompts).toHaveLength(2);
+  expect(result.kind).toBe("deny");
+  expect(result.reason).toContain("second prompt failed");
+});
+
+test("an unreadable answer stays one", async () => {
+  const cases: Array<{
+    name: string;
+    outputFormat: ReviewerConfig["outputFormat"];
+    prompts: number;
+    reason: string;
+  }> = [
+    {
+      name: "StructuredOutputError",
+      outputFormat: "json_schema",
+      prompts: 1,
+      reason: "Reviewer returned missing or invalid structured output.",
+    },
+    {
+      name: "MessageOutputLengthError",
+      outputFormat: "json_schema",
+      prompts: 1,
+      reason: "Reviewer returned missing or invalid structured output.",
+    },
+    {
+      name: "StructuredOutputError",
+      outputFormat: "text",
+      prompts: 2,
+      reason: "Reviewer returned missing, invalid, or unparseable text output.",
+    },
+  ];
+  const policies: ReviewerConfig["riskPolicy"][] = [
+    { ...DEFAULT_RISK_POLICY, onInvalidDecision: "deny" },
+    { ...DEFAULT_RISK_POLICY, onReviewerFailure: "deny" },
+  ];
+  for (const { name, outputFormat, prompts, reason } of cases) {
+    for (const riskPolicy of policies) {
+      const run = harness({ outputFormat, riskPolicy });
+      run.client.promptImpl = async (): Promise<
+        ClientResponse<Record<string, unknown>>
+      > => ({
+        data: {
+          info: { error: { name, data: { message: "output cut" } } },
+          parts: [],
+        },
+      });
+      const { result } = await run.review();
+      expect(run.client.prompts).toHaveLength(prompts);
+      expect(result.reason).toBe(reason);
+      if (riskPolicy.onInvalidDecision === "deny") {
+        expect(result.kind).toBe("deny");
+        expect(result.escalationDisposition).toBe("deny");
+      } else {
+        expect(result.kind).toBe("escalate");
+        expect(result.escalationDisposition).toBe("manual");
+      }
+    }
+  }
+});
+
+test.each([
+  {
+    name: "data.message",
+    response: {
+      info: {
+        error: {
+          name: "APIError",
+          message: "top message",
+          data: { message: "data message" },
+        },
+      },
+    },
+    expected: "data message",
+  },
+  {
+    name: "only message",
+    response: {
+      info: { error: { name: "APIError", message: "top message" } },
+    },
+    expected: "top message",
+  },
+  {
+    name: "only name",
+    response: { info: { error: { name: "UnknownError" } } },
+    expected: "UnknownError",
+  },
+  {
+    name: "an error that is a string",
+    response: { info: { error: "server stopped" } },
+    expected: "server stopped",
+  },
+  { name: "none", response: {}, expected: undefined },
+])("v1ModelError reads $name", ({ response, expected }) => {
+  expect(v1ModelError(response)).toBe(expected);
+});
+
+test("a valid answer counts although the reply carries an error", async () => {
+  for (const outputFormat of ["json_schema", "text"] as const) {
+    const run = harness({ outputFormat });
+    run.client.promptImpl = async (): Promise<
+      ClientResponse<Record<string, unknown>>
+    > => ({
+      data: {
+        info: {
+          error: { name: "APIError", data: { message: "provider warning" } },
+          ...(outputFormat === "json_schema"
+            ? { structured: decision("allow") }
+            : {}),
+        },
+        parts:
+          outputFormat === "text"
+            ? [{ type: "text", text: JSON.stringify(decision("allow")) }]
+            : [],
+      },
+    });
+    const { result } = await run.review();
+    expect(result.kind).toBe("allow");
+    expect(run.client.prompts).toHaveLength(1);
+  }
+});
+
+test("a key in the error text is hidden", async () => {
+  const key = `sk-${"a1B2".repeat(10)}`;
+  const run = harness();
+  run.client.promptImpl = async (): Promise<
+    ClientResponse<Record<string, unknown>>
+  > => ({
+    data: {
+      info: {
+        error: {
+          name: "APIError",
+          data: { message: `Incorrect key provided: ${key}.` },
+        },
+      },
+      parts: [],
+    },
+  });
+  const { result } = await run.review();
+  expect(result.reason).toBe(
+    "reviewer backend failed (Error): The reviewer's model could not answer: Incorrect key provided: [REDACTED:openai].",
+  );
+  expect(result.reason).not.toContain(key);
 });
 
 test("a structured decision without a version is used", async () => {

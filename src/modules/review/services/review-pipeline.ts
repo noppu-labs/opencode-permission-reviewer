@@ -17,6 +17,7 @@ import {
   isSuperseded,
   supersedeResult,
 } from "./coordinator-state.ts";
+import { fitReviewToWindow } from "./model-window.ts";
 import { applyDisposition } from "./review-disposition.ts";
 import { evaluateReview } from "./review-engine.ts";
 import { publishHandoffStatus, publishReviewStatus } from "./review-status.ts";
@@ -33,6 +34,13 @@ export async function processRequest(
     state.config,
     {
       collect: (pending: PermissionRequest) => collectEnvelope(state, pending),
+      refusal: async (envelope: ReviewEnvelope) => {
+        const modelFacts = state.backend.modelFacts;
+        if (modelFacts === undefined) return undefined;
+        return fitReviewToWindow(envelope, state.config, () =>
+          modelFacts.call(state.backend, attempt),
+        );
+      },
       review: (envelope: ReviewEnvelope) => runReviewer(state, envelope),
       active: () => attempt.active() && !isSuperseded(state, request),
       auxiliarySession: (sessionID: string) => state.backend.owns(sessionID),

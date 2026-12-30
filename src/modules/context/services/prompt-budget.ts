@@ -6,11 +6,15 @@ import { redactSecrets } from "../../../utils/redact.ts";
 export function truncate(value: string, max: number): string {
   // Redact secrets before measuring/truncating so a credential can never slip
   // through because its surrounding text was chopped at a budget boundary.
-  const redacted = redactSecrets(value);
-  if (redacted.length <= max) return redacted;
-  const omitted = redacted.length - max;
+  return truncateRedacted(redactSecrets(value), max);
+}
+
+/** `truncate` for text that is already redacted. */
+export function truncateRedacted(value: string, max: number): string {
+  if (value.length <= max) return value;
+  const omitted = value.length - max;
   const marker = `\n<truncated characters="${omitted}" />`;
-  return `${redacted.slice(0, Math.max(0, max - marker.length))}${marker.slice(0, max)}`;
+  return `${value.slice(0, Math.max(0, max - marker.length))}${marker.slice(0, max)}`;
 }
 
 /** Elide the middle of an over-long command, keeping head and tail: the head

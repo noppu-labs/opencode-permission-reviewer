@@ -1,7 +1,7 @@
 // How the PENDING_PERMISSION section is written: the command cut in its middle, and the parts that repeat it.
 
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
-import { elideMiddle, stableJson } from "./prompt-budget.ts";
+import { elideMiddle, stableJson, truncateRedacted } from "./prompt-budget.ts";
 
 /** Bound the pending command before serialization, eliding its middle rather
  *  than letting a head-only truncation cut the tail (where trailing
@@ -88,11 +88,13 @@ export function renderSection(
     metadata,
     tool: request.tool,
   };
-  const text = stableJson(section, maxSection);
+  const full = stableJson(section, Number.POSITIVE_INFINITY);
+  const text = truncateRedacted(full, maxSection);
   return {
     section,
     text,
     elided,
-    truncated: text.includes('<truncated characters="'),
+    truncated:
+      full.length > maxSection || text.includes('<truncated characters="'),
   };
 }

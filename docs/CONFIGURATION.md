@@ -124,8 +124,9 @@ System One timeout. An explicit `reviewBudgetMs` under that line raises a
 [config warning](#config-warnings).
 
 `timeoutMs` limits each try of a normal model; an `escalationReviewer` has its own `timeoutMs`. For a
-System One model it limits the whole call, retries included. On V2, a try of a normal model ends at
-the latest one second before `reviewBudgetMs` runs out, and `riskPolicy.onReviewerFailure` applies.
+System One model it limits the whole call, retries included. A model error or a try that times out
+follows `riskPolicy.onReviewerFailure` on both hosts. On V2, a try of a normal model also ends at the
+latest one second before `reviewBudgetMs` runs out.
 
 ## Cost
 
@@ -225,9 +226,41 @@ same redaction as a short command.
 Some models have a context window of only 16,000 or 32,000 tokens. When a prompt is larger than
 that, the provider refuses it and the review counts as failed. If that happens to a System One model
 and you have set an `escalationReviewer`, the reasoning reviewer decides alone, so a very long
-request can go without a System One opinion. For a model with a small window, lower
-`maxContextChars`, `maxEnrichmentChars`, `maxPartChars` and `maxIntentChars`, and `maxCommandChars`
-if you set it. About 3.6 characters are one token, 3.2 in the worst case we measured.
+request can go without a System One opinion.
+
+For a normal reviewer model, the plugin looks up the context window that OpenCode reports. If a
+prompt does not fit, the oldest messages of the transcript are left out, and the model is told so. An
+old message with a reason to deny can then be missing, so the decision can be different, also an
+approval. A command or a script is never cut for this: if the request still does not fit, you are
+asked and the model is not called. `riskPolicy.onReviewerFailure` can turn these questions into
+denials.
+
+The prompt may fill three quarters of the window, counted at 3.2 characters per token. That holds
+for the usual review text. JSON and minified code need more tokens, and so do older tokenizers such
+as that of Mistral 7B (2.4 characters per token). The answer then has less room, or the provider
+refuses the prompt and you are asked. Choose a larger window for those.
+
+- **Smallest window:** with the default policy, a short command in a longer session needs about 8,000
+  tokens on OpenCode 2 and 11,000 on OpenCode 1, which adds a long text of its own to each request.
+  A longer command or more evidence needs more. Below that you are asked.
+  On OpenCode 1, very long OpenCode instructions of your own take room as well, and so does the list
+  of your skills if a permission of your own allows them for the agent. If the model then cannot
+  answer, you are asked.
+- **Long commands and scripts:** with 16,000 tokens, above all on OpenCode 1, they often do not fit
+  and you are asked. For those, use a window of 32,000 tokens or more.
+- **Unknown window:** if OpenCode does not report the window, nothing is left out for it.
+- **Ollama:** OpenCode 2 reads the model's maximum window, not what is loaded, so set `num_ctx` to
+  40,000 or more. OpenCode 1 knows only the `limit.context` you set for the model in your OpenCode
+  config; set it to your `num_ctx`.
+- **Answer length on OpenCode 1:** it asks for up to `limit.output` answer tokens, whatever the
+  prompt needs. For a model with a small window, set it low in your OpenCode config, for example to
+  4,000.
+
+The plugin does not look up the window when `model` is a System One model, nor that of an
+`escalationReviewer` behind it. If one of the two has a small window, lower `maxContextChars`,
+`maxEnrichmentChars`, `maxPartChars` and `maxIntentChars`, and `maxCommandChars` if you set it.
+Count about 3.6 characters per token for the usual review text, 3.2 to be careful, and fewer for
+JSON, minified code and older tokenizers.
 
 - **Default settings:** the evidence can reach 80,000 characters (32,000 + 2 x 8,000 + 24,000 +
   8,000), about 25,000 tokens at 3.2 characters each. The fixed text for a System One model adds
@@ -759,7 +792,7 @@ own case:
 {
   "riskPolicy": {
     "onInvalidDecision": "deny", // invalid structured output → reject
-    "onReviewerFailure": "deny", // timeout / transport failure → reject
+    "onReviewerFailure": "deny", // timeout / transport or provider failure → reject
   },
 }
 ```

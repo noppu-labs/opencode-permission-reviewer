@@ -23,8 +23,9 @@ The model options are:
   such as `opencode-go/deepseek-v4-flash`.
 - `timeoutMs`: the review timeout.
 
-Whichever model you pick should follow structured output reliably. A model with a small context
-window needs lower budgets; see
+Whichever model you pick should follow structured output reliably. With a small context window, the
+plugin leaves out old messages or asks you. A System One model and its `escalationReviewer` need
+lower limits instead; see
 [Long commands and small context windows](CONFIGURATION.md#long-commands-and-small-context-windows).
 
 Model mistakes can cause unsupported approvals as well as unnecessary escalations, so compare both

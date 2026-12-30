@@ -91,7 +91,7 @@ describe("assembleEvidence verified scripts", () => {
     expect(envelope.evidenceCompleteness?.reasons.at(-1)).toBe(
       "verified script content was unavailable or did not match its hash",
     );
-    expect(Object.keys(envelope).slice(6, 9)).toEqual([
+    expect(Object.keys(envelope).slice(7, 10)).toEqual([
       "enrichment",
       "verifiedScript",
       "sshAudit",

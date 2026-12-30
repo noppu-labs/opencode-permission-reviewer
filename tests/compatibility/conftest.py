@@ -289,7 +289,7 @@ def _redacted_log(log: IO[str]) -> str:
 def model_server():
     calls = []
     answered = []
-    control = {"delay": 0}
+    control: dict[str, Any] = {"delay": 0}
     decision = {
         "version": 2,
         "outcome": "allow",
@@ -310,6 +310,20 @@ def model_server():
             assert isinstance(body, dict), "chat completion body is a JSON object"
             calls.append(body)
             time.sleep(control["delay"])
+            refuse = control.get("refuse")
+            if body.get("model") == "reviewer" and refuse:
+                status, message = refuse.pop(0)
+                encoded = json.dumps({"error": {"message": message}}).encode()
+                try:
+                    self.send_response(status)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(encoded)))
+                    self.end_headers()
+                    self.wfile.write(encoded)
+                    answered.append(body)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
             encoded = _model_reply(body, calls, control, decision)
             try:
                 self.send_response(200)
@@ -362,7 +376,12 @@ def _model_reply(
         delta, structured, usage = _driver_delta(body, control)
     else:
         delta, structured = _reviewer_delta(body, calls, control, decision)
-        usage = None
+        tokens = control.get("reviewer_tokens")
+        if isinstance(tokens, list):
+            tokens = tokens.pop(0) if tokens else None
+        usage = (
+            None if tokens is None else {"prompt_tokens": tokens, "completion_tokens": 10, "total_tokens": tokens + 10}
+        )
     return _event_stream(body.get("model", "reviewer"), delta, structured, usage)
 
 

@@ -24,11 +24,13 @@ import {
   PROTECTED_CONFIG_REASON,
   protectedConfigMatch,
 } from "./protected-config.ts";
+import { refusalEscalation } from "./review-refusal.ts";
 import { gateReviewedResult } from "./review-result-gates.ts";
 
 export interface ReviewEnginePorts {
   collect(request: PermissionRequest): Promise<ReviewEnvelope>;
   review(envelope: ReviewEnvelope): Promise<ReviewExecutionResult>;
+  refusal?(envelope: ReviewEnvelope): Promise<string | undefined>;
   active(): boolean;
   auxiliarySession(sessionID: string): boolean;
   observe(envelope: ReviewEnvelope): void;
@@ -64,6 +66,11 @@ export async function evaluateReview(
         config,
         "general",
       );
+    const refusal = await ports.refusal?.(envelope);
+    if (refusal !== undefined) {
+      if (!ports.active()) return superseded();
+      return refusalEscalation(refusal, config);
+    }
     const result = await ports.review(envelope);
     if (!ports.active()) return superseded();
     return gateReviewedResult(request, config, envelope, result);

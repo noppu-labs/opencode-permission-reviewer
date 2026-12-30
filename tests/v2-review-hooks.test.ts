@@ -115,6 +115,128 @@ function duringPrompt(
   };
 }
 
+const retryCases = [
+  {
+    name: "a refused connection (ECONNREFUSED)",
+    error: {
+      type: "provider.transport",
+      message: "ECONNREFUSED: Unable to connect.",
+    },
+    stopped: true,
+  },
+  {
+    name: "a refused connection (ConnectionRefused)",
+    error: {
+      type: "provider.transport",
+      message: "ConnectionRefused: Unable to connect.",
+    },
+    stopped: true,
+  },
+  {
+    name: "a reset connection",
+    error: {
+      type: "provider.transport",
+      message: "ECONNRESET: socket hang up",
+    },
+    stopped: false,
+  },
+  {
+    name: "a timeout",
+    error: { type: "provider.transport", message: "The operation timed out." },
+    stopped: false,
+  },
+  {
+    name: "an unknown host",
+    error: {
+      type: "provider.transport",
+      message: "ENOTFOUND: getaddrinfo failed",
+    },
+    stopped: false,
+  },
+  {
+    name: "a rate limit with 429",
+    error: {
+      type: "provider.rate-limit",
+      status: 429,
+      message: "429 Too Many Requests",
+    },
+    stopped: false,
+  },
+  {
+    name: "an internal error with 500",
+    error: { type: "provider.internal", status: 500, message: "500" },
+    stopped: false,
+  },
+  {
+    name: "an internal error with 502",
+    error: { type: "provider.internal", status: 502, message: "502" },
+    stopped: false,
+  },
+  {
+    name: "an internal error with 502 whose message names ECONNREFUSED",
+    error: {
+      type: "provider.internal",
+      status: 502,
+      message: "502: upstream ECONNREFUSED",
+    },
+    stopped: false,
+  },
+  {
+    name: "an internal error with 503",
+    error: { type: "provider.internal", status: 503, message: "503" },
+    stopped: false,
+  },
+  {
+    name: "an internal error with 529",
+    error: { type: "provider.internal", status: 529, message: "529" },
+    stopped: false,
+  },
+  {
+    name: "an error without a message",
+    error: { type: "provider.transport" },
+    stopped: false,
+  },
+];
+
+test.each(retryCases)(
+  "only a refused connection is not retried: $name",
+  async ({ error, stopped }) => {
+    const run = v2ReviewFixture();
+    const hostDecision = { retry: true, delay: 500 };
+    let chosen: unknown = hostDecision;
+    duringPrompt(run, async (sessionID) => {
+      const event = { sessionID, error, decision: hostDecision };
+      run.host.retry(event);
+      chosen = event.decision;
+      await run.host.tool.execute(decision("allow"), { sessionID });
+    });
+    expect((await run.review()).kind).toBe("allow");
+    if (stopped) expect(chosen).toEqual({ retry: false });
+    else expect(chosen).toBe(hostDecision);
+  },
+);
+
+test("the retry hook leaves other sessions alone", async () => {
+  const run = v2ReviewFixture();
+  const hostDecision = { retry: true, delay: 500 };
+  let chosen: unknown = hostDecision;
+  duringPrompt(run, async (sessionID) => {
+    const event = {
+      sessionID: "ses_other",
+      error: {
+        type: "provider.transport",
+        message: "ECONNREFUSED: Unable to connect.",
+      },
+      decision: hostDecision,
+    };
+    run.host.retry(event);
+    chosen = event.decision;
+    await run.host.tool.execute(decision("allow"), { sessionID });
+  });
+  expect((await run.review()).kind).toBe("allow");
+  expect(chosen).toBe(hostDecision);
+});
+
 test("an unrelated session keeps its tools and context but loses the reviewer tool", async () => {
   const run = v2ReviewFixture();
   await run.review();
@@ -496,7 +618,10 @@ function registrationContext(failing: string): {
 
 test.each([
   { failing: "session.hook", disposed: ["tool.transform"] },
-  { failing: "tool.hook", disposed: ["tool.transform", "session.hook"] },
+  {
+    failing: "tool.hook",
+    disposed: ["tool.transform", "session.hook", "session.hook"],
+  },
 ])(
   "a failed $failing registration disposes the hooks before it",
   async (row) => {
@@ -520,6 +645,7 @@ test("registration cleanup disposes every hook", async () => {
   await cleanup();
   expect(disposed).toEqual([
     "tool.transform",
+    "session.hook",
     "session.hook",
     "tool.hook",
     "tool.hook",

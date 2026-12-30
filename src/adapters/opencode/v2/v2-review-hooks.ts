@@ -82,6 +82,19 @@ function guardTool(pending: PendingGeneration | undefined, tool: string): void {
   }
 }
 
+// OpenCode 2.0 writes `ConnectionRefused`, later versions `ECONNREFUSED`.
+const CONNECTION_REFUSED = /ECONNREFUSED|ConnectionRefused/;
+
+function isConnectionRefused(error: {
+  type: string;
+  message: string;
+}): boolean {
+  return (
+    error.type === "provider.transport" &&
+    CONNECTION_REFUSED.test(error.message)
+  );
+}
+
 /** Register the decision tool and the reviewer session guards; undo all on failure. */
 export async function registerReviewerHooks(
   ctx: Context,
@@ -108,6 +121,12 @@ export async function registerReviewerHooks(
       await ctx.session.hook("context", (event) =>
         isolateContext(ctx, sessions.get(event.sessionID), event),
       ),
+    );
+    registrations.push(
+      await ctx.session.hook("retry", (event) => {
+        if (sessions.has(event.sessionID) && isConnectionRefused(event.error))
+          event.decision = { retry: false };
+      }),
     );
     registrations.push(
       await ctx.tool.hook("execute.before", (event) =>

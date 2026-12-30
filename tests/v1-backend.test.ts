@@ -220,6 +220,60 @@ test("the isolated location is created with config that excludes MCP", async () 
   }
 });
 
+test("the isolated config turns automatic compaction off", async () => {
+  const harness = fixture();
+  try {
+    expect((await harness.run()).kind).toBe("allow");
+    const isolated = JSON.parse(
+      await readFile(join(harness.base, "opencode.json"), "utf8"),
+    ) as { compaction?: unknown };
+    expect(isolated.compaction).toEqual({ auto: false });
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("the isolated config denies skills", async () => {
+  const harness = fixture();
+  try {
+    expect((await harness.run()).kind).toBe("allow");
+    const isolated = JSON.parse(
+      await readFile(join(harness.base, "opencode.json"), "utf8"),
+    ) as { permission?: unknown };
+    expect(isolated.permission).toEqual({ skill: "deny" });
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("an older isolated config without compaction is replaced", async () => {
+  const harness = fixture();
+  try {
+    expect((await harness.run()).kind).toBe("allow");
+    const configPath = join(harness.base, "opencode.json");
+    await write(
+      configPath,
+      JSON.stringify({
+        $schema: "https://opencode.ai/config.json",
+        plugin: ["./reviewer-isolation.js"],
+      }),
+      { mode: 0o600 },
+    );
+    const renewed = fixture({ base: harness.base });
+    try {
+      expect((await renewed.run()).kind).toBe("allow");
+      const isolated = JSON.parse(await readFile(configPath, "utf8")) as {
+        compaction?: unknown;
+      };
+      expect(isolated.compaction).toEqual({ auto: false });
+    } finally {
+      await renewed.cleanup();
+    }
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 test("concurrent first reviews share one location and keep sessions independent", async () => {
   const harness = fixture();
   try {

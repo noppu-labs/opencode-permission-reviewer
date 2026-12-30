@@ -115,7 +115,7 @@ type FixtureOptions = {
 
 function fixture(options: FixtureOptions = {}): V2Fixture {
   let tool!: Tool;
-  let contextHook!: (event: ContextEvent) => void;
+  const sessionHooks = new Map<string, (event: ContextEvent) => void>();
   let toolHook!: (event: { sessionID: string; tool: string }) => void;
   let directory = "";
   const directories: string[] = [];
@@ -167,8 +167,8 @@ function fixture(options: FixtureOptions = {}): V2Fixture {
       },
     },
     session: {
-      hook: async (_name: string, callback: typeof contextHook) => {
-        contextHook = callback;
+      hook: async (name: string, callback: (event: ContextEvent) => void) => {
+        sessionHooks.set(name, callback);
         return registration();
       },
     },
@@ -282,6 +282,8 @@ function fixture(options: FixtureOptions = {}): V2Fixture {
           messages: ["UNTRUSTED_HISTORY"],
           tools: { permission_reviewer_result: tool, shell: {} },
         };
+        const contextHook = sessionHooks.get("context");
+        if (!contextHook) throw new Error("fixture has no context hook");
         contextHook(event);
         messagesBySession.set(current, JSON.stringify(event.messages));
         expect(JSON.stringify(event.system)).not.toContain("UNTRUSTED_SYSTEM");
@@ -401,6 +403,8 @@ function fixture(options: FixtureOptions = {}): V2Fixture {
         messages: [],
         tools: { permission_reviewer_result: tool, shell: {} },
       };
+      const contextHook = sessionHooks.get("context");
+      if (!contextHook) throw new Error("fixture has no context hook");
       contextHook(event);
       expect(event.tools.permission_reviewer_result).toBeUndefined();
       expect(event.tools.shell).toBeDefined();
@@ -487,13 +491,13 @@ test("a failed isolation bootstrap is retried in a new location", () =>
     expect(first.kind).toBe("escalate");
     expect(first.reason).toContain("failed to activate");
     expect(harness.state().directories).toHaveLength(1);
-    expect(harness.state().disposed).toBe(4);
+    expect(harness.state().disposed).toBe(5);
     const failedDirectory = harness.state().directory;
 
     expect((await harness.run()).kind).toBe("allow");
     const recovered = harness.state();
     expect(recovered.setups).toBe(2);
-    expect(recovered.disposed).toBe(4);
+    expect(recovered.disposed).toBe(5);
     expect(recovered.directories).toHaveLength(2);
     expect(recovered.directory).not.toBe(failedDirectory);
     expect(existsSync(`${failedDirectory}/opencode.json`)).toBe(true);
@@ -503,10 +507,10 @@ test("backend disposal releases hooks registered by a later location activation"
   withFixture({}, async (harness) => {
     expect((await harness.run()).kind).toBe("allow");
     await harness.reload();
-    expect(harness.state().disposed).toBe(4);
+    expect(harness.state().disposed).toBe(5);
     expect((await harness.run()).kind).toBe("allow");
     await harness.backend.dispose();
-    expect(harness.state().disposed).toBe(8);
+    expect(harness.state().disposed).toBe(10);
     expect(existsSync(`${harness.state().directory}/opencode.json`)).toBe(true);
   }));
 
@@ -566,7 +570,7 @@ test("review sessions share one MCP-free location without mixing concurrent evid
     expect(harness.state().directory).toBe(state.directory);
     expect(harness.state().setups).toBe(1);
     await harness.backend.dispose();
-    expect(harness.state().disposed).toBe(4);
+    expect(harness.state().disposed).toBe(5);
     expect(existsSync(`${state.directory}/opencode.json`)).toBe(true);
     expect(() => harness.run()).toThrow("shutting down");
   }));

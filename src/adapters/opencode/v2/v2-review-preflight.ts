@@ -2,10 +2,11 @@ import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { DEFAULT_CONFIG } from "../../../modules/config/services/config.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 import type { V2HostApi } from "./host-api.ts";
+import { withAbort } from "./with-abort.ts";
 
-type CatalogModel = Awaited<
-  ReturnType<V2HostApi["model"]["list"]>
->["data"][number];
+export type ModelCatalog = Awaited<ReturnType<V2HostApi["model"]["list"]>>;
+
+type CatalogModel = ModelCatalog["data"][number];
 
 /** Fail unless the host reports this location MCP-free. */
 async function assertNoMcpServers(
@@ -66,11 +67,15 @@ export async function assertReviewerLocation(
   { providerID, modelID }: { providerID: string; modelID: string },
   config: ReviewerConfig,
   signal: AbortSignal,
+  modelCatalog?: Promise<ModelCatalog>,
 ): Promise<{ variant: string | undefined }> {
   await assertNoMcpServers(client, directory, attempt, signal);
-  const catalog = await attempt.wait(
-    client.model.list({ location: { directory } }, { signal }),
-  );
+  const catalog =
+    modelCatalog === undefined
+      ? await attempt.wait(
+          client.model.list({ location: { directory } }, { signal }),
+        )
+      : await withAbort(modelCatalog, signal);
   return assertReviewerModel(
     catalog.data.find(
       (item) => item.providerID === providerID && item.id === modelID,

@@ -15,7 +15,12 @@ import {
   pendingPermissionSection,
   usualPendingSection,
 } from "./pending-permission.ts";
-import { truncate, truncateKeepEnd } from "./prompt-budget.ts";
+import { truncate } from "./prompt-budget.ts";
+import {
+  cutTranscript,
+  type MarkedTranscript,
+  redactedMarks,
+} from "./transcript-cut.ts";
 
 export interface EvidenceText {
   text: string;
@@ -23,6 +28,77 @@ export interface EvidenceText {
   pending: PendingSectionResult;
   /** The reasons `text` gives for a cut action that the envelope lacks. */
   addedReasons: string[];
+}
+
+/** The redacted evidence, split after the transcript's label: only the
+ *  transcript may be cut. Undefined when redaction reaches across the start of
+ *  the transcript or changes its label. */
+function redactedTranscriptStart(
+  sectionsBefore: readonly string[],
+  transcriptSection: string,
+): { before: string; body: string } | undefined {
+  const label = transcriptSection.slice(0, transcriptSection.indexOf("\n") + 1);
+  // Redact everything before the cut: a key is hidden only as long as its
+  // header is there, and that may stand in the part to cut or further up.
+  const whole = redactSecrets(
+    [...sectionsBefore, transcriptSection].join("\n\n"),
+  );
+  const before = redactSecrets([...sectionsBefore, label].join("\n\n"));
+  if (!before.endsWith(label) || !whole.startsWith(before)) return undefined;
+  return { before, body: whole.slice(before.length) };
+}
+
+function markedTranscript(
+  envelope: ReviewEnvelope,
+  body: string,
+): MarkedTranscript {
+  return {
+    transcript: body,
+    transcriptMarks: redactedMarks(
+      envelope.transcriptMarks ?? [],
+      envelope.transcript,
+      body,
+    ),
+  };
+}
+
+/** Tries the whole command first, then the usual section, as `evidenceText`
+ *  does. */
+export function redactedTranscript(
+  envelope: ReviewEnvelope,
+  config: ReviewerConfig,
+): (MarkedTranscript & { shownLength: number }) | undefined {
+  const askDecisions = renderAskDecisions(envelope.askDecisions);
+  const first = pendingPermissionSection(envelope.request, config);
+  const wide = first.wide
+    ? wideEvidence(envelope, config, first, askDecisions)
+    : undefined;
+  const attempts: Array<{
+    envelope: ReviewEnvelope;
+    pending: PendingSectionResult;
+  }> = [{ envelope, pending: first }];
+  if (first.wide) {
+    const usual = withUsualSection(envelope, config);
+    attempts.push({ envelope: usual.envelope, pending: usual.pending });
+  }
+  for (const { envelope: current, pending } of attempts) {
+    const sections = evidenceSections(
+      current,
+      config,
+      pending.text,
+      askDecisions,
+    );
+    const transcriptSection = sections.pop() ?? "";
+    const start = redactedTranscriptStart(sections, transcriptSection);
+    if (start !== undefined) {
+      const marked = markedTranscript(current, start.body);
+      return {
+        ...marked,
+        shownLength: wide?.transcriptLength ?? marked.transcript.length,
+      };
+    }
+  }
+  return undefined;
 }
 
 /** The evidence with the whole command: only the transcript is cut, down to its
@@ -33,7 +109,7 @@ function wideEvidence(
   config: ReviewerConfig,
   pending: PendingSectionResult,
   askDecisions: string | undefined,
-): string | undefined {
+): { text: string; transcriptLength: number } | undefined {
   const sections = evidenceSections(
     envelope,
     config,
@@ -41,22 +117,19 @@ function wideEvidence(
     askDecisions,
   );
   const transcript = sections.pop() ?? "";
-  const label = transcript.slice(0, transcript.indexOf("\n") + 1);
-  // Redact everything before the cut: a key is hidden only as long as its
-  // header is there, and that may stand in the part to cut or further up.
-  const whole = redactSecrets([...sections, transcript].join("\n\n"));
-  const before = redactSecrets([...sections, label].join("\n\n"));
-  if (!before.endsWith(label) || !whole.startsWith(before)) return;
+  const start = redactedTranscriptStart(sections, transcript);
+  if (start === undefined) return;
   const room = evidenceBudget(envelope, config, pending.growth);
-  const text =
-    before +
-    truncateKeepEnd(
-      whole.slice(before.length),
-      Math.max(room - before.length, transcriptFloor(config)),
-    );
+  const max = Math.max(room - start.before.length, transcriptFloor(config));
+  const body =
+    start.body.length <= max
+      ? { transcript: start.body, transcriptMarks: [] }
+      : cutTranscript(markedTranscript(envelope, start.body), max);
+  if (body === undefined) return;
+  const text = start.before + body.transcript;
   return text.length > evidenceBudget(envelope, config) + pending.growth
     ? undefined
-    : text;
+    : { text, transcriptLength: body.transcript.length };
 }
 
 /** The usual section where the whole command does not fit with the rest of the
@@ -115,7 +188,7 @@ export function evidenceText(
     };
   const wide = wideEvidence(envelope, config, first, askDecisions);
   if (wide !== undefined)
-    return { text: wide, pending: first, addedReasons: [] };
+    return { text: wide.text, pending: first, addedReasons: [] };
   const usual = withUsualSection(envelope, config);
   return {
     text: usualEvidence(usual.envelope, config, usual.pending, askDecisions),

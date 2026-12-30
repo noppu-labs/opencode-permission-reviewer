@@ -14,6 +14,7 @@ import {
   type PendingGeneration,
   pendingGeneration,
 } from "./v2-review-pending.ts";
+import type { ModelCatalog } from "./v2-review-preflight.ts";
 import { assertReviewerLocation } from "./v2-review-preflight.ts";
 import {
   createReviewSession,
@@ -25,6 +26,8 @@ export interface V2ReviewRun {
   config: ReviewerConfig;
   sessions: Map<string, PendingGeneration>;
   location(client: V2HostApi): Promise<ReviewerLocation>;
+  /** The model list the window lookup already asked for this review. */
+  modelCatalog?: Promise<ModelCatalog>;
 }
 
 function reviewerFailure(
@@ -68,6 +71,7 @@ export async function runV2Review(
           { providerID, modelID },
           config,
           signal,
+          run.modelCatalog,
         );
         const pending = pendingGeneration(envelope, attempt, config);
         sessions.set(id, pending);
