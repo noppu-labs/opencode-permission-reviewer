@@ -3,6 +3,7 @@ import { createV2ReviewerBackend } from "../src/adapters/opencode/v2/backend-fac
 import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
+import { DEFAULT_RISK_POLICY } from "../src/modules/config/models/config-risk-policy.ts";
 import { ESCALATION_BACKEND_KEYS } from "../src/modules/config/models/live-keys.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { SystemOneReviewerBackend } from "../src/modules/reviewer/services/backend.ts";
@@ -130,13 +131,55 @@ describe("the V2 reviewer backend reads its live keys from the review's config",
     const seen = (): unknown[] =>
       timeouts.mock.calls.map((call: unknown[]) => call[0]);
 
+    type Fixture = ReturnType<typeof v2ReviewFixture>;
+
+    const never = (): Promise<never> => new Promise<never>(() => {});
+
+    const reviewAt = async (
+      fixture: Fixture,
+      remainingMs = 60_000,
+      options?: { config?: ReviewerConfig },
+    ): Promise<ReviewExecutionResult> => {
+      const attempt = attemptWithRemaining(remainingMs);
+      try {
+        return await fixture.review(attempt, options);
+      } finally {
+        attempt.close("finished");
+      }
+    };
+
+    const HANGING_CALLS = [
+      "session.create",
+      "session.prompt",
+      "session.wait",
+      "session.context",
+      "mcp.list",
+    ] as const;
+
+    const hang = (fixture: Fixture, name: string): void => {
+      if (name === "mcp.list") {
+        const answer = fixture.stubs["mcp.list"];
+        if (!answer) throw new Error("fixture has no mcp.list stub");
+        let calls = 0;
+        fixture.stubs["mcp.list"] = async (
+          input: StubInput,
+        ): Promise<unknown> => {
+          calls += 1;
+          if (calls === 1) return answer(input);
+          return never();
+        };
+        return;
+      }
+      fixture.stubs[name] = never;
+    };
+
     test("is the live value on the primary backend", async () => {
       const fixture = v2ReviewFixture({ timeoutMs: 30_000 });
       timeouts = spyOn(AbortSignal, "timeout");
-      await fixture.review();
+      await reviewAt(fixture, 300_000);
       expect(seen()).toContain(30_000);
       timeouts.mockClear();
-      await fixture.review(undefined, {
+      await reviewAt(fixture, 300_000, {
         config: startup({ timeoutMs: 90_000 }),
       });
       expect(seen()).toContain(90_000);
@@ -149,12 +192,74 @@ describe("the V2 reviewer backend reads its live keys from the review's config",
         ESCALATION_BACKEND_KEYS,
       );
       timeouts = spyOn(AbortSignal, "timeout");
-      await fixture.review(undefined, {
+      await reviewAt(fixture, 300_000, {
         config: startup({ timeoutMs: 90_000 }),
       });
       expect(seen()).toContain(30_000);
       expect(seen()).not.toContain(90_000);
     });
+
+    test.each(HANGING_CALLS)(
+      "a %s that never answers ends the review at timeoutMs",
+      async (name) => {
+        const fixture = v2ReviewFixture({ timeoutMs: 50 }, undefined, {
+          inProcess: true,
+        });
+        hang(fixture, name);
+        const result = await reviewAt(fixture);
+        expect(result).toMatchObject({
+          kind: "escalate",
+          escalationDisposition: "manual",
+        });
+        expect(result.reason).toContain("timed out after 50 ms");
+      },
+    );
+
+    test("a reviewer that never answers is denied with onReviewerFailure deny", async () => {
+      const fixture = v2ReviewFixture(
+        {
+          timeoutMs: 50,
+          riskPolicy: { ...DEFAULT_RISK_POLICY, onReviewerFailure: "deny" },
+        },
+        undefined,
+        { inProcess: true },
+      );
+      fixture.stubs["session.wait"] = never;
+      const result = await reviewAt(fixture);
+      expect(result.kind).toBe("deny");
+    });
+
+    test("a review budget below timeoutMs ends as a reviewer failure", async () => {
+      const fixture = v2ReviewFixture({ timeoutMs: 30_000 }, undefined, {
+        inProcess: true,
+      });
+      fixture.stubs["session.wait"] = never;
+      const result = await reviewAt(fixture, 1_100);
+      expect(result).toMatchObject({
+        kind: "escalate",
+        escalationDisposition: "manual",
+      });
+      expect(result.reason).toContain("all that reviewBudgetMs left");
+    });
+
+    test("each try has its own limit", async () => {
+      const fixture = v2ReviewFixture({ timeoutMs: 500 }, undefined, {
+        inProcess: true,
+      });
+      let prompts = 0;
+      fixture.stubs["session.prompt"] = async (
+        input: StubInput,
+      ): Promise<unknown> => {
+        prompts += 1;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        if (prompts === 2)
+          await fixture.host.tool.execute(decision("allow"), {
+            sessionID: `${input.sessionID}`,
+          });
+        return { id: "inbox_review" };
+      };
+      expect((await reviewAt(fixture)).kind).toBe("allow");
+    }, 5000);
   });
 
   test("a restart key in options.config is ignored", async () => {

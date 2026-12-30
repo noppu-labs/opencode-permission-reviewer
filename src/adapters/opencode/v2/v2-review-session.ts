@@ -4,6 +4,7 @@ import { enforceDecision } from "../../../modules/decision/decision-gates.ts";
 import { applyEscalationDisposition } from "../../../modules/decision/escalation.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 import type { V2HostApi } from "./host-api.ts";
+import { withinReviewerLimit } from "./reviewer-limit.ts";
 import { type PendingGeneration, TOOL } from "./v2-review-pending.ts";
 import { readReviewerResponse } from "./v2-review-response.ts";
 
@@ -29,6 +30,7 @@ export async function createReviewSession(
     variant,
   }: ReviewSessionRequest,
   attempt: ReviewAttempt,
+  signal: AbortSignal,
 ): Promise<void> {
   const created = await attempt.wait(
     client.session.create(
@@ -48,7 +50,7 @@ export async function createReviewSession(
             : []),
         ],
       },
-      { signal: attempt.signal },
+      { signal },
     ),
   );
   if (created.id !== id || created.location.directory !== directory)
@@ -72,23 +74,24 @@ export async function promptUntilDecided(
   const tries = pending.structured ? 3 : 2;
   for (let index = 0; index < tries; index++) {
     pending.results = [];
-    const signal = AbortSignal.any([
-      attempt.signal,
-      AbortSignal.timeout(config.timeoutMs),
-    ]);
     // biome-ignore lint/performance/noAwaitInLoops: re-prompts the same exclusively owned reviewer session only after the previous answer was invalid, appending a correction to the prompt; prompts on one session must not overlap
-    const admitted = await attempt.wait(
-      client.session.prompt({ sessionID, text: pending.prompt }, { signal }),
-    );
-    await attempt.wait(client.session.wait({ sessionID }, { signal }));
-    if (!attempt.active()) throw new Error("Review no longer active");
-    const messages = await attempt.wait(
-      client.session.context({ sessionID }, { signal }),
-    );
-    const { ambiguous, parsed } = readReviewerResponse(
-      messages,
-      admitted.id,
-      pending,
+    const { ambiguous, parsed } = await withinReviewerLimit(
+      attempt,
+      config.timeoutMs,
+      async (signal) => {
+        const admitted = await attempt.wait(
+          client.session.prompt(
+            { sessionID, text: pending.prompt },
+            { signal },
+          ),
+        );
+        await attempt.wait(client.session.wait({ sessionID }, { signal }));
+        if (!attempt.active()) throw new Error("Review no longer active");
+        const messages = await attempt.wait(
+          client.session.context({ sessionID }, { signal }),
+        );
+        return readReviewerResponse(messages, admitted.id, pending);
+      },
     );
     if (ambiguous) break;
     if (parsed)
