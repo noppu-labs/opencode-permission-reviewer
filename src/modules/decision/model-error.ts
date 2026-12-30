@@ -13,10 +13,16 @@ const HOST_PATH_QUERY = /^([a-z][a-z0-9+.-]*:\/\/[^/?]*)?([^?]*)(\?.+)?$/i;
 function isKeyLike(text: string): boolean {
   if (/\[REDACTED:|(?:^|[^A-Za-z0-9])sk-.{17}/.test(text)) return true;
   if (text.length < 20 || !/\d/.test(text)) return false;
-  return (text.match(/[A-Za-z0-9]{12,}/g) ?? []).some(
+  return (text.match(/[A-Za-z0-9]+/g) ?? []).some(
     (piece) =>
       (piece.length >= 16 && /[a-z]/i.test(piece) && /\d/.test(piece)) ||
-      (/[a-z]/.test(piece) && /.[A-Z]/.test(piece)),
+      (/[a-z]/.test(piece) &&
+        /[A-Z]/.test(piece) &&
+        (
+          piece.match(
+            /[a-z](?=[A-Z0-9])|[A-Z](?=[a-z0-9])|[0-9](?=[A-Za-z])/g,
+          ) ?? []
+        ).length >= 6),
   );
 }
 

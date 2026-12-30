@@ -133,6 +133,12 @@ test.each([
   "anthropic.claude-3-5-sonnet-20241022-v2:0",
   "meta-llama/Llama-3.3-70B-Instruct-Turbo",
   "Qwen/Qwen2.5-Coder-32B-Instruct",
+  "NousResearch/Hermes-4-70B",
+  "HuggingFaceH4/zephyr-7b-beta",
+  "HuggingFaceTB/SmolLM2-1.7B-Instruct",
+  "/Users/me/PycharmProjects/models/qwen3.gguf",
+  "Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8",
+  "nvidia/Llama-3_3-Nemotron-Super-49B-v1",
   "/Users/me/.config/opencode/opencode.json",
   "Is the server running?",
 ])("%p stays readable", (message) => {
