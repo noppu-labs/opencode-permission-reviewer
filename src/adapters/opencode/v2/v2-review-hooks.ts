@@ -23,11 +23,10 @@ function captureDecision(
   const decision = parseDecision(input);
   if (!decision) {
     // Older hosts do not report our own errors to execute.after.
-    if (pending.results.length === 0) pending.rejection = rejectionNote(input);
+    pending.rejection = rejectionNote(input);
     throw new Error("Invalid review decision");
   }
   pending.results.push(decision);
-  delete pending.rejection;
   if (pending.results.length > 1)
     throw new Error("Multiple review decisions are ambiguous");
   return {
@@ -36,16 +35,22 @@ function captureDecision(
 }
 
 /** Replace a reviewer session's context with its own prompt and decision tool. */
-function isolateContext(
+async function isolateContext(
+  ctx: Context,
   pending: PendingGeneration | undefined,
   event: SessionContext,
-): void {
+): Promise<void> {
   if (!pending) {
     delete event.tools[TOOL];
     return;
   }
   if (pending.closing || !pending.attempt.active())
     throw new Error("Review no longer active");
+  if (pending.results.length > 0) {
+    // Without the interrupt the session fails, and the TUI shows that to the user.
+    await ctx.session.interrupt({ sessionID: event.sessionID });
+    throw new Error("Decision captured; no further step");
+  }
   event.system = [
     {
       type: "text",
@@ -68,10 +73,7 @@ function isolateContext(
     },
   ];
   const definition = event.tools[TOOL];
-  event.tools =
-    pending.structured && pending.results.length === 0 && definition
-      ? { [TOOL]: definition }
-      : {};
+  event.tools = pending.structured && definition ? { [TOOL]: definition } : {};
 }
 
 function guardTool(pending: PendingGeneration | undefined, tool: string): void {
@@ -104,7 +106,7 @@ export async function registerReviewerHooks(
     );
     registrations.push(
       await ctx.session.hook("context", (event) =>
-        isolateContext(sessions.get(event.sessionID), event),
+        isolateContext(ctx, sessions.get(event.sessionID), event),
       ),
     );
     registrations.push(
@@ -119,8 +121,7 @@ export async function registerReviewerHooks(
           if (
             !pending?.structured ||
             event.tool !== TOOL ||
-            event.status !== "error" ||
-            pending.results.length > 0
+            event.status !== "error"
           )
             return;
           pending.rejection = rejectionNote(event.input);

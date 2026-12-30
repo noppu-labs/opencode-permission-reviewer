@@ -286,6 +286,63 @@ describe("the V2 reviewer backend reads its live keys from the review's config",
       });
     });
 
+    test.each(["session.wait", "session.prompt"] as const)(
+      "a captured allow does not stand when the host then fails (%s)",
+      async (failing) => {
+        const fixture = v2ReviewFixture();
+        if (failing === "session.wait") {
+          await promptDecisions(fixture, "allow");
+          fixture.stubs["session.wait"] = (): Promise<never> =>
+            Promise.reject(new Error("synthetic host failure"));
+        } else {
+          fixture.stubs["session.prompt"] = async (
+            input: StubInput,
+          ): Promise<never> => {
+            await fixture.host.tool.execute(decision("allow"), {
+              sessionID: `${input.sessionID}`,
+            });
+            throw new Error("synthetic host failure");
+          };
+        }
+        const result = await reviewAt(fixture);
+        expect(result.kind).toBe("escalate");
+        expect(result.reason).toBe(
+          "reviewer session call failed (Error): synthetic host failure",
+        );
+      },
+    );
+
+    test("a captured allow does not stand when the review is then cancelled", async () => {
+      const fixture = v2ReviewFixture();
+      const attempt = new ReviewAttempt("generation_fixture", 5000);
+      fixture.stubs["session.wait"] = async (): Promise<unknown> => {
+        attempt.close("cancelled");
+        return undefined;
+      };
+      const result = await fixture.review(attempt);
+      expect(result.kind).toBe("escalate");
+      expect(result.reason).toBe(
+        "reviewer session call failed (Error): Review cancelled",
+      );
+    });
+
+    test.each([
+      ["allow", "deny"],
+      ["deny", "allow"],
+    ] as const)(
+      "%s then %s in one answer stays ambiguous",
+      async (first, second) => {
+        const fixture = v2ReviewFixture();
+        await promptDecisions(fixture, first, second);
+        fixture.stubs["session.wait"] = async (): Promise<unknown> => undefined;
+        const result = await reviewAt(fixture);
+        expect(result.kind).toBe("escalate");
+        expect(result.reason).toBe(
+          "Reviewer returned missing, invalid, or ambiguous output.",
+        );
+      },
+    );
+
     test("a captured allow does not stand when the turn then times out", async () => {
       const fixture = v2ReviewFixture({ timeoutMs: 50 }, undefined, {
         inProcess: true,

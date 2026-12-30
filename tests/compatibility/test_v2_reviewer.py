@@ -196,6 +196,16 @@ def open_session(host, decision_outcome):
     return session.get("data", session)["id"]
 
 
+def review_in_new_session(host, index) -> tuple[str, dict]:
+    session_id = open_session(host, "allow")
+    outcome = request(
+        host,
+        f"/api/session/{session_id}/permission",
+        {"action": "shell", "resources": ["printf *"], "metadata": {"command": f"printf fixture-{index}"}},
+    )
+    return session_id, outcome
+
+
 def assistant_parts(context):
     return (part for message in context["data"] if message["type"] == "assistant" for part in message["content"])
 
@@ -352,6 +362,34 @@ def test_v2_reviewer_applies_and_cleans_up(
 
 
 @pytest.mark.parametrize("host_version", V2_VERSIONS)
+@pytest.mark.parametrize("host_url", [False, True])
+def test_structured_review_makes_one_model_request(launch_host, activate_host, model_server, host_version, host_url):
+    package = os.environ.get("PLUGIN_PACKAGE_PATH", str(Path(__file__).resolve().parents[2]))
+    binary = os.environ[f"OPENCODE_V2_{host_version.replace('.', '_')}"]
+    host = launch_host(
+        "v2",
+        binary,
+        {"plugins": [package]},
+        reviewer={"model": "fixture/reviewer", "timeoutMs": 15000, "reviewBudgetMs": 30000},
+        global_config=driver_provider(model_server),
+        host_url=host_url,
+    )
+    activate_host(host, "v2")
+    for index in range(5):
+        session_id, outcome = review_in_new_session(host, index)
+        assert outcome["data"]["effect"] == "allow", outcome
+        record = audit_record(host, session_id)
+        assert record, "Each review must produce an audit record"
+        assert record["outcome"] == "allow", record
+        assert record["decisionSource"] == "llm-reviewer", record
+        with pytest.raises(urllib.error.HTTPError) as failure:
+            request(host, "/api/session/" + record["reviewerSessionID"])
+        assert failure.value.code == 404
+    calls = [call for call in model_server["calls"] if call.get("model") == "reviewer"]
+    assert len(calls) == 5, model_server["calls"]
+
+
+@pytest.mark.parametrize("host_version", V2_VERSIONS)
 def test_v2_reviewer_uses_explicit_host_override(launch_host, activate_host, model_server, host_version, tmp_path):
     package = os.environ.get("PLUGIN_PACKAGE_PATH", str(Path(__file__).resolve().parents[2]))
     binary = os.environ[f"OPENCODE_V2_{host_version.replace('.', '_')}"]
@@ -403,25 +441,7 @@ def test_v2_reuses_mcp_free_reviewer_location(launch_host, activate_host, model_
     assert len(wait_for_start(host, starts, "Operational MCP did not start")) == 1
 
     def review(index):
-        session = request(
-            host,
-            "/api/session",
-            {
-                "title": f"Fixture operation {index}",
-                "location": {"directory": str(host["project"])},
-                "permissions": [{"action": "shell", "resource": "*", "effect": "ask"}],
-            },
-        )
-        session_id = session.get("data", session)["id"]
-        outcome = request(
-            host,
-            f"/api/session/{session_id}/permission",
-            {
-                "action": "shell",
-                "resources": ["printf *"],
-                "metadata": {"command": f"printf fixture-{index}"},
-            },
-        )
+        session_id, outcome = review_in_new_session(host, index)
         assert outcome["data"]["effect"] == "allow", outcome
         return session_id
 
@@ -527,25 +547,7 @@ def test_v2_strips_plugin_added_mcp_from_reviewer_location(
     reviewer_directories = []
 
     def review(index):
-        session = request(
-            host,
-            "/api/session",
-            {
-                "title": f"Fixture operation {index}",
-                "location": {"directory": str(host["project"])},
-                "permissions": [{"action": "shell", "resource": "*", "effect": "ask"}],
-            },
-        )
-        session_id = session.get("data", session)["id"]
-        outcome = request(
-            host,
-            f"/api/session/{session_id}/permission",
-            {
-                "action": "shell",
-                "resources": ["printf *"],
-                "metadata": {"command": f"printf fixture-{index}"},
-            },
-        )
+        session_id, outcome = review_in_new_session(host, index)
         record = audit_record(host, session_id)
         assert record, "The evaluation must produce an audit record"
         if record.get("reviewerSessionID"):

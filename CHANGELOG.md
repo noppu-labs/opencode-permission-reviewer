@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- On OpenCode 2, with the default `outputFormat: "json_schema"`, a review whose first decision is
+  valid now makes one model request instead of two. It is faster and costs less. The rules for an
+  approval stay the same.
 - With a System One model and an `escalationReviewer`, a System One failure (timeout, transport or
   provider error, a prompt that is too long, missing key) now goes to the reasoning reviewer in the
   default `systemOneEscalation: "standard"` mode as well. A request can therefore be allowed without any

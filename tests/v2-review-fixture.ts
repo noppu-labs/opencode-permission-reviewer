@@ -44,7 +44,7 @@ interface ReviewHost {
     system: unknown[];
     messages: unknown[];
     tools: Record<string, unknown>;
-  }): void;
+  }): Promise<void>;
   toolHook(event: { sessionID: string; tool: string }): void;
   toolAfter(event: {
     sessionID: string;
@@ -59,6 +59,7 @@ export interface V2ReviewFixture {
   host: ReviewHost;
   stubs: Record<string, Stub>;
   calls: Array<[string, unknown]>;
+  interrupts: StubInput[];
   review: (
     attempt?: ReviewAttempt,
     options?: ReviewOptions,
@@ -170,6 +171,7 @@ export function v2ReviewFixture(
 ): V2ReviewFixture {
   const host = {} as ReviewHost;
   const calls: Array<[string, unknown]> = [];
+  const interrupts: StubInput[] = [];
   const loaded = new Map<string, Promise<string>>();
   const ctx = {
     tool: {
@@ -202,6 +204,12 @@ export function v2ReviewFixture(
       ): Promise<Registration> => {
         host.context = hook;
         return registered();
+      },
+      interrupt: async (input: StubInput): Promise<unknown> => {
+        interrupts.push(input);
+        const stub = stubs["session.interrupt"];
+        if (!stub) throw new Error("fixture has no session.interrupt stub");
+        return stub(input);
       },
     },
     mcp: { transform: registered },
@@ -304,6 +312,7 @@ export function v2ReviewFixture(
     host,
     stubs,
     calls,
+    interrupts,
     review: (
       attempt = new ReviewAttempt("generation_fixture", 5000),
       options?: ReviewOptions,
