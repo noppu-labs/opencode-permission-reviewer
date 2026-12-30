@@ -46,7 +46,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/pending-redaction.ts":
     "c05d3c8197f8a64cc479fb01af18a269791ce80e",
   "src/modules/context/services/evidence-text.ts":
-    "b07b519c6d10e05f94468d93e7d5c5bd8b095a55",
+    "cd0e8c016db7bbae54acaf69b8536d4d461d1c4f",
   "src/modules/context/services/redaction-command-shape.ts":
     "8c6b152d58b10b2c67fbbd4be74a2c34b0b88a29",
   "src/modules/context/services/synthetic-parts.ts":

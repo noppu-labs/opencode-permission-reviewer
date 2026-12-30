@@ -101,7 +101,7 @@ function shortenToFit(
   const measure = (fitted: MarkedTranscript): number =>
     promptLength(withTranscript(envelope, fitted), config, policy);
   let excess = initialLength - limit;
-  let currentLength = redacted.transcript.length;
+  let currentLength = redacted.shownLength;
   for (let attempt = 0; attempt < 3; attempt++) {
     const target = Math.max(floor, currentLength - excess);
     if (target <= floor) break;

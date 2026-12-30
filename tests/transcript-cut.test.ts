@@ -43,7 +43,7 @@ function toolMessage(id: string, output: string): MessageWithParts {
 
 function envelopeOf(
   transcript: string,
-  transcriptMarks?: TranscriptMark[],
+  transcriptMarks?: readonly TranscriptMark[],
   overrides: Partial<ReviewEnvelope> = {},
 ): ReviewEnvelope {
   return {
@@ -82,10 +82,11 @@ async function fit(
   env: ReviewEnvelope,
   cfg: ReviewerConfig,
   tokens: number,
+  addedChars = 0,
 ): Promise<string | undefined> {
   return fitReviewToWindow(env, cfg, async () => ({
     contextTokens: tokens,
-    addedChars: 0,
+    addedChars,
   }));
 }
 
@@ -302,6 +303,81 @@ describe("a shortened transcript starts with the label of the message it cuts", 
     expect(sent).not.toContain("MESSAGE role=assistant id=m0");
   });
 
+  test("a long command with much evidence loses only the excess transcript", async () => {
+    const cfg = config();
+    const command = `echo ${"x".repeat(15_000 - 5)}`;
+    const req = request({ metadata: { command }, patterns: [command] });
+    const marked = buildMarkedTranscript(
+      [
+        textMessage("m0", "assistant", `FIRST ${"a".repeat(5_000)}`),
+        textMessage("m1", "assistant", `SECOND ${"b".repeat(4_000)}`),
+        textMessage("m2", "assistant", `THIRD ${"c".repeat(6_000)}`),
+      ],
+      cfg,
+      { request: req },
+    );
+    const env = envelopeOf(marked.transcript, marked.transcriptMarks, {
+      request: req,
+      intentHistory: `USER: ${"u".repeat(7_790)}`,
+      enrichment: "e".repeat(38_000),
+    });
+    const large = transcriptIn(buildEvidenceResult(env, cfg).text);
+    const initialLength =
+      REVIEWER_SYSTEM_PROMPT.length + promptOf(env, cfg).length;
+    const tokens = 42_000;
+    const limit = initialLength - 100;
+    const addedChars = Math.floor(tokens * 0.75 * 3.2) - limit;
+    expect(await fit(env, cfg, tokens, addedChars)).toBeUndefined();
+    const sent = transcriptIn(buildEvidenceResult(env, cfg).text);
+    expect(large.length - sent.length).toBeLessThanOrEqual(400);
+    expect(
+      REVIEWER_SYSTEM_PROMPT.length + promptOf(env, cfg).length,
+    ).toBeLessThanOrEqual(limit);
+  });
+
+  test("a prompt slightly too long over the usual section loses only a little transcript", async () => {
+    const cfg = config();
+    const command = `echo ${"x".repeat(15_000 - 5)}`;
+    const req = request({ metadata: { command }, patterns: [command] });
+    const label0 = "MESSAGE role=assistant id=m0";
+    const label2 = "MESSAGE role=assistant id=m2";
+    const first = `${label0}\n${"a".repeat(3_498 - label0.length - 1)}`;
+    const transcript = [
+      first,
+      "b".repeat(2_498),
+      `${label2}\n${"c".repeat(1_971)}`,
+    ].join("\n\n");
+    const firstAt = 0;
+    const uncertainAt = 3_500;
+    const laterAt = 6_000;
+    const env = envelopeOf(
+      transcript,
+      [
+        { at: firstAt, label: label0 },
+        { at: uncertainAt, label: "" },
+        { at: laterAt, label: label2 },
+      ],
+      {
+        request: req,
+        intentHistory: `USER: ${"u".repeat(7_790)}`,
+        enrichment: "e".repeat(48_000),
+      },
+    );
+    const large = transcriptIn(buildEvidenceResult(env, cfg).text);
+    expect(large.length).toBe(8_000);
+    const initialLength =
+      REVIEWER_SYSTEM_PROMPT.length + promptOf(env, cfg).length;
+    const tokens = 45_000;
+    const limit = initialLength - 100;
+    const addedChars = Math.floor(tokens * 0.75 * 3.2) - limit;
+    expect(await fit(env, cfg, tokens, addedChars)).toBeUndefined();
+    const sent = transcriptIn(buildEvidenceResult(env, cfg).text);
+    expect(large.length - sent.length).toBeLessThanOrEqual(400);
+    expect(
+      REVIEWER_SYSTEM_PROMPT.length + promptOf(env, cfg).length,
+    ).toBeLessThanOrEqual(limit);
+  });
+
   test("a request whose shortest cut is uncertain can still be reviewed with more text", async () => {
     const cfg = config();
     const certain = "MESSAGE role=assistant id=m0";
@@ -339,6 +415,47 @@ describe("a shortened transcript starts with the label of the message it cuts", 
       const marked = buildMarkedTranscript(randomMessages(caseIndex, rng), cfg);
       checkRandomCut(marked, 4_000 + Math.floor(rng() * 900));
     }
+  });
+
+  test("fitReviewToWindow stores the marks that match the shortened transcript", async () => {
+    const cfg = config();
+    const messages = [
+      textMessage("m0", "assistant", `oldest ${"a".repeat(3_000)}`),
+      textMessage("m1", "assistant", `middle ${"b".repeat(3_500)} MIDDLE_TAIL`),
+      textMessage("m2", "assistant", `newest ${"c".repeat(1_500)} NEWEST_TAIL`),
+    ];
+    const env = markedEnvelope(messages, cfg);
+    expect(await fit(env, cfg, 6_500)).toBeUndefined();
+    expect(env.transcriptMarks?.map((mark) => mark.label)).toEqual([
+      "MESSAGE role=assistant id=m1",
+      "MESSAGE role=assistant id=m2",
+    ]);
+    for (const mark of env.transcriptMarks ?? [])
+      expect(env.transcript.startsWith(`${mark.label}\n`, mark.at)).toBe(true);
+  });
+
+  test("a request that fits only with the shortest cut of 4,000 characters is reviewed", async () => {
+    const cfg = config();
+    const label = "MESSAGE role=assistant id=only";
+    const transcript = `${label}\n${"t".repeat(4_100 - label.length - 1)}`;
+    const marks = [{ at: 0, label }];
+    const env = envelopeOf(transcript, marks);
+    const shortest = defined(
+      cutTranscript({ transcript, transcriptMarks: marks }, 4_000),
+      "shortest cut",
+    );
+    expect(shortest.transcript.length).toBe(4_000);
+    const limit =
+      REVIEWER_SYSTEM_PROMPT.length +
+      promptOf(envelopeOf(shortest.transcript, shortest.transcriptMarks), cfg)
+        .length;
+    const initialLength =
+      REVIEWER_SYSTEM_PROMPT.length + promptOf(env, cfg).length;
+    expect(initialLength - limit).toBe(100);
+    const tokens = Math.ceil(limit / (0.75 * 3.2));
+    const addedChars = Math.floor(tokens * 0.75 * 3.2) - limit;
+    expect(await fit(env, cfg, tokens, addedChars)).toBeUndefined();
+    expect(env.transcript.length).toBe(4_000);
   });
 
   test("assembleEvidence sets transcriptMarks that point at the labels", async () => {
@@ -402,6 +519,29 @@ describe("cutTranscript on hand-made transcripts", () => {
     expect(cut.transcript).toStartWith(
       `${label2}\n<truncated characters="229" />\n${body("c")}`,
     );
+  });
+
+  test("a cut of a cut keeps its label and moves the later marks", () => {
+    const first = cutOf(marked, 250);
+    expect(first.transcript).toStartWith(
+      `${label1}\n<truncated characters="170" />\n`,
+    );
+    const second = cutOf(first, 200);
+    expect(second.transcript).toStartWith(
+      `${label1}\n<truncated characters="79" />\n`,
+    );
+    expect(second.transcriptMarks.map((mark) => mark.label)).toEqual([
+      label1,
+      label2,
+    ]);
+    for (const mark of first.transcriptMarks)
+      expect(first.transcript.startsWith(`${mark.label}\n`, mark.at)).toBe(
+        true,
+      );
+    for (const mark of second.transcriptMarks)
+      expect(second.transcript.startsWith(`${mark.label}\n`, mark.at)).toBe(
+        true,
+      );
   });
 
   test("a cut in the oldest block without its label starts with its real label", () => {

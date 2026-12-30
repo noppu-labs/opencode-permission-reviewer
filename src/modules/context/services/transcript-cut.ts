@@ -47,10 +47,13 @@ export function cutTranscript(
       transcriptMarks: [],
     };
   const length = transcript.length;
-  const found = marks.findIndex((mark, index) => {
-    const room = max - mark.label.length - 1;
+  const cutAt = (label: string): { cutMark: string; from: number } => {
+    const room = max - label.length - 1;
     const cutMark = `<truncated characters="${length - room}" />\n`;
-    const from = length - Math.max(0, room - cutMark.length);
+    return { cutMark, from: length - Math.max(0, room - cutMark.length) };
+  };
+  const found = marks.findIndex((mark, index) => {
+    const { from } = cutAt(mark.label);
     const next = marks[index + 1];
     const end =
       next === undefined ? length : next.at - MESSAGE_SEPARATOR.length;
@@ -60,9 +63,7 @@ export function cutTranscript(
   const mark = marks[index];
   if (mark === undefined) return undefined;
   if (mark.label === "") return undefined;
-  const room = max - mark.label.length - 1;
-  const cutMark = `<truncated characters="${length - room}" />\n`;
-  const from = length - Math.max(0, room - cutMark.length);
+  const { cutMark, from } = cutAt(mark.label);
   const start = transcript.startsWith(`${mark.label}\n`, mark.at)
     ? mark.at + mark.label.length + 1
     : mark.at;

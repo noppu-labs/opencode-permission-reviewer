@@ -67,9 +67,12 @@ function markedTranscript(
 export function redactedTranscript(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
-): MarkedTranscript | undefined {
+): (MarkedTranscript & { shownLength: number }) | undefined {
   const askDecisions = renderAskDecisions(envelope.askDecisions);
   const first = pendingPermissionSection(envelope.request, config);
+  const wide = first.wide
+    ? wideEvidence(envelope, config, first, askDecisions)
+    : undefined;
   const attempts: Array<{
     envelope: ReviewEnvelope;
     pending: PendingSectionResult;
@@ -87,7 +90,13 @@ export function redactedTranscript(
     );
     const transcriptSection = sections.pop() ?? "";
     const start = redactedTranscriptStart(sections, transcriptSection);
-    if (start !== undefined) return markedTranscript(current, start.body);
+    if (start !== undefined) {
+      const marked = markedTranscript(current, start.body);
+      return {
+        ...marked,
+        shownLength: wide?.transcriptLength ?? marked.transcript.length,
+      };
+    }
   }
   return undefined;
 }
@@ -100,7 +109,7 @@ function wideEvidence(
   config: ReviewerConfig,
   pending: PendingSectionResult,
   askDecisions: string | undefined,
-): string | undefined {
+): { text: string; transcriptLength: number } | undefined {
   const sections = evidenceSections(
     envelope,
     config,
@@ -120,7 +129,7 @@ function wideEvidence(
   const text = start.before + body.transcript;
   return text.length > evidenceBudget(envelope, config) + pending.growth
     ? undefined
-    : text;
+    : { text, transcriptLength: body.transcript.length };
 }
 
 /** The usual section where the whole command does not fit with the rest of the
@@ -179,7 +188,7 @@ export function evidenceText(
     };
   const wide = wideEvidence(envelope, config, first, askDecisions);
   if (wide !== undefined)
-    return { text: wide, pending: first, addedReasons: [] };
+    return { text: wide.text, pending: first, addedReasons: [] };
   const usual = withUsualSection(envelope, config);
   return {
     text: usualEvidence(usual.envelope, config, usual.pending, askDecisions),

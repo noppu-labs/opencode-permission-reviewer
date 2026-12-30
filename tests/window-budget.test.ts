@@ -256,7 +256,7 @@ describe("fitToWindow", () => {
     ["OpenCode 1", 9_600, 12_857],
     ["OpenCode 2", 1_500, 9_482],
   ] as const)(
-    "the smallest window under the default policy on %s, which adds %s characters, decides only the text",
+    "the smallest window under the default policy on %s, which adds %d characters, decides only the text",
     (_name, addedChars, smallest) => {
       const short = envelope({ transcript: `Run printf safe. ${NEWEST}` });
       expect(fitToWindow(short, config(), smallest, addedChars)).toEqual({});
