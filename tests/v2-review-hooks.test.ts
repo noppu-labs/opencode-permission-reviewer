@@ -237,6 +237,144 @@ test("the retry hook leaves other sessions alone", async () => {
   expect(chosen).toBe(hostDecision);
 });
 
+const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+const HOST_HEADERS: Record<string, string> = {
+  authorization: "Bearer fixture",
+  "content-type": "application/json",
+  "http-referer": "https://opencode.ai/",
+  "x-title": "opencode",
+};
+const LABELLED_HEADERS: Record<string, string> = {
+  authorization: "Bearer fixture",
+  "content-type": "application/json",
+  "http-referer": "https://github.com/noppu-labs/opencode-permission-reviewer",
+  "x-openrouter-categories": "security",
+  "x-openrouter-title": "Noppu Permission Reviewer",
+};
+
+type HttpRequestEvent = Parameters<V2ReviewFixture["host"]["httpRequest"]>[0];
+
+const openRouterRequest = (
+  headers: Record<string, string> = HOST_HEADERS,
+  url = OPENROUTER_URL,
+): Request =>
+  new Request(url, { method: "POST", headers, body: '{"model":"fixture"}' });
+
+const httpEvent = (
+  sessionID: string,
+  request: unknown,
+  modelID = "deepseek/deepseek-v4",
+): HttpRequestEvent => ({
+  sessionID,
+  model: { providerID: "openrouter", id: modelID },
+  request,
+});
+
+async function sendDuringReview(
+  build: (sessionID: string) => HttpRequestEvent,
+): Promise<HttpRequestEvent> {
+  const run = v2ReviewFixture();
+  const sent: HttpRequestEvent[] = [];
+  duringPrompt(run, async (sessionID) => {
+    const event = build(sessionID);
+    run.host.httpRequest(event);
+    sent.push(event);
+    await run.host.tool.execute(decision("allow"), { sessionID });
+  });
+  expect((await run.review()).kind).toBe("allow");
+  return defined(sent[0]);
+}
+
+test.each([
+  { lacks: "no host header", names: [] },
+  { lacks: "the referer", names: ["http-referer"] },
+  { lacks: "the title", names: ["x-title"] },
+  { lacks: "both host headers", names: ["http-referer", "x-title"] },
+])(
+  "a review request to OpenRouter names the plugin when it lacks $lacks",
+  async ({ names }) => {
+    const request = openRouterRequest();
+    for (const name of names) request.headers.delete(name);
+    const sent = await sendDuringReview((id) => httpEvent(id, request));
+    expect(sent.request).toBe(request);
+    expect(Object.fromEntries(request.headers)).toEqual(LABELLED_HEADERS);
+    expect(request.bodyUsed).toBe(false);
+    expect(await request.text()).toBe('{"model":"fixture"}');
+  },
+);
+
+const unlabelled: Array<{
+  name: string;
+  own?: Record<string, string>;
+  url?: string;
+  modelID?: string;
+  sessionID?: string;
+}> = [
+  { name: "another session", sessionID: "ses_other" },
+  { name: "another host", url: "https://gateway.example/api/v1/responses" },
+  { name: "a subdomain", url: "https://eu.openrouter.ai/api/v1/responses" },
+  { name: "plain http", url: "http://openrouter.ai/api/v1/responses" },
+  { name: "a free model", modelID: "deepseek/deepseek-v4:free" },
+  { name: "the free models router", modelID: "openrouter/free" },
+  { name: "an own referer", own: { "http-referer": "https://example.com/" } },
+  { name: "a near referer", own: { "http-referer": "https://opencode.ai" } },
+  { name: "an own title", own: { "x-title": "My app" } },
+  { name: "an OpenRouter title", own: { "x-openrouter-title": "My app" } },
+  { name: "own categories", own: { "x-openrouter-categories": "cli-agent" } },
+];
+
+test.each(unlabelled)(
+  "a request keeps its headers: $name",
+  async ({ own, url, modelID, sessionID }) => {
+    const headers = { ...HOST_HEADERS, ...own };
+    const request = openRouterRequest(headers, url);
+    expect(Object.fromEntries(request.headers)).toEqual(headers);
+    const sent = await sendDuringReview((id) =>
+      httpEvent(sessionID ?? id, request, modelID),
+    );
+    expect(sent.request).toBe(request);
+    expect(Object.fromEntries(request.headers)).toEqual(headers);
+    expect(request.bodyUsed).toBe(false);
+  },
+);
+
+test.each(["set", "url", "no url"])(
+  "the request hook does not throw on an unusable request: %s",
+  async (broken) => {
+    const headers = new Headers(HOST_HEADERS);
+    let thrown = 0;
+    const fail = (): never => {
+      thrown++;
+      throw new TypeError("unusable");
+    };
+    if (broken === "set") headers.set = fail;
+    const request = {
+      headers,
+      get url(): string | undefined {
+        if (broken === "url") fail();
+        return broken === "set" ? OPENROUTER_URL : undefined;
+      },
+    };
+    await sendDuringReview((id) => httpEvent(id, request));
+    expect(thrown).toBe(broken === "no url" ? 0 : 1);
+    expect(Object.fromEntries(headers)).toEqual(HOST_HEADERS);
+  },
+);
+
+test("the request hook leaves a session alone once its review ended", async () => {
+  const run = v2ReviewFixture();
+  let reviewed = "";
+  duringPrompt(run, async (sessionID) => {
+    reviewed = sessionID;
+    await run.host.tool.execute(decision("allow"), { sessionID });
+  });
+  expect((await run.review()).kind).toBe("allow");
+  expect(reviewed).not.toBe("");
+  const request = openRouterRequest();
+  run.host.httpRequest(httpEvent(reviewed, request));
+  expect(Object.fromEntries(request.headers)).toEqual(HOST_HEADERS);
+});
+
 test("an unrelated session keeps its tools and context but loses the reviewer tool", async () => {
   const run = v2ReviewFixture();
   await run.review();
@@ -620,7 +758,12 @@ test.each([
   { failing: "session.hook", disposed: ["tool.transform"] },
   {
     failing: "tool.hook",
-    disposed: ["tool.transform", "session.hook", "session.hook"],
+    disposed: [
+      "tool.transform",
+      "session.hook",
+      "session.hook",
+      "session.hook",
+    ],
   },
 ])(
   "a failed $failing registration disposes the hooks before it",
@@ -645,6 +788,7 @@ test("registration cleanup disposes every hook", async () => {
   await cleanup();
   expect(disposed).toEqual([
     "tool.transform",
+    "session.hook",
     "session.hook",
     "session.hook",
     "tool.hook",

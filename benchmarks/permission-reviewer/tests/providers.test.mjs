@@ -5,7 +5,12 @@ import { buildBody } from "../lib/chat-body.mjs";
 import { extractResponse } from "../lib/chat-response.mjs";
 import { validateModel } from "../lib/model-validation.mjs";
 import { requestCompletion } from "../lib/providers.mjs";
-import { decision, model } from "./helpers.mjs";
+import {
+  assertNoOpenRouterLabels,
+  assertOpenRouterLabels,
+  decision,
+  model,
+} from "./helpers.mjs";
 
 const prepared = {
   system: "POLICY",
@@ -253,6 +258,42 @@ test("network failure returned separately from model decision", async () => {
   assert(!result.ok);
   assert(!result.extracted);
   assert.match(result.error, /disconnected/);
+});
+const openRouterEndpoint = "https://openrouter.ai/api/v1/chat/completions";
+const gatewayEndpoint = "https://llm-gateway.example.com/v1/chat/completions";
+const captureCompletion = async (endpoint) => {
+  let request;
+  const result = await requestCompletion({ ...model, endpoint }, prepared, {
+    fetchImpl: async (url, options) => {
+      request = {
+        url: String(url),
+        headers: new Headers(options.headers),
+        body: JSON.parse(String(options.body)),
+      };
+      return Response.json({
+        model: "mock-returned",
+        choices: [
+          {
+            finish_reason: "stop",
+            message: { content: JSON.stringify(decision("allow")) },
+          },
+        ],
+      });
+    },
+  });
+  assert.equal(result.ok, true);
+  return request;
+};
+test("OpenRouter attribution headers are sent with an unchanged completion request", async () => {
+  const openRouter = await captureCompletion(openRouterEndpoint);
+  const gateway = await captureCompletion(gatewayEndpoint);
+  assertOpenRouterLabels(openRouter, gateway);
+  assert.equal(openRouter.body.model, model.model);
+});
+test("a gateway endpoint receives none of the OpenRouter attribution headers", async () => {
+  const gateway = await captureCompletion(gatewayEndpoint);
+  assert.equal(gateway.url, gatewayEndpoint);
+  assertNoOpenRouterLabels(gateway);
 });
 test("malformed choice and non-string tool arguments are protocol failures, not crashes", () => {
   assert(extractResponse({ choices: [null] }, "text").protocolError);

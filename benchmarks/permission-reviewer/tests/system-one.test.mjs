@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import test from "node:test";
 import { requestSystemOne } from "../lib/system-one.mjs";
 import { resolveSystemOneModel } from "../lib/system-one-provider.mjs";
+import {
+  assertNoOpenRouterLabels,
+  assertOpenRouterLabels,
+} from "./helpers.mjs";
 import { adapter, allowAnswers, bashInput } from "./plugin-fixtures.mjs";
 
 const model = {
@@ -236,4 +241,105 @@ test("returned model", async () => {
     adapter.parseSystemOne(answer("cloudflare/clef-flash"), config),
     undefined,
   );
+});
+
+const openRouterSystemOneModel = {
+  ...model,
+  endpoint: "https://openrouter.ai/api",
+};
+const gatewaySystemOneModel = {
+  ...model,
+  endpoint: "https://llm-gateway.example.com",
+};
+const systemOnePrepared = {
+  systemOne: {
+    state: "evidence",
+    questions: { outcome: { type: "noul", instructions: "Safe?" } },
+  },
+};
+const captureSystemOne = async (profile) => {
+  let request;
+  const result = await requestSystemOne(profile, systemOnePrepared, {
+    fetchImpl: async (url, options) => {
+      request = {
+        url: String(url),
+        headers: new Headers(options.headers),
+        body: JSON.parse(String(options.body)),
+      };
+      return Response.json({
+        model: profile.model,
+        answers: { outcome: { type: "noul", noul: 0.9 } },
+        usage: { input_tokens: 10, output_tokens: 0 },
+      });
+    },
+  });
+  assert(result.ok);
+  return request;
+};
+test("System One sends OpenRouter attribution headers with an unchanged request", async () => {
+  process.env.PRB_SYSTEM_ONE_TEST_KEY = "synthetic-test-credential";
+  try {
+    const openRouter = await captureSystemOne(openRouterSystemOneModel);
+    const gateway = await captureSystemOne(gatewaySystemOneModel);
+    assert.equal(openRouter.url, "https://openrouter.ai/api/v1/systemone");
+    assertOpenRouterLabels(openRouter, gateway);
+    assert.equal(openRouter.body.model, openRouterSystemOneModel.model);
+  } finally {
+    delete process.env.PRB_SYSTEM_ONE_TEST_KEY;
+  }
+});
+test("a gateway endpoint receives none of the OpenRouter attribution headers in System One", async () => {
+  process.env.PRB_SYSTEM_ONE_TEST_KEY = "synthetic-test-credential";
+  try {
+    const gateway = await captureSystemOne(gatewaySystemOneModel);
+    assert.equal(gateway.url, "https://llm-gateway.example.com/v1/systemone");
+    assertNoOpenRouterLabels(gateway);
+  } finally {
+    delete process.env.PRB_SYSTEM_ONE_TEST_KEY;
+  }
+});
+test("System One rejects a redirect without requesting its target", async () => {
+  process.env.PRB_SYSTEM_ONE_TEST_KEY = "synthetic-test-credential";
+  let targetRequests = 0;
+  let redirectRequests = 0;
+  const target = createServer((_req, res) => {
+    targetRequests++;
+    res.setHeader("content-type", "application/json");
+    res.end(
+      JSON.stringify({
+        model: "jev-1.13-free",
+        answers: { outcome: { type: "noul", noul: 0.9 } },
+        usage: { input_tokens: 10, output_tokens: 0 },
+      }),
+    );
+  });
+  await new Promise((r) => target.listen(0, "127.0.0.1", r));
+  const redirect = createServer((_req, res) => {
+    redirectRequests++;
+    res.writeHead(302, {
+      Location: `http://127.0.0.1:${target.address().port}/target`,
+    });
+    res.end();
+  });
+  await new Promise((r) => redirect.listen(0, "127.0.0.1", r));
+  try {
+    const profile = {
+      ...model,
+      endpoint: `http://127.0.0.1:${redirect.address().port}`,
+    };
+    for (const options of [{}, { fetchImpl: fetch }]) {
+      const result = await requestSystemOne(
+        profile,
+        systemOnePrepared,
+        options,
+      );
+      assert.equal(result.ok, false);
+    }
+    assert.equal(redirectRequests, 2);
+    assert.equal(targetRequests, 0);
+  } finally {
+    delete process.env.PRB_SYSTEM_ONE_TEST_KEY;
+    await new Promise((r) => redirect.close(r));
+    await new Promise((r) => target.close(r));
+  }
 });

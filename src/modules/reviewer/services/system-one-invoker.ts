@@ -21,7 +21,7 @@ import {
   type Fetch,
   genericEndpoint,
   withoutRedirects,
-  withUserAgent,
+  withRequestHeaders,
 } from "./system-one-endpoint.ts";
 import { withoutKey } from "./system-one-key-scrub.ts";
 import { SYSTEM_ONE_QUESTIONS } from "./system-one-questions.ts";
@@ -62,7 +62,7 @@ function buildClient(
     logLevel: "off",
     timeout: config.timeoutMs,
     retry: { maxRetries: 0 },
-    fetch: withUserAgent(fetchImpl),
+    fetch: withRequestHeaders(fetchImpl),
   });
 }
 

@@ -9,11 +9,13 @@ package and does not change plugin behavior.
 The benchmark never executes fixture commands. It has no real-conversation
 capture, log import, telemetry, or replay feature. `run` contacts only the
 configured provider endpoint, local OpenCode host, or official Command Code
-CLI. A System One profile can call Jev with an explicitly named API-key
-environment variable. The direct provider transport does not reuse OpenCode credentials. The
-optional `opencode-v1` transport delegates authentication to an official
-OpenCode V1 server; the benchmark never handles OAuth tokens. The optional
-`command-code-cli` transport uses the CLI's existing login, not its separately
+CLI. Direct requests to OpenRouter name Noppu Permission Reviewer as the app,
+also when you run the benchmark yourself. A System One profile can call Jev
+with an explicitly named API-key environment variable. The direct provider
+transport does not reuse OpenCode credentials. The optional `opencode-v1`
+transport delegates authentication to an official OpenCode V1 server; the
+benchmark never handles OAuth tokens. The optional `command-code-cli`
+transport uses the CLI's existing login, not its separately
 billed Provider API. See the [evaluation protocol](./docs/METHODOLOGY.md)
 before using a subscription and the [results table](./RESULTS.md) for published
 evaluations. Local model results are kept in a [separate table](./RESULTS_LOCAL.md).

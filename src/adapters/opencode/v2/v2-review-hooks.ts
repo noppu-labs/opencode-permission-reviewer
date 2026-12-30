@@ -4,6 +4,7 @@ import type { ToolContext } from "@opencode/plugin/promise/tool";
 import type { z } from "zod";
 import { REVIEWER_SYSTEM_PROMPT } from "../../../modules/context/services/prompt/policy.ts";
 import { parseDecision } from "../../../modules/decision/decision.ts";
+import { labelOpenRouterRequest } from "./v2-review-attribution.ts";
 import {
   type PendingGeneration,
   rejectionNote,
@@ -127,6 +128,15 @@ export async function registerReviewerHooks(
         if (sessions.has(event.sessionID) && isConnectionRefused(event.error))
           event.decision = { retry: false };
       }),
+    );
+    // Only for this provider: the host sends hooked requests through an extra HTTP
+    // layer, which can hide a refused connection from the retry hook above.
+    registrations.push(
+      await ctx.session.hook(
+        "http.request",
+        (event) => labelOpenRouterRequest(sessions, event),
+        { providerID: "openrouter" },
+      ),
     );
     registrations.push(
       await ctx.tool.hook("execute.before", (event) =>

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { sha256 } from "../lib/util.mjs";
 /** Test double ONLY. It is never exported by CLI run and is not a replacement for plugin source. */
 export const decision = (outcome = "allow", extra = {}) => ({
@@ -65,3 +66,21 @@ export const model = {
   endpoint: "http://127.0.0.1:1/v1/chat/completions",
   format: "text",
 };
+const openRouterLabels = {
+  "http-referer": "https://github.com/noppu-labs/opencode-permission-reviewer",
+  "x-openrouter-title": "Noppu Permission Reviewer",
+  "x-openrouter-categories": "security",
+};
+/** The request carries the three OpenRouter headers and is otherwise the same as the gateway's. */
+export function assertOpenRouterLabels(request, gateway) {
+  assert.deepEqual(Object.fromEntries(request.headers), {
+    ...Object.fromEntries(gateway.headers),
+    ...openRouterLabels,
+  });
+  assertNoOpenRouterLabels(gateway);
+  assert.deepEqual(request.body, gateway.body);
+}
+export function assertNoOpenRouterLabels(request) {
+  for (const name of Object.keys(openRouterLabels))
+    assert.equal(request.headers.get(name), null);
+}
