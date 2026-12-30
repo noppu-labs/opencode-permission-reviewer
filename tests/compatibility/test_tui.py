@@ -161,11 +161,13 @@ def trigger_review(host, generation, session_id):
         )
 
 
-def assert_review_rendered(host, index, output):
+def assert_review_rendered(host, generation, index, output):
     text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", output.decode("utf-8", errors="replace"))
     (host["root"] / f"terminal-{index}.txt").write_text(text)
     assert "Reviewing this permission" in text, text[-6000:]
     assert "Review approved" in text, text[-6000:]
+    if generation == "v2":
+        assert "Session failed" not in text, text[-6000:]
 
 
 @pytest.mark.parametrize(
@@ -201,4 +203,4 @@ def test_tui_renders_review_state(launch_host, activate_host, model_server, gene
         trigger_review(host, generation, session_id)
         time.sleep(1)
         for index, (output, _proc) in enumerate(terminals):
-            assert_review_rendered(host, index, output)
+            assert_review_rendered(host, generation, index, output)

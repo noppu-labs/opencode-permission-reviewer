@@ -139,8 +139,8 @@ test("a structured review sees only its prompt and the reviewer tool until it de
     const definition = { name: TOOL };
     seen.push(event(sessionID, { [TOOL]: definition, shell: {} }));
     seen.push(event(sessionID, { shell: {} }));
-    run.host.context(seen[0] as ContextEvent);
-    run.host.context(seen[1] as ContextEvent);
+    await run.host.context(seen[0] as ContextEvent);
+    await run.host.context(seen[1] as ContextEvent);
     expect(() => run.host.toolHook({ sessionID, tool: "shell" })).toThrow(
       "Operational tools are disabled in reviewer sessions",
     );
@@ -153,15 +153,13 @@ test("a structured review sees only its prompt and the reviewer tool until it de
     ).toEqual({
       content: "Decision captured. Finish without further actions.",
     });
-    seen.push(event(sessionID, { [TOOL]: definition }));
-    run.host.context(seen[2] as ContextEvent);
+    const decided = event(sessionID, { [TOOL]: definition });
+    await expect(run.host.context(decided)).rejects.toThrow(
+      "Decision captured; no further step",
+    );
   });
   expect((await run.review()).kind).toBe("allow");
-  const [first, missing, decided] = seen as [
-    ContextEvent,
-    ContextEvent,
-    ContextEvent,
-  ];
+  const [first, missing] = seen as [ContextEvent, ContextEvent];
   expect(JSON.stringify(first.system)).toBe(
     JSON.stringify([
       {
@@ -180,7 +178,44 @@ test("a structured review sees only its prompt and the reviewer tool until it de
   );
   expect(first.tools).toEqual({ [TOOL]: { name: TOOL } });
   expect(missing.tools).toEqual({});
-  expect(decided.tools).toEqual({});
+});
+
+test("ends the session before a second step once a decision was captured", async () => {
+  const run = v2ReviewFixture();
+  let sessionID = "";
+  let after: ContextEvent | undefined;
+  duringPrompt(run, async (id) => {
+    sessionID = id;
+    const before = event(id, { [TOOL]: { name: TOOL } });
+    await run.host.context(before);
+    expect(run.interrupts).toEqual([]);
+    await run.host.tool.execute(decision("allow"), { sessionID: id });
+    after = event(id, { [TOOL]: { name: TOOL } });
+    await expect(run.host.context(after)).rejects.toThrow(
+      "Decision captured; no further step",
+    );
+  });
+  expect((await run.review()).kind).toBe("allow");
+  expect(run.interrupts).toEqual([{ sessionID }]);
+  expect(after?.messages).toEqual(["host history"]);
+});
+
+test("the step also ends when the interrupt fails", async () => {
+  const run = v2ReviewFixture();
+  run.stubs["session.interrupt"] = async (): Promise<never> =>
+    Promise.reject(new Error("synthetic interrupt failure"));
+  let sessionID = "";
+  let error = "";
+  duringPrompt(run, async (id) => {
+    sessionID = id;
+    await run.host.tool.execute(decision("allow"), { sessionID: id });
+    error = await failure(() =>
+      run.host.context(event(id, { [TOOL]: { name: TOOL } })),
+    );
+  });
+  expect((await run.review()).kind).toBe("allow");
+  expect(error).toBe("synthetic interrupt failure");
+  expect(run.interrupts).toEqual([{ sessionID }]);
 });
 
 test("a text review gets the bare system prompt, no tools and no decision tool", async () => {
@@ -291,66 +326,6 @@ test("the explanation survives a new prompt", async () => {
     text: `\n${rejectedForConfidence}`,
   });
   expect(second.tools).toEqual({ [TOOL]: definition });
-});
-
-test("a valid call removes the explanation", async () => {
-  const run = v2ReviewFixture();
-  const definition = { name: TOOL };
-  let prompt = "";
-  let after: ContextEvent | undefined;
-  duringPrompt(run, async (sessionID) => {
-    const initial = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(initial);
-    prompt = (initial.messages as [{ content: [{ text: string }] }])[0]
-      .content[0].text;
-    run.host.toolAfter({
-      sessionID,
-      tool: TOOL,
-      status: "error",
-      input: without("confidence"),
-    });
-    await run.host.tool.execute(decision("allow"), { sessionID });
-    run.host.toolAfter({
-      sessionID,
-      tool: TOOL,
-      status: "error",
-      input: without("confidence"),
-    });
-    after = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(after);
-  });
-  expect((await run.review()).kind).toBe("allow");
-  expect(after?.messages).toEqual([
-    { role: "user", content: [{ type: "text", text: prompt }] },
-  ]);
-});
-
-test("a call the parser rejects after a valid one adds no explanation", async () => {
-  const run = v2ReviewFixture();
-  let after: ContextEvent | undefined;
-  duringPrompt(run, async (sessionID) => {
-    await run.host.tool.execute(decision("allow"), { sessionID });
-    await expect(
-      run.host.tool.execute(
-        { ...decision("allow"), rationale: "    " },
-        { sessionID },
-      ),
-    ).rejects.toThrow("Invalid review decision");
-    after = event(sessionID, { [TOOL]: { name: TOOL } });
-    run.host.context(after);
-  });
-  await run.review();
-  expect(after?.messages).toEqual([
-    {
-      role: "user",
-      content: [
-        {
-          type: "text",
-          text: expect.stringContaining("<approval_evidence>"),
-        },
-      ],
-    },
-  ]);
 });
 
 test("a decision that only the parser rejects is explained too", async () => {
