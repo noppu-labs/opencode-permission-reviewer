@@ -5,19 +5,20 @@ import { splitModel } from "../../../modules/config/services/reviewer-model.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
 import { applyEscalationDisposition } from "../../../modules/decision/escalation.ts";
 import { formatFailureReason } from "../../../modules/decision/failure-reason.ts";
+import { addNotComparedWarning } from "../../../modules/decision/whole-prompt.ts";
 import {
   type ReviewAttempt,
   withChosenReviewer,
 } from "../../../modules/review/services/review-attempt.ts";
 import type { V2HostApi } from "./host-api.ts";
 import { withinReviewerLimit } from "./reviewer-limit.ts";
+import type { ModelCatalog } from "./v2-model-catalog.ts";
 import { finishReviewSession } from "./v2-review-cleanup.ts";
 import type { ReviewerLocation } from "./v2-review-location.ts";
 import {
   type PendingGeneration,
   pendingGeneration,
 } from "./v2-review-pending.ts";
-import type { ModelCatalog } from "./v2-review-preflight.ts";
 import { assertReviewerLocation } from "./v2-review-preflight.ts";
 import {
   createReviewSession,
@@ -97,7 +98,11 @@ export async function runV2Review(
         return pending;
       },
     );
-    result = await promptUntilDecided(client, id, pending, reviewConfig);
+    result = await promptUntilDecided(client, id, pending, reviewConfig, {
+      directory,
+      model: config.model,
+      onNotCompared: () => addNotComparedWarning(envelope),
+    });
   } catch (error) {
     result = reviewerFailure(id, error, config);
   }

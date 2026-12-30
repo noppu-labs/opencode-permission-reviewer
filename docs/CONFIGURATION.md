@@ -255,6 +255,15 @@ refuses the prompt and you are asked. Choose a larger window for those.
 - **Ollama:** OpenCode 2 reads the model's maximum window, not what is loaded, so set `num_ctx` to
   40,000 or more. OpenCode 1 knows only the `limit.context` you set for the model in your OpenCode
   config; set it to your `num_ctx`.
+- **Whole prompt:** for every chat reviewer, also a fixed model, an approval counts only when the
+  server read the whole prompt. Some servers cut a prompt that is too long without an error, Ollama
+  for example. The plugin compares the characters it sent with the input tokens the server reports;
+  more than 6 characters per token means a part was not read. An approval then becomes a question
+  (`The model read only part of this review, so its approval does not count. Give it a larger context window (Ollama: num_ctx).`),
+  or a denial with `riskPolicy.onReviewerFailure: "deny"`. A denial stays a denial. A server that
+  reports no tokens is not checked. Models in Anthropic's message format whose server reports no
+  cached tokens are not checked either, because their count covers only the uncached part. If such a
+  count is too small for the prompt, the audit record's `warnings` say that it was not compared.
 - **Answer length on OpenCode 1:** it asks for up to `limit.output` answer tokens, whatever the
   prompt needs. For a model with a small window, set it low in your OpenCode config, for example to
   4,000.

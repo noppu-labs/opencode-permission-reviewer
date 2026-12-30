@@ -14,9 +14,12 @@ import {
 } from "../../../modules/review/services/session-reviewer.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 import type { V2HostApi } from "./host-api.ts";
+import {
+  findCatalogModel,
+  type ModelCatalog,
+  modelListRequest,
+} from "./v2-model-catalog.ts";
 import { withAbort } from "./with-abort.ts";
-
-export type ModelCatalog = Awaited<ReturnType<V2HostApi["model"]["list"]>>;
 
 type CatalogModel = ModelCatalog["data"][number];
 
@@ -125,14 +128,13 @@ export async function assertReviewerLocation(
   await assertNoMcpServers(client, directory, attempt, signal);
   const catalog =
     modelCatalog === undefined
-      ? await attempt.wait(
-          client.model.list({ location: { directory } }, { signal }),
-        )
+      ? await attempt.wait(modelListRequest(client, directory, signal))
       : await withAbort(modelCatalog, signal);
+  const found = findCatalogModel(catalog, providerID, modelID);
+  if (found === undefined)
+    throw new Error("OpenCode returned no usable model list");
   return assertReviewerModel(
-    catalog.data.find(
-      (item) => item.providerID === providerID && item.id === modelID,
-    ),
+    found.listed ? found.model : undefined,
     config,
     attempt,
   );

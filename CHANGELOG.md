@@ -38,6 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `escalationReviewer`.
 - A transcript that is shortened for a small window or for a long command now starts with the line
   that names the message it was cut in, with its role. This holds for every reviewer model.
+- Every chat reviewer, also a fixed model, now counts an approval only when the server read the
+  whole prompt. Some servers cut a prompt that is too long without an error, Ollama for example. The
+  plugin compares the characters it sent with the input tokens the server reports; more than 6
+  characters per token means a part was not read. An approval then becomes a question, or a denial
+  with `riskPolicy.onReviewerFailure: "deny"`. A denial stays a denial. A server that reports no
+  tokens is not checked, nor is a model in Anthropic's message format whose server reports no cached
+  tokens.
 - On OpenCode 2, with the default `outputFormat: "json_schema"`, a review whose first decision is
   valid now makes one model request instead of two. It is faster and costs less. The rules for an
   approval stay the same.

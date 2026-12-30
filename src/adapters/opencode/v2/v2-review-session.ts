@@ -3,9 +3,11 @@ import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { enforceDecision } from "../../../modules/decision/decision-gates.ts";
 import { applyEscalationDisposition } from "../../../modules/decision/escalation.ts";
+import { requireWholePrompt } from "../../../modules/decision/whole-prompt.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 import type { V2HostApi } from "./host-api.ts";
 import { withinReviewerLimit } from "./reviewer-limit.ts";
+import { lookupModelPackage } from "./v2-model-catalog.ts";
 import { type PendingGeneration, TOOL } from "./v2-review-pending.ts";
 import { readReviewerResponse } from "./v2-review-response.ts";
 
@@ -93,6 +95,14 @@ function capturedDenialOrError(
   throw error;
 }
 
+/** What the whole-prompt check needs beyond the decision: the location, the
+ *  model that was asked and how to record an uncompared count. */
+interface Plan {
+  directory: string;
+  model: string;
+  onNotCompared: () => void;
+}
+
 /**
  * Prompt the review session until it returns one valid decision: three tries
  * for structured output, two for text, each after the previous answer was
@@ -103,6 +113,7 @@ export async function promptUntilDecided(
   sessionID: string,
   pending: PendingGeneration,
   config: ReviewerConfig,
+  plan: Plan,
 ): Promise<ReviewExecutionResult> {
   const { attempt } = pending;
   const tries = pending.structured ? 3 : 2;
@@ -132,9 +143,18 @@ export async function promptUntilDecided(
     if ("kind" in response) return response;
     const denial = onlyCapturedDenial(pending);
     if (denial !== undefined) return reviewerResult(denial, sessionID, config);
-    const { ambiguous, parsed, failure } = response;
+    const { ambiguous, parsed, failure, tokens } = response;
     if (ambiguous) break;
-    if (parsed) return reviewerResult(parsed, sessionID, config);
+    if (parsed)
+      return requireWholePrompt(
+        reviewerResult(parsed, sessionID, config),
+        pending.sentChars,
+        tokens,
+        config,
+        sessionID,
+        () => lookupModelPackage(client, attempt, plan.model, plan.directory),
+        plan.onNotCompared,
+      );
     if (failure !== undefined) throw new Error(failure);
     pending.prompt +=
       "\nThe prior response was invalid. Return exactly one valid decision using the requested format.";

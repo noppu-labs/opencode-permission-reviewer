@@ -51,6 +51,26 @@ function responseText(response: AssistantMessage[]): string {
     .join("\n");
 }
 
+function decidedMessage(
+  response: AssistantMessage[],
+  structured: boolean,
+): AssistantMessage | undefined {
+  return response
+    .filter((message) =>
+      structured
+        ? message.content.some(
+            (part) =>
+              part.type === "tool" &&
+              part.name === TOOL &&
+              part.state.status === "completed",
+          )
+        : message.content.some(
+            (part) => part.type === "text" && part.text.length > 0,
+          ),
+    )
+    .at(-1);
+}
+
 // Malformed answers are retried, not failures: the model answered, but unreadably.
 const UNREADABLE_OUTPUT = new Set([
   "provider.invalid-output",
@@ -99,6 +119,7 @@ export function readReviewerResponse(
   ambiguous: boolean;
   parsed: ReviewDecision | undefined;
   failure: string | undefined;
+  tokens: AssistantMessage["tokens"];
 } {
   const userIndex = messages.findIndex((message) => message.id === admittedID);
   const afterPrompt = messages.slice(
@@ -118,5 +139,6 @@ export function readReviewerResponse(
       : undefined
     : parseDecisionFromText(responseText(response));
   const failure = turnFailure(messages, userIndex);
-  return { ambiguous, parsed, failure };
+  const tokens = decidedMessage(response, pending.structured)?.tokens;
+  return { ambiguous, parsed, failure, tokens };
 }

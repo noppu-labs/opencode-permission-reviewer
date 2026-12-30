@@ -78,6 +78,14 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 - Invalid, low-confidence, or inconsistent output is never itself an approval, and neither is a
   reviewer error or timeout. When System One fails and you have set an `escalationReviewer`, that
   model reviews the request instead; otherwise the request comes to you or is denied.
+- For every chat reviewer, also a fixed model, an approval counts only when the server read the
+  whole prompt. Some servers cut a prompt that is too long without an error, Ollama for example.
+  The plugin compares the characters it sent with the input tokens the server reports; more than 6
+  characters per token means a part was not read. An approval then becomes a question, or a denial
+  with `riskPolicy.onReviewerFailure: "deny"`. A denial stays a denial. A server that reports no
+  tokens is not checked, nor is a model in Anthropic's message format whose server reports no cached
+  tokens. See
+  [Long commands and small context windows](CONFIGURATION.md#long-commands-and-small-context-windows).
 - A degraded trusted config (see [Degraded config](CONFIGURATION.md#degraded-config)), or evidence
   where a material part of the action itself was elided, truncated or hidden by secret redaction, blocks
   automatic approval regardless of confidence. For a shell command, a redaction that covers text in

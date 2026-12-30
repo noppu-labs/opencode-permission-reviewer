@@ -22,6 +22,7 @@ import type { RuntimeContext } from "../types.ts";
 import { IsolatedReviewerDirectory } from "./v1-isolated-directory.ts";
 import type { V1ReviewRun } from "./v1-review-lifecycle.ts";
 import { runV1Review } from "./v1-review-run.ts";
+import { findProviderModel } from "./v1-review-turn.ts";
 
 /** OpenCode 1.19.6 adds its default system text (9,860 characters) and the
  *  decision tool (2,163), measured at 2,600 tokens. The other 400 are for the
@@ -34,14 +35,9 @@ function factsFrom(
   providerID: string,
   modelID: string,
 ): ReviewerModelFacts | undefined {
-  if (!isRecord(data) || !Array.isArray(data.providers)) return undefined;
-  const provider = data.providers.find(
-    (entry) => isRecord(entry) && entry.id === providerID,
-  );
-  if (!isRecord(provider) || !isRecord(provider.models))
-    return { listed: false };
-  const model = provider.models[modelID];
-  if (!isRecord(model)) return { listed: false };
+  const found = findProviderModel(data, providerID, modelID);
+  if (found === undefined || !found.listed) return found;
+  const model = found.model;
   const limit = isRecord(model.limit) ? model.limit : undefined;
   const contextTokens = contextWindowTokens(limit?.context, limit?.input);
   const capabilities = isRecord(model.capabilities)
