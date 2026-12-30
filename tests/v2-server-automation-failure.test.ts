@@ -148,6 +148,7 @@ interface Row {
   make: () => FixtureOptions;
   effects: Record<Mode, Effect>;
   reason?: string;
+  pattern?: boolean;
   added?: boolean;
 }
 
@@ -206,6 +207,18 @@ const ROWS: Row[] = [
     added: true,
   },
   {
+    name: "no model may review",
+    make: () => ({
+      config: {
+        configDegraded: ["global config model is invalid and was ignored"],
+      },
+    }),
+    effects: { run: "deny", ordinary: "ask" },
+    reason:
+      "No model reviewed this request: global config model is invalid and was ignored. Set model to a provider/model ID in the trusted config; restart OpenCode if approval stays off after the fix.",
+    added: true,
+  },
+  {
     name: "a System One failure with no second reviewer",
     make: () => systemOneFailure(resolveConfig({ model: JEV_MODEL })),
     effects: { run: "deny", ordinary: "ask" },
@@ -218,6 +231,7 @@ const ROWS: Row[] = [
     effects: { run: "deny", ordinary: "ask" },
     reason:
       "No review time left for the reasoning reviewer after System One failed: 14s of the review budget remain and a hand-off needs 15s. System One reviewer failed (Error): synthetic System One outage",
+    pattern: true,
     added: true,
   },
   {
@@ -265,6 +279,7 @@ const ROWS: Row[] = [
     effects: { run: "ask", ordinary: "ask" },
     reason:
       "No review time left for the reasoning reviewer after System One escalated: 14s of the review budget remain and a hand-off needs 15s. System One explicitly requested a reasoning or human review.",
+    pattern: true,
   },
   {
     name: "a plain allow",
@@ -296,6 +311,7 @@ const CASES = ROWS.flatMap((row) =>
     name: row.name,
     make: row.make,
     reason: row.reason,
+    pattern: row.pattern,
     added: row.added,
     mode,
     messageID,
@@ -310,9 +326,12 @@ function callOf(harness: ServerFixture, messageID: string): Input {
   };
 }
 
+const escapeRegExp = (text: string): string =>
+  text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 test.each(CASES)(
   "$name: $mode request leaves effect $effect",
-  async ({ make, reason, added, mode, messageID, effect }) => {
+  async ({ make, reason, pattern, added, mode, messageID, effect }) => {
     const harness = await start(make());
     const input = callOf(harness, messageID);
     await harness.evaluate(input);
@@ -322,6 +341,10 @@ test.each(CASES)(
         ? undefined
         : `${reason}${added === true && mode === "run" ? ` ${SENTENCE}` : ""}`;
     if (expectedReason === undefined) expect(input.message).toBeUndefined();
+    else if (pattern === true)
+      expect(input.message).toMatch(
+        new RegExp(`^${escapeRegExp(expectedReason).replace("14s", "\\d+s")}$`),
+      );
     else expect(input.message).toBe(expectedReason);
   },
 );

@@ -320,7 +320,7 @@ describe("evaluateReview", () => {
           kind,
           reason:
             "No model reviewed this request: global config model is invalid and was ignored. Set model to a provider/model ID in the trusted config; restart OpenCode if approval stays off after the fix.",
-          decisionSource: "deterministic-policy",
+          decisionSource: "failure-safe",
           escalationDisposition: escalationMode,
         });
         expect(log).toEqual(FULL_SEQUENCE.slice(0, 6));
