@@ -28,10 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A normal reviewer model with a small context window now gets a prompt that fits: the oldest
-  messages are left out and the model is told so, and what is left starts with the line that names
-  its author. A command or a script is never cut for this. If the request still does not fit, you
-  are asked and the model is not called. Nothing changes with a large or unknown window, or when
-  `model` is a System One model, not even for its `escalationReviewer`.
+  messages are left out and the model is told so. A command or a script is never cut for this. If
+  the request still does not fit, you are asked and the model is not called. Nothing is left out for
+  this with a large or unknown window, or when `model` is a System One model, not even for its
+  `escalationReviewer`.
+- A transcript that is shortened for a small window or for a long command now starts with the line
+  that names the message it was cut in, with its role. This holds for every reviewer model.
 - On OpenCode 2, with the default `outputFormat: "json_schema"`, a review whose first decision is
   valid now makes one model request instead of two. It is faster and costs less. The rules for an
   approval stay the same.

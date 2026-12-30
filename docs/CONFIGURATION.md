@@ -240,14 +240,15 @@ for the usual review text. JSON and minified code need more tokens, and so do ol
 as that of Mistral 7B (2.4 characters per token). The answer then has less room, or the provider
 refuses the prompt and you are asked. Choose a larger window for those.
 
-- **Smallest window:** with the default policy, most requests ask below about 9,500 tokens on
-  OpenCode 2 and below about 13,000 on OpenCode 1, which adds a long text of its own to each request.
+- **Smallest window:** with the default policy, a short command in a longer session needs about 8,000
+  tokens on OpenCode 2 and 11,000 on OpenCode 1, which adds a long text of its own to each request.
+  A longer command or more evidence needs more. Below that you are asked.
   On OpenCode 1, very long OpenCode instructions of your own take room as well, and so does the list
   of your skills if a permission of your own allows them for the agent. If the model then cannot
   answer, you are asked.
 - **Long commands and scripts:** with 16,000 tokens, above all on OpenCode 1, they often do not fit
   and you are asked. For those, use a window of 32,000 tokens or more.
-- **Unknown window:** a window that OpenCode does not report changes nothing.
+- **Unknown window:** if OpenCode does not report the window, nothing is left out for it.
 - **Ollama:** OpenCode 2 reads the model's maximum window, not what is loaded, so set `num_ctx` to
   40,000 or more. OpenCode 1 knows only the `limit.context` you set for the model in your OpenCode
   config; set it to your `num_ctx`.
