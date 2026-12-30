@@ -233,6 +233,19 @@ test("the isolated config turns automatic compaction off", async () => {
   }
 });
 
+test("the isolated config denies skills", async () => {
+  const harness = fixture();
+  try {
+    expect((await harness.run()).kind).toBe("allow");
+    const isolated = JSON.parse(
+      await readFile(join(harness.base, "opencode.json"), "utf8"),
+    ) as { permission?: unknown };
+    expect(isolated.permission).toEqual({ skill: "deny" });
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 test("an older isolated config without compaction is replaced", async () => {
   const harness = fixture();
   try {
