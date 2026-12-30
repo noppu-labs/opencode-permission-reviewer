@@ -44,6 +44,12 @@ interface RetryEvent {
   decision?: unknown;
 }
 
+interface HttpRequestEvent {
+  sessionID: string;
+  model: { id: string; providerID: string };
+  request: unknown;
+}
+
 /** The hooks the reviewer registers in its isolated location. */
 interface ReviewHost {
   tool: {
@@ -57,6 +63,7 @@ interface ReviewHost {
     tools: Record<string, unknown>;
   }): Promise<void>;
   retry(event: RetryEvent): void;
+  httpRequest(event: HttpRequestEvent): void;
   toolHook(event: { sessionID: string; tool: string }): void;
   toolAfter(event: {
     sessionID: string;
@@ -216,10 +223,15 @@ export function v2ReviewFixture(
     session: {
       hook: (
         name: string,
-        hook: ReviewHost["context"] | ReviewHost["retry"],
+        hook:
+          | ReviewHost["context"]
+          | ReviewHost["retry"]
+          | ReviewHost["httpRequest"],
       ): Promise<Registration> => {
         if (name === "context") host.context = hook as ReviewHost["context"];
         else if (name === "retry") host.retry = hook as ReviewHost["retry"];
+        else if (name === "http.request")
+          host.httpRequest = hook as ReviewHost["httpRequest"];
         else throw new Error(`Unexpected session hook: ${name}`);
         return registered();
       },

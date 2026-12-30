@@ -491,13 +491,13 @@ test("a failed isolation bootstrap is retried in a new location", () =>
     expect(first.kind).toBe("escalate");
     expect(first.reason).toContain("failed to activate");
     expect(harness.state().directories).toHaveLength(1);
-    expect(harness.state().disposed).toBe(5);
+    expect(harness.state().disposed).toBe(6);
     const failedDirectory = harness.state().directory;
 
     expect((await harness.run()).kind).toBe("allow");
     const recovered = harness.state();
     expect(recovered.setups).toBe(2);
-    expect(recovered.disposed).toBe(5);
+    expect(recovered.disposed).toBe(6);
     expect(recovered.directories).toHaveLength(2);
     expect(recovered.directory).not.toBe(failedDirectory);
     expect(existsSync(`${failedDirectory}/opencode.json`)).toBe(true);
@@ -507,10 +507,10 @@ test("backend disposal releases hooks registered by a later location activation"
   withFixture({}, async (harness) => {
     expect((await harness.run()).kind).toBe("allow");
     await harness.reload();
-    expect(harness.state().disposed).toBe(5);
+    expect(harness.state().disposed).toBe(6);
     expect((await harness.run()).kind).toBe("allow");
     await harness.backend.dispose();
-    expect(harness.state().disposed).toBe(10);
+    expect(harness.state().disposed).toBe(12);
     expect(existsSync(`${harness.state().directory}/opencode.json`)).toBe(true);
   }));
 
@@ -570,7 +570,7 @@ test("review sessions share one MCP-free location without mixing concurrent evid
     expect(harness.state().directory).toBe(state.directory);
     expect(harness.state().setups).toBe(1);
     await harness.backend.dispose();
-    expect(harness.state().disposed).toBe(5);
+    expect(harness.state().disposed).toBe(6);
     expect(existsSync(`${state.directory}/opencode.json`)).toBe(true);
     expect(() => harness.run()).toThrow("shutting down");
   }));

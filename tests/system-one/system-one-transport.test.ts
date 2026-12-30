@@ -11,7 +11,7 @@ import {
   type SystemOneInvoke,
 } from "../../src/modules/reviewer/services/system-one-invoker.ts";
 import { SYSTEM_ONE_QUESTIONS } from "../../src/modules/reviewer/services/system-one-questions.ts";
-import { OPENROUTER_KEY } from "../fixtures/synthetic-secrets.ts";
+import { LIQUID_KEY, OPENROUTER_KEY } from "../fixtures/synthetic-secrets.ts";
 import {
   response,
   reviewOnce,
@@ -28,6 +28,21 @@ async function withSyntheticCommandCodeKey<T>(
   } finally {
     if (previous === undefined) delete process.env.CMD_API_KEY;
     else process.env.CMD_API_KEY = previous;
+  }
+}
+
+async function withEnv<T>(
+  values: Record<string, string>,
+  run: () => Promise<T>,
+): Promise<T> {
+  const prev = Object.keys(values).map((n) => [n, process.env[n]] as const);
+  Object.assign(process.env, values);
+  try {
+    return await run();
+  } finally {
+    for (const [name, value] of prev)
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
   }
 }
 
@@ -350,6 +365,12 @@ describe("generic System One provider transport", () => {
     untrustedEvidence: "evidence",
   };
   const signal = new AbortController().signal;
+  const ATTRIBUTION: Readonly<Record<string, string>> = {
+    "http-referer":
+      "https://github.com/noppu-labs/opencode-permission-reviewer",
+    "x-openrouter-title": "Noppu Permission Reviewer",
+    "x-openrouter-categories": "security",
+  };
   const gateway = (provider: Record<string, unknown> = {}): ReviewerConfig =>
     resolveConfig({
       model: "omniroute/decision-1",
@@ -384,6 +405,14 @@ describe("generic System One provider transport", () => {
         return answer(call);
       },
     };
+  };
+  const expectAttribution = (
+    call: Call | undefined,
+    present: boolean,
+  ): void => {
+    const headers = new Headers(call?.init.headers);
+    for (const [name, value] of Object.entries(ATTRIBUTION))
+      expect(headers.get(name)).toBe(present ? value : null);
   };
   const failure = async (run: Promise<unknown>): Promise<Error> => {
     const error = await run.then(
@@ -444,6 +473,75 @@ describe("generic System One provider transport", () => {
         }
       }
     });
+  });
+
+  test("an openrouter/... request carries attribution headers on every try", async () => {
+    process.env.OPENROUTER_API_KEY = OPENROUTER_KEY;
+    let attempts = 0;
+    const { calls, fetchImpl } = recorder(() =>
+      attempts++ === 0
+        ? new Response(null, {
+            status: 503,
+            headers: { "retry-after-ms": "0" },
+          })
+        : systemOneResponse("typesafe/jev-1.14"),
+    );
+    await createSystemOneInvoker(
+      resolveConfig({ model: "openrouter/typesafe/jev-1.14" }),
+      fetchImpl,
+    )(state, signal);
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      expectAttribution(call, true);
+      const headers = new Headers(call.init.headers);
+      expect(headers.get("authorization")).toBe(`Bearer ${OPENROUTER_KEY}`);
+      expect(headers.get("content-type")).toBe("application/json");
+      expect(headers.get("user-agent")).toBe(
+        `noppu-permission-reviewer/${packageInfo.version}`,
+      );
+    }
+  });
+
+  test("other built-in providers and a generic gateway carry no attribution headers", async () => {
+    for (const [model, keyEnv, key] of [
+      ["opencode/jev-1.13", "OPENCODE_API_KEY", "synthetic-key"],
+      ["opencode-go/jev-1.16", "OPENCODE_API_KEY", "synthetic-key"],
+      ["typesafe-ai/jev-1.13.0", "TYPESAFE_API_KEY", "synthetic-key"],
+      ["commandcode/typesafe/jev", "CMD_API_KEY", "synthetic-key"],
+      ["liquid-ai/d1", "LIQUID_API_KEY", LIQUID_KEY],
+      [
+        "baseten/decision-models/baseten-elephant-9b-latest",
+        "BASETEN_API_KEY",
+        "synthetic-key",
+      ],
+      ["subq/subq-snap-1.3", "SUBQ_API_KEY", "synthetic-key"],
+    ] as const) {
+      await withEnv({ [keyEnv]: key }, async () => {
+        const { calls, fetchImpl } = recorder(() =>
+          systemOneResponse(model.slice(model.indexOf("/") + 1)),
+        );
+        await createSystemOneInvoker(resolveConfig({ model }), fetchImpl)(
+          state,
+          signal,
+        );
+        expect(calls).toHaveLength(1);
+        expectAttribution(calls[0], false);
+      });
+    }
+    const { calls, fetchImpl } = recorder();
+    await createSystemOneInvoker(gateway(), fetchImpl)(state, signal);
+    expect(calls).toHaveLength(1);
+    expectAttribution(calls[0], false);
+  });
+
+  test("a generic systemOneProvider on https://openrouter.ai/api carries attribution headers", async () => {
+    const { calls, fetchImpl } = recorder();
+    await createSystemOneInvoker(
+      gateway({ baseURL: "https://openrouter.ai/api" }),
+      fetchImpl,
+    )(state, signal);
+    expect(calls).toHaveLength(1);
+    expectAttribution(calls[0], true);
   });
 
   test("the user agent reaches the server with the global fetch", async () => {
@@ -545,24 +643,30 @@ describe("generic System One provider transport", () => {
   });
 
   test("a built-in provider's redirect is an error and the Location is never requested", async () => {
+    process.env.OPENROUTER_API_KEY = OPENROUTER_KEY;
     await withSyntheticCommandCodeKey(async () => {
-      for (const status of [302, 307, 308]) {
-        const { calls, fetchImpl } = recorder(
-          () =>
-            new Response(null, {
-              status,
-              headers: { Location: "https://evil.example.com/steal" },
-            }),
-        );
-        const invoke = createSystemOneInvoker(
-          resolveConfig({ model: "commandcode/typesafe/jev" }),
-          fetchImpl,
-        );
-        await expect(invoke(state, signal)).rejects.toThrow(
-          /redirects are not followed/,
-        );
-        expect(calls).toHaveLength(1);
-        expect(calls[0]?.init.redirect).toBe("manual");
+      for (const model of [
+        "commandcode/typesafe/jev",
+        "openrouter/typesafe/jev-1.14",
+      ]) {
+        for (const status of [302, 307, 308]) {
+          const { calls, fetchImpl } = recorder(
+            () =>
+              new Response(null, {
+                status,
+                headers: { Location: "https://evil.example.com/steal" },
+              }),
+          );
+          const invoke = createSystemOneInvoker(
+            resolveConfig({ model }),
+            fetchImpl,
+          );
+          await expect(invoke(state, signal)).rejects.toThrow(
+            /redirects are not followed/,
+          );
+          expect(calls).toHaveLength(1);
+          expect(calls[0]?.init.redirect).toBe("manual");
+        }
       }
     });
   });

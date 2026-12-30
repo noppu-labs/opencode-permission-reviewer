@@ -1,3 +1,4 @@
+import { openRouterHeaders } from "../../../src/modules/config/models/openrouter-attribution.ts";
 import { buildBody } from "./chat-body.mjs";
 import { extractResponse } from "./chat-response.mjs";
 import { safeError } from "./util.mjs";
@@ -80,6 +81,7 @@ export async function requestCompletion(
     key ? text.split(key).join("[REDACTED:provider_api_key]") : text;
   const headers = {
     "Content-Type": "application/json",
+    ...openRouterHeaders(model.endpoint),
     ...(key ? { Authorization: `Bearer ${key}` } : {}),
   };
   let response,
