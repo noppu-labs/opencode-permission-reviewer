@@ -56,8 +56,10 @@ With `"model": "session"`, one model acts and judges. A fixed `model` gives a se
 another model. To always use one reviewer, set `{ "model": "provider/model" }`.
 
 Without `variant`, none is sent and the model's default applies. With one, it is sent only when the
-model has it. A fixed model keeps `medium` as its default. `outputFormat` is used as set. A model
-that OpenCode reports as having no tool support is asked in `text`. A fixed model is not switched.
+model has it. OpenCode 2 can list `low`, `medium` and `high` for a model you set up by hand, also when
+the server does not support them; `"variants": []` in the model's config removes them. A fixed model
+keeps `medium` as its default. `outputFormat` is used as set. A model that OpenCode reports as having
+no tool support is asked in `text`. A fixed model is not switched.
 
 `escalationReviewer.model` cannot be `session`. When the session itself runs on a System One model,
 it cannot review: you are asked.
