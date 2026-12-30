@@ -106,10 +106,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- The root override moves `tar` from 8.0.2 to 8.1.9. That clears the twelve `node-tar` advisories
-  published on 2026-12-29, among them GHSA-qxp6-2fh7-hvwj and GHSA-q6pp-gp3x-fc7h (both high), from the
-  development tree. `tar` comes in only through the dev dependency `@opencode/plugin` and doesn't reach
-  a consumer install ([Development](docs/DEVELOPMENT.md#audit-advisories)).
+- The root overrides move `tar` from 8.0.2 to 8.2.2 and `minimatch` from 11.0.10 to 11.0.25. That
+  clears the twelve `node-tar` advisories published on 2026-12-29, among them GHSA-qxp6-2fh7-hvwj and
+  GHSA-q6pp-gp3x-fc7h (both high), and three published on 2026-12-30: GHSA-p9q2-3w37-w9wr (moderate),
+  GHSA-q375-c72j-q2hj and GHSA-h4px-73qx-fmc4 (both low), from the development tree. Both packages come
+  in only through dev dependencies and don't reach a consumer install
+  ([Development](docs/DEVELOPMENT.md#audit-advisories)).
 
 ## [3.13.0] - 2026-12-26
 
