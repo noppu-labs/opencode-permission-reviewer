@@ -90,7 +90,7 @@ const USER_AGENT = `noppu-permission-reviewer/${packageInfo.version}`;
 
 /** Sends the plugin's own user agent and, to OpenRouter, its attribution
  *  headers. The SDK overwrites a `User-Agent` set through its `defaultHeaders`,
- *  so it is replaced on the way out; the request URL decides attribution. */
+ *  so it is replaced on the way out. */
 export const withRequestHeaders =
   (fetchImpl: Fetch | undefined): Fetch =>
   (input: string, init?: RequestInit): Promise<Response> => {

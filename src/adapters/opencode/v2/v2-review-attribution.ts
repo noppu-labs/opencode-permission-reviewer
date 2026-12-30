@@ -4,6 +4,7 @@ import { openRouterHeaders } from "../../../modules/config/models/openrouter-att
 const HOST_REFERER = "https://opencode.ai/";
 const HOST_TITLE = "opencode";
 
+// OpenRouter limits some free models to apps it lists, so they keep the host's label.
 function isFreeModel(modelID: string): boolean {
   return modelID.endsWith(":free") || modelID === "openrouter/free";
 }

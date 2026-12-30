@@ -15,7 +15,7 @@ The model options are:
 
 - `model`: in `provider/model` form. Chat models must match a configured OpenCode provider.
   Supported System One IDs use the [direct System One API](#system-one-reviewers).
-  Reviews on OpenRouter name this plugin as the app; see [OpenRouter](#openrouter).
+  Some requests to OpenRouter name this plugin as the app; see [OpenRouter](#openrouter).
 - `variant`: a reasoning effort the model supports (`max`, `high`, `medium`, `low`, `none`). It is
   passed straight through to OpenCode.
 - `outputFormat`: how the reviewer returns its decision. `json_schema` is the default and uses
@@ -440,12 +440,13 @@ config notice that the model has not been benchmarked as a reviewer.
   trajectories, and `cloudflare/clairic`, which OpenRouter serves only as an extraction model. Every
   review with them fails, and the config notice says so.
 
-Reviews sent to `openrouter.ai` carry this plugin's repository URL, name and category, so
-OpenRouter lists them under Noppu Permission Reviewer, in your activity and in its public app
-rankings. The rankings show total tokens per model, no accounts and no prompts. On OpenCode 2 this
-includes a reviewer model that OpenCode calls on OpenRouter, except for free models (`:free` and
-`openrouter/free`). Headers you set yourself for OpenRouter are kept, and then the request is not
-relabelled. Gateways and other providers do not get these headers.
+Reviews sent to `openrouter.ai` carry this plugin's repository URL, name and category, so OpenRouter
+lists them under Noppu Permission Reviewer, in your activity and in its public app rankings. The
+rankings show total tokens per model, no accounts and no prompts. This covers every System One
+review. On OpenCode 2 it also covers a reviewer model that OpenCode calls on OpenRouter, unless its
+name in OpenCode ends in `:free` or is `openrouter/free`, or you set your own referer, title or
+categories for OpenRouter. On OpenCode 1 those calls are not labelled. Gateways and other providers
+do not get these headers.
 
 ### System One only
 

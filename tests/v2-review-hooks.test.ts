@@ -270,12 +270,6 @@ const httpEvent = (
   request,
 });
 
-const withoutHeader = (name: string): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(HOST_HEADERS).filter(([key]) => key !== name),
-  );
-
-/** Send one event through the request hook while its review runs. */
 async function sendDuringReview(
   build: (sessionID: string) => HttpRequestEvent,
 ): Promise<HttpRequestEvent> {
@@ -291,10 +285,16 @@ async function sendDuringReview(
   return defined(sent[0]);
 }
 
-test.each(["neither header", "http-referer", "x-title"])(
-  "a review request to OpenRouter names the plugin when it lacks %s",
-  async (missing) => {
-    const request = openRouterRequest(withoutHeader(missing));
+test.each([
+  { lacks: "no host header", names: [] },
+  { lacks: "the referer", names: ["http-referer"] },
+  { lacks: "the title", names: ["x-title"] },
+  { lacks: "both host headers", names: ["http-referer", "x-title"] },
+])(
+  "a review request to OpenRouter names the plugin when it lacks $lacks",
+  async ({ names }) => {
+    const request = openRouterRequest();
+    for (const name of names) request.headers.delete(name);
     const sent = await sendDuringReview((id) => httpEvent(id, request));
     expect(sent.request).toBe(request);
     expect(Object.fromEntries(request.headers)).toEqual(LABELLED_HEADERS);

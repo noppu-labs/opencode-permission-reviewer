@@ -105,11 +105,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   evidence and not on a summary.
 - On OpenCode 1, the list of your skills is no longer sent with a review, unless a permission of your
   own allows skills for the agent.
-- Reviews that go directly to OpenRouter now name this plugin as the app: System One calls, and on
-  OpenCode 2 also the calls of a normal reviewer model or the reasoning reviewer, except for free
-  models. OpenRouter publishes an app's total token use per model, not who used it. Headers you set
-  yourself for OpenRouter are kept, and then the request is not relabelled. Your other OpenCode
-  requests are not changed. See [OpenRouter](docs/REVIEWER-MODELS.md#openrouter).
+- Reviews that go directly to OpenRouter now name this plugin as the app: every System One call, and
+  on OpenCode 2 also the calls of a normal reviewer model or the reasoning reviewer. On OpenCode 2,
+  requests for free models, and requests where you set your own referer, title or categories for
+  OpenRouter, keep their headers. OpenRouter publishes an app's total token use per model, not who
+  used it. Your other OpenCode requests are not changed. See
+  [OpenRouter](docs/REVIEWER-MODELS.md#openrouter).
 
 ### Fixed
 
