@@ -129,9 +129,13 @@ export async function registerReviewerHooks(
           event.decision = { retry: false };
       }),
     );
+    // Only for this provider: the host sends hooked requests through an extra HTTP
+    // layer, which can hide a refused connection from the retry hook above.
     registrations.push(
-      await ctx.session.hook("http.request", (event) =>
-        labelOpenRouterRequest(sessions, event),
+      await ctx.session.hook(
+        "http.request",
+        (event) => labelOpenRouterRequest(sessions, event),
+        { providerID: "openrouter" },
       ),
     );
     registrations.push(

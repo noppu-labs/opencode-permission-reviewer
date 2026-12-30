@@ -443,10 +443,10 @@ config notice that the model has not been benchmarked as a reviewer.
 Reviews sent to `openrouter.ai` carry this plugin's repository URL, name and category, so OpenRouter
 lists them under Noppu Permission Reviewer, in your activity and in its public app rankings. The
 rankings show total tokens per model, no accounts and no prompts. This covers every System One
-review. On OpenCode 2 it also covers a reviewer model that OpenCode calls on OpenRouter, unless its
-name in OpenCode ends in `:free` or is `openrouter/free`, or you set your own referer, title or
-categories for OpenRouter. On OpenCode 1 those calls are not labelled. Gateways and other providers
-do not get these headers.
+review. On OpenCode 2 it also covers a reviewer model of OpenCode's `openrouter` provider, unless
+its name in OpenCode ends in `:free` or is `openrouter/free`, or you set your own referer, title or
+categories for OpenRouter. A provider of your own under another name keeps its headers. On OpenCode
+1 those calls are not labelled. Gateways and other providers do not get these headers.
 
 ### System One only
 

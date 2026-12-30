@@ -254,10 +254,10 @@ The plugin's code names these endpoints and no others:
 | The OpenCode server named by `OPENCODE_PERMISSION_REVIEWER_HOST_URL` | V2, when the variable is set | The `identity` RPC call, then the reviewer sessions |
 | The OpenCode server given to `doctor --endpoint` | That command | One `status` RPC call |
 
-An OpenCode-model reviewer makes no request of its own: its model calls go through the host,
-with the host's provider settings. On V2 the plugin sets the same three headers on the review
-sessions' requests to `https://openrouter.ai`, except for free models and when you set such headers
-yourself.
+An OpenCode-model reviewer makes no request of its own: its model calls go through the host, with
+the host's provider settings. On V2 the plugin sets the same three headers on the review sessions'
+requests of the provider `openrouter` to `https://openrouter.ai`, except for free models and when
+you set such headers yourself.
 
 ### RPC protocol
 
