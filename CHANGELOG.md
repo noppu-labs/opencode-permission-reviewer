@@ -83,6 +83,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the audit log, `askDecisions` has one entry per question, with the longer texts and the agent's
   label if there is one, from the last five dialogs and at most 40.
 
+### Security
+
+- The root override moves `tar` from 8.0.2 to 8.1.9. That clears the twelve `node-tar` advisories
+  published on 2026-12-29, among them GHSA-qxp6-2fh7-hvwj and GHSA-q6pp-gp3x-fc7h (both high), from the
+  development tree. `tar` comes in only through the dev dependency `@opencode/plugin` and doesn't reach
+  a consumer install ([Development](docs/DEVELOPMENT.md#audit-advisories)).
+
 ## [3.13.0] - 2026-12-26
 
 ### Added
