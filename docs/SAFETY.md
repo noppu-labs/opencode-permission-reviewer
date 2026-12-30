@@ -37,6 +37,15 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   hand-off is the reasoning reviewer. Under `systemOneEscalation: "reasoning-first"`, and for an
   uncertain System One denial sent for review, System One's critical label also holds through the hand-off. This
   does not guarantee that the model classifies every dangerous action correctly.
+- When `model` is `"session"`, the main session's model judges, also for a subagent, and the same
+  model then acts and judges. A fixed `model` gives a second opinion from another model. A
+  project's OpenCode config can set the session's model that the reviewer follows, so a project can
+  choose the reviewer model when that model is visible in the global OpenCode config. When the
+  session itself runs on a System One model, it cannot review, and you are asked. When the session's
+  model cannot be found, no other model steps in: you are asked. When only the project sets it up,
+  you are asked too. Both questions become denials with `riskPolicy.onReviewerFailure: "deny"` or
+  `escalationMode: "deny"`. See
+  [Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and
   medium-risk actions with unknown authorization are deterministically escalated. The model
   cannot get them auto-approved by labeling a contradictory combination. Only trusted global

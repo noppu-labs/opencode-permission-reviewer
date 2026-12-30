@@ -167,6 +167,20 @@ whether the change applies at the next review or after OpenCode restarts. The de
 { "model": "provider/model", "variant": "medium", "timeoutMs": 120000 }
 ```
 
+To follow the main session's model instead:
+
+```jsonc
+// ~/.config/opencode/permission-reviewer.jsonc
+{ "model": "session" }
+```
+
+Each review then uses the model of the main session, and a subagent is reviewed by the main
+session's model. Switch the model there and the next review uses the new one; a review that is
+already running stays on its model. One model then acts and judges; a fixed `model` gives a second
+opinion from another model. See
+[Follow the session's model](docs/REVIEWER-MODELS.md#follow-the-sessions-model) for when you are
+asked and how to keep one reviewer.
+
 Restart OpenCode fully after installing or rebuilding, because the host loads plugins once at
 startup. Then ask the agent to run something safe, such as `printf hello`; it should run
 normally. A denied action returns a short reason the agent can act on.

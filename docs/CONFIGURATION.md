@@ -150,8 +150,8 @@ back to the default with a [warning](#config-warnings), with four exceptions:
 
 | Option                                           | Default                                                            | Bounds / type                        | Description                                                                                                                                                     |
 | ------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`                                          | `openai/gpt-6-luna`                                                | `provider/model`                     | Reviewer model (any provider/model); with an invalid one no model reviews ([details](#degraded-config))                                                         |
-| `variant`                                        | `medium`                                                           | non-empty string                     | Reasoning variant passed to OpenCode                                                                                                                            |
+| `model`                                          | `openai/gpt-6-luna`                                                | `provider/model` or `session`        | Reviewer model (any provider/model), or `session` ([details](REVIEWER-MODELS.md#follow-the-sessions-model)); invalid: no review ([details](#degraded-config))   |
+| `variant`                                        | `medium` (`session`: none)                                         | non-empty string                     | Reasoning variant passed to OpenCode; with `session`, none unless set, then only if the model has it ([details](REVIEWER-MODELS.md#follow-the-sessions-model))  |
 | `outputFormat`                                   | `json_schema`                                                      | `json_schema` / `text`               | How the reviewer returns its decision (`text` for models without structured output)                                                                             |
 | `escalationReviewer`                             | unset                                                              | trusted object                       | Optional reasoning reviewer for difficult System One decisions and System One failures, and for `systemOneEscalation` and `systemOneDenialReview`               |
 | `timeoutMs`                                      | `120000`                                                           | `5000` to `600000`                   | Limit for one try of the reviewer                                                                                                                               |
@@ -234,6 +234,9 @@ old message with a reason to deny can then be missing, so the decision can be di
 approval. A command or a script is never cut for this: if the request still does not fit, you are
 asked and the model is not called. `riskPolicy.onReviewerFailure` can turn these questions into
 denials.
+
+When `model` is `"session"`, the context window is that of the session's model, and everything in
+this section holds for it.
 
 The prompt may fill three quarters of the window, counted at 3.2 characters per token. That holds
 for the usual review text. JSON and minified code need more tokens, and so do older tokenizers such
@@ -595,7 +598,7 @@ marks the run as degraded:
   OpenCode.
 - Trusted `policyRules` dropped by validation, or with an
   [unrecognised key](#declarative-policy-rules).
-- An invalid `model` in the global config: a value that is not text in
+- An invalid `model` in the global config: a value that is neither `session` nor text in
   `provider/model` form, with text on both sides of the first slash, no spaces around either part and
   no second slash right after the first. No model reviews a request then, and nothing is sent to the
   default model. The emergency brake, policy rules and other fixed checks still apply, and every

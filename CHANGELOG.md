@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `"model": "session"` in the trusted global file or trusted inline options makes each review use the
+  model of the main session, and a subagent is reviewed by the main session's model. One model then
+  acts and judges; a fixed `model` gives a second opinion from another model. See
+  [Follow the session's model](docs/REVIEWER-MODELS.md#follow-the-sessions-model).
 - `reasoningReviewerAllowStrictness` says when the reasoning reviewer's allow counts although it rated
   its evidence `partial`. `strict`: never. `balanced`, the default: when System One also said allow,
   but was unsure, and the reasoning reviewer rates your authorization `high`. `permissive`: whenever
@@ -114,6 +118,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On OpenCode 1 with `outputFormat: "text"`, the second try after an unreadable answer now sends
+  only the correction, because the request is already in the session.
 - On OpenCode 2, `timeoutMs` now ends a review by a model that does not answer, instead of holding
   the request until `reviewBudgetMs` (300 seconds by default) runs out and denying it. Each try
   ends after `timeoutMs` (120 seconds by default), or one second before the budget ends if that

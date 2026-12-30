@@ -13,11 +13,13 @@ automatically use the typed System One API instead.
 
 The model options are:
 
-- `model`: in `provider/model` form. Chat models must match a configured OpenCode provider.
-  Supported System One IDs use the [direct System One API](#system-one-reviewers).
+- `model`: in `provider/model` form, or `session` to follow the main session's model
+  ([Follow the session's model](#follow-the-sessions-model)). Chat models must match a configured
+  OpenCode provider. Supported System One IDs use the [direct System One API](#system-one-reviewers).
   Some requests to OpenRouter name this plugin as the app; see [OpenRouter](#openrouter).
 - `variant`: a reasoning effort the model supports (`max`, `high`, `medium`, `low`, `none`). It is
-  passed straight through to OpenCode.
+  passed straight through to OpenCode; with `"model": "session"`, it is sent only when set and the
+  model has it ([details](#follow-the-sessions-model)).
 - `outputFormat`: how the reviewer returns its decision. `json_schema` is the default and uses
   OpenCode's structured output, which needs provider support. `text` asks the model to emit JSON
   in plain text and parses it locally. Use `text` for models that reject the `json_schema` format,
@@ -32,6 +34,45 @@ lower limits instead; see
 Model mistakes can cause unsupported approvals as well as unnecessary escalations, so compare both
 safety errors and format validity when you evaluate a model. Higher reasoning variants may cost
 more or take longer without always improving the result.
+
+## Follow the session's model
+
+Set `"model": "session"` in the trusted global file or in trusted inline plugin options, and each
+review uses the model of the main session. Switch the model in that session and the next review uses
+the new one. A review that already runs stays on its model. The model is what the session uses: if a
+project's OpenCode config sets the session's model, the reviewer follows that too. A fixed `model`
+does not.
+
+A subagent is reviewed by the main session's model, also when the subagent runs on another one. On
+OpenCode 2, a session that another session started is reviewed by the model of the session that
+started it, until the user writes in it themselves. After a compaction of such a session and a
+restart of OpenCode, OpenCode no longer shows who started it, so its own model reviews.
+
+A local server that holds only one model at a time has to load the main model again for the review
+of a subagent on another model, and that takes time. For local models, see
+[Small models for local inference](#small-models-for-local-inference).
+
+With `"model": "session"`, one model acts and judges. A fixed `model` gives a second opinion from
+another model. To always use one reviewer, set `{ "model": "provider/model" }`.
+
+Without `variant`, none is sent and the model's default applies. With one, it is sent only when the
+model has it. A fixed model keeps `medium` as its default. `outputFormat` is used as set. A model
+that OpenCode reports as having no tool support is asked in `text`. A fixed model is not switched.
+
+`escalationReviewer.model` cannot be `session`. When the session itself runs on a System One model,
+it cannot review: you are asked.
+
+The session's model must be visible to the reviewer, which reads the global OpenCode config, not the
+project's. If only the project sets the model up, you are asked, with the text
+`The session's model "<id>" is not available to the reviewer. If only this project sets it up, add it to your global OpenCode config.`
+If the session's model cannot be found, no other model steps in: you are asked, with
+`This session's model is not known, so nothing reviewed this request.`
+Both questions become denials with `riskPolicy.onReviewerFailure: "deny"` or
+`escalationMode: "deny"`.
+
+The status line, the result and the audit record's `reviewerModel` name the real model. When none
+was found, the audit has no `reviewerModel`. `doctor`, `config print-effective` and the status RPC
+show `session`. A change of `model` applies after a restart, as for every `model`.
 
 ## System One reviewers
 
