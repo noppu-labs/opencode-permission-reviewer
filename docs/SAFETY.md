@@ -7,7 +7,7 @@ This page covers the threat model the plugin assumes and the safety properties i
 
 The plugin is a defense-in-depth aid and does not provide a complete sandbox. It reviews
 `ask`-classified actions with a second model call and fails safe to manual review, or to denial
-with `escalationMode: "deny"`, when anything is uncertain. It does not replace OpenCode's own
+with `escalationMode: "deny"`, when anything stays uncertain. It does not replace OpenCode's own
 permission system, your model provider's safety layers, or good OS-level hygiene.
 
 A determinedly adversarial agent may still attempt to mislead the reviewer. The deterministic
@@ -66,8 +66,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   credential lookup only ever carries the isolated directory or location, and a repository config
   that defines the same provider receives no request.
 - A host lookup that stalls is cut off by the reviewer timeout, and a timeout is reported as one.
-- Invalid, low-confidence, or inconsistent output never becomes an approval, and neither do
-  reviewer errors or timeouts.
+- Invalid, low-confidence, or inconsistent output is never itself an approval, and neither is a
+  reviewer error or timeout. When System One fails and you have set an `escalationReviewer`, that
+  model reviews the request instead; otherwise the request comes to you or is denied.
 - A degraded trusted config (see [Degraded config](CONFIGURATION.md#degraded-config)), or evidence
   where a material part of the action itself was elided, truncated or hidden by secret redaction, blocks
   automatic approval regardless of confidence. For a shell command, a redaction that covers text in
@@ -87,6 +88,16 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   danger signal, or for which `deny` is at least as likely as `allow`, only goes there when it
   reaches `systemOneReasoningThreshold`. Raising that threshold above its default 0.38 switches
   the leaning hand-overs off, and at `1` no ask is handed over in this mode.
+- With an `escalationReviewer`, a System One failure such as a timeout, a provider error, a broken
+  connection or a missing key goes to the reasoning reviewer in both modes, so a request can be
+  approved without any System One opinion. `riskPolicy.onReviewerFailure: "deny"` then denies the
+  request only when the reasoning reviewer fails as well or no review time is left.
+  `escalationMode: "deny"` denies it in those cases too, and when the reasoning reviewer escalates.
+- The request itself can cause such a failure: a very long one can make the prompt too long for the
+  System One model, and a provider can refuse one because of its content. The reasoning reviewer then
+  decides alone, under all the gates that apply to its other approvals. If your System One model has
+  a small context window, [lower the
+  limits](CONFIGURATION.md#long-commands-and-small-context-windows) so that prompts fit.
 - A reasoning approval needs `sufficient` evidence, with one exception: a request that System One also
   wanted to allow, but [was unsure](REVIEWER-MODELS.md#reasoningreviewerallowstrictness) about.
   There, with the default `reasoningReviewerAllowStrictness: "balanced"`, an approval on `partial`

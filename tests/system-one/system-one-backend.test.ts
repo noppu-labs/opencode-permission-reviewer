@@ -186,7 +186,7 @@ const ROUTING_TABLE: RoutingRow[] = [
   {
     title: "a Jev transport failure",
     jev: "failure",
-    standard: JEV_FAILED,
+    standard: reasoned("jev-failure"),
     reasoningFirst: reasoned("jev-failure"),
   },
   {
@@ -548,28 +548,31 @@ describe("System One reviewer", () => {
     expect(result.reviewerModel).toBe("openai/gpt-5.6-luna");
   });
 
-  test("does not invoke the reasoning reviewer for a transport failure", async () => {
-    const config = resolveConfig({ model: "opencode/jev-1.13-free" });
+  test("hands a transport failure to the reasoning reviewer in standard mode", async () => {
+    const config = routingConfig("standard");
     let escalations = 0;
     const backend = new SystemOneReviewerBackend(
       config,
       async () => {
         escalations++;
-        return { kind: "allow", reason: "unexpected" };
+        return reasoningAllow("sufficient");
       },
-      "openai/gpt-5.6-luna",
+      REASONING_MODEL,
       async () => {
         throw new Error("synthetic transport failure");
       },
     );
     const result = await reviewOnce(backend);
-    expect(result.kind).toBe("escalate");
-    expect(result.decisionSource).toBe("failure-safe");
-    expect(escalations).toBe(0);
+    expect(result.kind).toBe("allow");
+    expect(result.decisionSource).toBe("llm-reviewer");
+    expect(escalations).toBe(1);
     expect(result.systemOne).toBeUndefined();
-    expect(result.reason).toContain("System One reviewer failed");
-    expect(result.reviewerModel).toBe("opencode/jev-1.13-free");
-    expect(result.reviewerEscalatedFrom).toBeUndefined();
+    expect(result.reviewerModel).toBe(REASONING_MODEL);
+    expect(result.reviewerEscalatedFrom).toEqual({
+      model: JEV_MODEL,
+      reason: "System One reviewer failed (Error): synthetic transport failure",
+      trigger: "jev-failure",
+    });
   });
 });
 

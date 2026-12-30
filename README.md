@@ -38,14 +38,15 @@ on Noppu Labs' AI Toolkit site.
   denied. System One models use their typed System One API, which exposes no tools or project runtime.
 - Gives the reviewer bounded, sanitized, read-only evidence about SSH commands, local scripts,
   and Git state.
-- Never auto-approves an action the reviewer classifies as critical. Reviewer failures lead to
-  manual review or denial, depending on the host and configuration, and never to an approval.
+- Never auto-approves an action the reviewer classifies as critical. A failed review is never itself
+  an approval. When System One fails and you have set an `escalationReviewer`, that model reviews the
+  request instead; otherwise the request comes to you or is denied.
 - Writes one JSONL audit record per review, with remote commands stored as SHA-256 hashes.
 - Shows review progress in an optional TUI overlay that steps aside for OpenCode's own approval
   controls.
 - Runs headless. Reviews happen inside the OpenCode server, so the plugin works with
   `opencode serve`, `opencode run`, and API clients without a TUI. With `escalationMode: "deny"`,
-  unattended agents never wait on a human prompt and anything uncertain is rejected with a reason.
+  unattended agents never wait on a human prompt and anything still uncertain is rejected with a reason.
   See [Headless use](docs/CONFIGURATION.md#headless-use).
 
 ## Benchmarks

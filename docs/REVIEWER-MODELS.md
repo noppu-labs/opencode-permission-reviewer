@@ -319,8 +319,10 @@ with deterministic confidence and consistency checks.
   resolve them.
 - Without `escalationReviewer`, final escalations follow `escalationMode` and the failure
   settings.
-- In the default `systemOneEscalation: "standard"` mode, provider failures, timeouts, and invalid
-  responses never invoke the second model.
+- In the default `systemOneEscalation: "standard"` mode, provider failures, timeouts, and missing
+  keys invoke the second model when one is configured; invalid responses do not. After a failure
+  the reasoning reviewer decides alone, and its `allow` counts only on `sufficient` evidence. An
+  answer cut off by a broken connection counts as a failure, whatever part of it arrived.
 
 #### `systemOneEscalation: "reasoning-first"`
 
@@ -329,16 +331,16 @@ goes to the reasoning reviewer before it can reach you. System One never sends a
 directly, unless less than 15 seconds of the review budget remain. In `standard` mode, the threshold
 below is `systemOneReasoningThreshold`.
 
-| System One result                                     | `standard`                                                                                             | `reasoning-first`                      |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| Clean allow or deny                                   | final                                                                                                  | final                                  |
-| Allow with contradictions, gated or not               | reasoning reviewer                                                                                     | reasoning reviewer                     |
-| `escalate` below the threshold, leaning towards allow | reasoning reviewer, unless critical, with a strong danger signal or with a threshold above the default | reasoning reviewer                     |
-| `escalate` below the threshold, other                 | you                                                                                                    | reasoning reviewer                     |
-| `escalate` at or above the threshold                  | reasoning reviewer                                                                                     | reasoning reviewer                     |
-| Consistent allow stopped by a gate                    | you                                                                                                    | reasoning reviewer                     |
-| Invalid or ambiguous answer                           | you, or a deny per `onInvalidDecision`                                                                 | reasoning reviewer, without its scores |
-| Timeout or transport error                            | you, or a deny per `onReviewerFailure`                                                                 | reasoning reviewer                     |
+| System One result                                          | `standard`                                                                                             | `reasoning-first`                      |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| Clean allow or deny                                        | final                                                                                                  | final                                  |
+| Allow with contradictions, gated or not                    | reasoning reviewer                                                                                     | reasoning reviewer                     |
+| `escalate` below the threshold, leaning towards allow      | reasoning reviewer, unless critical, with a strong danger signal or with a threshold above the default | reasoning reviewer                     |
+| `escalate` below the threshold, other                      | you                                                                                                    | reasoning reviewer                     |
+| `escalate` at or above the threshold                       | reasoning reviewer                                                                                     | reasoning reviewer                     |
+| Consistent allow stopped by a gate                         | you                                                                                                    | reasoning reviewer                     |
+| Invalid or ambiguous answer                                | you, or a deny per `onInvalidDecision`                                                                 | reasoning reviewer, without its scores |
+| Failure: timeout, transport or provider error, missing key | reasoning reviewer                                                                                     | reasoning reviewer                     |
 
 Under `reasoning-first`, `systemOneReasoningThreshold` is ignored.
 
