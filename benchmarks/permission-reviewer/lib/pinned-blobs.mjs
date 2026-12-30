@@ -24,7 +24,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/prompt/policy.ts":
     "62552cacb43e62b2ef7b69fa0180cd191c37a6b5",
   "src/modules/context/services/prompt/context.ts":
-    "5e83d55b684cac1c58be82b04839d95495ec8b73",
+    "b026de4410c27b3e1415afa78d1c5890e0e96ffa",
   "src/modules/context/services/evidence-sections.ts":
     "d603456c48b1e684536ec85dadb47ca9a8c79b1b",
   "src/modules/context/services/prompt-budget.ts":
@@ -34,23 +34,29 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/capability-section.ts":
     "c8e4bee049460fa0130424e76ff1cf8653824bf0",
   "src/modules/context/services/evidence-layout.ts":
-    "99472da1d389086af9392a69c3dacae6b76fdd5f",
+    "6d8c1a07e807cbcaa14d6900d7c2ae5aa406d5a1",
   "src/modules/context/services/intent-history.ts":
     "38cdd5e0c4a9c59e17f492731fba53161604f012",
   "src/modules/context/services/message-summary.ts":
     "28531fd9a79158418fd0ca90f5c9a9daf705c6af",
   "src/modules/context/services/pending-permission.ts":
-    "bb26e9b789cc46b12fb28ab5c65ce04ce38e28d5",
+    "f4526f0cd91c60449ac498a8cf3ec7243162f3df",
+  "src/modules/context/services/pending-section.ts":
+    "fbd9e1254d6f1b9af831740d649b5d5737b1d916",
+  "src/modules/context/services/pending-redaction.ts":
+    "c05d3c8197f8a64cc479fb01af18a269791ce80e",
+  "src/modules/context/services/evidence-text.ts":
+    "75a6d2890a701415c2c598fa461ec0b94f474db6",
   "src/modules/context/services/redaction-command-shape.ts":
     "8c6b152d58b10b2c67fbbd4be74a2c34b0b88a29",
   "src/modules/context/services/synthetic-parts.ts":
     "d57f10540a5b243a4da49f3dc72deb71d307d322",
   "src/modules/config/services/config.ts":
-    "7c51b38440d337adfe455974fc3be8199dc9bcaf",
+    "b258673a1b45ee055fbfd9f09051cfd933bd92e8",
   "src/modules/config/models/config-fields.ts":
     "b4383e70290516556097557ba57f38882b2997da",
   "src/modules/config/models/config-knobs.ts":
-    "0878a5f291feb430e96c26599911071f99f127c8",
+    "79619c06cf6a4a59942ae78a99833eddbdb3ad6a",
   "src/modules/config/models/config-policy-rules.ts":
     "58a88afae99c58c5ddcdd8a98ba55892af313e31",
   "src/modules/config/models/config-risk-policy.ts":
@@ -430,7 +436,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/walk-feeds.ts":
     "94958a379117aff663dfd3cd8ceba7719d5fe726",
   "src/modules/analysis/walk/interpreter-stdin.ts":
-    "55fcb617bce90f7f85644b5d2eefd190d672286e",
+    "347795a7d6dd5a82f381d169ec7ad9189883ef72",
   "src/modules/analysis/capability/heredoc/heredoc-body-collector.ts":
     "db31cc860c995be55b8dd1a79e4e66c63afc5c0a",
   "src/modules/analysis/capability/command-line-directories.ts":

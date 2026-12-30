@@ -29,6 +29,10 @@ test("request, message, path and config shapes are checked in order", () => {
       `${id}: invalid config budget maxPartChars`,
     ],
     [
+      (cs) => (cs[0].input.config = { maxCommandChars: 0 }),
+      `${id}: invalid config budget maxCommandChars`,
+    ],
+    [
       (cs) => (cs[0].input.config = { maxContextChars: "9" }),
       `${id}: invalid config budget maxContextChars`,
     ],

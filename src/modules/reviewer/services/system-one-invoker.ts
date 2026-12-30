@@ -9,7 +9,7 @@ import type {
 import { redactSecrets } from "../../../utils/redact.ts";
 import { systemOneProviderFor } from "../../config/services/reviewer-model.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
-import { buildEvidenceResult } from "../../context/services/prompt/context.ts";
+import { reviewerEvidence } from "../../context/services/prompt/context.ts";
 import {
   DEFAULT_TENANT_POLICY,
   REVIEWER_SYSTEM_PROMPT,
@@ -39,10 +39,7 @@ export function systemOneState(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
 ): SystemOneState {
-  const evidence = buildEvidenceResult(envelope, config);
-  envelope.actionEvidenceComplete =
-    envelope.actionEvidenceComplete !== false &&
-    evidence.actionEvidenceComplete;
+  const evidence = reviewerEvidence(envelope, config);
   return {
     trustedPolicy: {
       reviewer: REVIEWER_SYSTEM_PROMPT,

@@ -17,8 +17,8 @@ import {
   integerKnobs,
   LINEAGE_LIMITS,
   numberKnobs,
+  optionalKnobs,
   REVIEW_TIMEOUT,
-  reviewBudgetKnob,
 } from "../models/config-knobs.ts";
 import { resolvePolicyRules } from "../models/config-policy-rules.ts";
 import {
@@ -126,7 +126,7 @@ export function resolveConfig(
       ),
     ),
     ...integerKnobs(source, REVIEW_TIMEOUT, DEFAULT_CONFIG),
-    ...reviewBudgetKnob(source),
+    ...optionalKnobs(source),
     ...integerKnobs(source, CONTEXT_BUDGETS, DEFAULT_CONFIG),
     ...numberKnobs(source, CONFIDENCE_FLOORS, DEFAULT_CONFIG),
     ...systemOneRoutingFields(source),

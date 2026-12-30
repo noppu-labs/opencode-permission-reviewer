@@ -23,6 +23,7 @@ import {
   CONFIDENCE_FLOORS,
   CONTEXT_BUDGETS,
   LINEAGE_LIMITS,
+  MAX_COMMAND_CHARS_BOUNDS,
   REVIEW_BUDGET_BOUNDS,
   REVIEW_TIMEOUT,
 } from "./config-knobs.ts";
@@ -137,6 +138,11 @@ const SETTINGS: ShapeOf<
   reviewBudgetMs: bounded(z.int(), REVIEW_BUDGET_BOUNDS)
     .optional()
     .describe("Total budget in ms for one review, retries included"),
+  maxCommandChars: bounded(z.int(), MAX_COMMAND_CHARS_BOUNDS)
+    .optional()
+    .describe(
+      "Longest pending command shown in full, never below maxPartChars; default twice maxPartChars, at most 50000",
+    ),
   ...knobs(z.int, CONTEXT_BUDGETS, {
     maxContextChars: "Total transcript evidence budget",
     maxPartChars: "Budget per message part",

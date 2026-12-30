@@ -59,6 +59,7 @@ const NUMBERS = [
   "reviewBudgetMs",
   "maxContextChars",
   "maxPartChars",
+  "maxCommandChars",
   "maxEnrichmentChars",
   "maxIntentChars",
   "transcriptMessages",

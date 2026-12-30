@@ -6,10 +6,19 @@ import { UNRESOLVED_EXPANSION } from "../git/git-execution-directory.ts";
 import {
   discardsEarlierFiles,
   localPreload,
-  OPTIONS_WITH_VALUE,
+  operandTarget,
+  pathLikeFileTarget,
+  preloadValue,
   shellOptionValues,
   stopsBeforeTarget,
+  valueWords,
 } from "./interpreter-options.ts";
+import {
+  type ExecutedScript,
+  inFolder,
+  scriptFrom,
+  shortOptionReading,
+} from "./interpreter-short-options.ts";
 import {
   INTERPRETER_SPECS,
   type InterpreterSpec,
@@ -32,35 +41,47 @@ interface ScanState {
   testRun: boolean;
   preloads: string[];
   testFiles: string[];
+  // The folder a ruby `-C` or `-X` option names.
+  folder: string;
 }
 
 // `node --test` reads its operands as glob patterns: one holding glob syntax
 // names no single file.
 const TEST_GLOB_SYNTAX = /[[\]()!+@*?{}]/;
 
-// The `--require=./x` or `-r ./x` spelling of a preload option: the step for
-// it, or undefined when the token is not one.
+// The step for a preload option, or undefined when the token is not one.
 function preloadStep(
   token: string,
   next: string | undefined,
   spec: InterpreterSpec | undefined,
   state: ScanState,
 ): ScanStep | undefined {
-  const options = spec?.preloadOptions;
-  if (options === undefined) return;
-  const equals = token.startsWith("--") ? token.indexOf("=") : -1;
-  const option = equals > 0 ? token.slice(0, equals) : token;
-  if (!options.has(option)) return;
-  const value = equals > 0 ? token.slice(equals + 1) : next;
-  const preload = localPreload(value);
+  const option = preloadValue(token, next, spec);
+  if (option === undefined) return;
+  const preload = localPreload(option.value);
   if (preload !== undefined) state.preloads.push(preload);
-  return equals > 0 ? NEXT : CONSUME_VALUE;
+  return option.isNext ? CONSUME_VALUE : NEXT;
 }
 
 function shellStep(token: string): ScanStep | undefined {
   const values = shellOptionValues(token);
   if (values === "stop") return STOP;
   return values === undefined ? undefined : { done: false, skip: values };
+}
+
+// A word read by the interpreter's own option letters.
+function letterStep(
+  token: string,
+  next: string | undefined,
+  spec: InterpreterSpec,
+  state: ScanState,
+): ScanStep | undefined {
+  const reading = shortOptionReading(token, spec);
+  if (reading === undefined) return;
+  const { letter = "", skip, value = next ?? "" } = reading;
+  if (letter !== "" && spec.shortOptions?.folders?.includes(letter))
+    state.folder = inFolder(state.folder, value);
+  return { done: false, skip };
 }
 
 // The step for a token seen before `--`, or undefined when it is an operand.
@@ -79,6 +100,7 @@ function optionStep(
     }
     return STOP;
   }
+  if (spec?.shortOptions) return letterStep(token, next, spec, state);
   if (spec?.testRunner && token === "--test") {
     state.testRun = true;
     return NEXT;
@@ -86,36 +108,9 @@ function optionStep(
   const preload = preloadStep(token, next, spec, state);
   if (preload !== undefined) return preload;
   if (spec?.noConsumeOptions?.has(token)) return NEXT;
-  if (OPTIONS_WITH_VALUE.has(token) || spec?.valueOptions?.has(token))
-    return CONSUME_VALUE;
+  if (valueWords(token, spec) > 0) return CONSUME_VALUE;
   if (token.startsWith("-")) return NEXT;
   return;
-}
-
-// A script operand that names a file. Bare operands may resolve to manifest
-// scripts or package specifiers, so only separator- or extension-bearing
-// operands are classified as files; anything else conservatively gathers no
-// evidence. Scheme-bearing operands (https:, jsr:, npm:, node:, ...) are
-// remote or package references, not local paths; this also rejects
-// Windows-style drive paths, which never occur in the supported hosts.
-function pathLikeFileTarget(token: string): boolean {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(token)) return false;
-  return token.includes("/") || /\.(?:[mc]?[jt]sx?)$/i.test(token);
-}
-
-function operandTarget(
-  token: string,
-  spec: InterpreterSpec | undefined,
-  fileTargetPending: boolean,
-): string | undefined {
-  if (UNRESOLVED_EXPANSION.test(token)) return;
-  // The first non-option operand after a file-target subcommand is
-  // decisive: a path-like token is the executed file, anything else is a
-  // manifest script or package reference.
-  if (fileTargetPending) return pathLikeFileTarget(token) ? token : undefined;
-  if (spec?.directRequiresPathLike && !pathLikeFileTarget(token)) return;
-  if (spec?.nonFileSubcommands?.has(token)) return;
-  return token;
 }
 
 function scanStep(
@@ -163,7 +158,7 @@ export function executedScripts(
   tokens: string[],
   interpreterIndex: number,
   interpreter: string,
-): string[] {
+): ExecutedScript[] {
   const spec = INTERPRETER_SPECS[interpreter];
   const state: ScanState = {
     fileTargetPending: false,
@@ -171,6 +166,7 @@ export function executedScripts(
     testRun: false,
     preloads: [],
     testFiles: [],
+    folder: "",
   };
   let target: string | undefined;
   for (let index = interpreterIndex + 1; index < tokens.length; index += 1) {
@@ -191,5 +187,5 @@ export function executedScripts(
     ...state.preloads,
     ...state.testFiles,
     ...(target === undefined ? [] : [target]),
-  ];
+  ].map((path) => scriptFrom(state.folder, path));
 }

@@ -18,7 +18,7 @@ setDefaultTimeout(CHILD_TEST_TIMEOUT_MS);
 beforeAll(() => setUpPretendHome());
 afterAll(() => restorePretendHome());
 
-const long = `echo ${"a ".repeat(5000)}`;
+const long = `echo ${"a ".repeat(9000)}`;
 // Past the limit of the command analysis (asked), below the brake's own limit (refused).
 const cutShort = "cat <<A\n`ls`\nA\n".repeat(2050);
 const cutShortDollar = "cat <<A\n$(ls)\nA\n".repeat(2050);

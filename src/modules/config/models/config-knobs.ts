@@ -33,20 +33,39 @@ export const REVIEW_BUDGET_BOUNDS: readonly [min: number, max: number] = [
   5_000, 900_000,
 ];
 
-/** The total review deadline: absent when the source omits it, otherwise an
- *  integer clamped to [5 s, 15 min], or 3 min when the value is not one. */
-export function reviewBudgetKnob(
+/** The bounds the longest command shown in full is clamped to, in characters. */
+export const MAX_COMMAND_CHARS_BOUNDS: readonly [min: number, max: number] = [
+  500, 50_000,
+];
+
+/** The optional numeric knobs: reviewBudgetMs is absent when omitted, otherwise
+ *  an integer clamped to [5 s, 15 min] or 3 min when not one; maxCommandChars is
+ *  absent when omitted or not a whole number, otherwise clamped. */
+export function optionalKnobs(
   source: Record<string, unknown>,
-): Pick<ReviewerConfig, "reviewBudgetMs"> {
-  return source.reviewBudgetMs === undefined
-    ? {}
-    : {
-        reviewBudgetMs: boundedInteger(
-          source.reviewBudgetMs,
-          180_000,
-          ...REVIEW_BUDGET_BOUNDS,
-        ),
-      };
+): Pick<ReviewerConfig, "reviewBudgetMs" | "maxCommandChars"> {
+  const budget =
+    source.reviewBudgetMs === undefined
+      ? {}
+      : {
+          reviewBudgetMs: boundedInteger(
+            source.reviewBudgetMs,
+            180_000,
+            ...REVIEW_BUDGET_BOUNDS,
+          ),
+        };
+  const command =
+    typeof source.maxCommandChars === "number" &&
+    Number.isInteger(source.maxCommandChars)
+      ? {
+          maxCommandChars: boundedInteger(
+            source.maxCommandChars,
+            MAX_COMMAND_CHARS_BOUNDS[0],
+            ...MAX_COMMAND_CHARS_BOUNDS,
+          ),
+        }
+      : {};
+  return { ...budget, ...command };
 }
 
 export const REVIEW_TIMEOUT: KnobBounds<"timeoutMs"> = {

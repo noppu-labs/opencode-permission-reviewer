@@ -15,6 +15,7 @@ describe("resolveConfig structured fields", () => {
     const config = resolveConfig({
       escalationReviewer: { model: "openai/gpt-x" },
       reviewBudgetMs: 200_000,
+      maxCommandChars: 12_000,
       auditPath: "/tmp/audit.jsonl",
       policy: "Review carefully.",
       configDegraded: ["reason"],
@@ -28,6 +29,7 @@ describe("resolveConfig structured fields", () => {
       "escalationReviewer",
       "timeoutMs",
       "reviewBudgetMs",
+      "maxCommandChars",
       "maxContextChars",
       "maxPartChars",
       "maxEnrichmentChars",

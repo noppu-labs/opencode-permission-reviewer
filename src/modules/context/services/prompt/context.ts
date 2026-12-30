@@ -6,8 +6,8 @@ import type { ReviewerConfig } from "../../../../kernel/reviewer-config.ts";
 import { redactSecrets } from "../../../../utils/redact.ts";
 import type { MessageWithParts } from "../../models/message.ts";
 import type { ReviewEnvelope } from "../../models/review-envelope.ts";
-import { evidenceBudget, evidenceSections } from "../evidence-layout.ts";
-import { renderAskDecisions } from "../evidence-sections.ts";
+import { transcriptChars } from "../evidence-layout.ts";
+import { type EvidenceText, evidenceText } from "../evidence-text.ts";
 import { distinctIntentSummaries, literalUserText } from "../intent-history.ts";
 import {
   messageSummary,
@@ -15,16 +15,16 @@ import {
   transcriptParts,
 } from "../message-summary.ts";
 import { pendingPermissionSection } from "../pending-permission.ts";
-import {
-  keepMostRecentBlocks,
-  truncate,
-  truncateKeepEnd,
-} from "../prompt-budget.ts";
+import { keepMostRecentBlocks, truncateKeepEnd } from "../prompt-budget.ts";
 
 export function buildTranscript(
   messages: MessageWithParts[],
   config: ReviewerConfig,
-  options?: { omitUserMessages?: boolean; pendingTool?: PermissionToolSource },
+  options?: {
+    omitUserMessages?: boolean;
+    pendingTool?: PermissionToolSource;
+    request?: PermissionRequest;
+  },
 ): string {
   const selected = messages.slice(-config.transcriptMessages);
   // Budget from the newest message backwards so the recency-sensitive tail of
@@ -32,7 +32,11 @@ export function buildTranscript(
   // are dropped first.
   const kept: string[] = [];
   const seen = new Set<string>();
-  let remaining = config.maxContextChars;
+  const growth =
+    options?.request === undefined
+      ? 0
+      : pendingPermissionSection(options.request, config).growth;
+  let remaining = transcriptChars(config, growth);
   for (const message of [...selected].reverse()) {
     const parts = transcriptParts(message, options);
     const summary = messageSummary({ ...message, parts }, config.maxPartChars);
@@ -96,22 +100,22 @@ export function buildEvidence(
   return buildEvidenceResult(envelope, config).text;
 }
 
+interface EvidenceResult extends Pick<EvidenceText, "text" | "addedReasons"> {
+  actionEvidenceComplete: boolean;
+  pendingAction: string;
+}
+
 /** The returned `pendingAction` is the first section's text after the same
  *  last redaction pass as `text`; where the budget cut that section or
  *  redaction hid part of the action, `actionEvidenceComplete` is false. */
 export function buildEvidenceResult(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
-): { text: string; actionEvidenceComplete: boolean; pendingAction: string } {
-  const request: PermissionRequest = envelope.request;
-  const askDecisions = renderAskDecisions(envelope.askDecisions);
-  const pending = pendingPermissionSection(request, config);
-  const text = truncate(
-    evidenceSections(envelope, config, pending.text, askDecisions).join("\n\n"),
-    evidenceBudget(envelope, config),
-  );
+): EvidenceResult {
+  const { text, pending, addedReasons } = evidenceText(envelope, config);
   return {
     text,
+    addedReasons,
     pendingAction: redactSecrets(pending.text),
     actionEvidenceComplete:
       envelope.actionEvidenceComplete !== false &&
@@ -120,6 +124,19 @@ export function buildEvidenceResult(
       (envelope.verifiedScript === undefined ||
         text.includes(envelope.verifiedScript.text)),
   };
+}
+
+/** Sets `actionEvidenceComplete` on the envelope, adds the reasons for a cut
+ *  action, and returns the evidence for a reviewer. */
+export function reviewerEvidence(
+  envelope: ReviewEnvelope,
+  config: ReviewerConfig,
+): EvidenceResult {
+  const evidence = buildEvidenceResult(envelope, config);
+  envelope.actionEvidenceComplete = evidence.actionEvidenceComplete;
+  // The same list, because the V1 audit already holds it.
+  envelope.evidenceCompleteness?.reasons.push(...evidence.addedReasons);
+  return evidence;
 }
 
 export function normalizeMessages(value: unknown): MessageWithParts[] {

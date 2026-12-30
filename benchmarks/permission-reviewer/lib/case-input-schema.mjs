@@ -20,6 +20,7 @@ export const INPUT_KEYS = new Set([
 const CONFIG_KEYS = new Set([
   "maxContextChars",
   "maxPartChars",
+  "maxCommandChars",
   "maxEnrichmentChars",
   "maxIntentChars",
   "transcriptMessages",

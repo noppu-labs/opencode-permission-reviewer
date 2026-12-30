@@ -142,6 +142,9 @@ export interface ReviewerConfig {
   reviewBudgetMs?: number;
   maxContextChars: number;
   maxPartChars: number;
+  /** Longest pending command shown in full, never below maxPartChars; default
+   *  twice maxPartChars, at most 50000. */
+  maxCommandChars?: number;
   maxEnrichmentChars: number;
   maxIntentChars: number;
   transcriptMessages: number;

@@ -12,6 +12,7 @@ const INTEGER_KNOBS: Knob[] = [
   ["timeoutMs", 5_000, 600_000],
   ["maxContextChars", 4_000, 200_000],
   ["maxPartChars", 500, 50_000],
+  ["maxCommandChars", 500, 50_000],
   ["maxEnrichmentChars", 1_000, 100_000],
   ["maxIntentChars", 1_000, 50_000],
   ["transcriptMessages", 1, 100],
@@ -65,6 +66,25 @@ describe("resolveConfig clamps every numeric knob to its bounds", () => {
     // derived default.
     expect(resolved("reviewBudgetMs", null)).toBe(180_000);
     expect(resolved("reviewBudgetMs", 1.5)).toBe(180_000);
+  });
+
+  test("maxCommandChars is omitted unless set, and wrong types count as absent", () => {
+    expect("maxCommandChars" in DEFAULT_CONFIG).toBe(false);
+    expect("maxCommandChars" in resolveConfig({})).toBe(false);
+    expect(resolved("maxCommandChars", 1)).toBe(500);
+    expect(resolved("maxCommandChars", 100_000)).toBe(50_000);
+    expect(resolved("maxCommandChars", 12_000)).toBe(12_000);
+    for (const wrong of [
+      null,
+      "12000",
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+    ]) {
+      expect(
+        "maxCommandChars" in resolveConfig({ maxCommandChars: wrong }),
+      ).toBe(false);
+    }
   });
 });
 

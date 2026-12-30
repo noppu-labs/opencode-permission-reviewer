@@ -125,5 +125,6 @@ function transcriptOptions({
       actor.lineage.origin === "human-root" &&
       actor.intent.directUserIntent.length > 0,
     ...(request.tool === undefined ? {} : { pendingTool: request.tool }),
+    request,
   };
 }

@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ReviewDecision } from "../../../kernel/review-decision.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
-import { buildEvidenceResult } from "../../../modules/context/services/prompt/context.ts";
+import { reviewerEvidence } from "../../../modules/context/services/prompt/context.ts";
 import {
   buildReviewerPrompt,
   DEFAULT_TENANT_POLICY,
@@ -81,10 +81,7 @@ export function pendingGeneration(
   attempt: ReviewAttempt,
   config: ReviewerConfig,
 ): PendingGeneration {
-  const evidence = buildEvidenceResult(envelope, config);
-  envelope.actionEvidenceComplete =
-    envelope.actionEvidenceComplete !== false &&
-    evidence.actionEvidenceComplete;
+  const evidence = reviewerEvidence(envelope, config);
   return {
     attempt,
     prompt: buildReviewerPrompt(

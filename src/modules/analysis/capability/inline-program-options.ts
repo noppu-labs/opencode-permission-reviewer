@@ -1,6 +1,6 @@
 // The spellings with which an interpreter is given its program on the command line.
 
-import { OPTIONS_WITH_VALUE } from "../walk/interpreter-options.ts";
+import { valueWords } from "../walk/interpreter-options.ts";
 import { INTERPRETER_SPECS } from "../walk/interpreter-specs.ts";
 
 const JS_INLINE = /^(?:--(?:eval|print)(?:=|$)|-[pe]{1,2}$)/;
@@ -27,13 +27,12 @@ export function givesInlineProgram(
   if (family === "deno") return tokens[1]?.value === "eval";
   const inline = INLINE_PROGRAM_OPTION[family];
   if (inline === undefined) return false;
-  const valueOptions = INTERPRETER_SPECS[family]?.valueOptions;
+  const spec = INTERPRETER_SPECS[family];
   for (let index = 1; index < tokens.length; index += 1) {
     const value = tokens[index]?.value ?? "";
     if (!value.startsWith("-") || value === "--") return false;
     if (inline.test(value)) return true;
-    if (OPTIONS_WITH_VALUE.has(value) || valueOptions?.has(value) === true)
-      index += 1;
+    index += valueWords(value, spec);
   }
   return false;
 }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { enrichLocalScriptEvidence } from "../src/modules/evidence/local-script/local-script-evidence.ts";
 import { localScriptText } from "../src/modules/evidence/local-script/local-script-record.ts";
 import {
@@ -170,6 +170,64 @@ describe("local script evidence enrichment", () => {
       const { text } = await collect(command);
       expect(text).toContain(`SENTINEL_${file}`);
       expect(text).toContain(`"interpreter": "${family}"`);
+    },
+  );
+
+  interface ScriptRecord {
+    interpreter: string;
+    path: string;
+    status: string;
+    reason?: string;
+    content?: string;
+  }
+
+  /** The records of `command` in a project that holds `files`, each with its own name as text. */
+  async function recordsWith(
+    files: string[],
+    command: string,
+  ): Promise<ScriptRecord[]> {
+    const directory = await fixture();
+    for (const file of files) {
+      await mkdir(join(directory, dirname(file)), { recursive: true });
+      await writeFile(join(directory, file), `SENTINEL_${file}\n`);
+    }
+    const { text } = await enrichLocalScriptEvidence(
+      request({ metadata: { command }, patterns: [command] }),
+      directory,
+      directory,
+      8000,
+    );
+    return JSON.parse(text.slice("LOCAL_SCRIPT_ANALYSIS\n".length));
+  }
+
+  test.each([
+    ["python3 -I tool.py", "python", ["tool.py"]],
+    ["ruby -C sub x.rb", "ruby", ["sub/x.rb"]],
+    ["ruby -r json -C sub x.rb", "ruby", ["sub/x.rb"]],
+  ])("%s includes the files it runs", async (command, interpreter, files) => {
+    const records = await recordsWith(files, command);
+    expect(records).toHaveLength(files.length);
+    for (const [index, file] of files.entries()) {
+      expect(records[index]).toMatchObject({ interpreter, status: "included" });
+      expect(records[index]?.path).toEndWith(`/${file}`);
+      expect(records[index]?.content).toContain(`SENTINEL_${file}`);
+    }
+  });
+
+  test.each(["$D", "{a,b}", "~/d", "d[ab]"])(
+    "a project folder really named %s is not opened for ruby -C",
+    async (folder) => {
+      const records = await recordsWith(
+        [`${folder}/x.rb`],
+        `ruby -C ${folder} x.rb`,
+      );
+      expect(records).toMatchObject([
+        { path: `${folder}/x.rb`, status: "unavailable" },
+      ]);
+      for (const record of records) {
+        expect(record.reason).toBe("working directory is unresolved");
+        expect(record.content).toBeUndefined();
+      }
     },
   );
 

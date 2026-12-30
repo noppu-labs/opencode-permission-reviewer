@@ -2,96 +2,101 @@
 
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import { redactionHidesSection } from "./pending-redaction.ts";
 import {
-  hasPrivateKeyHeader,
-  redactCredentialsAroundKeys,
-  redactionHidesKeyText,
-  redactionHidesPart,
-  redactionHidesTail,
-} from "../../../utils/redaction-hides-part.ts";
-import { elideMiddle, stableJson } from "./prompt-budget.ts";
+  type RenderedSection,
+  renderSection,
+  shownPatterns,
+} from "./pending-section.ts";
 import { redactionChangesCommandShape } from "./redaction-command-shape.ts";
 
-/** Bound the pending command before serialization, eliding its middle rather
- *  than letting a head-only truncation cut the tail (where trailing
- *  redirections and compound command tails live). */
-function boundedPendingMetadata(
-  metadata: Record<string, unknown>,
-  max: number,
-): { metadata: Record<string, unknown>; elided: boolean } {
-  const command = metadata.command;
-  if (typeof command !== "string") {
-    return { metadata, elided: false };
-  }
-  const compact = { ...metadata };
-  const input = metadata.toolInput;
-  if (
-    typeof input === "object" &&
-    input !== null &&
-    !Array.isArray(input) &&
-    ((input as Record<string, unknown>).command === command ||
-      (input as Record<string, unknown>).code === command)
-  ) {
-    const rest = { ...(input as Record<string, unknown>) };
-    if (rest.command === command) delete rest.command;
-    if (rest.code === command) delete rest.code;
-    compact.toolInput = rest;
-  }
-  return {
-    metadata: { ...compact, command: elideMiddle(command, max) },
-    elided: command.length > max,
-  };
-}
-
-/** The section serialized as `stableJson` does, before any redaction or
- *  truncation, so a private key split across strings can be seen whole.
- *  `mapString` rewrites each string value first. Unlike `stableJson` it
- *  throws when the section cannot be serialized (a throwing getter or
- *  `toJSON`) instead of falling back to `String(value)`. */
-function rawJson(
-  value: unknown,
-  mapString: (text: string) => string = (text: string): string => text,
-): string {
-  const seen = new WeakSet<object>();
-  const text = JSON.stringify(
-    value,
-    (_key, item: unknown) => {
-      if (typeof item === "bigint") return mapString(item.toString());
-      if (typeof item === "string") return mapString(item);
-      if (typeof item === "object" && item !== null) {
-        if (seen.has(item)) return mapString("[Circular]");
-        seen.add(item);
-      }
-      return item;
-    },
-    2,
+/** The longest pending command shown in full. */
+export function commandChars(config: ReviewerConfig): number {
+  return Math.max(
+    config.maxPartChars,
+    config.maxCommandChars ?? Math.min(50_000, 2 * config.maxPartChars),
   );
-  return text ?? String(value);
 }
 
-function textHidesPart(text: string): boolean {
-  return redactionHidesTail(text) || redactionHidesKeyText(text);
+function redactionHides(
+  { section, text, truncated }: RenderedSection,
+  checksShape: boolean,
+): boolean {
+  // A truncated section is already incomplete and no longer reads as JSON.
+  return (
+    redactionHidesSection(section) ||
+    (checksShape && !truncated && redactionChangesCommandShape(section, text))
+  );
 }
 
-/** Whether secret redaction hides part of the section: within one string or
- *  key, or across strings once serialized (a header in one string and its key
- *  text in the next, or a `toJSON` value). The serialized text is checked as
- *  is and with each string's credentials redacted first, because a credential
- *  that shrinks to a marker can pull key-looking text or an end marker within
- *  reach of a header. A section that cannot be serialized counts as hidden. */
-function redactionHidesSection(section: unknown): boolean {
-  try {
-    if (redactionHidesPart(section)) return true;
-    const raw = rawJson(section);
-    // The credential rules cannot create a header, so without one in the
-    // raw text neither text hides anything.
-    if (!hasPrivateKeyHeader(raw)) return false;
-    if (textHidesPart(raw)) return true;
-    const reduced = rawJson(section, redactCredentialsAroundKeys);
-    return reduced !== raw && textHidesPart(reduced);
-  } catch {
-    return true;
-  }
+/** The section with the whole command, or undefined where it does not fit,
+ *  redaction hides a part of it or redaction changes the command's shape. The
+ *  grouped parts are checked as well. */
+function wideSection(
+  request: PermissionRequest,
+  config: ReviewerConfig,
+): string | undefined {
+  const limit = commandChars(config);
+  const wide = renderSection(
+    request,
+    limit,
+    Math.max(limit + 4_000, config.maxPartChars * 2),
+    shownPatterns(request, true),
+  );
+  if (wide.elided || wide.truncated) return;
+  const ungrouped = renderSection(
+    request,
+    limit,
+    Number.POSITIVE_INFINITY,
+    shownPatterns(request, false),
+  );
+  return [wide, ungrouped].some((item) => redactionHides(item, true))
+    ? undefined
+    : wide.text;
+}
+
+export interface PendingSectionResult {
+  text: string;
+  actionEvidenceComplete: boolean;
+  elidedOrTruncated: boolean;
+  redactionHidesAction: boolean;
+  /** Whether the whole command is shown where the usual section would cut it. */
+  wide: boolean;
+  /** By how much showing the whole command made the section longer. */
+  growth: number;
+}
+
+function renderUsual(
+  request: PermissionRequest,
+  config: ReviewerConfig,
+): RenderedSection {
+  return renderSection(
+    request,
+    config.maxPartChars,
+    config.maxPartChars * 2,
+    shownPatterns(request, false),
+  );
+}
+
+/** The section that cuts a command over `maxPartChars`. */
+export function usualPendingSection(
+  request: PermissionRequest,
+  config: ReviewerConfig,
+  usual: RenderedSection = renderUsual(request, config),
+): PendingSectionResult {
+  const elidedOrTruncated = usual.elided || usual.truncated;
+  const redactionHidesAction = redactionHides(
+    usual,
+    request.permission === "bash",
+  );
+  return {
+    text: usual.text,
+    actionEvidenceComplete: !elidedOrTruncated && !redactionHidesAction,
+    elidedOrTruncated,
+    redactionHidesAction,
+    wide: false,
+    growth: 0,
+  };
 }
 
 /** Render the PENDING_PERMISSION section and report whether the action under
@@ -103,40 +108,20 @@ function redactionHidesSection(section: unknown): boolean {
 export function pendingPermissionSection(
   request: PermissionRequest,
   config: ReviewerConfig,
-): {
-  text: string;
-  actionEvidenceComplete: boolean;
-  elidedOrTruncated: boolean;
-  redactionHidesAction: boolean;
-} {
-  const { metadata, elided } = boundedPendingMetadata(
-    request.metadata,
-    config.maxPartChars,
-  );
-  const section = {
-    permission: request.permission,
-    patterns: request.patterns.map((pattern) =>
-      typeof request.metadata.command === "string" &&
-      pattern === request.metadata.command
-        ? "<same as metadata.command>"
-        : pattern,
-    ),
-    metadata,
-    tool: request.tool,
-  };
-  const text = stableJson(section, config.maxPartChars * 2);
-  // A truncated section is already incomplete and no longer reads as JSON.
-  const truncated = text.includes('<truncated characters="');
-  const elidedOrTruncated = elided || truncated;
-  const redactionHidesAction =
-    redactionHidesSection(section) ||
-    (request.permission === "bash" &&
-      !truncated &&
-      redactionChangesCommandShape(section, text));
+): PendingSectionResult {
+  const usual = renderUsual(request, config);
+  const wide =
+    (usual.elided || usual.truncated) &&
+    typeof request.metadata.command === "string"
+      ? wideSection(request, config)
+      : undefined;
+  if (wide === undefined) return usualPendingSection(request, config, usual);
   return {
-    text,
-    actionEvidenceComplete: !elidedOrTruncated && !redactionHidesAction,
-    elidedOrTruncated,
-    redactionHidesAction,
+    text: wide,
+    actionEvidenceComplete: true,
+    elidedOrTruncated: false,
+    redactionHidesAction: false,
+    wide: true,
+    growth: Math.max(0, wide.length - usual.text.length),
   };
 }
