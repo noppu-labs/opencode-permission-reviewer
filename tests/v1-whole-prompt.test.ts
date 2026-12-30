@@ -164,10 +164,9 @@ test("the second text try measures the prompt and the retry note", async () => {
         },
       };
     }
-    expect(bodyOf(options).parts).toEqual([
-      { type: "text", text: TEXT_MODE_RETRY_NOTE },
-    ]);
-    const sent = base + TEXT_MODE_RETRY_NOTE.length;
+    expect(bodyOf(options).parts.at(-1)?.text).toBe(TEXT_MODE_RETRY_NOTE);
+    const sent = sentChars(options);
+    expect(sent).toBe(base + TEXT_MODE_RETRY_NOTE.length);
     const tokens = Math.ceil(base / 6);
     expect(base / tokens).toBeLessThanOrEqual(6);
     expect(sent / tokens).toBeGreaterThan(6);

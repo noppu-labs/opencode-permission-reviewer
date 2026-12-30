@@ -125,8 +125,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- On OpenCode 1 with `outputFormat: "text"`, the second try after an unreadable answer now sends
-  only the correction, because the request is already in the session.
 - On OpenCode 2, `timeoutMs` now ends a review by a model that does not answer, instead of holding
   the request until `reviewBudgetMs` (300 seconds by default) runs out and denying it. Each try
   ends after `timeoutMs` (120 seconds by default), or one second before the budget ends if that
