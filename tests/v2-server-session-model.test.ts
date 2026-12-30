@@ -14,7 +14,11 @@ import { DEFAULT_RISK_POLICY } from "../src/modules/config/models/config-risk-po
 import { renderVerifiedSshScriptCommand } from "../src/modules/evidence/ssh/verified-ssh-command.ts";
 import { config } from "./helpers.ts";
 import { NO_LOOKUP_CASES } from "./no-lookup-cases.ts";
-import { cleanUpV2ReviewFixtures, TOOL } from "./v2-review-fixture.ts";
+import {
+  cleanUpV2ReviewFixtures,
+  type StubInput,
+  TOOL,
+} from "./v2-review-fixture.ts";
 import {
   A,
   B,
@@ -333,6 +337,40 @@ test.each([
     }
   },
 );
+
+test("a followed OpenRouter model is asked with the plugin's label, the main session's own request is not", async () => {
+  const model = "openrouter/deepseek/deepseek-v4";
+  const harness = v2Harness({
+    sessions: { ses_main: { model } },
+    specs: [{ model, tools: true }],
+  });
+  const send = (sessionID: string): string | null => {
+    const sent = new Request("https://openrouter.ai/api/v1/chat/completions", {
+      headers: { "x-title": "opencode" },
+    });
+    harness.run.host.httpRequest({
+      sessionID,
+      model: { providerID: "openrouter", id: "deepseek/deepseek-v4" },
+      request: sent,
+    });
+    return sent.headers.get("x-openrouter-title");
+  };
+  const titles: Array<string | null> = [];
+  const prompt = harness.run.stubs["session.prompt"];
+  if (prompt === undefined) throw new Error("missing session.prompt");
+  harness.run.stubs["session.prompt"] = (
+    input: StubInput,
+    options?: { signal?: AbortSignal },
+  ): Promise<unknown> => {
+    titles.push(send(`${input.sessionID}`), send("ses_main"));
+    return prompt(input, options);
+  };
+  const result = await harness.start();
+  expect(result.kind).toBe("allow");
+  expect(harness.audits[0]?.reviewerModel).toBe(model);
+  expect(harness.prompts).toHaveLength(1);
+  expect(titles).toEqual(["Noppu Permission Reviewer", null]);
+});
 
 test("an automation-only second top-level session asks the not known question", async () => {
   const harness = v2Harness({
