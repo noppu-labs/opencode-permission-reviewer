@@ -22,10 +22,8 @@ import { V2AskDecisions } from "./event-codec.ts";
 import { canAskBrake } from "./server-brake-host.ts";
 import type { BrakeQuestion } from "./server-brake-registry.ts";
 import { KnownStarts } from "./session-start.ts";
-import {
-  createUserMessageLog,
-  type UserMessageLog,
-} from "./user-message-log.ts";
+import type { UserMessageLog } from "./user-message-log.ts";
+import { createUserMessageLog } from "./user-message-log-factory.ts";
 
 export type Context = Parameters<Plugin.Plugin["setup"]>[0];
 // biome-ignore lint/performance/noBarrelFile: re-exported with the server state it belongs to

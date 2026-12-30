@@ -9,7 +9,10 @@ import type {
 import type { V2HostApi } from "../src/adapters/opencode/v2/host-api.ts";
 import { createV2SessionModelReader } from "../src/adapters/opencode/v2/session-model-reader.ts";
 import { KnownStarts } from "../src/adapters/opencode/v2/session-start.ts";
-import type { SessionModelReader } from "../src/modules/review/services/main-session-model.ts";
+import {
+  mainSessionModel,
+  type SessionModelReader,
+} from "../src/modules/review/services/main-session-model.ts";
 import {
   compactedAt,
   FakeHost,
@@ -277,6 +280,16 @@ test("V2 startedBy step 5: a synthetic goal message is user on both paths", asyn
   expect(await readers.list.startedBy("ses_main")).toEqual({ by: "user" });
 });
 
+test("V2 startedBy step 5: a synthetic message with a goalID and another source is unknown on both paths", async () => {
+  const readers = both([
+    synthetic("goal", { source: "automation", goalID: "goal_1" }),
+  ]);
+  expect(await readers.context.startedBy("ses_main")).toEqual({
+    by: "unknown",
+  });
+  expect(await readers.list.startedBy("ses_main")).toEqual({ by: "unknown" });
+});
+
 test("V2 startedBy step 5: a goal set with attachments as a user message is user", async () => {
   const message = {
     ...user("goal", "Push the branch", 1, GOAL),
@@ -445,4 +458,88 @@ test("V2 startedBy: the real log keeps the user's own message before a compactio
   await host.compact();
   expect((await plugin.log.read("s"))?.earlier).toHaveLength(1);
   expect(await hostReader(host, plugin).startedBy("s")).toEqual({ by: "user" });
+});
+
+function sessionWithModel(id: string, model: string): SessionInfo {
+  const slash = model.indexOf("/");
+  return info({
+    id,
+    model: { providerID: model.slice(0, slash), id: model.slice(slash + 1) },
+  });
+}
+
+function multiReader(
+  sessions: Record<
+    string,
+    { session: SessionInfo; context: SessionMessageInfo[] }
+  >,
+  starts: KnownStarts,
+): SessionModelReader {
+  const client = {
+    session: {
+      get: async (input: { sessionID: string }): Promise<SessionInfo> => {
+        const entry = sessions[input.sessionID];
+        if (entry === undefined) throw { _tag: "SessionNotFoundError" };
+        return entry.session;
+      },
+      context: async (input: {
+        sessionID: string;
+      }): Promise<SessionMessageInfo[]> =>
+        sessions[input.sessionID]?.context ?? [],
+    },
+  } as unknown as V2HostApi;
+  return createV2SessionModelReader(client, signal, starts);
+}
+
+function rememberedSender(cContext: SessionMessageInfo[]): {
+  first: SessionModelReader;
+  later: SessionModelReader;
+} {
+  const starts = new KnownStarts();
+  const a = sessionWithModel("ses_a", "fixture/model-a");
+  const b = sessionWithModel("ses_b", "fixture/model-b");
+  const c = sessionWithModel("ses_c", "fixture/model-c");
+  const first = multiReader(
+    {
+      ses_a: { session: a, context: [user("own", "Fix", 1)] },
+      ses_b: {
+        session: b,
+        context: [
+          user("open", "Open", 1, { sessionOrigin: { sessionID: "ses_a" } }),
+        ],
+      },
+    },
+    starts,
+  );
+  const later = multiReader(
+    {
+      ses_a: { session: a, context: [user("own", "Fix", 1)] },
+      ses_b: {
+        session: b,
+        context: [
+          compactedAt(10),
+          user("from_c", "From C", 11, {
+            sessionOrigin: { sessionID: "ses_c" },
+          }),
+        ],
+      },
+      ses_c: { session: c, context: cContext },
+    },
+    starts,
+  );
+  return { first, later };
+}
+
+test("V2 startedBy: a remembered sender comes before an origin that appears after a compaction", async () => {
+  const { first, later } = rememberedSender([user("c_own", "Fix", 1)]);
+  expect(await mainSessionModel(first, "ses_b")).toBe("fixture/model-a");
+  expect(await mainSessionModel(later, "ses_b")).toBe("fixture/model-a");
+});
+
+test("V2 startedBy: a remembered sender stops a circle when another session started it", async () => {
+  const { first, later } = rememberedSender([
+    user("open_c", "Open", 1, { sessionOrigin: { sessionID: "ses_b" } }),
+  ]);
+  expect(await mainSessionModel(first, "ses_b")).toBe("fixture/model-a");
+  expect(await mainSessionModel(later, "ses_c")).toBe("fixture/model-a");
 });

@@ -37,7 +37,7 @@ import {
   V2_TOOL_SUFFIX,
   v2Harness,
 } from "./v2-session-model-fixture.ts";
-import { compactedAt, info } from "./v2-user-message-log-fixture.ts";
+import { compactedAt } from "./v2-user-message-log-fixture.ts";
 
 cleanUpV2ReviewFixtures();
 
@@ -413,11 +413,8 @@ test("after a compaction with an own message in the log the session's own model 
   const harness = v2Harness();
   harness.mainContext = [compactedAt(10)];
   harness.userMessages = {
-    read: async () => ({
-      session: info({ id: "ses_main" }),
-      context: [],
-      earlier: [{ id: "m1", text: "Fix the parser", time: { created: 1 } }],
-    }),
+    hasLoggedMessage: async (id: string): Promise<boolean> => id === "ses_main",
+    read: async () => undefined,
     reportUnused: (): void => {},
   };
   const result = await harness.start();
@@ -432,7 +429,8 @@ test("a hanging log lookup ends as the not known question within its limit", asy
   });
   harness.mainContext = [compactedAt(10)];
   harness.userMessages = {
-    read: (): Promise<never> => new Promise(() => {}),
+    hasLoggedMessage: (): Promise<never> => new Promise(() => {}),
+    read: async () => undefined,
     reportUnused: (): void => {},
   };
   const result = await harness.start({ budgetMs: 5_000 });

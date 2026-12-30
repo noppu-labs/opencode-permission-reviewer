@@ -110,10 +110,8 @@ export function reviewPorts(
                 client,
                 signal,
                 server.knownStarts,
-                async (id: string): Promise<boolean> => {
-                  const reading = await server.userMessages?.read(id);
-                  return reading !== undefined && reading.earlier.length > 0;
-                },
+                async (id: string): Promise<boolean> =>
+                  (await server.userMessages?.hasLoggedMessage(id)) ?? false,
               ),
               permission.request.sessionID,
             ),

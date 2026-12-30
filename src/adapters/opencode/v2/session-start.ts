@@ -120,6 +120,9 @@ function senderOrLater(
   starts: KnownStarts,
   checkOrigin: boolean,
 ): SessionStart {
+  const remembered = starts.get(id);
+  if (remembered?.by === "session")
+    return { by: "session", sessionID: remembered.sessionID };
   if (checkOrigin) {
     const origin = oldestOrigin(messages);
     if (origin !== undefined) {
@@ -127,9 +130,6 @@ function senderOrLater(
       return { by: "session", sessionID: origin };
     }
   }
-  const remembered = starts.get(id);
-  if (remembered?.by === "session")
-    return { by: "session", sessionID: remembered.sessionID };
   // Switches only record an API choice before anything ran.
   if (messages.every((message) => SWITCH_TYPES.has(message.type)))
     return { by: "user" };

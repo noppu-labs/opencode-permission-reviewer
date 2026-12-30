@@ -12,6 +12,7 @@ import {
   type ServerRuntime,
 } from "../src/adapters/opencode/v2/server-status.ts";
 import { KnownStarts } from "../src/adapters/opencode/v2/session-start.ts";
+import type { UserMessageLog } from "../src/adapters/opencode/v2/user-message-log.ts";
 import type { PermissionRequest } from "../src/kernel/permission-request.ts";
 import type { ReviewDecision } from "../src/kernel/review-decision.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
@@ -64,6 +65,8 @@ export interface ModelSpec {
 export interface SessionSpec {
   model?: string;
   parentID?: string;
+  fork?: string;
+  directory?: string;
 }
 
 type Outcome =
@@ -102,17 +105,10 @@ export interface V2Harness {
   modelLookups: () => number;
   mainContext: unknown[];
   contexts: Record<string, unknown[]>;
-  userMessages?: {
-    read(id: string): Promise<
-      | {
-          session?: unknown;
-          context?: unknown[];
-          earlier: readonly unknown[];
-        }
-      | undefined
-    >;
-    reportUnused?(error: unknown): void;
-  };
+  userMessages?: Pick<
+    UserMessageLog,
+    "hasLoggedMessage" | "read" | "reportUnused"
+  >;
   start(options?: StartOptions): Promise<ReviewExecutionResult>;
 }
 
@@ -228,9 +224,17 @@ function sessionAnswer(
   if (spec === undefined) throw { _tag: "SessionNotFoundError" };
   return {
     id,
-    location: { directory },
+    location: { directory: spec.directory ?? directory },
     time: { created: 1 },
     ...(spec.parentID === undefined ? {} : { parentID: spec.parentID }),
+    ...(spec.fork === undefined
+      ? {}
+      : {
+          fork: {
+            sessionID: spec.fork,
+            boundary: { type: "before", messageID: "msg_0" },
+          },
+        }),
     ...(spec.model === undefined ? {} : { model: modelRef(spec.model) }),
   };
 }

@@ -398,7 +398,7 @@ test("V2 startedBy remembers 256 starts and drops the oldest for the 257th", asy
   });
 });
 
-test("V2 startedBy looks at the newest page for the user's own message", async () => {
+test("V2 startedBy looks at the newest page for the user's own message when the context gives no reason", async () => {
   const messages: SessionMessageInfo[] = Array.from(
     { length: 24 },
     (_, index) =>
@@ -407,7 +407,12 @@ test("V2 startedBy looks at the newest page for the user's own message", async (
       }),
   );
   messages.push(user("own", "Fix the parser", 25));
-  const { reader, calls } = v2({ list: paginated(messages) });
+  const { reader, calls } = v2({
+    list: paginated(messages),
+    context: () => [
+      synthetic("auto", { source: "automation", automation: { id: "aut_1" } }),
+    ],
+  });
   expect(await reader.startedBy("ses_main")).toEqual({ by: "user" });
   expect(calls.list.map((call) => call.input)).toEqual([
     {
@@ -574,7 +579,7 @@ test("V1 newest answer takes the model of the last assistant message", async () 
   expect(await reader.newestAnswerModel("ses_main")).toBe("anthropic/claude-4");
 });
 
-test("V1 startedBy is always user without reading messages", async () => {
+test("V1 startedBy without a stored agent is user and reads no messages", async () => {
   const client = new MockClient();
   const reader = createV1SessionModelReader(client, "/workspace", signal);
   expect(await reader.startedBy("ses_main")).toEqual({ by: "user" });
