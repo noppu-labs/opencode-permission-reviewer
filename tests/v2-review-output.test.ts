@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { z } from "zod";
 import { resultSchema } from "../src/adapters/opencode/v2/v2-review-pending.ts";
+import { DEFAULT_RISK_POLICY } from "../src/modules/config/models/config-risk-policy.ts";
 import { DECISION_SCHEMA } from "../src/modules/decision/decision-schema.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { decision, without } from "./helpers.ts";
@@ -225,6 +226,135 @@ test("schema retries the host reported as errors still allow the final decision"
     { type: "assistant", id: "d", content: [completed()] },
   ];
   expect((await run.review()).kind).toBe("allow");
+});
+
+const KEY = `sk-${"a1B2".repeat(10)}`;
+const hostError = {
+  type: "provider.transport",
+  message: "ECONNREFUSED: Unable to connect.",
+};
+const failedReply = (error: Record<string, unknown> = hostError): unknown[] => [
+  { type: "user", id: "inbox_review", text: "evidence" },
+  {
+    type: "assistant",
+    id: "reply",
+    content: [],
+    finish: "error",
+    error,
+  },
+];
+
+test.each(["json_schema", "text"] as const)(
+  "a turn that ended with a host error is not repeated (%s)",
+  async (outputFormat) => {
+    const run = v2ReviewFixture({ outputFormat });
+    run.stubs["session.prompt"] = returns({ id: "inbox_review" });
+    run.stubs["session.context"] = returns(failedReply());
+    const result = await run.review();
+    expect(promptsOf(run.calls)).toHaveLength(1);
+    expect(result.kind).toBe("escalate");
+    expect(result.reason).toBe(
+      "reviewer session call failed (Error): The reviewer's model could not answer: ECONNREFUSED: Unable to connect.",
+    );
+  },
+);
+
+test("a host error follows onReviewerFailure, not onInvalidDecision", async () => {
+  const outcome = async (
+    policy: Partial<typeof DEFAULT_RISK_POLICY>,
+  ): Promise<string> => {
+    const run = v2ReviewFixture({
+      riskPolicy: { ...DEFAULT_RISK_POLICY, ...policy },
+    });
+    run.stubs["session.prompt"] = returns({ id: "inbox_review" });
+    run.stubs["session.context"] = returns(failedReply());
+    const result = await run.review();
+    expect(promptsOf(run.calls)).toHaveLength(1);
+    return result.kind;
+  };
+  expect(await outcome({ onReviewerFailure: "deny" })).toBe("deny");
+  expect(await outcome({ onInvalidDecision: "deny" })).toBe("escalate");
+});
+
+test("a provider's error text reaches the reason without its key", async () => {
+  const run = v2ReviewFixture();
+  run.stubs["session.prompt"] = returns({ id: "inbox_review" });
+  run.stubs["session.context"] = returns(
+    failedReply({
+      type: "provider.auth",
+      message: `Incorrect key provided: ${KEY}.`,
+      status: 401,
+      response: { body: KEY },
+    }),
+  );
+  const result = await run.review();
+  expect(result.reason).toBe(
+    "reviewer session call failed (Error): The reviewer's model could not answer: Incorrect key provided: [REDACTED:openai].",
+  );
+});
+
+test.each([
+  {
+    name: "a follow-up message",
+    context: [
+      { type: "user", id: "inbox_review", text: "evidence" },
+      { type: "assistant", id: "reply", content: [completed()] },
+      {
+        type: "assistant",
+        id: "followup",
+        content: [],
+        finish: "error",
+        error: hostError,
+      },
+    ],
+  },
+  {
+    name: "the decision message",
+    context: [
+      { type: "user", id: "inbox_review", text: "evidence" },
+      {
+        type: "assistant",
+        id: "reply",
+        content: [completed()],
+        finish: "error",
+        error: hostError,
+      },
+    ],
+  },
+])(
+  "a captured decision counts although the turn ended with an error ($name)",
+  async ({ context }) => {
+    const run = v2ReviewFixture();
+    run.stubs["session.context"] = returns(context);
+    const result = await run.review();
+    expect(result.kind).toBe("allow");
+    expect(promptsOf(run.calls)).toHaveLength(1);
+  },
+);
+
+test("an unreadable answer after a failed step is still repeated", async () => {
+  const run = v2ReviewFixture();
+  run.stubs["session.prompt"] = returns({ id: "inbox_review" });
+  run.stubs["session.context"] = returns([
+    { type: "user", id: "inbox_review", text: "evidence" },
+    {
+      type: "assistant",
+      id: "failed",
+      content: [],
+      finish: "error",
+      error: hostError,
+    },
+    {
+      type: "assistant",
+      id: "reply",
+      content: [{ type: "text", text: "not a decision" }],
+    },
+  ]);
+  const result = await run.review();
+  expect(promptsOf(run.calls)).toHaveLength(3);
+  expect(result.reason).toBe(
+    "Reviewer returned missing, invalid, or ambiguous output.",
+  );
 });
 
 const failed = completed(TOOL, "error");

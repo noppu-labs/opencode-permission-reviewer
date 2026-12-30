@@ -75,7 +75,7 @@ export async function promptUntilDecided(
   for (let index = 0; index < tries; index++) {
     pending.results = [];
     // biome-ignore lint/performance/noAwaitInLoops: re-prompts the same exclusively owned reviewer session only after the previous answer was invalid, appending a correction to the prompt; prompts on one session must not overlap
-    const { ambiguous, parsed } = await withinReviewerLimit(
+    const { ambiguous, parsed, failure } = await withinReviewerLimit(
       attempt,
       config.timeoutMs,
       async (signal) => {
@@ -100,6 +100,7 @@ export async function promptUntilDecided(
         reviewSessionID: sessionID,
         decisionSource: "llm-reviewer",
       };
+    if (failure !== undefined) throw new Error(failure);
     pending.prompt +=
       "\nThe prior response was invalid. Return exactly one valid decision using the requested format.";
   }

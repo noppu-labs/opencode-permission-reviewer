@@ -1,5 +1,6 @@
 import type { ReviewDecision } from "../../../kernel/review-decision.ts";
 import { parseDecisionFromText } from "../../../modules/decision/decision.ts";
+import { modelErrorReason } from "../../../modules/decision/model-error.ts";
 import type { V2HostApi } from "./host-api.ts";
 import { type PendingGeneration, TOOL } from "./v2-review-pending.ts";
 
@@ -55,7 +56,11 @@ export function readReviewerResponse(
   messages: ContextMessage[],
   admittedID: string,
   pending: PendingGeneration,
-): { ambiguous: boolean; parsed: ReviewDecision | undefined } {
+): {
+  ambiguous: boolean;
+  parsed: ReviewDecision | undefined;
+  failure: string | undefined;
+} {
   const userIndex = messages.findIndex((message) => message.id === admittedID);
   const response = messages
     .slice(userIndex < 0 ? messages.length : userIndex + 1)
@@ -70,5 +75,10 @@ export function readReviewerResponse(
       ? pending.results[0]
       : undefined
     : parseDecisionFromText(responseText(response));
-  return { ambiguous, parsed };
+  const last = response.at(-1);
+  const failure =
+    last?.error === undefined
+      ? undefined
+      : modelErrorReason(last.error.message);
+  return { ambiguous, parsed, failure };
 }
