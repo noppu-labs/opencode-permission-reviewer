@@ -244,15 +244,15 @@ These root `overrides` exist only to keep the audit passing. Each one sits at th
 that fixes its advisories, and issue #128 tracks removing them once upstream allows the fixed
 versions:
 
-- `glob` 14.0.6 and `minimatch` 11.0.10: GHSA-3g3m-2fjr-6pw4 and GHSA-g3hv-75wg-m249 are fixed
+- `glob` 14.0.6 and `minimatch` 11.0.25: GHSA-3g3m-2fjr-6pw4 and GHSA-g3hv-75wg-m249 are fixed
   only in those majors, and `@opencode/util`, which the dev dependency `@opencode/plugin` brings
   in, still pins older ones. The patch levels clear GHSA-qxr8-q827-836c (`glob`) and
-  GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75 and GHSA-3924-r96c-gp9w
-  (`minimatch`).
+  GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75, GHSA-3924-r96c-gp9w and
+  GHSA-p9q2-3w37-w9wr (`minimatch`).
 - `cross-spawn` 7.1.2: GHSA-ghv9-86vm-4v8m (critical, Windows only) and GHSA-w3gc-668g-rf8f
   (high). `@opencode-ai/sdk` and `@opencode/util` both pin 7.0.6 exactly.
-- `tar` 8.1.9: `node-tar` advisories such as GHSA-7c32-79xj-j3jp and GHSA-2h56-6pjq-xv8m have no
-  7.x fix, and GHSA-4fq2-59rh-c7cw affects 8.x up to 8.1.8. This override crosses the `^7` ranges
+- `tar` 8.2.2: `node-tar` advisories such as GHSA-7c32-79xj-j3jp and GHSA-2h56-6pjq-xv8m have no
+  7.x fix, and GHSA-h4px-73qx-fmc4 affects 8.2.0 and 8.2.1. This override crosses the `^7` ranges
   that `pacote` and `node-gyp` ask for. Both come in through the npm install code in
   `@opencode/util`, which nothing in this repository runs: `src/` imports only types from
   `@opencode/plugin`.
