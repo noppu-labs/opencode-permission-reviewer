@@ -163,6 +163,7 @@ jobs:
               tests/compatibility/test_v2_reviewer.py \
               tests/compatibility/test_v2_reviewer_model.py \
               tests/compatibility/test_session_model.py \
+              tests/compatibility/test_empty_session.py \
               tests/compatibility/test_v2_compaction_intent.py \
               tests/compatibility/test_v2_analysis_regressions.py \
               tests/compatibility/test_v2_brake_question.py \
