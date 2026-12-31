@@ -50,27 +50,29 @@ long as the session it was forked from still exists; after that the fork's own m
 session that another session started is reviewed there by the model of the main session behind it,
 until you write in it yourself; from then on its own model reviews it, also when an agent chose that
 model. When that session also has a parent, as a subagent does, the main sessions behind the parent
-and behind the sender must have the same model; otherwise you are asked.
+and behind the sender must have the same model; otherwise you are asked. When no sender is known, a
+session with a parent goes to its parent's main session.
 
-When it is not known who started a session, you are asked until you write in it. Examples: nothing
-has run in it yet, only an automation has written in it, it was compacted before the plugin saw who
-wrote in it, or you started it only with `/goal` or with a command that runs in a subagent and it
-was compacted after that. A command that runs in a subagent stores your message only in the
-subagent. As the first thing in a new session it is still reviewed by that session's model; once its
-result has come back, the next such command asks, until you write in the session. A fixed `model`
-never asks for that reason.
+When it is not known who started a session without a parent, you are asked until you write in it.
+Examples: nothing has run in it yet, only an automation has written in it, it was compacted before
+the plugin saw who wrote in it, or you started it only with `/goal` or with a command that runs in a
+subagent and it was compacted after that. A command that runs in a subagent stores your message only
+in the subagent. As the first thing in a new session it is still reviewed by that session's model;
+once its result has come back, you are asked for each request in that session until you write in it.
+A fixed `model` never asks for that reason.
 
-A session of your own keeps its own model. On OpenCode 2 this also holds when another session sends a
-prompt to it. If the session was compacted before the plugin saw your message, the model of the
-sender's main session reviews until you write again. On OpenCode 1, an agent can continue your session
-with the `task` tool and another agent. The session then runs on the model configured for that
-agent, which a project's agent file can set too, or on the model of the calling session, until you
-write in it again. The plugin notices this when that agent is a subagent, and you are asked. It does
-not notice an agent of mode `primary` or `all`. A command file with a subagent and `subtask: false`
-leads to the same question until your next message. In every case OpenCode must offer that model
-outside the project (from your global config, or from a provider you connected with a key or a
-sign-in). A new OpenCode process, for example from an approved `opencode run --model`, is a main
-session with the model it was started with.
+A session of your own keeps its own model. On OpenCode 2 this also holds when another session sends
+a prompt to it, and for a fork of it up to eight forks deep. In a deeper fork you are asked, also
+after you wrote in it. If your session was compacted before the plugin saw your message, the model
+of the sender's main session reviews until you write again. On OpenCode 1, an agent can continue
+your session with the `task` tool and another agent. The session then runs on the model configured
+for that agent, which a project's agent file can set too, or on the model of the calling session,
+until you write in it again. The plugin notices this when that agent is a subagent, and you are
+asked. It does not notice an agent of mode `primary` or `all`. A command file with a subagent and
+`subtask: false` leads to the same question until your next message. In every case OpenCode must
+offer that model outside the project (from your global config, or from a provider you connected with
+a key or a sign-in). A new OpenCode process, for example from an approved `opencode run --model`, is
+a main session with the model it was started with.
 
 A local server that holds only one model at a time has to load the main model again for the review
 of a subagent on another model, and that takes time. For local models, see
@@ -89,6 +91,8 @@ is left out when OpenCode reports that the model does not have it. OpenCode 2 ca
 `escalationReviewer.model` cannot be `session`. When the session itself runs on a System One model,
 it cannot review: you are asked, with the text
 `The session's model "<id>" is a System One model, and only a chat model can review when the reviewer follows the session. Switch the session's model or set a fixed "model".`
+If it counts as one because `systemOneProvider` names its provider without `modelIDs`, the text is
+`The session's model "<id>" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models.`
 
 The reviewer sees only the models OpenCode offers outside the project, not those a project sets up.
 If only the project sets the model up, you are asked, with the text

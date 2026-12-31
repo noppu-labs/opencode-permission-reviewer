@@ -49,7 +49,8 @@ change without notice. If startup fails, see
 
 V2 evaluates pending permissions through `permission.evaluate`. `shell` and `subagent` map to the
 shared internal `bash` and `task` labels. Input that is already marked allow or deny is neither
-elevated nor reviewed.
+elevated nor reviewed. The exception is `"model": "session"`: an allowed request to OpenCode's own
+API can become a question or a denial; see [Safety](SAFETY.md#decisions).
 
 An `emergencyBrake` rule set to `"ask"` needs OpenCode V2 2.4.4 or later, where the plugin raises
 its own question with `Allow once` and `Reject`. On V1 and earlier V2 it counts as on and gives a

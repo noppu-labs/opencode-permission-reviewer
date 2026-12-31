@@ -2,7 +2,9 @@
 // while the reviewer shuts down or has lost the host event stream, denied and
 // audited at the concurrency limit of reviews, and otherwise awaited until its
 // review, and the brake's question if it raised one, has ended. The plugin's
-// own question is settled first.
+// own question is settled first. With model "session", requests that steer a
+// session or an automation come next: they ask the user or are denied, also
+// when the host allowed them, and get no review.
 import { randomUUID } from "node:crypto";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
@@ -135,12 +137,13 @@ function startReview(
   return work.then(() => run.question);
 }
 
-/** The startup config stands in when the live one cannot be read. */
+/** The config a review would fall back to stands in when the live one cannot
+ *  be read. */
 function steeringConfig(server: ServerRuntime): ReviewerConfig {
   try {
     return reviewConfig(server);
   } catch {
-    return server.config;
+    return fallbackConfig(server);
   }
 }
 

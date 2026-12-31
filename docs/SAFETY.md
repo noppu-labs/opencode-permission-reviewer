@@ -24,7 +24,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 ### Scope
 
 - The plugin reviews only `ask` requests. V1 handles `permission.asked`, and V2 handles
-  `permission.evaluate` without replacing an existing host decision.
+  `permission.evaluate` without replacing an existing host decision. The exception is
+  `"model": "session"`: an allowed request to OpenCode's own API can become a question or a denial;
+  see [Decisions](#decisions).
 - A V2 `shell` action whose input is exactly `{code, language}`, with `language` one of `shell`,
   `bash` or `sh`, is reviewed as the command in `code`. Any other input to a `shell` action that
   has a `code` key, such as one with extra keys or another language (`zsh` included), is
@@ -38,15 +40,16 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   uncertain System One denial sent for review, System One's critical label also holds through the hand-off. This
   does not guarantee that the model classifies every dangerous action correctly.
 - When `model` is `"session"`, the main session's model judges, also for a subagent. In the main
-  session the same model acts and judges; a fixed `model` can give a second opinion from
-  another one. No other model steps in when the session's model is not found, is set up only by the
-  project or is a System One model, or when it is not known who started the session: you are asked,
-  or the request is denied with `riskPolicy.onReviewerFailure: "deny"` or
+  session the same model acts and judges; a fixed `model` can give a second opinion from another
+  one. No other model steps in when the session's model is not found, is set up only by the project
+  or is a System One model, or when it is not known who started a session without a parent: you are
+  asked, or the request is denied with `riskPolicy.onReviewerFailure: "deny"` or
   `escalationMode: "deny"`. When a session that another session started also has a parent, as a
-  subagent does, the main sessions behind the parent and behind the sender must have the same
-  model; otherwise you are asked. Someone other than you can choose the judging model, for example
-  in the following cases, if OpenCode offers that model outside the project (from your global
-  config, or from a provider you connected with a key or a sign-in). A fixed `model` avoids them:
+  subagent does, the main sessions behind the parent and behind the sender must have the same model;
+  otherwise you are asked. When no sender is known, a session with a parent goes to its parent's
+  main session. Someone other than you can choose the judging model, for example in the following
+  cases, if OpenCode offers that model outside the project (from your global config, or from a
+  provider you connected with a key or a sign-in). A fixed `model` avoids them:
   - a project's OpenCode config can set the session's model;
   - an approved `opencode run --model` starts a main session with that model; with `--session` it
     changes an existing session, and `opencode api` in the shell can change a session too. Both are
@@ -59,10 +62,10 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
   With `"model": "session"`, you decide before an agent uses OpenCode's own API (`opencode://`,
   OpenCode 2.7.0 and later) to switch a session's model or agent, to send a session a prompt, a
-  command, a message or an answer to a form, or to create or change an automation. OpenCode asks
-  each time, also after you answered `always`. `opencode run` rejects the request.
-  `opencode run --auto` and the TUI on autoaccept answer it with yes, like every question that is
-  not marked as required. With `escalationMode: "deny"` it is denied. The normal session and
+  slash command, a message or an answer to a form, or to create, change, run, pause or resume an
+  automation. OpenCode asks each time, also after you answered `always`. `opencode run` rejects the
+  request. `opencode run --auto` and the TUI on autoaccept answer it with yes, like every question
+  that is not marked as required. With `escalationMode: "deny"` it is denied. The normal session and
   automation tools are not affected.
 
   See [Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).

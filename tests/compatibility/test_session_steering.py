@@ -24,11 +24,11 @@ SHELL = {
 RULES = {"permissions": [{"action": "shell", "resource": "*", "effect": "ask"}]}
 ASK_MESSAGE = (
     "This request changes a session or an automation, so the user decides. "
-    "Use the opencode.session or automation tools instead."
+    "If the opencode.session or automation tools can do this, use them instead."
 )
 DENY_MESSAGE = (
     'This request changes a session or an automation, and escalationMode is "deny", so it is denied. '
-    "Use the opencode.session or automation tools instead."
+    "If the opencode.session or automation tools can do this, use them instead."
 )
 REJECTED_FEEDBACK = (
     "This non-interactive run cannot ask the user for permission, so the request was rejected. "

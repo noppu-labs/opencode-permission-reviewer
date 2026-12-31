@@ -5,10 +5,10 @@ import {
 } from "../../../kernel/reviewer-config.ts";
 
 export const STEERING_ASK_MESSAGE =
-  "This request changes a session or an automation, so the user decides. Use the opencode.session or automation tools instead.";
+  "This request changes a session or an automation, so the user decides. If the opencode.session or automation tools can do this, use them instead.";
 
 export const STEERING_DENY_MESSAGE =
-  'This request changes a session or an automation, and escalationMode is "deny", so it is denied. Use the opencode.session or automation tools instead.';
+  'This request changes a session or an automation, and escalationMode is "deny", so it is denied. If the opencode.session or automation tools can do this, use them instead.';
 
 const STEERS_SESSION =
   /^POST \/api\/session\/[^/]+\/(?:model|agent|prompt|command|synthetic|form\/[^/]+\/reply)$/;

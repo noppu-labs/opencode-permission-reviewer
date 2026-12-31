@@ -112,7 +112,7 @@ export async function sessionReviewRefusal(
     try {
       ports.chosen();
     } catch {
-      // Presenting the chosen model must not hold up or fail the review.
+      // Presenting the chosen model must not fail the review.
     }
   };
   attempt.reviewer = chosen;

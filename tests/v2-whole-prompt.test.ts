@@ -276,12 +276,12 @@ function catalog(model: string, packageName?: string): unknown {
 
 function trackList(
   run: V2ReviewFixture,
-  answer: (call: number) => unknown,
+  answer: (call: number, input: unknown) => unknown,
 ): () => number {
   let calls = 0;
-  run.stubs["model.list"] = async (): Promise<unknown> => {
+  run.stubs["model.list"] = async (input: StubInput): Promise<unknown> => {
     calls += 1;
-    return answer(calls);
+    return answer(calls, input);
   };
   return () => calls;
 }
@@ -382,9 +382,13 @@ test("a too-small count with cached tokens reported asks without a lookup", asyn
 
 test("an Anthropic package allows a too-small count without cached tokens", async () => {
   const run = allowFailRun();
-  const lists = trackList(run, () =>
-    catalog("fixture/reviewer", "@opencode/ai/providers/anthropic"),
-  );
+  const directories: string[] = [];
+  const lists = trackList(run, (_call, input) => {
+    directories.push(
+      (input as { location: { directory: string } }).location.directory,
+    );
+    return catalog("fixture/reviewer", "@opencode/ai/providers/anthropic");
+  });
   const providers = trackProvider(run, () => {
     throw new Error("provider should not be asked");
   });
@@ -392,6 +396,15 @@ test("an Anthropic package allows a too-small count without cached tokens", asyn
   expect(promptCount(run)).toBe(1);
   expect(lists()).toBe(2);
   expect(providers()).toBe(0);
+  const created = run.calls.find(([name]) => name === "session.create")?.[1] as
+    | { location: { directory: string } }
+    | undefined;
+  if (created === undefined) throw new Error("no session created");
+  expect(directories).toEqual([
+    created.location.directory,
+    created.location.directory,
+  ]);
+  expect(directories).not.toContain("/workspace/operational");
 });
 
 test("a package reported only by the provider allows a too-small count", async () => {

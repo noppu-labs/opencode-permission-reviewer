@@ -32,8 +32,9 @@ on Noppu Labs' AI Toolkit site.
 
 ## What it does
 
-- Leaves your existing policy alone: `allow` rules continue and `deny` rules stay blocked
-  without reaching the reviewer.
+- Leaves your existing policy alone: `allow` rules continue and `deny` rules stay blocked without
+  reaching the reviewer. With `"model": "session"`, you decide on some allowed requests to
+  OpenCode's own API; see [Safety](docs/SAFETY.md#decisions).
 - Reviews in isolation. Normal models run in a scratch session with every operational tool
   denied. System One models use their typed System One API, which exposes no tools or project runtime.
 - Gives the reviewer bounded, sanitized, read-only evidence about SSH commands, local scripts,
@@ -179,7 +180,8 @@ session's model. Switch the model there and the next review uses the new one; a 
 already running stays on its model. So one model acts and judges in the main session; a fixed
 `model` gives a second opinion from another model. See
 [Follow the session's model](docs/REVIEWER-MODELS.md#follow-the-sessions-model) for when you are
-asked and how to keep one reviewer.
+asked and how to keep one reviewer, and [Safety](docs/SAFETY.md#decisions) for the requests to
+OpenCode's own API that you decide on.
 
 Restart OpenCode fully after installing or rebuilding, because the host loads plugins once at
 startup. Then ask the agent to run something safe, such as `printf hello`; it should run

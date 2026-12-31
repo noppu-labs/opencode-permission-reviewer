@@ -220,23 +220,27 @@ function installProviders(
   answer: (
     call: number,
   ) => Promise<ClientResponse<unknown>> | ClientResponse<unknown>,
-): { calls: () => number } {
+): { calls: () => number; directories: string[] } {
   let calls = 0;
+  const directories: string[] = [];
   Object.assign(client, {
     config: {
-      providers: async (): Promise<ClientResponse<unknown>> => {
+      providers: async (options: unknown): Promise<ClientResponse<unknown>> => {
         calls += 1;
+        directories.push(
+          (options as { query: { directory: string } }).query.directory,
+        );
         return answer(calls);
       },
     },
   });
-  return { calls: () => calls };
+  return { calls: () => calls, directories };
 }
 
 function installModels(
   client: MockClient,
   specs: readonly ProviderModelSpec[],
-): { calls: () => number } {
+): { calls: () => number; directories: string[] } {
   return installProviders(client, () => ({ data: providersPayload(specs) }));
 }
 
@@ -293,6 +297,11 @@ test("an Anthropic package allows a too-small count without cached tokens", asyn
   expect((await run.review()).kind).toBe("allow");
   expect(promptCount(run)).toBe(1);
   expect(providers.calls()).toBe(1);
+  const created = run.client.creates[0] as {
+    query: { directory: string };
+  };
+  expect(providers.directories).toEqual([created.query.directory]);
+  expect(providers.directories).not.toContain("/workspace/operational");
 });
 
 test("an OpenAI-compatible package with a Claude model name asks", async () => {

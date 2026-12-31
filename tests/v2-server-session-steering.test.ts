@@ -16,9 +16,9 @@ import {
 const { start, quietErrors } = lifecycle();
 
 const ASK_MESSAGE =
-  "This request changes a session or an automation, so the user decides. Use the opencode.session or automation tools instead.";
+  "This request changes a session or an automation, so the user decides. If the opencode.session or automation tools can do this, use them instead.";
 const DENY_MESSAGE =
-  'This request changes a session or an automation, and escalationMode is "deny", so it is denied. Use the opencode.session or automation tools instead.';
+  'This request changes a session or an automation, and escalationMode is "deny", so it is denied. If the opencode.session or automation tools can do this, use them instead.';
 const HOST_DENY = "Host denial";
 const ASKED = { effect: "ask", message: ASK_MESSAGE } as const;
 const DENIED = { effect: "deny", message: DENY_MESSAGE } as const;
@@ -338,6 +338,32 @@ test("when the live config cannot be read the startup escalationMode decides ste
   const input = steeringInput(harness, STEERING_RESOURCES[0], "allow");
   await harness.evaluate(input);
   expect(input).toMatchObject({ effect: "deny", message: DENY_MESSAGE });
+  expect(harness.reviews()).toBe(0);
+  expect((await harness.rpc.snapshot()).reviews).toEqual([]);
+  await expect(harness.records()).rejects.toThrow("ENOENT");
+});
+
+test("a published escalationMode stands in when the live config cannot be read", async () => {
+  const published = liveSettingsOf(
+    config({
+      model: SESSION_MODEL,
+      audit: true,
+      reviewBudgetMs: 5000,
+      escalationMode: "deny",
+    }),
+  );
+  const harness = await start({
+    config: { model: SESSION_MODEL, escalationMode: "manual" },
+    liveSettings: {
+      current: (): LiveSettings => {
+        throw new Error("live settings unreadable");
+      },
+      lastPublished: (): LiveSettings => published,
+    },
+  });
+  const input = steeringInput(harness, STEERING_RESOURCES[0], "allow");
+  await harness.evaluate(input);
+  expect(input).toMatchObject(DENIED);
   expect(harness.reviews()).toBe(0);
   expect((await harness.rpc.snapshot()).reviews).toEqual([]);
   await expect(harness.records()).rejects.toThrow("ENOENT");
