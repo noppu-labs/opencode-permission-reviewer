@@ -17,6 +17,11 @@ import { settleOwnQuestion } from "./server-brake-registry.ts";
 import { runReview } from "./server-review-run.ts";
 import type { PendingReview, ReviewRun } from "./server-state.ts";
 import { notify, type ServerRuntime } from "./server-status.ts";
+import {
+  asksForSteering,
+  isSessionSteering,
+  STEERING_MESSAGE,
+} from "./session-steering.ts";
 
 const MAX_PENDING_REVIEWS = 32;
 
@@ -129,12 +134,28 @@ function startReview(
   return work.then(() => run.question);
 }
 
+/** The startup config stands in when the live one cannot be read. */
+function steeringConfig(server: ServerRuntime): ReviewerConfig {
+  try {
+    return reviewConfig(server);
+  } catch {
+    return server.config;
+  }
+}
+
 async function evaluatePermission(
   server: ServerRuntime,
   input: PermissionEvaluation,
 ): Promise<void> {
   // Before the effect check: the brake's own question can arrive as allow.
   if (settleOwnQuestion(server, input)) return;
+  if (isSessionSteering(input) && asksForSteering(steeringConfig(server))) {
+    if (input.effect !== "deny") {
+      input.effect = "ask";
+      input.message = STEERING_MESSAGE;
+    }
+    return;
+  }
   if (input.effect !== "ask") return;
   if (refusedUnavailable(server, input)) return;
   if (server.requests.size >= MAX_PENDING_REVIEWS) {

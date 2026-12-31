@@ -54,6 +54,11 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
     `primary` or `all`, and the session then runs on that agent's model or the calling session's
     until you write in it again.
 
+  With `"model": "session"`, OpenCode asks you before an agent changes or writes to a session
+  through OpenCode's own API (`opencode://`, OpenCode 2.7.0 and later). It asks each time, also
+  after you answered `always`, and a run without a user rejects the request. The normal session
+  tools are not affected.
+
   See [Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and
   medium-risk actions with unknown authorization are deterministically escalated. The model
