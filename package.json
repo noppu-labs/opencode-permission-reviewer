@@ -117,11 +117,12 @@
   "overrides": {
     "@babel/core": "7.29.7",
     "cross-spawn": "7.1.2",
-    "glob": "14.0.6",
+    "glob": "15.0.14",
     "ip-address": "10.7.4",
-    "minimatch": "11.0.25",
+    "minimatch": "11.0.26",
     "tar": "8.2.2",
     "toml": "5.0.1",
+    "ws": "8.23.4",
     "zod": "4.6.7"
   },
   "scripts": {
