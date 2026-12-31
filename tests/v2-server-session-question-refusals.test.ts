@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import type { PolicyRule } from "../src/kernel/reviewer-config.ts";
 import {
   type LiveSettings,
@@ -288,17 +288,34 @@ test("a reviewer session's failed request is denied", async () => {
 });
 
 test("the review runs out of its total time", async () => {
+  const budget = 41_234;
   const { host, harness } = await asking({
     config: BALANCED,
-    budget: 20,
+    budget,
     delay: held(),
   });
   const input = reviewable(harness);
-  const work = harness.evaluate(input);
-  await harness.started(1);
-  await Bun.sleep(40);
-  release();
-  await work;
+  const realSetTimeout = globalThis.setTimeout;
+  const expiries: Array<() => void> = [];
+  const timers = spyOn(globalThis, "setTimeout").mockImplementation(((
+    callback: TimerHandler,
+    delay?: number,
+    ...args: never[]
+  ) => {
+    if (delay !== budget) return realSetTimeout(callback, delay, ...args);
+    expiries.push(callback as () => void);
+    return 0 as unknown as ReturnType<typeof setTimeout>;
+  }) as typeof setTimeout);
+  try {
+    const work = harness.evaluate(input);
+    await harness.started(1);
+    expect(expiries).toHaveLength(1);
+    expiries[0]?.();
+    release();
+    await work;
+  } finally {
+    timers.mockRestore();
+  }
   expect(input).toMatchObject({
     effect: "deny",
     message: "Review was cancelled or its total deadline expired",

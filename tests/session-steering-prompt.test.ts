@@ -238,15 +238,25 @@ test("the policy lines follow the policy once, in the prompt and System One stat
 
 test("fitToWindow measures the steering prompt length at the token boundary", () => {
   const cfg = config();
+  const envelope = steeringEnvelope();
+  const fits = (tokens: number): boolean =>
+    Object.keys(fitToWindow(envelope, cfg, tokens)).length === 0;
   const tokenLimit = (tokens: number): number =>
     Math.floor(tokens * 0.75 * CHARS_PER_TOKEN);
-  let tokens = 1;
-  while (Object.keys(fitToWindow(steeringEnvelope(), cfg, tokens)).length > 0)
-    tokens++;
   const length =
     REVIEWER_SYSTEM_PROMPT.length +
-    pendingGeneration(steeringEnvelope(), {} as ReviewAttempt, cfg).prompt
-      .length;
+    pendingGeneration(envelope, {} as ReviewAttempt, cfg).prompt.length;
+  expect(fits(1)).toBe(false);
+  let below = 1;
+  let tokens = Math.ceil(length / (0.75 * CHARS_PER_TOKEN));
+  expect(fits(tokens)).toBe(true);
+  while (tokens - below > 1) {
+    const middle = Math.floor((below + tokens) / 2);
+    if (fits(middle)) tokens = middle;
+    else below = middle;
+  }
+  expect(fits(tokens)).toBe(true);
+  expect(fits(tokens - 1)).toBe(false);
   expect(tokenLimit(tokens)).toBeGreaterThanOrEqual(length);
   expect(tokenLimit(tokens - 1)).toBeLessThan(length);
 });
