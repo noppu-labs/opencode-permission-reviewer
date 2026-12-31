@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type {
-  ReasoningReviewerAllowStrictness,
   ReviewerConfig,
+  Strictness,
 } from "../src/kernel/reviewer-config.ts";
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import { loadConfig, loadLayers } from "./config-layer-fixtures.ts";
@@ -308,110 +308,117 @@ describe("monotonic fields", () => {
     expect(loaded.configWarnings).toBeUndefined();
   });
 
-  const ALLOW_WARNING =
-    'reasoningReviewerAllowStrictness is not "strict", "balanced" or "permissive"; using "strict"';
-  test.each<
-    readonly [
-      string,
-      Record<string, unknown>,
-      unknown,
-      ReasoningReviewerAllowStrictness,
-      string[] | undefined,
-    ]
-  >([
-    ["absent trusted, strict project", {}, "strict", "strict", undefined],
-    ["absent trusted, balanced project", {}, "balanced", "balanced", undefined],
-    [
-      "absent trusted, permissive project",
-      {},
-      "permissive",
-      "balanced",
-      undefined,
-    ],
-    [
-      "strict trusted, balanced project",
-      { reasoningReviewerAllowStrictness: "strict" },
-      "balanced",
-      "strict",
-      undefined,
-    ],
-    [
-      "strict trusted, permissive project",
-      { reasoningReviewerAllowStrictness: "strict" },
-      "permissive",
-      "strict",
-      undefined,
-    ],
-    [
-      "permissive trusted, strict project",
-      { reasoningReviewerAllowStrictness: "permissive" },
-      "strict",
-      "strict",
-      undefined,
-    ],
-    [
-      "permissive trusted, balanced project",
-      { reasoningReviewerAllowStrictness: "permissive" },
-      "balanced",
-      "balanced",
-      undefined,
-    ],
-    [
-      "permissive trusted, permissive project",
-      { reasoningReviewerAllowStrictness: "permissive" },
-      "permissive",
-      "permissive",
-      undefined,
-    ],
-    [
-      "invalid trusted, balanced project",
-      { reasoningReviewerAllowStrictness: "bogus" },
-      "balanced",
-      "strict",
-      [ALLOW_WARNING],
-    ],
-    [
-      "invalid trusted, permissive project",
-      { reasoningReviewerAllowStrictness: "bogus" },
-      "permissive",
-      "strict",
-      [ALLOW_WARNING],
-    ],
-    [
-      "invalid trusted, invalid project",
-      { reasoningReviewerAllowStrictness: "bogus" },
-      null,
-      "strict",
-      [ALLOW_WARNING],
-    ],
-    [
-      "valid trusted, null project",
-      { reasoningReviewerAllowStrictness: "strict" },
-      null,
-      "strict",
-      undefined,
-    ],
-    [
-      "permissive trusted, invalid project",
-      { reasoningReviewerAllowStrictness: "permissive" },
-      "bogus",
-      "permissive",
-      undefined,
-    ],
-  ])("%s", (_row, global, project, expected, warnings) => {
-    const loaded = loadConfig({
-      global,
-      project: { reasoningReviewerAllowStrictness: project },
+  describe.each([
+    "reasoningReviewerAllowStrictness",
+    "sessionSteeringStrictness",
+  ] as const)("%s", (key) => {
+    const warning = `${key} is not "strict", "balanced" or "permissive"; using "strict"`;
+    test.each<
+      readonly [string, unknown, unknown, Strictness, string[] | undefined]
+    >([
+      [
+        "absent trusted, strict project",
+        undefined,
+        "strict",
+        "strict",
+        undefined,
+      ],
+      [
+        "absent trusted, balanced project",
+        undefined,
+        "balanced",
+        "balanced",
+        undefined,
+      ],
+      [
+        "absent trusted, permissive project",
+        undefined,
+        "permissive",
+        "balanced",
+        undefined,
+      ],
+      [
+        "strict trusted, balanced project",
+        "strict",
+        "balanced",
+        "strict",
+        undefined,
+      ],
+      [
+        "strict trusted, permissive project",
+        "strict",
+        "permissive",
+        "strict",
+        undefined,
+      ],
+      [
+        "permissive trusted, strict project",
+        "permissive",
+        "strict",
+        "strict",
+        undefined,
+      ],
+      [
+        "permissive trusted, balanced project",
+        "permissive",
+        "balanced",
+        "balanced",
+        undefined,
+      ],
+      [
+        "permissive trusted, permissive project",
+        "permissive",
+        "permissive",
+        "permissive",
+        undefined,
+      ],
+      [
+        "invalid trusted, balanced project",
+        "bogus",
+        "balanced",
+        "strict",
+        [warning],
+      ],
+      [
+        "invalid trusted, permissive project",
+        "bogus",
+        "permissive",
+        "strict",
+        [warning],
+      ],
+      ["invalid trusted, invalid project", "bogus", null, "strict", [warning]],
+      ["valid trusted, null project", "strict", null, "strict", undefined],
+      [
+        "permissive trusted, invalid project",
+        "permissive",
+        "bogus",
+        "permissive",
+        undefined,
+      ],
+    ])("%s", (_row, global, project, expected, warnings) => {
+      const loaded = loadConfig({
+        global: global === undefined ? {} : { [key]: global },
+        project: { [key]: project },
+      });
+      expect(loaded[key]).toBe(expected);
+      expect(loaded.configWarnings).toEqual(warnings);
     });
-    expect(loaded.reasoningReviewerAllowStrictness).toBe(expected);
-    expect(loaded.configWarnings).toEqual(warnings);
+
+    test("a permissive project strictness is dropped, not reported as invalid", () => {
+      const loaded = loadConfig({
+        project: { [key]: "permissive" },
+      });
+      expect(loaded.configWarnings).toBeUndefined();
+    });
   });
 
-  test("a permissive project strictness is dropped, not reported as invalid", () => {
+  test("the two strictness settings are independent", () => {
     const loaded = loadConfig({
-      project: { reasoningReviewerAllowStrictness: "permissive" },
+      global: { reasoningReviewerAllowStrictness: "permissive" },
+      project: { sessionSteeringStrictness: "strict" },
     });
-    expect(loaded.configWarnings).toBeUndefined();
+    expect(loaded.reasoningReviewerAllowStrictness).toBe("permissive");
+    expect(loaded.sessionSteeringStrictness).toBe("strict");
   });
 
   test.each([null, 1, "reasoning-firts"])(

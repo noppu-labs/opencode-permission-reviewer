@@ -3,10 +3,8 @@ import type { ReviewDecision } from "../../../kernel/review-decision.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
 import { reviewerEvidence } from "../../../modules/context/services/prompt/context.ts";
-import {
-  buildReviewerPrompt,
-  DEFAULT_TENANT_POLICY,
-} from "../../../modules/context/services/prompt/policy.ts";
+import { buildReviewerPrompt } from "../../../modules/context/services/prompt/policy.ts";
+import { tenantPolicy } from "../../../modules/context/services/prompt/tenant-policy.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 
 /** The tool a structured reviewer session returns its decision with. */
@@ -86,7 +84,7 @@ export function pendingGeneration(
   return {
     attempt,
     prompt: buildReviewerPrompt(
-      config.policy ?? DEFAULT_TENANT_POLICY,
+      tenantPolicy(config, envelope),
       evidence.text,
       config.outputFormat,
       evidence.pendingAction,

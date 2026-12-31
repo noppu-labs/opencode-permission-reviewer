@@ -5,9 +5,9 @@ import { redactedTranscript } from "./evidence-text.ts";
 import { buildEvidenceResult } from "./prompt/context.ts";
 import {
   buildReviewerPrompt,
-  DEFAULT_TENANT_POLICY,
   REVIEWER_SYSTEM_PROMPT,
 } from "./prompt/policy.ts";
+import { tenantPolicy } from "./prompt/tenant-policy.ts";
 import { cutTranscript, type MarkedTranscript } from "./transcript-cut.ts";
 
 /** Three quarters of the window at 3.2 characters per token, which holds for
@@ -132,7 +132,7 @@ export function fitToWindow(
     contextTokens <= 0
   )
     return {};
-  const policy = config.policy ?? DEFAULT_TENANT_POLICY;
+  const policy = tenantPolicy(config, envelope);
   const limit =
     Math.floor(contextTokens * WINDOW_SHARE * CHARS_PER_TOKEN) - addedChars;
   const fixed =

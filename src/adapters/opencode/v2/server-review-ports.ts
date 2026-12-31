@@ -53,6 +53,8 @@ async function collectEvidence(
   envelope.actionEvidenceComplete =
     envelope.actionEvidenceComplete !== false &&
     permission.actionEvidenceComplete;
+  if (permission.steering !== undefined)
+    envelope.steering = permission.steering;
   return envelope;
 }
 

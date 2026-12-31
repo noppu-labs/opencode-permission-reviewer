@@ -18,7 +18,7 @@ import {
   ACTOR_PROFILES,
   CONDITION_FLAG_KEYS,
 } from "../../policy/config-rule-condition.ts";
-import { ALLOW_STRICTNESS_ORDER } from "./config-fields.ts";
+import { STRICTNESS_ORDER } from "./config-fields.ts";
 import {
   CONFIDENCE_FLOORS,
   CONTEXT_BUDGETS,
@@ -174,7 +174,7 @@ const SETTINGS: ShapeOf<
   systemOneEscalation: oneOf(["standard", "reasoning-first"]).describe(
     "Where an escalation that starts at System One goes first",
   ),
-  reasoningReviewerAllowStrictness: oneOf(ALLOW_STRICTNESS_ORDER).describe(
+  reasoningReviewerAllowStrictness: oneOf(STRICTNESS_ORDER).describe(
     "When the reasoning reviewer's allow counts although it rated its evidence partial",
   ),
   systemOneDenialReview: flag(
@@ -197,6 +197,9 @@ const SETTINGS: ShapeOf<
   ),
   escalationMode: oneOf(["manual", "deny"]).describe(
     "Whether a final escalation goes to you or is denied",
+  ),
+  sessionSteeringStrictness: oneOf(STRICTNESS_ORDER).describe(
+    "Who decides when an agent changes or writes to a session through OpenCode's API",
   ),
   protectedConfigEscalation: flag(
     "Send requests that could change the global config to you without a review",

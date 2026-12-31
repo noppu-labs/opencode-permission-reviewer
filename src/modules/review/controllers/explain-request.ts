@@ -5,12 +5,14 @@ import type {
   PermissionRequest,
   PermissionToolSource,
 } from "../../../kernel/permission-request.ts";
+import type { SessionSteering } from "../../../kernel/session-steering.ts";
 import { asObjectLike } from "../../../utils/is-record.ts";
 
 export interface ExplainRequest {
   request: PermissionRequest;
   nativeAction?: string;
   actionEvidenceComplete?: boolean;
+  steering?: SessionSteering;
 }
 
 type NativeInput = Record<string, unknown> & {

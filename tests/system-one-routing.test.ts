@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ReasoningReviewerAllowStrictness } from "../src/kernel/reviewer-config.ts";
+import type { Strictness } from "../src/kernel/reviewer-config.ts";
 import {
   resolveConfig,
   reviewBudgetMs,
@@ -62,58 +62,24 @@ describe("invalid System One routing values", () => {
   });
 });
 
-const ALLOW_STRICTNESS_WARNING =
-  'reasoningReviewerAllowStrictness is not "strict", "balanced" or "permissive"; using "strict"';
+const STRICTNESS_KEYS = [
+  "reasoningReviewerAllowStrictness",
+  "sessionSteeringStrictness",
+] as const;
 
-describe("reasoningReviewerAllowStrictness", () => {
-  test.each<
-    readonly [
-      string,
-      Record<string, unknown>,
-      ReasoningReviewerAllowStrictness,
-      string[] | undefined,
-    ]
-  >([
-    ["absent", {}, "balanced", undefined],
-    [
-      "strict",
-      { reasoningReviewerAllowStrictness: "strict" },
-      "strict",
-      undefined,
-    ],
-    [
-      "balanced",
-      { reasoningReviewerAllowStrictness: "balanced" },
-      "balanced",
-      undefined,
-    ],
-    [
-      "permissive",
-      { reasoningReviewerAllowStrictness: "permissive" },
-      "permissive",
-      undefined,
-    ],
-    [
-      "another text",
-      { reasoningReviewerAllowStrictness: "loose" },
-      "strict",
-      [ALLOW_STRICTNESS_WARNING],
-    ],
-    [
-      "null",
-      { reasoningReviewerAllowStrictness: null },
-      "strict",
-      [ALLOW_STRICTNESS_WARNING],
-    ],
-    [
-      "a number",
-      { reasoningReviewerAllowStrictness: 1 },
-      "strict",
-      [ALLOW_STRICTNESS_WARNING],
-    ],
-  ])("%s", (_row, layer, expected, warnings) => {
-    const config = resolveConfig(layer);
-    expect(config.reasoningReviewerAllowStrictness).toBe(expected);
+describe.each(STRICTNESS_KEYS)("%s", (key) => {
+  const warning = `${key} is not "strict", "balanced" or "permissive"; using "strict"`;
+  test.each<readonly [string, unknown, Strictness, string[] | undefined]>([
+    ["absent", undefined, "balanced", undefined],
+    ["strict", "strict", "strict", undefined],
+    ["balanced", "balanced", "balanced", undefined],
+    ["permissive", "permissive", "permissive", undefined],
+    ["another text", "loose", "strict", [warning]],
+    ["null", null, "strict", [warning]],
+    ["a number", 1, "strict", [warning]],
+  ])("%s", (_row, value, expected, warnings) => {
+    const config = resolveConfig(value === undefined ? {} : { [key]: value });
+    expect(config[key]).toBe(expected);
     expect(config.configWarnings).toEqual(warnings);
     expect(config.configDegraded).toBeUndefined();
   });

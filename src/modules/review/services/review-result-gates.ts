@@ -1,6 +1,6 @@
 // The gates that run on the reviewer's result: the allow gate (degraded
-// config, incomplete action evidence), the escalation disposition, and the
-// remote-script guidance.
+// config, incomplete action evidence, steering authorization), the escalation
+// disposition, and the remote-script guidance.
 
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
@@ -12,6 +12,7 @@ import {
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
 import { applyEscalationDisposition } from "../../decision/escalation.ts";
 import { sourceCommand } from "../../evidence/providers/source-command.ts";
+import { steeringAllowBlocked } from "./steering-gate.ts";
 
 export function gateReviewedResult(
   request: PermissionRequest,
@@ -44,6 +45,7 @@ function howToRestore(degraded: readonly string[]): string {
 }
 
 function allowBlockedReason(
+  result: ReviewExecutionResult,
   config: ReviewerConfig,
   envelope: ReviewEnvelope,
 ): string | undefined {
@@ -52,7 +54,7 @@ function allowBlockedReason(
     return `Automatic approval is disabled: the reviewer configuration is degraded (${degraded.join("; ")}). ${howToRestore(degraded)}`;
   if (envelope.actionEvidenceComplete === false)
     return "Automatic approval is blocked: a material part of the pending action was elided, truncated or hidden by secret redaction in the reviewer evidence, so the model judged an incomplete view of the action.";
-  return undefined;
+  return steeringAllowBlocked(result, envelope, config);
 }
 
 function gateAllow(
@@ -60,7 +62,7 @@ function gateAllow(
   config: ReviewerConfig,
   envelope: ReviewEnvelope,
 ): ReviewExecutionResult {
-  const reason = allowBlockedReason(config, envelope);
+  const reason = allowBlockedReason(result, config, envelope);
   if (reason === undefined) return result;
   return applyEscalationDisposition(
     {

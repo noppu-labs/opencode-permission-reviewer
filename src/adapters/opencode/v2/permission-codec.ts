@@ -1,6 +1,7 @@
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { NormalizedReviewRequest } from "../../../modules/review/models/contracts.ts";
 import { isRecord } from "../../../utils/is-record.ts";
+import { steeringOf } from "./session-steering.ts";
 import { isShellCodeNearMiss, shellCodeCommand } from "./shell-code-payload.ts";
 
 type PermissionInput = Pick<
@@ -82,15 +83,15 @@ export function normalizeV2Permission(
     permission,
     actionInput,
   );
+  const steering = steeringOf(input);
   return {
     ...scope,
     host: "v2",
     nativeAction: input.action,
-    actionEvidenceComplete: actionEvidenceComplete(
-      permission,
-      metadata,
-      exactInput,
-    ),
+    actionEvidenceComplete:
+      actionEvidenceComplete(permission, metadata, exactInput) &&
+      steering?.shownInFull !== false,
+    ...(steering === undefined ? {} : { steering }),
     request: {
       id: scope.reviewID,
       sessionID: input.sessionID,

@@ -8,6 +8,7 @@ import type {
 } from "../../../kernel/actor-context-types.ts";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { PolicyTrace } from "../../../kernel/reviewer-config.ts";
+import type { SessionSteering } from "../../../kernel/session-steering.ts";
 import type {
   CapabilityAssessment,
   ParsedCommand,
@@ -63,6 +64,8 @@ export interface ReviewEnvelope {
   requestingTool?: string;
   /** The parsed command reused across evidence providers. */
   parsedCommand?: ParsedCommand;
+  /** The session-changing request this review is for, when recognised. */
+  steering?: SessionSteering;
   /** Operational purpose of the pending action (evidence, never authorization). */
   actionPurpose?: ActionPurpose;
   /** User answers to agent ask dialogs in this session or its ancestors,

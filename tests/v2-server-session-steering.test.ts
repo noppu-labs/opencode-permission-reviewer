@@ -115,6 +115,13 @@ async function evaluateAskedTool(harness: ServerFixture): Promise<void> {
   });
   const asked = {
     ...steeringInput(harness, STEERING_RESOURCES[0], "ask"),
+    metadata: {
+      input: {
+        method: "POST",
+        url: "opencode:///api/session/ses_main/model",
+        body: '{"model":{"providerID":"p","id":"m"}}',
+      },
+    },
     source: { type: "tool" as const, messageID: "msg_tool", id: "call_asked" },
   };
   await harness.evaluate(asked);

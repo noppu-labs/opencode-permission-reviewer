@@ -25,6 +25,16 @@ export const SECTIONS = [
           deny: "an escalation is refused",
         },
       },
+      {
+        key: "sessionSteeringStrictness",
+        label: "Session changes",
+        hint: "when an agent changes or writes to a session",
+        choices: {
+          strict: "you decide, no review",
+          balanced: "approved if you clearly asked for it",
+          permissive: "reviewed like any other request",
+        },
+      },
     ],
   },
   {

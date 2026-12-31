@@ -25,6 +25,7 @@ type Read = ReturnType<PermissionsMenuDeps["read"]>;
 const PANEL: PanelSettings = {
   enforcementMode: "observe",
   escalationMode: "manual",
+  sessionSteeringStrictness: "balanced",
   protectedConfigEscalation: true,
 };
 
