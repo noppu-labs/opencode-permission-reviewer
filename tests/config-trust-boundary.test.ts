@@ -4,6 +4,7 @@ import type {
   Strictness,
 } from "../src/kernel/reviewer-config.ts";
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
+import { mergeWithTrustBoundary } from "../src/modules/config/services/trust-boundary.ts";
 import { loadConfig, loadLayers } from "./config-layer-fixtures.ts";
 
 /** A value for every key the project layer may never set, each different
@@ -309,12 +310,18 @@ describe("monotonic fields", () => {
   });
 
   describe.each([
-    "reasoningReviewerAllowStrictness",
-    "sessionSteeringStrictness",
-  ] as const)("%s", (key) => {
+    ["reasoningReviewerAllowStrictness", "balanced"],
+    ["sessionSteeringStrictness", "strict"],
+  ] as const)("%s", (key, absent) => {
     const warning = `${key} is not "strict", "balanced" or "permissive"; using "strict"`;
     test.each<
-      readonly [string, unknown, unknown, Strictness, string[] | undefined]
+      readonly [
+        string,
+        unknown,
+        unknown,
+        Strictness | "the default",
+        string[] | undefined,
+      ]
     >([
       [
         "absent trusted, strict project",
@@ -327,14 +334,14 @@ describe("monotonic fields", () => {
         "absent trusted, balanced project",
         undefined,
         "balanced",
-        "balanced",
+        "the default",
         undefined,
       ],
       [
         "absent trusted, permissive project",
         undefined,
         "permissive",
-        "balanced",
+        "the default",
         undefined,
       ],
       [
@@ -400,7 +407,7 @@ describe("monotonic fields", () => {
         global: global === undefined ? {} : { [key]: global },
         project: { [key]: project },
       });
-      expect(loaded[key]).toBe(expected);
+      expect(loaded[key]).toBe(expected === "the default" ? absent : expected);
       expect(loaded.configWarnings).toEqual(warnings);
     });
 
@@ -412,9 +419,27 @@ describe("monotonic fields", () => {
     });
   });
 
+  test("a project strictness is held to the default of its own key when no trusted value is there", () => {
+    const project = {
+      reasoningReviewerAllowStrictness: "balanced",
+      sessionSteeringStrictness: "balanced",
+    };
+    const merged = mergeWithTrustBoundary({}, project);
+    expect(merged.reasoningReviewerAllowStrictness).toBe("balanced");
+    expect(merged.sessionSteeringStrictness).toBeUndefined();
+    const stricter = mergeWithTrustBoundary(
+      {},
+      { sessionSteeringStrictness: "strict" },
+    );
+    expect(stricter.sessionSteeringStrictness).toBe("strict");
+  });
+
   test("the two strictness settings are independent", () => {
     const loaded = loadConfig({
-      global: { reasoningReviewerAllowStrictness: "permissive" },
+      global: {
+        reasoningReviewerAllowStrictness: "permissive",
+        sessionSteeringStrictness: "permissive",
+      },
       project: { sessionSteeringStrictness: "strict" },
     });
     expect(loaded.reasoningReviewerAllowStrictness).toBe("permissive");

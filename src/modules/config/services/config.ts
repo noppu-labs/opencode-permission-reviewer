@@ -60,7 +60,7 @@ export const DEFAULT_CONFIG: ReviewerConfig = {
   debug: false,
   enforcementMode: "observe",
   escalationMode: "manual",
-  sessionSteeringStrictness: "balanced",
+  sessionSteeringStrictness: "strict",
   protectedConfigEscalation: true,
   maxSessionDepth: 8,
   maxParentSessions: 8,

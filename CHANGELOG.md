@@ -15,12 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   model. See [Follow the session's model](docs/REVIEWER-MODELS.md#follow-the-sessions-model).
 - `sessionSteeringStrictness` says who decides when an agent on OpenCode 2.7.0 or later changes or
   writes to a session, or creates, changes, starts or resumes an automation, through OpenCode's own
-  API, also when your OpenCode rules allow it. `strict`: you, without a review. `balanced`, the
-  default: the reviewer, but its approval counts only when it rates your authorization `high`;
-  otherwise you are asked. `permissive`: the reviewer, as for any other request. The question of
-  `strict` and `balanced` is not answered by `opencode run --auto` or by autoaccept. Each reviewed
-  request costs one reviewer call. It is in the `/permission-reviewer` menu under Safety modes,
-  applies at the next request, and a project config can only make it stricter. See
+  API, also when your OpenCode rules allow it. `strict`, the default: you, without a review, so no
+  reviewer call is made. `balanced`: the reviewer, but its approval counts only when it rates your
+  authorization `high`; otherwise you are asked. `permissive`: the reviewer, as for any other
+  request. The question of `strict` and `balanced` is not answered by `opencode run --auto` or by
+  autoaccept. A request that goes to the reviewer costs one reviewer call. It is in the
+  `/permission-reviewer` menu under Safety modes, applies at the next request, and a project config
+  can only make it stricter. See
   [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2).
 - `reasoningReviewerAllowStrictness` says when the reasoning reviewer's allow counts although it rated
   its evidence `partial`. `strict`: never. `balanced`, the default: when System One also said allow,

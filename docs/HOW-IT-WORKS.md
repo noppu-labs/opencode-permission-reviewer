@@ -70,7 +70,8 @@ OpenCode V1 emits `permission.asked` for an `ask`-classified action. V2 calls th
 `permission.evaluate` hook; there, the plugin preserves decisions already made by the host or other
 plugins and reviews only requests that remain `ask`. On OpenCode 2.7.0 and later, the allowed
 requests that [Session changes](CONFIGURATION.md#session-changes-opencode-2) lists are the
-exception: they change or write to a session, or set up or start an automation.
+exception: they change or write to a session, or set up or start an automation, and go to you, or
+to the reviewer if you choose that.
 
 ### 2. Emergency brake
 

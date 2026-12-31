@@ -63,10 +63,11 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 - On OpenCode 2.7.0 and later, the requests that
   [Session changes](CONFIGURATION.md#session-changes-opencode-2) lists, which change or write to a
   session through OpenCode's own API or set up or start an automation, are decided by
-  `sessionSteeringStrictness`, whatever `model` is and also when your OpenCode rules allow it. With
-  the default `balanced`, an approval counts only when the reviewer that makes the final decision
-  rates your authorization `high`; the plugin checks this in code. A request the reviewer cannot see
-  in full goes to you.
+  `sessionSteeringStrictness`, whatever `model` is and also when your OpenCode rules allow it. It is
+  `strict` by default, so these requests come to you and no review runs. With `balanced`, an
+  approval counts only when the reviewer that makes the final decision rates your authorization
+  `high`; the plugin checks this in code. Under `balanced` and `permissive`, a request the reviewer
+  cannot see in full goes to you.
   When a request goes to you under `strict` or `balanced`, the plugin asks with a question of its own,
   and allows the request only after it sees your yes to that question.
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and

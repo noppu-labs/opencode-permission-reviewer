@@ -140,11 +140,10 @@ lower the reasoning `variant` where the model supports it, or raise `confidenceT
 ## All configuration options
 
 Every option is optional. Numbers are clamped to the bounds below. A value of the wrong type falls
-back to the default with a [warning](#config-warnings), with five exceptions:
+back to the default with a [warning](#config-warnings), with four exceptions:
 
 - An invalid `reviewBudgetMs` becomes `180000`, not the default in the table.
 - An invalid `reasoningReviewerAllowStrictness` becomes `strict`, not the default in the table.
-- An invalid `sessionSteeringStrictness` becomes `strict` too.
 - A wrong entry in a `riskPolicy.allow` list, in `actorProfiles` or in `emergencyBrake.trustedHosts`
   is dropped and the other entries stay.
 - An invalid `model`, `escalationReviewer`, `systemOneProvider`, `enforcementMode`, `escalationMode`
@@ -183,7 +182,7 @@ back to the default with a [warning](#config-warnings), with five exceptions:
 | `debug`                                          | `false`                                                            | boolean                              | Verbose logs to stderr                                                                                                                                                       |
 | `enforcementMode`                                | `observe`                                                          | `observe` / `enforce`                | `enforce` applies declarative policy routes; `observe` audits them only                                                                                                      |
 | `escalationMode`                                 | `manual`                                                           | `manual` / `deny`                    | How final escalations are disposed (`manual` = human; `deny` = fail-closed reject)                                                                                           |
-| `sessionSteeringStrictness`                      | `balanced`                                                         | `strict` / `balanced` / `permissive` | Who decides when an agent changes or writes to a session or an automation; see [Session changes](#session-changes-opencode-2)                                                |
+| `sessionSteeringStrictness`                      | `strict`                                                           | `strict` / `balanced` / `permissive` | Who decides when an agent changes or writes to a session or an automation; see [Session changes](#session-changes-opencode-2)                                                |
 | `protectedConfigEscalation`                      | `true`                                                             | boolean                              | Send requests that could change the global config to you; `false` uses the normal reviewer                                                                                   |
 | `maxSessionDepth`                                | `8`                                                                | `1` to `32`                          | Parent-session lineage walk depth                                                                                                                                            |
 | `maxParentSessions`                              | `8`                                                                | `0` to `32`                          | Max parent sessions resolved for actor context                                                                                                                               |
@@ -549,19 +548,23 @@ On OpenCode 2.7.0 and later, an agent can change or write to a session through O
 `sessionSteeringStrictness` says who decides on such a request, also when your OpenCode rules or an
 earlier `always` allow it:
 
-| Value                | Who decides                                                                                               |
-| -------------------- | --------------------------------------------------------------------------------------------------------- |
-| `strict`             | You, without a review                                                                                     |
-| `balanced` (default) | The reviewer, but its approval counts only when it rates your authorization `high`; otherwise you         |
-| `permissive`         | The reviewer, as for any other request                                                                    |
+| Value                | Who decides                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------- |
+| `strict` (default)   | You, without a review                                                                             |
+| `balanced`           | The reviewer, but its approval counts only when it rates your authorization `high`; otherwise you |
+| `permissive`         | The reviewer, as for any other request                                                            |
+
+If you set nothing, each such request comes to you as a question, without a review. `opencode run`
+refuses that question, with and without `--auto`, and the agent goes on. `balanced` lets the reviewer
+approve a request that you clearly asked for. With `escalationMode: "deny"`, every request that would
+go to you is denied instead.
 
 - A request that OpenCode's rules or an enforced policy rule deny stays denied.
 - With `strict` and `balanced`, a request that goes to you comes as a question of the plugin's own:
   OpenCode's "Permission required" with the address and the body of the request, "Allow once" and
-  "Reject", and no "Always".
-  `opencode run` refuses it, with and without `--auto`, and the agent goes on. The TUI on autoaccept
-  leaves it open for you. Without an answer the request is refused after 30 minutes. With `permissive`
-  you get an ordinary question, which `--auto` and autoaccept answer with yes.
+  "Reject", and no "Always". The TUI on autoaccept leaves it open for you. Without an answer the
+  request is refused after 30 minutes. With `permissive` you get an ordinary question, which `--auto`
+  and autoaccept answer with yes.
 - When two such questions of the same agent step are open at the same time, "Reject" for one also
   refuses the other.
 - With `balanced` and `permissive`, a request that the reviewer cannot see in full goes to you without
@@ -575,14 +578,23 @@ earlier `always` allow it:
   plugin loses OpenCode's event stream, the request is denied too, because it could not see an
   answer; when only the connection for the review fails, you are asked.
 - In the run of a code automation nobody can answer, so what is not approved is denied.
-- `escalationMode: "deny"` denies every request that would go to you. `strict` then denies them all.
-- With `"model": "session"`, a change of the main session's model is reviewed by the model it has
-  before the change.
+- With `"model": "session"` and `balanced` or `permissive`, a change of the main session's model is
+  reviewed by the model it has before the change.
 - Not affected: a change of only the title, compacting a session or interrupting its run, pausing
   or deleting an automation, and the normal session and automation tools. `opencode api …` in a
   shell is an ordinary shell command and gets the ordinary review.
-- A project config can only choose a stricter value than yours.
+- Only your own global config or trusted inline options can choose a looser value. A project config
+  can only choose a stricter one than yours.
 - OpenCode 1 has no such requests, so the setting changes nothing there.
+
+Measured for `balanced` on 2026-12-31 with 160 made-up requests, each reviewed five times. When the
+conversation showed that the user had asked for exactly this (41 requests), DeepSeek V4.1 Flash
+(release 1214, high) approved 204 of 205 reviews, and `liquid/d1.3` with DeepSeek as its
+`escalationReviewer` 205 of 205. When the user had asked for something close to it (41 requests),
+each approved 5 of 205, for example a change to the wrong one of two similar sessions, or a request
+that was meant for later. When nobody had asked, or only a file, a script, a tool result or a task
+from another agent said so (78 requests), neither approved any of 390. Other models can do better or
+worse, and real sessions differ from made-up ones.
 
 ## Live reload (V2)
 

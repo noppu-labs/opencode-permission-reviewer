@@ -140,7 +140,7 @@ function clampStrictness(
     delete clamped[key];
     return;
   }
-  const baseline = resolveStrictness(trusted[key]);
+  const baseline = resolveStrictness(trusted[key], DEFAULT_CONFIG[key]);
   if (!atLeastAsStrict(value, baseline)) {
     delete clamped[key];
   }

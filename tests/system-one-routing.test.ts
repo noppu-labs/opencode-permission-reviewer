@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Strictness } from "../src/kernel/reviewer-config.ts";
+import { resolveStrictness } from "../src/modules/config/models/config-fields.ts";
 import {
   resolveConfig,
   reviewBudgetMs,
@@ -63,14 +64,22 @@ describe("invalid System One routing values", () => {
 });
 
 const STRICTNESS_KEYS = [
-  "reasoningReviewerAllowStrictness",
-  "sessionSteeringStrictness",
+  ["reasoningReviewerAllowStrictness", "balanced"],
+  ["sessionSteeringStrictness", "strict"],
 ] as const;
 
-describe.each(STRICTNESS_KEYS)("%s", (key) => {
+test("only an absent strictness takes the default", () => {
+  expect(resolveStrictness(undefined, "permissive")).toBe("permissive");
+  expect(resolveStrictness("strict", "permissive")).toBe("strict");
+  expect(resolveStrictness("Strict", "permissive")).toBe("strict");
+});
+
+describe.each(STRICTNESS_KEYS)("%s", (key, absent) => {
   const warning = `${key} is not "strict", "balanced" or "permissive"; using "strict"`;
-  test.each<readonly [string, unknown, Strictness, string[] | undefined]>([
-    ["absent", undefined, "balanced", undefined],
+  test.each<
+    readonly [string, unknown, Strictness | "the default", string[] | undefined]
+  >([
+    ["absent", undefined, "the default", undefined],
     ["strict", "strict", "strict", undefined],
     ["balanced", "balanced", "balanced", undefined],
     ["permissive", "permissive", "permissive", undefined],
@@ -79,7 +88,7 @@ describe.each(STRICTNESS_KEYS)("%s", (key) => {
     ["a number", 1, "strict", [warning]],
   ])("%s", (_row, value, expected, warnings) => {
     const config = resolveConfig(value === undefined ? {} : { [key]: value });
-    expect(config[key]).toBe(expected);
+    expect(config[key]).toBe(expected === "the default" ? absent : expected);
     expect(config.configWarnings).toEqual(warnings);
     expect(config.configDegraded).toBeUndefined();
   });

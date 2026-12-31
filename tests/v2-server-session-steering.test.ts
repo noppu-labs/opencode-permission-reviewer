@@ -141,6 +141,37 @@ test.each(
   }
 });
 
+test("with no setting, a session change OpenCode's rules allow is asked about", async () => {
+  const { host, harness } = await asking({ config: {} });
+  const input = reviewable(harness, { effect: "allow" });
+  const work = harness.evaluate(input);
+  const requestID = await host.opened();
+  expect(host.asserted).toHaveLength(1);
+  expect(input).toMatchObject({
+    effect: "deny",
+    message: STEERING_ASK_MESSAGE,
+  });
+  expect(harness.reviews()).toBe(0);
+  await host.reply(answer(requestID, "once"));
+  await work;
+  expect(input.effect).toBe("allow");
+  expect(input.message).toBeUndefined();
+});
+
+test("with no setting, escalationMode deny denies a session change", async () => {
+  const { host, harness } = await asking({
+    config: { escalationMode: "deny" },
+  });
+  const input = reviewable(harness, { effect: "allow" });
+  await harness.evaluate(input);
+  expect(host.asserted).toEqual([]);
+  expect(harness.reviews()).toBe(0);
+  expect(input).toMatchObject({
+    effect: "deny",
+    message: STEERING_DENY_MESSAGE,
+  });
+});
+
 const STRICTNESSES: readonly Strictness[] = [
   "strict",
   "balanced",
@@ -221,9 +252,12 @@ test("one matching resource among several", async () => {
   await work;
 });
 
-test("without the setting a default allow is reviewed", async () => {
+test("in balanced a default allow is reviewed", async () => {
   const { host, harness } = await asking({
-    config: { model: "fixture/reviewer" },
+    config: {
+      model: "fixture/reviewer",
+      sessionSteeringStrictness: "balanced",
+    },
   });
   const input = reviewable(harness, { effect: "allow" });
   await harness.evaluate(input);

@@ -419,6 +419,20 @@ describe.each(STRICTNESS_KEYS)("%s", (key) => {
   });
 });
 
+test("removing sessionSteeringStrictness returns to strict at the next review", () => {
+  write(files.globalPath, '{ "sessionSteeringStrictness": "balanced" }');
+  const live = source();
+  expect(live.current().sessionSteeringStrictness).toBe("balanced");
+  write(files.globalPath, "{}");
+  expect(live.current().sessionSteeringStrictness).toBe("strict");
+});
+
+test("a global file that is broken at startup gives strict session steering", () => {
+  write(files.globalPath, "{ nope");
+  const live = source();
+  expect(live.current().sessionSteeringStrictness).toBe("strict");
+});
+
 test("a mistyped global routing value yields to a project value that keeps the hand-off off", () => {
   write(
     files.globalPath,
@@ -457,7 +471,7 @@ test("every LIVE_KEYS entry reaches the review copy", () => {
     systemOneDenialReview: true,
     timeoutMs: 77000,
     escalationMode: "deny",
-    sessionSteeringStrictness: "strict",
+    sessionSteeringStrictness: "permissive",
   };
   expect(Object.keys(distinct).sort()).toEqual([...LIVE_KEYS].sort());
   const live = { ...liveSettingsOf(base), ...distinct } as LiveSettings;

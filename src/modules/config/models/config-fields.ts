@@ -18,9 +18,13 @@ export function isStrictness(value: unknown): value is Strictness {
   return (STRICTNESS_ORDER as readonly unknown[]).includes(value);
 }
 
-/** Absent resolves to balanced; anything else not listed fails closed to strict. */
-export function resolveStrictness(value: unknown): Strictness {
-  if (value === undefined) return "balanced";
+/** Absent resolves to `defaultValue`; anything else not listed fails closed
+ *  to `strict`. */
+export function resolveStrictness(
+  value: unknown,
+  defaultValue: Strictness,
+): Strictness {
+  if (value === undefined) return defaultValue;
   return isStrictness(value) ? value : "strict";
 }
 
@@ -57,6 +61,7 @@ export function userDecisionFields(
     escalationMode: source.escalationMode === "deny" ? "deny" : "manual",
     sessionSteeringStrictness: resolveStrictness(
       source.sessionSteeringStrictness,
+      "strict",
     ),
   };
 }
@@ -79,6 +84,7 @@ export function systemOneRoutingFields(
         : "standard",
     reasoningReviewerAllowStrictness: resolveStrictness(
       source.reasoningReviewerAllowStrictness,
+      "balanced",
     ),
     systemOneDenialReview: source.systemOneDenialReview === true,
   };

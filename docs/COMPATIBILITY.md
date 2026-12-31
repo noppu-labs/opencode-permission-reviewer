@@ -51,7 +51,7 @@ V2 evaluates pending permissions through `permission.evaluate`. `shell` and `sub
 shared internal `bash` and `task` labels. Input that is already marked allow or deny is neither
 elevated nor reviewed. On OpenCode 2.7.0 and later there is one exception: the allowed requests
 that [Session changes](CONFIGURATION.md#session-changes-opencode-2) lists, which change or write
-to a session, or set up or start an automation, go to the reviewer or to you.
+to a session, or set up or start an automation, go to you, or to the reviewer if you choose that.
 
 An `emergencyBrake` rule set to `"ask"` needs OpenCode V2 2.4.4 or later, where the plugin raises
 its own question with `Allow once` and `Reject`. On V1 and earlier V2 it counts as on and gives a
