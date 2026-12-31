@@ -49,14 +49,16 @@ OpenCode 2 this also holds for a fork of a subagent and for a `/btw` side thread
 long as the session it was forked from still exists; after that the fork's own model reviews it. A
 session that another session started is reviewed there by the model of the main session behind it,
 until you write in it yourself; from then on its own model reviews it, also when an agent chose that
-model.
+model. When that session also has a parent, as a subagent does, the main sessions behind the parent
+and behind the sender must have the same model; otherwise you are asked.
 
 When it is not known who started a session, you are asked until you write in it. Examples: nothing
-has run in it yet, only an automation has written in it, or it was compacted before the plugin saw
-who wrote in it. A command that runs in a subagent stores your message only in the subagent. As the
-first thing in a new session it is still reviewed by that session's model; once its result has come
-back, the next such command asks, until you write in the session. A fixed `model` never asks for
-that reason.
+has run in it yet, only an automation has written in it, it was compacted before the plugin saw who
+wrote in it, or you started it only with `/goal` or with a command that runs in a subagent and it
+was compacted after that. A command that runs in a subagent stores your message only in the
+subagent. As the first thing in a new session it is still reviewed by that session's model; once its
+result has come back, the next such command asks, until you write in the session. A fixed `model`
+never asks for that reason.
 
 A session of your own keeps its own model. On OpenCode 2 this also holds when another session sends a
 prompt to it. If the session was compacted before the plugin saw your message, the model of the
@@ -85,14 +87,15 @@ is left out when OpenCode reports that the model does not have it. OpenCode 2 ca
 `text`. A fixed model is not switched.
 
 `escalationReviewer.model` cannot be `session`. When the session itself runs on a System One model,
-it cannot review: you are asked.
+it cannot review: you are asked, with the text
+`The session's model "<id>" is a System One model, and only a chat model can review when the reviewer follows the session. Switch the session's model or set a fixed "model".`
 
 The reviewer sees only the models OpenCode offers outside the project, not those a project sets up.
 If only the project sets the model up, you are asked, with the text
 `The session's model "<id>" is not available to the reviewer. If only this project sets it up, add it to your global OpenCode config.`
 If the session's model cannot be found, no other model steps in: you are asked, with
 `This session's model is not known, so nothing reviewed this request.`
-Both questions become denials with `riskPolicy.onReviewerFailure: "deny"` or
+These questions become denials with `riskPolicy.onReviewerFailure: "deny"` or
 `escalationMode: "deny"`.
 
 The status line, the result and the audit record's `reviewerModel` name the real model. When none

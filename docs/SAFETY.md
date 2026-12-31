@@ -42,22 +42,28 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   another one. No other model steps in when the session's model is not found, is set up only by the
   project or is a System One model, or when it is not known who started the session: you are asked,
   or the request is denied with `riskPolicy.onReviewerFailure: "deny"` or
-  `escalationMode: "deny"`. Someone other than you can choose the judging model, for example in the
-  following cases, if OpenCode offers that model outside the project (from your global config, or
-  from a provider you connected with a key or a sign-in). A fixed `model` avoids them:
+  `escalationMode: "deny"`. When a session that another session started also has a parent, as a
+  subagent does, the main sessions behind the parent and behind the sender must have the same
+  model; otherwise you are asked. Someone other than you can choose the judging model, for example
+  in the following cases, if OpenCode offers that model outside the project (from your global
+  config, or from a provider you connected with a key or a sign-in). A fixed `model` avoids them:
   - a project's OpenCode config can set the session's model;
   - an approved `opencode run --model` starts a main session with that model; with `--session` it
-    changes an existing session;
+    changes an existing session, and `opencode api` in the shell can change a session too. Both are
+    ordinary shell commands with the ordinary review;
   - on OpenCode 2 an agent can create a session with a model it chose, which the main session's
     model reviews until you write in it yourself, and its own model from then on;
   - on OpenCode 1 an agent can continue your session with the `task` tool and an agent of mode
     `primary` or `all`, and the session then runs on that agent's model or the calling session's
     until you write in it again.
 
-  With `"model": "session"`, OpenCode asks you before an agent changes or writes to a session
-  through OpenCode's own API (`opencode://`, OpenCode 2.7.0 and later). It asks each time, also
-  after you answered `always`, and a run without a user rejects the request. The normal session
-  tools are not affected.
+  With `"model": "session"`, you decide before an agent uses OpenCode's own API (`opencode://`,
+  OpenCode 2.7.0 and later) to switch a session's model or agent, to send a session a prompt, a
+  command, a message or an answer to a form, or to create or change an automation. OpenCode asks
+  each time, also after you answered `always`. `opencode run` rejects the request.
+  `opencode run --auto` and the TUI on autoaccept answer it with yes, like every question that is
+  not marked as required. With `escalationMode: "deny"` it is denied. The normal session and
+  automation tools are not affected.
 
   See [Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and

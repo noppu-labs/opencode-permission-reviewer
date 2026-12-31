@@ -13,8 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the model of the main session, and a subagent is reviewed by the main session's model. So one
   model acts and judges in the main session; a fixed `model` gives a second opinion from another
   model. See [Follow the session's model](docs/REVIEWER-MODELS.md#follow-the-sessions-model).
-  OpenCode also asks you before an agent changes or writes to a session through OpenCode's own API;
-  see [Safety](docs/SAFETY.md#decisions).
+  You also decide before an agent uses OpenCode's own API to switch a session's model or agent, to
+  send it something, or to create or change an automation; see [Safety](docs/SAFETY.md#decisions).
 - `reasoningReviewerAllowStrictness` says when the reasoning reviewer's allow counts although it rated
   its evidence `partial`. `strict`: never. `balanced`, the default: when System One also said allow,
   but was unsure, and the reasoning reviewer rates your authorization `high`. `permissive`: whenever
