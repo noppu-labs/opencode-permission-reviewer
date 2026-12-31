@@ -15,6 +15,7 @@ from test_session_model import (
     settle,
     wait_audit,
 )
+from test_session_steering import answer, wait_for_question
 from test_v2_reviewer import audit_records, request, send
 
 SHELL = {
@@ -164,6 +165,8 @@ def test_shell_automation_of_a_session_in_which_nothing_ran_asks_without_a_model
         "model-a": [{"tool": "execute", "arguments": {"code": code}}, {"text": "Done."}],
     }
     send(host, f"/api/session/{main_id}/prompt", {"text": "Do the synthetic task."})
+    question = wait_for_question(host, main_id)
+    answer(host, main_id, question["id"], "once")
     record = wait_audit(host, empty_id)[-1]
     assert record["reason"] == UNKNOWN_MODEL, record
     assert not record.get("reviewerModel"), record

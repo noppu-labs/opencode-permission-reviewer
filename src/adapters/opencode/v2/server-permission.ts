@@ -20,7 +20,8 @@ import { notify, type ServerRuntime } from "./server-status.ts";
 import {
   asksForSteering,
   isSessionSteering,
-  STEERING_MESSAGE,
+  STEERING_ASK_MESSAGE,
+  STEERING_DENY_MESSAGE,
 } from "./session-steering.ts";
 
 const MAX_PENDING_REVIEWS = 32;
@@ -143,19 +144,28 @@ function steeringConfig(server: ServerRuntime): ReviewerConfig {
   }
 }
 
+function settleSteering(
+  server: ServerRuntime,
+  input: PermissionEvaluation,
+): boolean {
+  if (!isSessionSteering(input)) return false;
+  const config = steeringConfig(server);
+  if (!asksForSteering(config)) return false;
+  if (input.effect !== "deny") {
+    const denied = config.escalationMode === "deny";
+    input.effect = denied ? "deny" : "ask";
+    input.message = denied ? STEERING_DENY_MESSAGE : STEERING_ASK_MESSAGE;
+  }
+  return true;
+}
+
 async function evaluatePermission(
   server: ServerRuntime,
   input: PermissionEvaluation,
 ): Promise<void> {
   // Before the effect check: the brake's own question can arrive as allow.
   if (settleOwnQuestion(server, input)) return;
-  if (isSessionSteering(input) && asksForSteering(steeringConfig(server))) {
-    if (input.effect !== "deny") {
-      input.effect = "ask";
-      input.message = STEERING_MESSAGE;
-    }
-    return;
-  }
+  if (settleSteering(server, input)) return;
   if (input.effect !== "ask") return;
   if (refusedUnavailable(server, input)) return;
   if (server.requests.size >= MAX_PENDING_REVIEWS) {

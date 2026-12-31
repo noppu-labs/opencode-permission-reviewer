@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { SESSION_MODEL } from "../src/kernel/reviewer-config.ts";
-import type { LiveSettings } from "../src/modules/config/models/live-keys.ts";
+import {
+  type LiveSettings,
+  liveSettingsOf,
+} from "../src/modules/config/models/live-keys.ts";
+import { config } from "./helpers.ts";
 import { until } from "./poll-until.ts";
 import {
   type Input,
@@ -10,8 +14,10 @@ import {
 
 const { start, quietErrors } = lifecycle();
 
-const STEERING_MESSAGE =
-  "This request changes or writes to a session, so the user decides. To start or message another session, use the opencode.session tools instead.";
+const ASK_MESSAGE =
+  "This request changes a session or an automation, so the user decides. Use the opencode.session or automation tools instead.";
+const DENY_MESSAGE =
+  'This request changes a session or an automation, and escalationMode is "deny", so it is denied. Use the opencode.session or automation tools instead.';
 
 const STEERING_RESOURCES = [
   "POST /api/session/ses_main/model",
@@ -28,6 +34,30 @@ const NEAR_MISSES = [
   "POST /api/session/ses_main/fork",
   "POST /api/session/ses_main/compact",
   "POST /api/session/ses_main/model/y",
+] as const;
+
+const AUTOMATION_PATHS = [
+  "/api/experimental/automation",
+  "/api/experimental/automation/aut_1",
+  "/api/experimental/automation/aut_1/run",
+  "/api/experimental/automation/aut_1/resume",
+  "/api/experimental/automation/aut_1/pause",
+] as const;
+
+const AUTOMATION_RESOURCES = AUTOMATION_PATHS.flatMap((path) => [
+  `POST ${path}`,
+  `PATCH ${path}`,
+]);
+
+const AUTOMATION_NEAR_MISSES = [
+  "GET /api/experimental/automation",
+  "DELETE /api/experimental/automation",
+  "GET /api/experimental/automation/aut_1",
+  "DELETE /api/experimental/automation/aut_1",
+  "POST /api/experimental/automations",
+  "PATCH /api/experimental/automations/aut_1",
+  "POST /api/experimental/automation-other",
+  "PUT /api/experimental/automation",
 ] as const;
 
 function steeringInput(
@@ -64,7 +94,7 @@ test("allows to steer a session ask with the steering message and start no revie
   for (const input of inputs)
     expect(input).toMatchObject({
       effect: "ask",
-      message: STEERING_MESSAGE,
+      message: ASK_MESSAGE,
     });
   await expectNoReviewOutput(harness);
 });
@@ -78,7 +108,7 @@ test("asks to steer a session keep asking with the steering message and start no
   for (const input of inputs)
     expect(input).toMatchObject({
       effect: "ask",
-      message: STEERING_MESSAGE,
+      message: ASK_MESSAGE,
     });
   await expectNoReviewOutput(harness);
 });
@@ -99,8 +129,9 @@ test("denies to steer a session stay denied and start no review", async () => {
 
 test("near misses and another action stay on the normal review path", async () => {
   const harness = await start({ config: { model: SESSION_MODEL } });
+  const nearMisses = [...NEAR_MISSES, ...AUTOMATION_NEAR_MISSES];
   const allows = [
-    ...NEAR_MISSES.map((resource) => steeringInput(harness, resource, "allow")),
+    ...nearMisses.map((resource) => steeringInput(harness, resource, "allow")),
     steeringInput(harness, STEERING_RESOURCES[0], "allow", "shell"),
   ];
   for (const input of allows) await harness.evaluate(input);
@@ -110,13 +141,13 @@ test("near misses and another action stay on the normal review path", async () =
   }
   expect(harness.reviews()).toBe(0);
   const asks = [
-    ...NEAR_MISSES.map((resource) => steeringInput(harness, resource, "ask")),
+    ...nearMisses.map((resource) => steeringInput(harness, resource, "ask")),
     steeringInput(harness, STEERING_RESOURCES[0], "ask", "shell"),
   ];
   for (const input of asks) {
     await harness.evaluate(input);
     expect(input.effect).toBe("ask");
-    expect(input.message).not.toBe(STEERING_MESSAGE);
+    expect(input.message).not.toBe(ASK_MESSAGE);
   }
   await until(
     async () =>
@@ -140,7 +171,7 @@ test("one matching resource among several steers the request", async () => {
     effect: "allow",
   };
   await harness.evaluate(input);
-  expect(input).toMatchObject({ effect: "ask", message: STEERING_MESSAGE });
+  expect(input).toMatchObject({ effect: "ask", message: ASK_MESSAGE });
   await expectNoReviewOutput(harness);
 });
 
@@ -183,11 +214,11 @@ test("session steering still asks while the reviewer shuts down or has lost the 
   );
   const lost = steeringInput(harness, STEERING_RESOURCES[0], "allow");
   await harness.evaluate(lost);
-  expect(lost).toMatchObject({ effect: "ask", message: STEERING_MESSAGE });
+  expect(lost).toMatchObject({ effect: "ask", message: ASK_MESSAGE });
   await harness.dispose();
   const closed = steeringInput(harness, STEERING_RESOURCES[0], "allow");
   await harness.evaluate(closed);
-  expect(closed).toMatchObject({ effect: "ask", message: STEERING_MESSAGE });
+  expect(closed).toMatchObject({ effect: "ask", message: ASK_MESSAGE });
   await expectNoReviewOutput(harness);
 });
 
@@ -203,7 +234,7 @@ test("when the live config cannot be read the startup model decides steering", a
   });
   const steering = steeringInput(following, STEERING_RESOURCES[0], "allow");
   await following.evaluate(steering);
-  expect(steering).toMatchObject({ effect: "ask", message: STEERING_MESSAGE });
+  expect(steering).toMatchObject({ effect: "ask", message: ASK_MESSAGE });
   expect(following.reviews()).toBe(0);
   expect((await following.rpc.snapshot()).reviews).toEqual([]);
   await expect(following.records()).rejects.toThrow("ENOENT");
@@ -216,4 +247,177 @@ test("when the live config cannot be read the startup model decides steering", a
   expect(plain.effect).toBe("allow");
   expect(plain.message).toBeUndefined();
   expect(fixed.reviews()).toBe(0);
+});
+
+test("automation allows become asks with the automation message and start no review", async () => {
+  const harness = await start({ config: { model: SESSION_MODEL } });
+  const inputs = AUTOMATION_RESOURCES.map((resource) =>
+    steeringInput(harness, resource, "allow"),
+  );
+  for (const input of inputs) await harness.evaluate(input);
+  for (const input of inputs)
+    expect(input).toMatchObject({ effect: "ask", message: ASK_MESSAGE });
+  await expectNoReviewOutput(harness);
+});
+
+test("automation asks keep asking with the automation message and start no review", async () => {
+  const harness = await start({ config: { model: SESSION_MODEL } });
+  const inputs = AUTOMATION_RESOURCES.map((resource) =>
+    steeringInput(harness, resource, "ask"),
+  );
+  for (const input of inputs) await harness.evaluate(input);
+  for (const input of inputs)
+    expect(input).toMatchObject({ effect: "ask", message: ASK_MESSAGE });
+  await expectNoReviewOutput(harness);
+});
+
+test("automation denies stay denied and start no review", async () => {
+  const harness = await start({ config: { model: SESSION_MODEL } });
+  const inputs = AUTOMATION_RESOURCES.map((resource) => ({
+    ...steeringInput(harness, resource, "deny"),
+    message: "Host denial",
+  }));
+  for (const input of inputs) await harness.evaluate(input);
+  for (const input of inputs) {
+    expect(input.effect).toBe("deny");
+    expect(input.message).toBe("Host denial");
+  }
+  await expectNoReviewOutput(harness);
+});
+
+const ALL_STEERING_RESOURCES: readonly string[] = [
+  ...STEERING_RESOURCES,
+  ...AUTOMATION_RESOURCES,
+];
+
+test("escalationMode deny turns steering allows into the deny message and starts no review", async () => {
+  const harness = await start({
+    config: { model: SESSION_MODEL, escalationMode: "deny" },
+  });
+  const inputs = ALL_STEERING_RESOURCES.map((resource) =>
+    steeringInput(harness, resource, "allow"),
+  );
+  for (const input of inputs) await harness.evaluate(input);
+  for (const input of inputs)
+    expect(input).toMatchObject({ effect: "deny", message: DENY_MESSAGE });
+  await expectNoReviewOutput(harness);
+});
+
+test("escalationMode deny turns steering asks into the deny message and starts no review", async () => {
+  const harness = await start({
+    config: { model: SESSION_MODEL, escalationMode: "deny" },
+  });
+  const inputs = ALL_STEERING_RESOURCES.map((resource) =>
+    steeringInput(harness, resource, "ask"),
+  );
+  for (const input of inputs) await harness.evaluate(input);
+  for (const input of inputs)
+    expect(input).toMatchObject({ effect: "deny", message: DENY_MESSAGE });
+  await expectNoReviewOutput(harness);
+});
+
+test("a host deny to steer keeps its own message with escalationMode deny", async () => {
+  const harness = await start({
+    config: { model: SESSION_MODEL, escalationMode: "deny" },
+  });
+  const inputs = ALL_STEERING_RESOURCES.map((resource) => ({
+    ...steeringInput(harness, resource, "deny"),
+    message: "Host denial",
+  }));
+  for (const input of inputs) await harness.evaluate(input);
+  for (const input of inputs) {
+    expect(input.effect).toBe("deny");
+    expect(input.message).toBe("Host denial");
+  }
+  await expectNoReviewOutput(harness);
+});
+
+test("a live escalationMode change from manual to deny and back changes steering answers", async () => {
+  const base = liveSettingsOf(
+    config({ model: SESSION_MODEL, audit: true, reviewBudgetMs: 5000 }),
+  );
+  let mode: "manual" | "deny" = "manual";
+  const harness = await start({
+    config: { model: SESSION_MODEL },
+    liveSettings: {
+      current: (): LiveSettings => ({ ...base, escalationMode: mode }),
+    },
+  });
+  const allowed = ALL_STEERING_RESOURCES.map((resource) =>
+    steeringInput(harness, resource, "allow"),
+  );
+  for (const input of allowed) await harness.evaluate(input);
+  for (const input of allowed)
+    expect(input).toMatchObject({ effect: "ask", message: ASK_MESSAGE });
+  mode = "deny";
+  const denied = ALL_STEERING_RESOURCES.map((resource) =>
+    steeringInput(harness, resource, "allow"),
+  );
+  for (const input of denied) await harness.evaluate(input);
+  for (const input of denied)
+    expect(input).toMatchObject({ effect: "deny", message: DENY_MESSAGE });
+  mode = "manual";
+  const asked = ALL_STEERING_RESOURCES.map((resource) =>
+    steeringInput(harness, resource, "allow"),
+  );
+  for (const input of asked) await harness.evaluate(input);
+  for (const input of asked)
+    expect(input).toMatchObject({ effect: "ask", message: ASK_MESSAGE });
+  await expectNoReviewOutput(harness);
+});
+
+test("when the live config cannot be read the startup escalationMode decides steering", async () => {
+  const unreadableLiveSettings = {
+    current: (): LiveSettings => {
+      throw new Error("live settings unreadable");
+    },
+  };
+  const harness = await start({
+    config: { model: SESSION_MODEL, escalationMode: "deny" },
+    liveSettings: unreadableLiveSettings,
+  });
+  const input = steeringInput(harness, STEERING_RESOURCES[0], "allow");
+  await harness.evaluate(input);
+  expect(input).toMatchObject({ effect: "deny", message: DENY_MESSAGE });
+  expect(harness.reviews()).toBe(0);
+  expect((await harness.rpc.snapshot()).reviews).toEqual([]);
+  await expect(harness.records()).rejects.toThrow("ENOENT");
+});
+
+test("a fixed model with escalationMode deny stays on the normal review path", async () => {
+  const harness = await start({
+    config: { model: "fixture/reviewer", escalationMode: "deny" },
+  });
+  const allowed = ALL_STEERING_RESOURCES.map((resource) =>
+    steeringInput(harness, resource, "allow"),
+  );
+  for (const input of allowed) await harness.evaluate(input);
+  for (const input of allowed) {
+    expect(input.effect).toBe("allow");
+    expect(input.message).toBeUndefined();
+  }
+  const denied = ALL_STEERING_RESOURCES.map((resource) => ({
+    ...steeringInput(harness, resource, "deny"),
+    message: "Host denial",
+  }));
+  for (const input of denied) await harness.evaluate(input);
+  for (const input of denied) {
+    expect(input.effect).toBe("deny");
+    expect(input.message).toBe("Host denial");
+  }
+  expect(harness.reviews()).toBe(0);
+  harness.tool("execute.before", {
+    sessionID: "ses_main",
+    messageID: "msg_tool",
+    id: "call_asked",
+    input: { code: "return 1" },
+  });
+  const asked = {
+    ...steeringInput(harness, STEERING_RESOURCES[0], "ask"),
+    source: { type: "tool" as const, messageID: "msg_tool", id: "call_asked" },
+  };
+  await harness.evaluate(asked);
+  expect(harness.reviews()).toBe(1);
+  expect(asked.effect).toBe("allow");
+  expect(asked.message).toBeUndefined();
 });
