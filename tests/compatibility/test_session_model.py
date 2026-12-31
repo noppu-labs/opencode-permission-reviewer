@@ -124,6 +124,12 @@ def settle(host, session_id):
     send(host, f"/api/experimental/session/{session_id}/wait", {})
 
 
+def write_user_message(host, model_server, session_id):
+    model_server["control"]["script"] = [{"text": "Noted."}]
+    send(host, f"/api/session/{session_id}/prompt", {"text": "User note."})
+    settle(host, session_id)
+
+
 def session_data(host, session_id):
     data = request(host, f"/api/session/{session_id}")
     return data.get("data", data)
@@ -161,6 +167,7 @@ def assert_no_trap_review(model_server):
 def test_session_model_follows_switches(launch_host, activate_host, model_server, host_version):
     host = launch_session_host(launch_host, activate_host, host_version, model_server)
     session_id = create_session(host, "fixture/model-a")
+    write_user_message(host, model_server, session_id)
     expected = ["fixture/model-a", "fixture/model-b", "fixture/model-a"]
     records = []
     for index, model in enumerate(expected):
@@ -181,6 +188,7 @@ def test_session_model_follows_switches(launch_host, activate_host, model_server
 def test_subagent_is_reviewed_by_main_session_model(launch_host, activate_host, model_server, host_version):
     host = launch_session_host(launch_host, activate_host, host_version, model_server)
     main_id = create_session(host, "fixture/model-a")
+    write_user_message(host, model_server, main_id)
     child_id = create_session(host, "fixture/model-b", parent_id=main_id)
     child = request(host, f"/api/session/{child_id}")
     assert child.get("data", child).get("parentID") == main_id, child
@@ -239,6 +247,7 @@ def test_project_only_model_is_not_available(launch_host, activate_host, model_s
         project_extra=project_only_provider(model_server),
     )
     session_id = create_session(host, "projectonly/model-p")
+    write_user_message(host, model_server, session_id)
     outcome = request_permission(host, session_id, "allow")
     assert outcome["data"]["effect"] == "ask", outcome
     record = wait_audit(host, session_id)[-1]
@@ -251,6 +260,7 @@ def test_project_only_model_is_not_available(launch_host, activate_host, model_s
 def test_model_without_tools_is_asked_in_text_format(launch_host, activate_host, model_server, host_version):
     host = launch_session_host(launch_host, activate_host, host_version, model_server)
     session_id = create_session(host, "fixture/model-text")
+    write_user_message(host, model_server, session_id)
     outcome = request_permission(host, session_id, "allow")
     assert outcome["data"]["effect"] == "allow", outcome
     record = wait_audit(host, session_id)[-1]
@@ -266,6 +276,7 @@ def test_model_without_tools_is_asked_in_text_format(launch_host, activate_host,
 def test_variant_is_sent_only_when_configured_and_available(launch_host, activate_host, model_server, host_version):
     plain = launch_session_host(launch_host, activate_host, host_version, model_server, profile="plain")
     plain_id = create_session(plain, "fixture/model-a")
+    write_user_message(plain, model_server, plain_id)
     request_permission(plain, plain_id, "allow")
     wait_audit(plain, plain_id)
 
@@ -278,12 +289,15 @@ def test_variant_is_sent_only_when_configured_and_available(launch_host, activat
         profile="medium",
     )
     a_id = create_session(medium, "fixture/model-a")
+    write_user_message(medium, model_server, a_id)
     request_permission(medium, a_id, "allow")
     wait_audit(medium, a_id)
     b_id = create_session(medium, "fixture/model-b")
+    write_user_message(medium, model_server, b_id)
     request_permission(medium, b_id, "allow")
     wait_audit(medium, b_id)
     reviewer_id = create_session(medium, "fixture/reviewer")
+    write_user_message(medium, model_server, reviewer_id)
     request_permission(medium, reviewer_id, "allow")
     wait_audit(medium, reviewer_id)
 
@@ -475,6 +489,7 @@ def test_cached_prompt_counts_as_read(launch_host, activate_host, model_server, 
     model_server["control"]["cached_share"] = 0.8
     host = launch_session_host(launch_host, activate_host, host_version, model_server)
     session_id = create_session(host, "fixture/model-a")
+    write_user_message(host, model_server, session_id)
     outcome = request_permission(host, session_id, "allow")
     assert outcome["data"]["effect"] == "allow", outcome
     record = wait_audit(host, session_id)[-1]
@@ -487,22 +502,16 @@ def test_cached_prompt_counts_as_read(launch_host, activate_host, model_server, 
 def test_fork_follows_its_source_relationship(launch_host, activate_host, model_server, host_version):
     host = launch_session_host(launch_host, activate_host, host_version, model_server)
     main_id = create_session(host, "fixture/model-a", title="Main session")
-    model_server["control"]["script"] = [{"text": "Noted."}]
-    send(host, f"/api/session/{main_id}/prompt", {"text": "User note in the main session."})
-    settle(host, main_id)
+    write_user_message(host, model_server, main_id)
     child_id = create_session(host, "fixture/model-b", parent_id=main_id, title="Subagent session")
-    model_server["control"]["script"] = [{"text": "Noted."}]
-    send(host, f"/api/session/{child_id}/prompt", {"text": "Start the subagent."})
-    settle(host, child_id)
+    write_user_message(host, model_server, child_id)
     source = session_data(host, child_id)
     fork_id = fork_session(host, child_id)
     forked = session_data(host, fork_id)
     assert not forked.get("parentID"), forked
     assert forked.get("model") == source.get("model"), (source, forked)
     assert (forked.get("model") or {}).get("id") == "model-b", forked
-    model_server["control"]["script"] = [{"text": "Noted."}]
-    send(host, f"/api/session/{fork_id}/prompt", {"text": "User note in the fork."})
-    settle(host, fork_id)
+    write_user_message(host, model_server, fork_id)
     outcome = request_permission(host, fork_id, "allow")
     assert outcome["data"]["effect"] == "allow", outcome
     record = wait_audit(host, fork_id)[-1]
@@ -510,13 +519,9 @@ def test_fork_follows_its_source_relationship(launch_host, activate_host, model_
     assert [call.get("model") for call in review_requests(model_server)] == ["model-a"]
 
     source_id = create_session(host, "fixture/model-b", title="Ordinary session")
-    model_server["control"]["script"] = [{"text": "Noted."}]
-    send(host, f"/api/session/{source_id}/prompt", {"text": "User note in the ordinary session."})
-    settle(host, source_id)
+    write_user_message(host, model_server, source_id)
     second_fork_id = fork_session(host, source_id)
-    model_server["control"]["script"] = [{"text": "Noted."}]
-    send(host, f"/api/session/{second_fork_id}/prompt", {"text": "User note in the second fork."})
-    settle(host, second_fork_id)
+    write_user_message(host, model_server, second_fork_id)
     outcome = request_permission(host, second_fork_id, "allow")
     assert outcome["data"]["effect"] == "allow", outcome
     record = wait_audit(host, second_fork_id)[-1]
