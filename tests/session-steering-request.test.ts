@@ -5,6 +5,10 @@ import type { SteeringKind } from "../src/kernel/session-steering.ts";
 
 const S = "/api/session/ses_main";
 const PROMPT = `POST ${S}/prompt`;
+const CREATE = "POST /api/session";
+const A = "/api/experimental/automation";
+const AUTOMATION_BODY =
+  '{"name":"x","trigger":{"type":"every","every":"1 hour"},"action":{"type":"prompt","prompt":"y"}}';
 
 interface ApiInput {
   action: "opencode_api";
@@ -69,7 +73,6 @@ describe("steeringOf kinds", () => {
   test.each([
     `GET ${S}`,
     `GET ${S}/model`,
-    "POST /api/session",
     `POST ${S}/fork`,
     `POST ${S}/compact`,
     `POST ${S}/interrupt`,
@@ -90,6 +93,123 @@ describe("steeringOf kinds", () => {
     };
     expect(steeringOf(input)).toBeUndefined();
   });
+});
+
+describe("steeringOf automation and child kinds", () => {
+  const fullCases: Array<[string, string | undefined, SteeringKind]> = [
+    [`POST ${A}`, AUTOMATION_BODY, "automation"],
+    [
+      `PATCH ${A}/aut_1`,
+      '{"trigger":{"type":"every","every":"1 hour"}}',
+      "automation-update",
+    ],
+    [`POST ${A}/aut_1/run`, undefined, "automation-run"],
+    [`POST ${A}/aut_1/resume`, undefined, "automation-run"],
+  ];
+  test.each(fullCases)(
+    "recognises %s as %s, not the own session",
+    (resource, body, kind) => {
+      expect(steeringOf(api(resource, body))).toEqual({
+        kind,
+        ownSession: false,
+        shownInFull: true,
+      });
+    },
+  );
+
+  const partialCases: Array<[string, string | undefined, SteeringKind]> = [
+    [`POST ${A}`, undefined, "automation"],
+    [`POST ${A}`, '{"name":"x…', "automation"],
+    [`POST ${A}`, "<47 bytes>", "automation"],
+    [`PATCH ${A}/aut_1`, undefined, "automation-update"],
+    [`PATCH ${A}/aut_1`, '{"trigger":"aaa…', "automation-update"],
+    [`POST ${A}/aut_1/run`, '{"input":"aaa…', "automation-run"],
+  ];
+  test.each(partialCases)(
+    "%s with body %s is %s, not shown in full",
+    (resource, body, kind) => {
+      expect(steeringOf(api(resource, body))).toEqual({
+        kind,
+        ownSession: false,
+        shownInFull: false,
+      });
+    },
+  );
+
+  test.each([`POST ${A}/aut_1/run`, `POST ${A}/aut_1/resume`])(
+    "%s without metadata.input is not shown in full",
+    (resource) => {
+      expect(steeringOf({ ...api(resource), metadata: {} })).toEqual({
+        kind: "automation-run",
+        ownSession: false,
+        shownInFull: false,
+      });
+    },
+  );
+
+  test.each([
+    `POST ${A}/aut_1/pause`,
+    `DELETE ${A}/aut_1`,
+    `GET ${A}`,
+    `GET ${A}/aut_1`,
+    `POST ${A}/aut_1/run/x`,
+    `POST ${A}/aut_1`,
+  ])("does not treat %s as steering", (resource) => {
+    expect(steeringOf(api(resource))).toBeUndefined();
+  });
+
+  const childNotSteering = [
+    '{"title":"x"}',
+    "{}",
+    '{"title":"x","parentID":"ses_main"}',
+    String.raw`{"parentID":"ses\u005fmain"}`,
+    String.raw`{"parent\u0049D":"ses_main"}`,
+    '{"parentID":"ses_other","parentID":"ses_main"}',
+  ];
+  test.each(childNotSteering)(
+    "POST /api/session body %s is not steering",
+    (body) => {
+      expect(steeringOf(api(CREATE, body))).toBeUndefined();
+    },
+  );
+
+  const childFull = [
+    '{"parentID":"ses_other"}',
+    String.raw`{"parent\u0049D":"ses_other"}`,
+    '{"parentID":"ses_main","parentID":"ses_other"}',
+    '{"parentID":null}',
+    '{"parentID":7}',
+    '{"parentID":"ses%5Fmain"}',
+  ];
+  test.each(childFull)(
+    "POST /api/session body %s is child, shown in full",
+    (body) => {
+      expect(steeringOf(api(CREATE, body))).toEqual({
+        kind: "child",
+        ownSession: false,
+        shownInFull: true,
+      });
+    },
+  );
+
+  const childPartial: Array<string | undefined> = [
+    undefined,
+    '{"title":"aaa…',
+    "<47 bytes>",
+    "not json",
+    '["parentID"]',
+    '"parentID"',
+  ];
+  test.each(childPartial)(
+    "POST /api/session body %s is child, not shown in full",
+    (body) => {
+      expect(steeringOf(api(CREATE, body))).toEqual({
+        kind: "child",
+        ownSession: false,
+        shownInFull: false,
+      });
+    },
+  );
 });
 
 describe("steeringOf title-only PATCH", () => {
@@ -187,6 +307,11 @@ test("the first matching steering resource decides the kind", () => {
     resources: [`PATCH ${S}`, PROMPT],
   });
   expect(afterTitle?.kind).toBe("prompt");
+  const afterChild = steeringOf({
+    ...api(PROMPT, '{"title":"x"}'),
+    resources: [CREATE, PROMPT],
+  });
+  expect(afterChild?.kind).toBe("prompt");
 });
 
 test("the codec carries the steering record and counts a cut body as incomplete", () => {
@@ -204,10 +329,12 @@ test("the codec carries the steering record and counts a cut body as incomplete"
   );
   expect(cut.actionEvidenceComplete).toBe(false);
   const other = normalizeV2Permission(
-    api("POST /api/session", `${"x".repeat(500)}…`),
+    api("POST /api/session/ses_main/compact", `${"x".repeat(500)}…`),
     scope,
     EXACT,
   );
   expect("steering" in other).toBe(false);
   expect(other.actionEvidenceComplete).toBe(true);
+  const run = normalizeV2Permission(api(`POST ${A}/aut_1/run`), scope, EXACT);
+  expect(run.actionEvidenceComplete).toBe(true);
 });

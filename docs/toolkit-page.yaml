@@ -49,7 +49,9 @@ highlights:
       title: Your policy runs first
       body: >-
         `allow` rules continue and `deny` rules stay blocked without reaching the reviewer. Only
-        prompts that resolve to `ask` are reviewed.
+        prompts that resolve to `ask` are reviewed. One exception: on OpenCode 2.7.0 and later, when
+        an agent uses OpenCode's own API to change or write to a session, or to set up or start an
+        automation, the request goes to the reviewer or to you even if a rule allows it.
     - label: isolation
       title: A reviewer with no tools
       body: >-
@@ -144,7 +146,8 @@ faq:
   - q: Does it replace my permission rules?
     a: >-
       No. Your `allow` and `deny` rules apply first. The reviewer only answers prompts your policy
-      sends to `ask`.
+      sends to `ask` and, on OpenCode 2.7.0 and later, requests of an agent to change or write to a
+      session, or to set up or start an automation, through OpenCode's own API.
   - q: What does a review cost?
     a: >-
       Usually one reviewer call per `ask`. A hand-off from System One to a reasoning reviewer adds

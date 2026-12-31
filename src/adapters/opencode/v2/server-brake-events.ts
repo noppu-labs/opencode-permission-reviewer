@@ -1,9 +1,10 @@
-// The brake's questions on the host's side: the user's reply as the event
-// stream shows it, and how an open question is closed and taken back.
+// The plugin's own questions, brake and session, on the host's side: the
+// user's reply as the event stream shows it, and how an open question is closed
+// and taken back.
 import { isRecord } from "../../../utils/is-record.ts";
 import {
   type BrakeQuestion,
-  CLOSED_MESSAGE,
+  carriedQuestion,
   endQuestion,
   questionSubject,
 } from "./server-brake-registry.ts";
@@ -44,13 +45,12 @@ function questionAsked(
   data: Record<string, unknown>,
 ): void {
   const { id: requestID, metadata } = data;
-  const id = isRecord(metadata) ? metadata.brakeQuestion : undefined;
-  const question =
-    typeof id === "string" ? server.brakeQuestions.get(id) : undefined;
+  const question = carriedQuestion(server, metadata);
   if (question === undefined || typeof requestID !== "string") return;
   if (question.subject !== questionSubject(data)) return;
   question.requestID ??= requestID;
-  if (question.state === "closed") withdraw(server, question, CLOSED_MESSAGE);
+  if (question.state === "closed")
+    withdraw(server, question, question.texts.closed);
 }
 
 function questionReplied(
@@ -75,10 +75,10 @@ export function closeBrakeQuestions(
   // A copy: closing a question moves it to the end of the map.
   for (const question of [...server.brakeQuestions.values()])
     if (sessionID === undefined || question.sessionID === sessionID)
-      closeBrakeQuestion(server, question, CLOSED_MESSAGE);
+      closeBrakeQuestion(server, question, question.texts.closed);
 }
 
-/** Refuses the command at once, then takes the question back from the host. */
+/** Refuses the request at once, then takes the question back from the host. */
 export function closeBrakeQuestion(
   server: ServerState,
   question: BrakeQuestion,
@@ -133,11 +133,7 @@ async function rejectOnHost(
     await pauseUntilShutdown(server, ms);
     return rejectOnHost(server, question, message, looks + 1);
   }
-  if (!question.returned)
-    server.log(
-      "An emergency brake question could not be closed",
-      String(failure),
-    );
+  if (!question.returned) server.log(question.texts.notClosed, String(failure));
 }
 
 /** Waits `ms`, or until shutdown begins. */
@@ -156,12 +152,12 @@ function pauseUntilShutdown(server: ServerState, ms: number): Promise<void> {
 
 async function hostRequestID(
   server: ServerState,
-  { id, sessionID, subject }: BrakeQuestion,
+  { id, sessionID, subject, texts }: BrakeQuestion,
 ): Promise<string | undefined> {
   const requests = await server.ctx.permission.list({ sessionID });
   return requests.find(
     (request) =>
-      request.metadata?.brakeQuestion === id &&
+      request.metadata?.[texts.key] === id &&
       questionSubject(request) === subject,
   )?.id;
 }

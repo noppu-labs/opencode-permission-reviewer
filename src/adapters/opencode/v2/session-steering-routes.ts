@@ -57,12 +57,37 @@ const STEERING_ROUTES: ReadonlyArray<SteeringRoute> = [
     path: /^\/api\/session\/([^/]+)\/inbox\/[^/]+$/,
     kind: "inbox-delete",
   },
+  {
+    method: "POST",
+    path: /^\/api\/session$/,
+    kind: "child",
+  },
+  {
+    method: "POST",
+    path: /^\/api\/experimental\/automation$/,
+    kind: "automation",
+  },
+  {
+    method: "PATCH",
+    path: /^\/api\/experimental\/automation\/[^/]+$/,
+    kind: "automation-update",
+  },
+  {
+    method: "POST",
+    path: /^\/api\/experimental\/automation\/[^/]+\/run$/,
+    kind: "automation-run",
+  },
+  {
+    method: "POST",
+    path: /^\/api\/experimental\/automation\/[^/]+\/resume$/,
+    kind: "automation-run",
+  },
 ];
 
-interface MatchedRoute {
+export interface MatchedRoute {
   readonly method: string;
   readonly kind: SteeringKind;
-  readonly sessionID: string;
+  readonly sessionID: string | undefined;
 }
 
 export function matchRoute(resource: string): MatchedRoute | undefined {
@@ -72,9 +97,9 @@ export function matchRoute(resource: string): MatchedRoute | undefined {
   const path = resource.slice(space + 1);
   for (const route of STEERING_ROUTES) {
     if (route.method !== method) continue;
-    const sessionID = route.path.exec(path)?.[1];
-    if (sessionID !== undefined) {
-      return { method, kind: route.kind, sessionID };
+    const match = route.path.exec(path);
+    if (match !== null) {
+      return { method, kind: route.kind, sessionID: match[1] };
     }
   }
   return undefined;

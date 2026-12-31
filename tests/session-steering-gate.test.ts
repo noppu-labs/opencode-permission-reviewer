@@ -5,6 +5,7 @@ import type { PermissionRequest } from "../src/kernel/permission-request.ts";
 import type { UserAuthorization } from "../src/kernel/review-decision.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type {
+  PolicyRule,
   ReviewerConfig,
   Strictness,
 } from "../src/kernel/reviewer-config.ts";
@@ -32,13 +33,36 @@ import {
 const NOT_SHOWN =
   "The reviewer cannot see this whole request, so its approval would not count.";
 const FORM_REPLY =
-  "The reviewer sees the answer but not the question it belongs to, so the user decides.";
+  "The reviewer sees the answer but not the question it belongs to, so its approval would not count.";
+const AUTOMATION_RUN =
+  "The reviewer cannot see what this automation does, so its approval would not count.";
 const NOT_CLEAR =
   "The reviewer would allow this, but did not find that the user clearly asked for it.";
+const STEERING_ASK_MESSAGE =
+  "This request changes a session or an automation, so the user decides. If the opencode.session or automation tools can do this, use them instead.";
+const STEERING_DENY_MESSAGE =
+  'This request changes a session or an automation, and escalationMode is "deny", so it is denied. If the opencode.session or automation tools can do this, use them instead.';
 const REVIEWER_REASON = "narrow and requested";
 const BLOCKED =
   "Automatic approval is blocked: a material part of the pending action was elided, truncated or hidden by secret redaction in the reviewer evidence, so the model judged an incomplete view of the action.";
 const AUTH_LEVELS = ["high", "medium", "low", "unknown"];
+const KINDS: Record<SteeringKind, true> = {
+  model: true,
+  agent: true,
+  prompt: true,
+  command: true,
+  synthetic: true,
+  "form-reply": true,
+  update: true,
+  delete: true,
+  "inbox-update": true,
+  "inbox-delete": true,
+  child: true,
+  automation: true,
+  "automation-update": true,
+  "automation-run": true,
+};
+const STEERING_KINDS = Object.keys(KINDS) as SteeringKind[];
 
 type ReviewPort = (envelope: ReviewEnvelope) => Promise<ReviewExecutionResult>;
 
@@ -55,6 +79,16 @@ function steeringOf(kind: SteeringKind): SessionSteering {
 
 function apiRequest(): PermissionRequest {
   return request({ permission: "opencode_api" });
+}
+
+function alwaysRule(effect: "deny" | "manual"): PolicyRule {
+  return {
+    id: "always-deny",
+    source: "global",
+    effect,
+    reason: "rule says deny",
+    when: { always: true },
+  };
 }
 
 function configFor(
@@ -206,6 +240,33 @@ const BEFORE_ROWS: BeforeRow[] = [
     1,
   ],
   [
+    "balanced automation run",
+    "balanced",
+    steeringOf("automation-run"),
+    true,
+    "escalate",
+    AUTOMATION_RUN,
+    0,
+  ],
+  [
+    "balanced automation run not shown",
+    "balanced",
+    steeringOf("automation-run"),
+    false,
+    "escalate",
+    NOT_SHOWN,
+    0,
+  ],
+  [
+    "permissive automation run",
+    "permissive",
+    steeringOf("automation-run"),
+    true,
+    "allow",
+    REVIEWER_REASON,
+    1,
+  ],
+  [
     "balanced without steering not shown",
     "balanced",
     null,
@@ -302,6 +363,28 @@ describe("steering gate", () => {
         expect(reviewCalls).toBe(1);
       },
     );
+
+    test.each([
+      ["child", "high", "allow"],
+      ["child", "medium", "escalate"],
+      ["automation", "high", "allow"],
+      ["automation", "medium", "escalate"],
+      ["automation-update", "high", "allow"],
+      ["automation-update", "medium", "escalate"],
+    ] as const)(
+      "balanced treats a reviewed %s request with %s authorization as %s",
+      async (kind, authorization, expected) => {
+        const { result, reviewCalls } = await evaluate("balanced", {
+          steering: steeringOf(kind),
+          review: allowResult(authorization),
+        });
+        expect(result.kind).toBe(expected);
+        expect(result.reason).toBe(
+          expected === "allow" ? REVIEWER_REASON : NOT_CLEAR,
+        );
+        expect(reviewCalls).toBe(1);
+      },
+    );
   });
 
   describe("before the review", () => {
@@ -318,9 +401,64 @@ describe("steering gate", () => {
       },
     );
 
+    test.each(STEERING_KINDS)(
+      "strict sends a %s request to the user without a review",
+      async (kind) => {
+        const { result, reviewCalls } = await evaluate("strict", {
+          steering: steeringOf(kind),
+        });
+        expect(result).toMatchObject({
+          kind: "escalate",
+          reason: STEERING_ASK_MESSAGE,
+          decisionSource: "deterministic-policy",
+        });
+        expect(reviewCalls).toBe(0);
+      },
+    );
+
+    test.each(STEERING_KINDS)(
+      "strict with escalationMode deny denies a %s request",
+      async (kind) => {
+        const { result, reviewCalls } = await evaluate(
+          "strict",
+          { steering: steeringOf(kind) },
+          { escalationMode: "deny" },
+        );
+        expect(result).toMatchObject({
+          kind: "deny",
+          reason: STEERING_DENY_MESSAGE,
+          decisionSource: "deterministic-policy",
+        });
+        expect(reviewCalls).toBe(0);
+      },
+    );
+
+    test("strict names the strict reason before the view is incomplete", async () => {
+      const { result, reviewCalls } = await evaluate("strict", {
+        steering: steeringOf("prompt"),
+        actionEvidenceComplete: false,
+      });
+      expect(result).toMatchObject({
+        kind: "escalate",
+        reason: STEERING_ASK_MESSAGE,
+        decisionSource: "deterministic-policy",
+      });
+      expect(reviewCalls).toBe(0);
+    });
+
+    test("strict leaves a request without steering to the reviewer", async () => {
+      const { result, reviewCalls } = await evaluate("strict", {
+        steering: null,
+      });
+      expect(result.kind).toBe("allow");
+      expect(result.reason).toBe(REVIEWER_REASON);
+      expect(reviewCalls).toBe(1);
+    });
+
     test.each([
       ["prompt", false, NOT_SHOWN],
       ["form-reply", true, FORM_REPLY],
+      ["automation-run", true, AUTOMATION_RUN],
     ] as const)(
       "escalationMode deny turns a %s steering request into a deny",
       async (kind, complete, reason) => {
@@ -357,21 +495,33 @@ describe("steering gate", () => {
         { actionEvidenceComplete: false },
         {
           enforcementMode: "enforce",
-          policyRules: [
-            {
-              id: "always-deny",
-              source: "global",
-              effect: "deny",
-              reason: "rule says deny",
-              when: { always: true },
-            },
-          ],
+          policyRules: [alwaysRule("deny")],
         },
       );
       expect(result.kind).toBe("deny");
       expect(result.reason).toContain("rule says deny");
       expect(reviewCalls).toBe(0);
     });
+
+    test.each([
+      ["deny", "deny"],
+      ["manual", "escalate"],
+    ] as const)(
+      "an enforced %s rule applies to a strict steering request",
+      async (effect, kind) => {
+        const { result, reviewCalls } = await evaluate(
+          "strict",
+          { steering: steeringOf("model") },
+          {
+            enforcementMode: "enforce",
+            policyRules: [alwaysRule(effect)],
+          },
+        );
+        expect(result.kind).toBe(kind);
+        expect(result.reason).toContain("rule says deny");
+        expect(reviewCalls).toBe(0);
+      },
+    );
   });
 
   describe("System One in balanced", () => {

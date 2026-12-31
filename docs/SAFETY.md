@@ -23,10 +23,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ### Scope
 
-- The plugin reviews only `ask` requests. V1 handles `permission.asked`, and V2 handles
-  `permission.evaluate` without replacing an existing host decision. The exception is
-  `"model": "session"`: an allowed request to OpenCode's own API can become a question or a denial;
-  see [Decisions](#decisions).
+- The plugin acts only on `ask` requests and, on OpenCode 2.7.0 and later, on requests that change or
+  write to a session (see [Decisions](#decisions)). V1 handles `permission.asked`, and V2 handles
+  `permission.evaluate`. A `deny` by the host always stands.
 - A V2 `shell` action whose input is exactly `{code, language}`, with `language` one of `shell`,
   `bash` or `sh`, is reviewed as the command in `code`. Any other input to a `shell` action that
   has a `code` key, such as one with extra keys or another language (`zsh` included), is
@@ -60,15 +59,14 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
     `primary` or `all`, and the session then runs on that agent's model or the calling session's
     until you write in it again.
 
-  With `"model": "session"`, you decide before an agent uses OpenCode's own API (`opencode://`,
-  OpenCode 2.7.0 and later) to switch a session's model or agent, to send a session a prompt, a
-  slash command, a message or an answer to a form, or to create, change, run, pause or resume an
-  automation. OpenCode asks each time, also after you answered `always`. `opencode run` rejects the
-  request. `opencode run --auto` and the TUI on autoaccept answer it with yes, like every question
-  that is not marked as required. With `escalationMode: "deny"` it is denied. The normal session and
-  automation tools are not affected.
-
   See [Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
+- On OpenCode 2.7.0 and later, a request of an agent that changes or writes to a session through
+  OpenCode's own API is decided by [`sessionSteeringStrictness`](CONFIGURATION.md#session-changes-opencode-2),
+  whatever `model` is and also when your OpenCode rules allow it. With the default `balanced`, an
+  approval counts only when the reviewer that makes the final decision rates your authorization
+  `high`; the plugin checks this in code. A request the reviewer cannot see in full goes to you.
+  When a request goes to you under `strict` or `balanced`, the plugin asks with a question of its own,
+  and allows the request only after it sees your yes to that question.
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and
   medium-risk actions with unknown authorization are deterministically escalated. The model
   cannot get them auto-approved by labeling a contradictory combination. Only trusted global
@@ -175,8 +173,8 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 On V2 these settings reload at the next review when a config file changes (see
 [Live reload](CONFIGURATION.md#live-reload-v2)): `enforcementMode`, `escalationMode`,
 `reviewBudgetMs`, `timeoutMs`, `debug`, `systemOneEscalation`, `reasoningReviewerAllowStrictness`,
-`systemOneDenialReview`, and the six confidence thresholds (`confidenceThreshold` and the five
-`systemOne…Threshold` settings), together
+`sessionSteeringStrictness`, `systemOneDenialReview`, and the six confidence thresholds
+(`confidenceThreshold` and the five `systemOne…Threshold` settings), together
 with the degraded-config report. Every other setting loads at startup. Each review runs under one
 copy of the config, read when it starts (a hand-off to the escalation reviewer reads the same
 copy), so an edit never changes a review in flight and a review never mixes two values. The
@@ -195,8 +193,8 @@ automatic approval off until OpenCode restarts, or until the global file asks fo
 use; see [Live reload](CONFIGURATION.md#live-reload-v2). A mistyped live value in the global file
 also keeps the last good one; a stricter value that the project file sets for a threshold,
 `escalationMode`, `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept one.
-An invalid `reasoningReviewerAllowStrictness` in the global file counts as `strict` at startup and
-on a live reload, instead of keeping its last good value.
+An invalid `reasoningReviewerAllowStrictness` or `sessionSteeringStrictness` in the global file counts
+as `strict` at startup and on a live reload, instead of keeping its last good value.
 With `protectedConfigEscalation: true` (the default), a write to the global config file by an agent
 still goes to you.
 
@@ -210,11 +208,11 @@ Comments and other keys are kept, and an edit whose value is already stored leav
 
 Moving `enforcementMode` to `observe`, `escalationMode` from `deny` to `manual`, turning
 `systemOneDenialReview` on, `systemOneEscalation` from `standard` to `reasoning-first`, moving
-`reasoningReviewerAllowStrictness` to a looser value, turning `audit` or `protectedConfigEscalation`
-off, or lowering a confidence threshold loosens a safeguard, so the menu asks first with a sentence
-on what stops happening. It checks this against the file as it is when you
-confirm, not as it was when the menu opened, and the write is refused if the file changed between
-that read and the write. For a setting with named choices whose stored value is invalid, it also
+`reasoningReviewerAllowStrictness` or `sessionSteeringStrictness` to a looser value, turning `audit`
+or `protectedConfigEscalation` off, or lowering a confidence threshold loosens a safeguard, so the
+menu asks first with a sentence on what stops happening. It checks this against the file as it is
+when you confirm, not as it was when the menu opened, and the write is refused if the file changed
+between that read and the write. For a setting with named choices whose stored value is invalid, it also
 compares the choice with the value the server is running; when the server does not answer, it asks
 before any choice other than the strictest. Changing `model`, `variant` or the escalation reviewer
 model does not ask, because there is no reliable way to order models by strength. A change to the

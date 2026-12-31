@@ -49,13 +49,14 @@ change without notice. If startup fails, see
 
 V2 evaluates pending permissions through `permission.evaluate`. `shell` and `subagent` map to the
 shared internal `bash` and `task` labels. Input that is already marked allow or deny is neither
-elevated nor reviewed. The exception is `"model": "session"`: an allowed request to OpenCode's own
-API can become a question or a denial; see [Safety](SAFETY.md#decisions).
+elevated nor reviewed. On OpenCode 2.7.0 and later there is one exception: an allowed request that
+changes or writes to a session goes to the reviewer or to you; see
+[Session changes](CONFIGURATION.md#session-changes-opencode-2).
 
 An `emergencyBrake` rule set to `"ask"` needs OpenCode V2 2.4.4 or later, where the plugin raises
 its own question with `Allow once` and `Reject`. On V1 and earlier V2 it counts as on and gives a
 config warning. An editor connected over ACP that approves everything by itself also approves the
-brake's question, without showing it to you.
+brake's question and a question about a session change, without showing it to you.
 
 ## Platform notes
 

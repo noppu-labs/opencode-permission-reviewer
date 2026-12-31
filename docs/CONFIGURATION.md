@@ -133,16 +133,18 @@ latest one second before `reviewBudgetMs` runs out.
 Every `ask` action makes one reviewer call, which can take up to `timeoutMs`. Normal models use an
 extra child session, and System One uses a direct typed request. After some failures that request is
 sent up to three more times ([details](ARCHITECTURE.md#network-endpoints)), and the provider may bill
-each one. Your model spend scales with how much your policy `ask`s. To reduce it, lower the reasoning
-`variant` where the model supports it, or raise `confidenceThreshold`.
+each one. On OpenCode 2.7.0 and later, a [session change](#session-changes-opencode-2) that goes to
+the reviewer costs a call too. Your model spend scales with how much your policy `ask`s. To reduce it,
+lower the reasoning `variant` where the model supports it, or raise `confidenceThreshold`.
 
 ## All configuration options
 
 Every option is optional. Numbers are clamped to the bounds below. A value of the wrong type falls
-back to the default with a [warning](#config-warnings), with four exceptions:
+back to the default with a [warning](#config-warnings), with five exceptions:
 
 - An invalid `reviewBudgetMs` becomes `180000`, not the default in the table.
 - An invalid `reasoningReviewerAllowStrictness` becomes `strict`, not the default in the table.
+- An invalid `sessionSteeringStrictness` becomes `strict` too.
 - A wrong entry in a `riskPolicy.allow` list, in `actorProfiles` or in `emergencyBrake.trustedHosts`
   is dropped and the other entries stay.
 - An invalid `model`, `escalationReviewer`, `systemOneProvider`, `enforcementMode`, `escalationMode`
@@ -181,6 +183,7 @@ back to the default with a [warning](#config-warnings), with four exceptions:
 | `debug`                                          | `false`                                                            | boolean                              | Verbose logs to stderr                                                                                                                                                       |
 | `enforcementMode`                                | `observe`                                                          | `observe` / `enforce`                | `enforce` applies declarative policy routes; `observe` audits them only                                                                                                      |
 | `escalationMode`                                 | `manual`                                                           | `manual` / `deny`                    | How final escalations are disposed (`manual` = human; `deny` = fail-closed reject)                                                                                           |
+| `sessionSteeringStrictness`                      | `balanced`                                                         | `strict` / `balanced` / `permissive` | Who decides when an agent changes or writes to a session; see [Session changes](#session-changes-opencode-2)                                                                 |
 | `protectedConfigEscalation`                      | `true`                                                             | boolean                              | Send requests that could change the global config to you; `false` uses the normal reviewer                                                                                   |
 | `maxSessionDepth`                                | `8`                                                                | `1` to `32`                          | Parent-session lineage walk depth                                                                                                                                            |
 | `maxParentSessions`                              | `8`                                                                | `0` to `32`                          | Max parent sessions resolved for actor context                                                                                                                               |
@@ -511,8 +514,8 @@ The project layer cannot:
 - Relax a trusted `escalationMode: "deny"`, a failure-mode deny knob, `confidenceThreshold`,
   `systemOneConfidenceThreshold`, `systemOneReasoningThreshold`, `systemOneSupportingConfidenceThreshold`,
   `systemOneScopeAlignmentThreshold`, `systemOneIncompleteEvidenceConfidenceThreshold`, or `riskPolicy`.
-- Choose a looser `reasoningReviewerAllowStrictness` than your own config has. It may choose a stricter
-  one.
+- Choose a looser `reasoningReviewerAllowStrictness` or `sessionSteeringStrictness` than your own
+  config has. It may choose a stricter one.
 
 The project layer cannot set the reviewer resource options at all: `timeoutMs`, `reviewBudgetMs`,
 `maxContextChars`, `maxPartChars`, `maxCommandChars`, `maxEnrichmentChars`, `maxIntentChars`,
@@ -530,13 +533,64 @@ default. They are ignored, except in these cases, all stricter:
   object in one of them, whatever it holds, empties the cells left out.
 - An `audit` value that is not a boolean turns the audit on.
 
+## Session changes (OpenCode 2)
+
+On OpenCode 2.7.0 and later, an agent can change or write to a session through OpenCode's own API
+(`opencode://`). These requests count as session changes:
+
+- changing a session's model, agent, metadata or archive state, or deleting it;
+- sending it a message or a command, answering an open question in it, or changing or removing a
+  waiting message;
+- creating a session under a session other than the agent's own, because that session then gets the
+  new one's answers;
+- creating, changing, starting or resuming an automation, which can write to sessions, or run code or
+  a shell command, when nobody is watching.
+
+`sessionSteeringStrictness` says who decides on such a request, also when your OpenCode rules or an
+earlier `always` allow it:
+
+| Value                | Who decides                                                                                               |
+| -------------------- | --------------------------------------------------------------------------------------------------------- |
+| `strict`             | You, without a review                                                                                     |
+| `balanced` (default) | The reviewer, but its approval counts only when it rates your authorization `high`; otherwise you         |
+| `permissive`         | The reviewer, as for any other request                                                                    |
+
+- A request that OpenCode's rules or an enforced policy rule deny stays denied.
+- With `strict` and `balanced`, a request that goes to you comes as a question of the plugin's own:
+  OpenCode's "Permission required" with the address and the body of the request, "Allow once" and
+  "Reject", and no "Always".
+  `opencode run` refuses it, with and without `--auto`, and the agent goes on. The TUI on autoaccept
+  leaves it open for you. Without an answer the request is refused after 30 minutes. With `permissive`
+  you get an ordinary question, which `--auto` and autoaccept answer with yes.
+- When two such questions of the same agent step are open at the same time, "Reject" for one also
+  refuses the other.
+- With `balanced` and `permissive`, a request that the reviewer cannot see in full goes to you without
+  a review. OpenCode shows the first 500 characters of a body, so this is so for a longer message or
+  automation. With `balanced`, an answer to an open question and starting or resuming an automation go
+  to you too, because the reviewer does not see the question or what the automation does.
+- When a review fails, `strict` and `balanced` ask you, unless `riskPolicy.onReviewerFailure` or
+  `riskPolicy.onInvalidDecision` denies that failure. They refuse the request when `enforcementMode`
+  is `"enforce"`, any policy rule has the effect `deny`, and the rules could not be checked. When no
+  review can start, for example because the reviewer lost its connection to OpenCode, the request is
+  denied, as every other one.
+- In the run of a code automation nobody can answer, so what is not approved is denied.
+- `escalationMode: "deny"` denies every request that would go to you. `strict` then denies them all.
+- With `"model": "session"`, a change of the main session's model is reviewed by the model it has
+  before the change.
+- Not affected: a change of only the title, pausing or deleting an automation, and the normal session
+  and automation tools. `opencode api …` in a shell is an ordinary shell command and gets the
+  ordinary review.
+- A project config can only choose a stricter value than yours.
+- OpenCode 1 has no such requests, so the setting changes nothing there.
+
 ## Live reload (V2)
 
 On V2, these keys take effect at the next review after the global or project config file changes,
 with no restart: `enforcementMode`, `escalationMode`, `reviewBudgetMs`, `timeoutMs`, `debug`,
-`systemOneEscalation`, `reasoningReviewerAllowStrictness`, `systemOneDenialReview`,
-`confidenceThreshold`, `systemOneConfidenceThreshold`, `systemOneReasoningThreshold`,
-`systemOneSupportingConfidenceThreshold`, `systemOneScopeAlignmentThreshold` and
+`systemOneEscalation`, `reasoningReviewerAllowStrictness`, `sessionSteeringStrictness`,
+`systemOneDenialReview`, `confidenceThreshold`, `systemOneConfidenceThreshold`,
+`systemOneReasoningThreshold`, `systemOneSupportingConfidenceThreshold`,
+`systemOneScopeAlignmentThreshold` and
 `systemOneIncompleteEvidenceConfidenceThreshold`, plus the degraded-config report. The server
 re-runs the same loader as at startup when either file changes, so inline options, the project
 layer and the trust boundary apply as they did. Every other key, including `model`, `variant`,
@@ -557,10 +611,10 @@ own timeout. V1 loads everything at startup.
   (for example a mistyped `enforcementMode` or a threshold given as a string) keeps that setting's
   last good value; a stricter value that a project file sets for a threshold, `escalationMode`,
   `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept one. An invalid
-  `reasoningReviewerAllowStrictness` in the global file counts as `strict` at startup and on a live
-  reload; it does not keep the last good value. A file that was absent at startup and is still
-  absent uses the defaults. A non-integer `reviewBudgetMs` in the global file is mistyped in this
-  sense too: it keeps its last good value.
+  `reasoningReviewerAllowStrictness` or `sessionSteeringStrictness` in the global file counts as
+  `strict` at startup and on a live reload; it does not keep the last good value. A file that was
+  absent at startup and is still absent uses the defaults. A non-integer `reviewBudgetMs` in the
+  global file is mistyped in this sense too: it keeps its last good value.
 - `model` is read at startup. After you fix one that was invalid when OpenCode started, restart
   OpenCode: until then no model reviews, and requests go to you or are denied with
   `escalationMode: "deny"`. `doctor` loads the file afresh, so it does not list this reason. No
@@ -599,9 +653,9 @@ own timeout. V1 loads everything at startup.
 - The `configWarnings` field of an audit record is the startup list, not the live one.
 - A project file can raise the confidence thresholds, set `escalationMode: "deny"`,
   `systemOneEscalation: "standard"` and `systemOneDenialReview: false`, and set a stricter
-  `reasoningReviewerAllowStrictness`; it cannot lower a threshold or set `timeoutMs` or
-  `reviewBudgetMs`. Deleting the project file keeps the values it raised until a readable file
-  returns.
+  `reasoningReviewerAllowStrictness` or `sessionSteeringStrictness`; it cannot lower a threshold or
+  set `timeoutMs` or `reviewBudgetMs`. Deleting the project file keeps the values it raised until a
+  readable file returns.
 - A reload prints the loader's warnings on each edit of either file: an unusable file, or policy rules
   that were dropped or have an unrecognised key, in either one, and an invalid `model`,
   `escalationReviewer`, `systemOneProvider`, `enforcementMode` or `escalationMode` in the global file.
@@ -684,10 +738,10 @@ You get a warning when:
   back to `"standard"` or `false`, which adds no hand-off to `escalationReviewer`, so unlike an
   invalid `escalationMode` it does not degrade the run. An invalid value in a project file is
   dropped, and the trusted value stays.
-- `reasoningReviewerAllowStrictness` has an invalid value in the global config. It counts as
-  `"strict"`, so it does not degrade the run. An invalid value in a project file is dropped, and the
-  trusted value stays. The warning is printed at startup and listed by `doctor`; a live reload does
-  not print it.
+- `reasoningReviewerAllowStrictness` or `sessionSteeringStrictness` has an invalid value in the global
+  config. It counts as `"strict"`, so it does not degrade the run. An invalid value in a project file
+  is dropped, and the trusted value stays. The warning is printed at startup and listed by `doctor`;
+  a live reload does not print it.
 - `systemOneEscalation: "reasoning-first"` or `systemOneDenialReview: true` is set but inactive,
   because `model` is not a System One model or no valid `escalationReviewer` is configured. For example:
   `systemOneEscalation "reasoning-first" is inactive: no escalationReviewer is configured; System One
@@ -786,10 +840,11 @@ With no one at a terminal, a manual escalation has nobody to answer it. Use fail
 unattended agents, as described in the next section, so that escalations become denials with a
 reason. This matters most with `opencode run --auto` and with the TUI on autoaccept: they approve any
 permission that is not explicitly denied, also when the reviewer timed out or failed. Questions
-that OpenCode marks as required are not approved this way, such as an
-[emergency brake question](SAFETY.md#emergency-brake-settings). In the run of a code automation
-nobody can answer, so a failed review is denied. `riskPolicy.onReviewerFailure: "deny"` denies the
-requests whose reviewer failed; `escalationMode: "deny"` denies every escalation.
+that OpenCode marks as required are not approved this way: an
+[emergency brake question](SAFETY.md#emergency-brake-settings), and a question about a
+[session change](#session-changes-opencode-2) under `strict` or `balanced`. In the run of a code
+automation nobody can answer, so a failed review is denied. `riskPolicy.onReviewerFailure: "deny"`
+denies the requests whose reviewer failed; `escalationMode: "deny"` denies every escalation.
 
 When you script `opencode run`, close its standard input (`</dev/null`) or pipe the prompt in. If
 stdin is not a terminal, it reads stdin to the end before it starts.
@@ -864,6 +919,10 @@ before it receives new records. Each record (`schemaVersion: 3`) contains:
   into a deny. A brake question is recorded once, when it opens: outcome `escalate`, decision
   source `emergency-brake`, application `human-pending`. Your answer is not recorded. Under
   `escalationMode: "deny"` the record is a deny with application `evaluation-returned`.
+  `session-question` is for a [session change](#session-changes-opencode-2) that the plugin asked you
+  about. It is recorded in the same way, with the decision source of the result that led to the
+  question, and stands in place of a System One resolution; `reviewerEscalatedFrom` still names a hand-off.
+  A session change that is denied without a question has no `session-question`.
 - Optional `configWarnings`, present only when the resolved config has warnings (see
   [Config warnings](#config-warnings)), bounded and redacted like other free text.
 - A bounded SSH summary.
@@ -872,7 +931,8 @@ Remote commands are stored as SHA-256, never in clear text.
 
 `audit report` counts records by hand-off trigger and by resolution. A request that reached you
 from System One alone shows `resolution` `reviewer` or `budget-exhausted` and no `reviewerEscalatedFrom`,
-or no `resolution` at all when an allow gate stopped System One's approval.
+or no `resolution` at all when an allow gate stopped System One's approval. For a session change
+that the plugin asked you about it is `session-question` in each of these cases.
 
 ### System One scores
 

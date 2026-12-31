@@ -121,8 +121,9 @@ a reviewer.
   other permission fields).
 - Output: JSON on stdout with `permission`, `command`, `configuration` (`defaults` or
   `effective`), `model`, `capability` (the command analysis for `bash`, otherwise `null`) and
-  `policyTrace`; a native request adds `resources`, `actionEvidenceComplete` and `nativeAction`.
-  Exit 2 when the input is not JSON or has neither shape. It writes nothing.
+  `policyTrace`; a native request adds `resources`, `actionEvidenceComplete` and `nativeAction`, and
+  a request that changes or writes to a session also adds `sessionSteering`, with its `kind` and the
+  `strictness` in force. Exit 2 when the input is not JSON or has neither shape. It writes nothing.
 
 #### `doctor`
 

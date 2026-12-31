@@ -98,6 +98,13 @@ export function manualToast(
         message: status.reason ?? fallback,
         duration: 30_000,
       };
+    case "session-question":
+      return {
+        variant: "warning",
+        title: "Session change: your decision",
+        message: status.reason ?? fallback,
+        duration: 30_000,
+      };
     default:
       return warning(status.reason ?? fallback);
   }

@@ -103,7 +103,7 @@ export function checkedAsk(
     : askEscalation(finding, config, others);
 }
 
-function mayDenyByPolicy(config: ReviewerConfig): boolean {
+export function mayDenyByPolicy(config: ReviewerConfig): boolean {
   return (
     config.enforcementMode === "enforce" &&
     config.policyRules.some(({ effect }) => effect === "deny")

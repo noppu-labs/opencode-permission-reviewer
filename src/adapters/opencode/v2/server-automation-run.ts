@@ -10,7 +10,7 @@ import type { ReviewRun } from "./server-state.ts";
  *  message a hexadecimal time follows the `msg_`. */
 const AUTOMATION_MESSAGE = /^msg_aut_/;
 
-function automationRun({ input }: ReviewRun): boolean {
+export function automationRun({ input }: ReviewRun): boolean {
   return AUTOMATION_MESSAGE.test(input.source?.messageID ?? "");
 }
 
@@ -18,6 +18,22 @@ function automationRun({ input }: ReviewRun): boolean {
  *  its later runs, or it comes from the run of a code automation. */
 export function isUnattended(run: ReviewRun): boolean {
   return run.input.metadata?.unattended === true || automationRun(run);
+}
+
+/** The escalation as a denial, because nobody can answer in the run of a code
+ *  automation. */
+export function denyForAutomationRun(
+  run: ReviewRun,
+  result: ReviewExecutionResult,
+): ReviewExecutionResult {
+  return applyEscalationDisposition(
+    {
+      ...result,
+      reason: `${result.reason} Denied because nobody can answer in the run of a code automation.`,
+    },
+    { ...run.config, escalationMode: "deny" },
+    "general",
+  );
 }
 
 /** A code automation's run has nobody to answer a question, so a review that
@@ -33,12 +49,5 @@ export function denyFailedAutomationReview(
     result.decision !== undefined
   )
     return result;
-  return applyEscalationDisposition(
-    {
-      ...result,
-      reason: `${result.reason} Denied because nobody can answer in the run of a code automation.`,
-    },
-    { ...run.config, escalationMode: "deny" },
-    "general",
-  );
+  return denyForAutomationRun(run, result);
 }

@@ -23,6 +23,12 @@
 export const PINNED_BLOBS = {
   "src/modules/context/services/prompt/policy.ts":
     "62552cacb43e62b2ef7b69fa0180cd191c37a6b5",
+  "src/modules/context/services/prompt/tenant-policy.ts":
+    "b1140d607dac86773a532d31fc46a88eb3f75e29",
+  "src/modules/context/services/session-request-section.ts":
+    "0afd306cb6e01f14e6f6cf5c350f5bc476232bea",
+  "src/modules/review/services/steering-gate.ts":
+    "127a6ea9d54e2b05e19add8aef2374b0c27d9558",
   "src/modules/context/services/prompt/context.ts":
     "dcf08c5eaece017646345cfd768f1a2aa643ccb3",
   "src/modules/context/services/evidence-sections.ts":
@@ -472,7 +478,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/brake/brake-private-key.ts":
     "04ffa2eee4438bdae2cdec94b92cdb15d037e92a",
   "src/modules/review/services/deterministic-results.ts":
-    "67494d43e54f22dd26b1b461b820c3b3d3ccf614",
+    "a6cc437cdc9e0b676ae6722a3f6593fa07d2b0d2",
   "src/modules/evidence/ssh/ssh-preflight.ts":
     "752e96b13a0eb163fd8d1ff409033140dd657de9",
   "src/modules/evidence/files/start-segments.ts":

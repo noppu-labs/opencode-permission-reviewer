@@ -8,7 +8,11 @@ export type SteeringKind =
   | "update"
   | "delete"
   | "inbox-update"
-  | "inbox-delete";
+  | "inbox-delete"
+  | "child"
+  | "automation"
+  | "automation-update"
+  | "automation-run";
 
 /** An `opencode_api` request that changes or writes to a session. */
 export interface SessionSteering {

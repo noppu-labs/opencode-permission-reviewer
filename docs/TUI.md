@@ -67,15 +67,17 @@ toast falls back to a fixed sentence.
 | No review time was left for the hand-off | warning | Manual review required | `No review time left for gpt-6-luna after System One (<cause>). <reason>` |
 | The reviewer escalated without a hand-off | warning | Manual review required | the reviewer's reason |
 | An emergency brake rule set to `ask` | warning | Emergency brake: your decision | the question's reason |
+| A session change under `strict` or `balanced` | warning | Session change: your decision | the question's reason |
 
 Both hosts name the configured reasoning reviewer when no review time was left: V1 from its own
 config, V2 from the reviewer's `status` RPC. When the TUI does not know it, the toast says "the
 reasoning reviewer".
 
-On V2, the emergency brake's question is OpenCode's "Permission required" with "Allow once" and
-"Reject" and no "Always". The reason stands above the prompt while OpenCode shows the question, and
-the warning toast stays for 30 seconds. While several requests are open, the line can be missing: the
-plugin leaves it out when it cannot tell which request OpenCode shows.
+On V2, the emergency brake's question and the one about a session change are OpenCode's "Permission
+required" with "Allow once" and "Reject" and no "Always". The reason stands above the prompt while
+OpenCode shows the question, and the warning toast stays for 30 seconds. While several requests are
+open, the line can be missing: the plugin leaves it out when it cannot tell which request OpenCode
+shows.
 
 ![Toast text for four manual outcomes. "Manual review required" (warning): "gpt-6-luna reviewed this after System One; it needs your approval: The force-push would rewrite a shared branch." "Reasoning reviewer unavailable" (error): "gpt-6-luna failed (timeout). This permission needs your approval." followed by the failure reason. "Manual review required" (warning): "No review time left for gpt-6-luna after System One (System One escalated)." followed by the reason. "Manual review required" (warning) with only the reviewer's reason when there was no hand-off.](images/manual-toasts.svg)
 
@@ -144,14 +146,15 @@ Permission reviewer
   same `· file: <value>` and `· running value unknown` markers as the Settings rows.
 - After each change the menu reopens with the new values, until you dismiss it. Each write ends
   with a toast, such as "Credential export check off" or "Credential export check: ask".
-- **Settings › Safety modes** lists `Enforcement mode` and `Escalation mode`. Each row shows the
-  value the server is running. When the global file holds a different value, for example because
-  a project config tightens it or the file changed after OpenCode started, the row ends with
-  `· file: <value>`. If the server does not answer, the rows show the file's values and end with
-  `· running value unknown`, since what is running is not known.
-- Choosing a row opens a select with the file's value marked. Moving to `observe` or from `deny` to
-  `manual` loosens a safeguard, so it asks you to confirm first, checked against the file as it is
-  when you confirm, and the write is refused if the file changed between that read and the write.
+- **Settings › Safety modes** lists `Enforcement mode`, `Escalation mode` and `Session changes`. Each
+  row shows the value the server is running. When the global file holds a different value, for
+  example because a project config tightens it or the file changed after OpenCode started, the row
+  ends with `· file: <value>`. If the server does not answer, the rows show the file's values and end
+  with `· running value unknown`, since what is running is not known.
+- Choosing a row opens a select with the file's value marked. Moving to `observe`, from `deny` to
+  `manual`, or `Session changes` to a looser value loosens a safeguard, so it asks you to confirm
+  first, checked against the file as it is when you confirm, and the write is refused if the file
+  changed between that read and the write.
   Anything else writes at once. Choosing the value already stored changes nothing and says so. A
   value the loader would not keep is refused with a message and nothing is written. A stored model,
   variant or audit path that is invalid shows as `file: "…" (invalid)`, and choosing the default

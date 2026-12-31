@@ -29,14 +29,15 @@ export interface EscalatedFrom {
   trigger?: HandoffTrigger;
 }
 
-/** How an escalation from the System One backend, or a brake rule set to ask,
- *  was reached. */
+/** How an escalation from the System One backend, a brake rule set to ask, or a
+ *  session change question was reached. */
 export type ManualResolution =
   | "reviewer"
   | "reasoning-escalated"
   | "reasoning-unavailable"
   | "budget-exhausted"
-  | "brake-question";
+  | "brake-question"
+  | "session-question";
 
 export interface ReviewExecutionResult {
   kind: "allow" | "deny" | "escalate";
@@ -64,7 +65,8 @@ export interface ReviewExecutionResult {
    */
   escalationDisposition?: EscalationDisposition;
   /** Set by the System One backend on its escalations, and as `brake-question`
-   *  when a brake rule asks; kept when a disposition turns one into a deny. */
+   *  when a brake rule asks; kept when a disposition turns one into a deny.
+   *  `session-question` is set only when a session change is asked about. */
   resolution?: ManualResolution;
 }
 
