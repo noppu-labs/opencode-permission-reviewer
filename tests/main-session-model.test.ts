@@ -291,161 +291,117 @@ test("a parent with a user message uses its model and asks who started the child
   expect(starts).toEqual(["child", "parent"]);
 });
 
-test("a child prompted by another session uses the model both ways agree on", async () => {
-  const { reader } = fake({
-    parent: { model: "openai/parent", start: { by: "user" } },
-    child: {
-      parentID: "parent",
-      model: "anthropic/child",
-      start: { by: "session", sessionID: "sender" },
-    },
-    sender: { model: "openai/parent", start: { by: "user" } },
-  });
-  expect(await mainSessionModel(reader, "child")).toBe("openai/parent");
-});
+function promptedBy(sender: string): Entry {
+  return {
+    parentID: "parent",
+    model: "anthropic/child",
+    start: { by: "session", sessionID: sender },
+  };
+}
 
-test("a child prompted by another session gives no model when the two models differ", async () => {
-  const { reader } = fake({
-    parent: { model: "openai/parent", start: { by: "user" } },
-    child: {
-      parentID: "parent",
-      model: "anthropic/child",
-      start: { by: "session", sessionID: "sender" },
-    },
-    sender: { model: "google/other", start: { by: "user" } },
-  });
-  expect(await mainSessionModel(reader, "child")).toBeUndefined();
-});
+function user(model: string, parentID?: string): Entry {
+  return {
+    model,
+    start: { by: "user" },
+    ...(parentID === undefined ? {} : { parentID }),
+  };
+}
 
-test("a child prompted by another session gives no model when the parent's model is not known", async () => {
-  const { reader } = fake({
-    parent: { model: "openai/parent", start: { by: "unknown" } },
-    child: {
-      parentID: "parent",
-      model: "anthropic/child",
-      start: { by: "session", sessionID: "sender" },
-    },
-    sender: { model: "openai/parent", start: { by: "user" } },
-  });
-  expect(await mainSessionModel(reader, "child")).toBeUndefined();
-});
-
-test("a child prompted by another session gives no model when the sender's model is not known", async () => {
-  const { reader } = fake({
-    parent: { model: "openai/parent", start: { by: "user" } },
-    child: {
-      parentID: "parent",
-      model: "anthropic/child",
-      start: { by: "session", sessionID: "sender" },
-    },
-    sender: { model: "openai/parent", start: { by: "unknown" } },
-  });
-  expect(await mainSessionModel(reader, "child")).toBeUndefined();
-});
-
-test("a child prompted by a deleted sender gives no model", async () => {
-  const { reader } = fake({
-    parent: { model: "openai/parent", start: { by: "user" } },
-    child: {
-      parentID: "parent",
-      model: "anthropic/child",
-      start: { by: "session", sessionID: "gone" },
-    },
-  });
-  expect(await mainSessionModel(reader, "child")).toBeUndefined();
-});
+function entries(
+  child: Entry,
+  rest: Record<string, Entry> = {},
+): Record<string, Entry> {
+  return { parent: user("openai/parent"), child, ...rest };
+}
 
 test("a child prompted by its own parent uses the parent's model and walks it once", async () => {
-  const { reader, starts, reads } = fake({
-    parent: { model: "openai/parent", start: { by: "user" } },
-    child: {
-      parentID: "parent",
-      model: "anthropic/child",
-      start: { by: "session", sessionID: "parent" },
-    },
-  });
+  const { reader, starts, reads } = fake(entries(promptedBy("parent")));
   expect(await mainSessionModel(reader, "child")).toBe("openai/parent");
   expect(starts).toEqual(["child", "parent"]);
   expect(reads).toEqual(["child", "parent"]);
 });
 
-test("a sender that is a subagent of the parent's main session gives that model", async () => {
-  const { reader } = fake({
-    parent: { model: "openai/parent", start: { by: "user" } },
-    sender: {
-      parentID: "parent",
-      model: "anthropic/sender",
-      start: { by: "user" },
-    },
-    child: {
-      parentID: "parent",
-      model: "google/child",
-      start: { by: "session", sessionID: "sender" },
-    },
-  });
-  expect(await mainSessionModel(reader, "child")).toBe("openai/parent");
-});
-
-test("an ordinary subagent of a child prompted by another session gives no model when the models differ", async () => {
-  const { reader } = fake({
-    parent: { model: "openai/parent", start: { by: "user" } },
-    child: {
-      parentID: "parent",
-      model: "anthropic/child",
-      start: { by: "session", sessionID: "sender" },
-    },
-    sender: { model: "google/other", start: { by: "user" } },
-    grandchild: {
-      parentID: "child",
-      model: "other/grandchild",
-      start: { by: "user" },
-    },
-  });
-  expect(await mainSessionModel(reader, "grandchild")).toBeUndefined();
-});
-
-test("a fork of a child prompted by another session gives no model when the models differ", async () => {
-  const { reader } = fake({
-    parent: { model: "openai/parent", start: { by: "user" } },
-    child: {
-      parentID: "parent",
-      model: "anthropic/child",
-      start: { by: "session", sessionID: "sender" },
-    },
-    sender: { model: "google/other", start: { by: "user" } },
-    fork: { fork: "child", model: "other/fork", start: { by: "user" } },
-  });
-  expect(await mainSessionModel(reader, "fork")).toBeUndefined();
-});
-
-test("a child of a session in which nothing ran prompted by another session follows the sender", async () => {
-  const { reader } = fake({
-    parent: { model: "openai/parent", start: { by: "nobody" } },
-    child: {
-      parentID: "parent",
-      model: "anthropic/child",
-      start: { by: "session", sessionID: "sender" },
-    },
-    sender: { model: "google/sender", start: { by: "user" } },
-  });
-  expect(await mainSessionModel(reader, "child")).toBe("google/sender");
-});
-
-test("a sender whose way leads back to the child gives no model", async () => {
-  const { reader } = fake({
-    parent: { model: "openai/parent", start: { by: "user" } },
-    child: {
-      parentID: "parent",
-      model: "anthropic/child",
-      start: { by: "session", sessionID: "sender" },
-    },
-    sender: {
-      parentID: "child",
-      model: "google/sender",
-      start: { by: "user" },
-    },
-  });
-  expect(await mainSessionModel(reader, "child")).toBeUndefined();
+test.each([
+  [
+    "a child prompted by another session uses the model both ways agree on",
+    entries(promptedBy("sender"), { sender: user("openai/parent") }),
+    "child",
+    "openai/parent",
+  ],
+  [
+    "a child prompted by another session gives no model when the two models differ",
+    entries(promptedBy("sender"), { sender: user("google/other") }),
+    "child",
+    undefined,
+  ],
+  [
+    "a child prompted by another session gives no model when the parent's model is not known",
+    entries(promptedBy("sender"), {
+      parent: { model: "openai/parent", start: { by: "unknown" } },
+      sender: user("openai/parent"),
+    }),
+    "child",
+    undefined,
+  ],
+  [
+    "a child prompted by another session gives no model when the sender's model is not known",
+    entries(promptedBy("sender"), {
+      sender: { model: "openai/parent", start: { by: "unknown" } },
+    }),
+    "child",
+    undefined,
+  ],
+  [
+    "a child prompted by a deleted sender gives no model",
+    entries(promptedBy("gone")),
+    "child",
+    undefined,
+  ],
+  [
+    "a sender that is a subagent of the parent's main session gives that model",
+    entries(
+      { ...promptedBy("sender"), model: "google/child" },
+      { sender: user("anthropic/sender", "parent") },
+    ),
+    "child",
+    "openai/parent",
+  ],
+  [
+    "an ordinary subagent of a child prompted by another session gives no model when the models differ",
+    entries(promptedBy("sender"), {
+      grandchild: user("other/grandchild", "child"),
+      sender: user("google/other"),
+    }),
+    "grandchild",
+    undefined,
+  ],
+  [
+    "a fork of a child prompted by another session gives no model when the models differ",
+    entries(promptedBy("sender"), {
+      fork: { fork: "child", ...user("other/fork") },
+      sender: user("google/other"),
+    }),
+    "fork",
+    undefined,
+  ],
+  [
+    "a child of a session in which nothing ran prompted by another session follows the sender",
+    entries(promptedBy("sender"), {
+      parent: { model: "openai/parent", start: { by: "nobody" } },
+      sender: user("google/sender"),
+    }),
+    "child",
+    "google/sender",
+  ],
+  [
+    "a sender whose way leads back to the child gives no model",
+    entries(promptedBy("sender"), { sender: user("google/sender", "child") }),
+    "child",
+    undefined,
+  ],
+])("%s", async (_name, rows, asked, expected) => {
+  const { reader } = fake(rows);
+  expect(await mainSessionModel(reader, asked)).toBe(expected);
 });
 
 function senderLimitEntries(
@@ -493,28 +449,23 @@ test("a fork of an ordinary source whose start is nobody keeps its own model", a
   expect(starts).toEqual(["fork"]);
 });
 
-test("eight levels up finds the main session's model", async () => {
-  const entries: Record<string, Entry> = {};
-  for (let level = 0; level < 8; level += 1)
-    entries[`s${level}`] = {
+function parentChain(depth: number): Record<string, Entry> {
+  const chain: Record<string, Entry> = {};
+  for (let level = 0; level < depth; level += 1)
+    chain[`s${level}`] = {
       parentID: `s${level + 1}`,
       model: `other/level${level}`,
     };
-  entries.s8 = { model: "openai/gpt-6-luna" };
-  const { reader } = fake(entries);
-  expect(await mainSessionModel(reader, "s0")).toBe("openai/gpt-6-luna");
-});
+  chain[`s${depth}`] = { model: "openai/gpt-6-luna" };
+  return chain;
+}
 
-test("nine levels up gives undefined", async () => {
-  const entries: Record<string, Entry> = {};
-  for (let level = 0; level < 9; level += 1)
-    entries[`s${level}`] = {
-      parentID: `s${level + 1}`,
-      model: `other/level${level}`,
-    };
-  entries.s9 = { model: "openai/gpt-6-luna" };
-  const { reader } = fake(entries);
-  expect(await mainSessionModel(reader, "s0")).toBeUndefined();
+test.each([
+  ["eight levels up finds the main session's model", 8, "openai/gpt-6-luna"],
+  ["nine levels up gives undefined", 9, undefined],
+])("%s", async (_name, depth, expected) => {
+  const { reader } = fake(parentChain(depth));
+  expect(await mainSessionModel(reader, "s0")).toBe(expected);
 });
 
 test("a throwing session, newest answer, or start reader gives undefined without throwing", async () => {
