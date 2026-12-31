@@ -35,8 +35,7 @@ import {
 } from "./runtime-session-model-fixture.ts";
 
 const NO_MODEL = "opencode/jev-1.13-free";
-const UNKNOWN =
-  "This session's model is not known, so nothing reviewed this request.";
+const UNKNOWN = `This session's model is not known, so nothing reviewed this request. Write a message in your session, or set "model" in ~/.config/opencode/permission-reviewer.jsonc and restart OpenCode.`;
 const SHORTENED_REASON =
   "older messages were left out to fit the model's context window";
 const V1_ADDED_CHARS = 9_600;
@@ -60,11 +59,11 @@ function unavailable(model: string): string {
 }
 
 function systemOneByProvider(model: string): string {
-  return `The session's model "${model}" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models.`;
+  return `The session's model "${model}" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models and restart OpenCode.`;
 }
 
 function systemOneChatModel(model: string): string {
-  return `The session's model "${model}" is a System One model, and only a chat model can review when the reviewer follows the session. Switch the session's model or set a fixed "model".`;
+  return `The session's model "${model}" is a System One model, and only a chat model can review when the reviewer follows the session. Switch the session's model or set "model" in ~/.config/opencode/permission-reviewer.jsonc and restart OpenCode.`;
 }
 
 function limitFor(tokens: number): number {

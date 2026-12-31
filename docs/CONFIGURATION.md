@@ -17,7 +17,7 @@ Add a `$schema` line and your editor can complete and check the settings:
 // ~/.config/opencode/permission-reviewer.jsonc
 {
   "$schema": "https://unpkg.com/@noppu-labs/opencode-permission-reviewer@3/dist/config.schema.json",
-  "model": "openai/gpt-6-luna",
+  "model": "session",
 }
 ```
 
@@ -136,8 +136,7 @@ failures that request is sent up to three more times ([details](ARCHITECTURE.md#
 and the provider may bill each one. A [session change](#session-changes-opencode-2) that goes to you
 without a review makes no call. On OpenCode 2.7.0 and later, a session change that is reviewed
 costs a call too, also when your OpenCode rules allow it. Your model spend scales with how much
-your policy `ask`s. To reduce it, lower the reasoning `variant` where the model supports it, or
-raise `confidenceThreshold`.
+your policy `ask`s. To reduce it, lower the reasoning `variant` where the model supports it.
 
 ## All configuration options
 
@@ -154,8 +153,8 @@ back to the default with a [warning](#config-warnings), with five exceptions:
 
 | Option                                           | Default                                                            | Bounds / type                        | Description                                                                                                                                                                  |
 | ------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`                                          | `openai/gpt-6-luna`                                                | `provider/model` or `session`        | Reviewer model (any provider/model), or `session` ([details](REVIEWER-MODELS.md#follow-the-sessions-model)); invalid: no review ([details](#degraded-config))                |
-| `variant`                                        | `medium`; with `session`, unset, shown as `default`                | non-empty string                     | Reasoning variant passed to OpenCode; `default` sends none; with `session`, left out if the model does not have it ([details](REVIEWER-MODELS.md#follow-the-sessions-model)) |
+| `model`                                          | `session`                                                          | `provider/model` or `session`        | Reviewer model (any provider/model), or `session` ([details](REVIEWER-MODELS.md#follow-the-sessions-model)); invalid: no review ([details](#degraded-config))                |
+| `variant`                                        | `default` with `session`, `medium` with a fixed `model`            | non-empty string                     | Reasoning variant passed to OpenCode; `default` sends none; with `session`, left out if the model does not have it ([details](REVIEWER-MODELS.md#follow-the-sessions-model)) |
 | `outputFormat`                                   | `json_schema`                                                      | `json_schema` / `text`               | How the reviewer returns its decision (`text` for models without structured output)                                                                                          |
 | `escalationReviewer`                             | unset                                                              | trusted object                       | Optional reasoning reviewer for difficult System One decisions and System One failures, and for `systemOneEscalation` and `systemOneDenialReview`                            |
 | `timeoutMs`                                      | `120000`                                                           | `5000` to `600000`                   | Limit for one try of the reviewer                                                                                                                                            |
@@ -240,7 +239,7 @@ approval. A command or a script is never cut for this: if the request still does
 asked and the model is not called. `riskPolicy.onReviewerFailure` can turn these questions into
 denials.
 
-When `model` is `"session"`, the context window is that of the session's model, and everything in
+By default the context window is that of the session's model, and everything in
 this section holds for it.
 
 The prompt may fill three quarters of the window, counted at 3.2 characters per token. That holds
@@ -347,8 +346,8 @@ base URL, show as `(error)`.
 - Trusting the endpoint is your responsibility; set it in the global file only. A project config
   and untrusted inline options cannot add or change `systemOneProvider`.
 - Without `modelIDs`, every model on the provider is treated as a System One decision model. A
-  config warning says so. With `"model": "session"`, you are then asked whenever the session runs on
-  that provider; set `modelIDs` to avoid it.
+  config warning says so. By default you are then asked whenever the session runs on that provider;
+  set `modelIDs` to avoid it.
 - The base URL comes from `baseURL`; when that is unset, from the provider's `options.baseURL` in
   your global OpenCode provider config. The key comes from the environment variable `apiKeyEnv`
   names, read in the OpenCode server's environment; when `apiKeyEnv` is unset, from the provider's
@@ -502,9 +501,8 @@ The project layer cannot:
 
 - Choose the reviewer `model`, `escalationReviewer`, `variant`, or `outputFormat`, add or change
   `systemOneProvider`, or replace the `policy` text. These decide where code and context travel
-  and how the reviewer enforces and reports. With `"model": "session"`, the project's OpenCode
-  config can choose the model, because it can set the session's model; see
-  [Safety](SAFETY.md#decisions).
+  and how the reviewer enforces and reports. By default the project's OpenCode config can choose
+  the model, because it can set the session's model; see [Safety](SAFETY.md#decisions).
 - Redirect `auditPath`.
 - Flip `retainReviewSessions`, `askDecisions`, `debug`, or `protectedConfigEscalation`.
 - Grant `actorProfiles`.
@@ -584,8 +582,8 @@ would go to you is denied instead.
   plugin loses OpenCode's event stream, the request is denied too, because it could not see an
   answer; when only the connection for the review fails, you are asked.
 - In the run of a code automation nobody can answer, so what is not approved is denied.
-- With `"model": "session"`, a change of the main session's model is reviewed by the model it has
-  before the change. With `strict` it is not reviewed.
+- When the reviewer follows the session, which is the default, a change of the main session's model
+  is reviewed by the model it has before the change. With `strict` it is not reviewed.
 - Not affected: a change of only the title, compacting a session or interrupting its run, pausing
   or deleting an automation, and the normal session and automation tools. `opencode api …` in a
   shell is an ordinary shell command and gets the ordinary review.
@@ -696,7 +694,7 @@ marks the run as degraded:
 - An invalid `model` in the global config: a value that is neither `session` nor text in
   `provider/model` form, with text on both sides of the first slash, no spaces around either part and
   no second slash right after the first. No model reviews a request then, and nothing is sent to the
-  default model. The emergency brake, policy rules and other fixed checks still apply, and every
+  session's model. The emergency brake, policy rules and other fixed checks still apply, and every
   other request goes to you, or is denied with `escalationMode: "deny"`. The same applies when a
   running V2 session's file gets an invalid `model`, and it lasts if that file is then broken or
   deleted, until a readable file gives a valid one.
@@ -748,7 +746,8 @@ You get a warning when:
 - `systemOneProvider` has no `modelIDs` (every model on the provider is then a System One model),
   its `apiKeyEnv` names the key variable of a built-in provider, or `model` is not a System One
   model on the provider (another provider, a model `modelIDs` leaves out, or one a built-in provider
-  already covers), so it is inactive.
+  already covers), so it is inactive. When the reviewer follows the session, the warning says that
+  `systemOneProvider` does not review and that a session on its models cannot be reviewed.
 - `auditPath` in the global config is relative, so it would depend on the
   directory OpenCode runs in, or names no file (`~`, `~/` or `/`). It is ignored and
   records go to the default path. Use an absolute path or one under `~/`; `~name/...` counts as
@@ -862,8 +861,9 @@ permission that is not explicitly denied, also when the reviewer timed out or fa
 that OpenCode marks as required are not approved this way: an
 [emergency brake question](SAFETY.md#emergency-brake-settings), and a question about a
 [session change](#session-changes-opencode-2) under `strict` or `balanced`. In the run of a code
-automation nobody can answer, so a failed review is denied. `riskPolicy.onReviewerFailure: "deny"`
-denies the requests whose reviewer failed; `escalationMode: "deny"` denies every escalation.
+automation nobody can answer, so a failed review is denied. `escalationMode: "deny"` denies every
+escalation. `riskPolicy.onReviewerFailure: "deny"` denies only the requests whose reviewer failed,
+and `riskPolicy.onInvalidDecision: "deny"` those whose reviewer gave no valid decision.
 
 When you script `opencode run`, close its standard input (`</dev/null`) or pipe the prompt in. If
 stdin is not a terminal, it reads stdin to the end before it starts.

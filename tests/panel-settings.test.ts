@@ -205,8 +205,8 @@ test("every table key round-trips through the loader", () => {
 const DEFAULTS: PanelSettings = {
   enforcementMode: "observe",
   escalationMode: "manual",
-  model: "openai/gpt-6-luna",
-  variant: "medium",
+  model: "session",
+  variant: "default",
   systemOneEscalation: "standard",
   reasoningReviewerAllowStrictness: "balanced",
   sessionSteeringStrictness: "balanced",

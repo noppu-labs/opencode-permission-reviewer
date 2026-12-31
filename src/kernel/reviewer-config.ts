@@ -7,6 +7,10 @@ export const SESSION_MODEL = "session";
 /** No variant is sent; the model's own default applies. */
 export const MODEL_DEFAULT_VARIANT = "default";
 
+/** The variant a fixed reviewer model gets when the config sets none, and the
+ *  one `selectVariant` lets go when a model does not offer it. */
+export const FIXED_MODEL_VARIANT = "medium";
+
 /** How final escalations are disposed after reviewer/policy/fail-safe produce them. */
 export type EscalationMode = "manual" | "deny";
 

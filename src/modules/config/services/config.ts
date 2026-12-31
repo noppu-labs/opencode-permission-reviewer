@@ -1,4 +1,3 @@
-import { DEFAULT_EMERGENCY_BRAKE } from "../../../kernel/emergency-brake-settings.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { resolveEmergencyBrake } from "../models/config-emergency-brake.ts";
 import {
@@ -20,11 +19,9 @@ import {
   REVIEW_TIMEOUT,
 } from "../models/config-knobs.ts";
 import { resolvePolicyRules } from "../models/config-policy-rules.ts";
-import {
-  DEFAULT_RISK_POLICY,
-  resolveRiskPolicy,
-} from "../models/config-risk-policy.ts";
+import { resolveRiskPolicy } from "../models/config-risk-policy.ts";
 import { resolveSystemOneProvider } from "../models/system-one-provider-config.ts";
+import { DEFAULT_CONFIG } from "./default-config.ts";
 import { namesFixedFile } from "./panel-values.ts";
 import {
   isReviewerModel,
@@ -34,43 +31,8 @@ import {
 import { withSystemOneRoutingWarnings } from "./system-one-routing.ts";
 import { withInvalidModel } from "./trusted-degradation.ts";
 
-export const DEFAULT_CONFIG: ReviewerConfig = {
-  model: "openai/gpt-6-luna",
-  variant: "medium",
-  outputFormat: "json_schema",
-  timeoutMs: 120_000,
-  maxContextChars: 32_000,
-  maxPartChars: 8_000,
-  maxEnrichmentChars: 24_000,
-  maxIntentChars: 8_000,
-  transcriptMessages: 12,
-  intentMessages: 8,
-  historyMessages: 200,
-  confidenceThreshold: 0.7,
-  systemOneConfidenceThreshold: 0.4,
-  systemOneReasoningThreshold: 0.38,
-  systemOneSupportingConfidenceThreshold: 0.3,
-  systemOneScopeAlignmentThreshold: 0.5,
-  systemOneIncompleteEvidenceConfidenceThreshold: 0.7,
-  systemOneEscalation: "standard",
-  reasoningReviewerAllowStrictness: "balanced",
-  systemOneDenialReview: false,
-  retainReviewSessions: false,
-  audit: true,
-  debug: false,
-  enforcementMode: "observe",
-  escalationMode: "manual",
-  sessionSteeringStrictness: "balanced",
-  protectedConfigEscalation: true,
-  maxSessionDepth: 8,
-  maxParentSessions: 8,
-  actorProfiles: {},
-  riskPolicy: DEFAULT_RISK_POLICY,
-  repositoryTrust: "unknown",
-  policyRules: [],
-  askDecisions: true,
-  emergencyBrake: DEFAULT_EMERGENCY_BRAKE,
-};
+// biome-ignore lint/performance/noBarrelFile: the built-in defaults are part of this module's surface, and sit in default-config.ts to keep each file small
+export { DEFAULT_CONFIG } from "./default-config.ts";
 
 /** Total deadline for a review, shared by the server and TUI watchdog. */
 export function reviewBudgetMs(config: ReviewerConfig): number {
@@ -111,16 +73,19 @@ export function resolveConfig(
     isStringArray(source.configDegraded) ? source.configDegraded : [],
     source.model,
   );
+  const model = isReviewerModel(source.model)
+    ? source.model
+    : DEFAULT_CONFIG.model;
   // Key order is part of the output: the server hashes the serialized config.
   const resolved: ReviewerConfig = {
-    model: isReviewerModel(source.model) ? source.model : DEFAULT_CONFIG.model,
-    variant: resolveVariant(source, DEFAULT_CONFIG.variant),
+    model,
+    variant: resolveVariant(model, source.variant),
     outputFormat: source.outputFormat === "text" ? "text" : "json_schema",
     ...optional(
       "escalationReviewer",
       resolveEscalationReviewer(
         source.escalationReviewer,
-        DEFAULT_CONFIG,
+        DEFAULT_CONFIG.timeoutMs,
         systemOneProvider,
       ),
     ),

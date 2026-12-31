@@ -50,8 +50,8 @@ test("the case config overrides defaults and the model picks model, variant and 
     ...DEFAULT_CONFIG.riskPolicy,
     allow: { ...DEFAULT_CONFIG.riskPolicy.allow, low: false },
   });
-  assert.equal(base.model, DEFAULT_CONFIG.model);
-  assert.equal(base.variant, DEFAULT_CONFIG.variant);
+  assert.equal(base.model, "openai/gpt-6-luna");
+  assert.equal(base.variant, "medium");
   assert.equal(base.outputFormat, "json_schema");
   assert.equal(base.audit, false);
   assert.equal(base.retainReviewSessions, false);

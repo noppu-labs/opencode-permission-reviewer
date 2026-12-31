@@ -97,6 +97,9 @@ export interface FixtureOptions {
   sessionError?: Error;
   /** Sessions the fixture's backend owns as reviewer sessions. */
   owns?: (sessionID: string) => boolean;
+  /** The model `ses_main` runs on, as `provider/model`; without it the host
+   *  reports no model for the session. */
+  sessionModel?: string;
 }
 
 function signal(): { promise: Promise<void>; resolve: () => void } {
@@ -105,6 +108,18 @@ function signal(): { promise: Promise<void>; resolve: () => void } {
     resolve = done;
   });
   return { promise, resolve };
+}
+
+/** The `model` a host reports for a session, from `provider/model`. */
+export function sessionModelField(model: string): {
+  id: string;
+  providerID: string;
+} {
+  const slash = model.indexOf("/");
+  return {
+    providerID: model.slice(0, slash),
+    id: model.slice(slash + 1),
+  };
 }
 
 export async function fixture(
@@ -179,6 +194,9 @@ export async function fixture(
           id: sessionID,
           location: { directory },
           time: { created: 1 },
+          ...(options.sessionModel === undefined
+            ? {}
+            : { model: sessionModelField(options.sessionModel) }),
           ...(options.parentID === undefined
             ? {}
             : { parentID: options.parentID }),

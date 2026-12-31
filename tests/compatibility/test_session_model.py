@@ -12,7 +12,11 @@ from hosts import V2_VERSIONS
 from test_v2_compaction_intent import wait_for_completed_compaction
 from test_v2_reviewer import audit_records, request, request_permission, send
 
-UNKNOWN_MODEL = "This session's model is not known, so nothing reviewed this request."
+UNKNOWN_MODEL = (
+    "This session's model is not known, so nothing reviewed this request. "
+    'Write a message in your session, or set "model" in ~/.config/opencode/permission-reviewer.jsonc '
+    "and restart OpenCode."
+)
 NOT_AVAILABLE = (
     'The session\'s model "projectonly/model-p" is not available to the reviewer. '
     "If only this project sets it up, add it to your global OpenCode config."

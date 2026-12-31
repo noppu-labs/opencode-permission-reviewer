@@ -473,8 +473,8 @@ describe("the reviewer section", () => {
     await t.run();
     const rows = options(t.selectCalls[1]);
     expect(rows.slice(0, -1)).toEqual([
-      "Reviewer model  openai/gpt-6-luna",
-      "Reasoning variant  medium",
+      "Reviewer model  session (follows your session)",
+      "Reasoning variant  default",
       "Escalation reviewer model  not set",
       "System One escalation  standard",
       "System One denial review  off",
@@ -489,7 +489,7 @@ describe("the reviewer section", () => {
     await t.run();
     expect(t.promptCalls[0]).toMatchObject({
       title: "Reviewer model",
-      value: "openai/gpt-6-luna",
+      value: "session",
     });
     expect(t.panelWrites).toEqual([
       { kind: "set", key: "model", value: "acme/m-1" },

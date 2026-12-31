@@ -1,6 +1,7 @@
-import type {
-  ReviewerConfig,
-  SystemOneProviderConfig,
+import {
+  type ReviewerConfig,
+  SESSION_MODEL,
+  type SystemOneProviderConfig,
 } from "../../../kernel/reviewer-config.ts";
 import { trimmedText } from "../models/config-fields.ts";
 import { systemOneProviderWarnings } from "../models/system-one-provider-config.ts";
@@ -80,10 +81,20 @@ export function systemOneModelWarnings(config: ReviewerConfig): string[] {
   return warning === undefined ? [] : [warning];
 }
 
+function followsSessionWarning(provider: SystemOneProviderConfig): string {
+  const session =
+    provider.modelIDs === undefined
+      ? `a session on provider "${provider.providerID}"`
+      : "a session on one of its modelIDs";
+  // OpenCode 1 cuts a warning at 200 characters.
+  return `systemOneProvider does not review: model is "${SESSION_MODEL}"; ${session} cannot be reviewed. Remove systemOneProvider or set model to one of its models`;
+}
+
 function inactiveProviderWarning(
   model: string,
   provider: SystemOneProviderConfig,
 ): string | undefined {
+  if (model === SESSION_MODEL) return followsSessionWarning(provider);
   if (systemOneProviderFor(model, provider)?.provider.generic === true) return;
   const cause =
     systemOneProviderFor(model)?.providerID === provider.providerID

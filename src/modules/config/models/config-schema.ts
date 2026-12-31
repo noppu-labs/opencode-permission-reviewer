@@ -133,7 +133,11 @@ const SETTINGS: ShapeOf<
     .describe(
       'Reviewer model, as provider/model, or "session" for the model of the main session',
     ),
-  variant: text().optional().describe("Reasoning variant passed to OpenCode"),
+  variant: text()
+    .optional()
+    .describe(
+      'Reasoning variant passed to OpenCode. Without one, a fixed model gets "medium" and the session\'s model gets none',
+    ),
   outputFormat: outputFormat.describe("How the reviewer returns its decision"),
   escalationReviewer: z
     .strictObject(ESCALATION_REVIEWER)

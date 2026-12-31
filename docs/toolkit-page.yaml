@@ -105,7 +105,9 @@ requirements:
     - Bun 1.3.14 or later
     - OpenCode V1 1.18.29 or later, or OpenCode V2 2.0.22 or later
     - "`git` on `PATH`, for read-only Git details"
-    - A reviewer model that follows JSON schemas reliably, or a System One API key
+    - >-
+      A model in OpenCode, which also reviews by default. A fixed reviewer either follows JSON
+      schemas reliably or needs a System One API key
     - >-
       At least one permission rule that resolves to `ask`. On V2, an action that no rule matches
       is `ask` by default.
@@ -130,7 +132,7 @@ security:
       A model review sends the reviewer the pending request, transcript excerpts, your messages and
       Git, SSH and script facts, script contents included. Common credential formats are redacted.
     - >-
-      The default reviewer, `openai/gpt-6-luna`, runs through OpenCode in a scratch session, which
+      By default the model of your session reviews, through OpenCode in a scratch session, which
       the plugin then has OpenCode delete unless `retainReviewSessions` is on.
     - >-
       A System One reviewer is a request the plugin sends straight to that provider's API, with your

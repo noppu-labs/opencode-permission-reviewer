@@ -90,7 +90,7 @@ export interface DoctorReport {
 
 function doctorModel(model: string): string {
   return model === SESSION_MODEL
-    ? `${model} (each review uses its session's model)`
+    ? `${model} (each review uses the main session's model)`
     : model;
 }
 

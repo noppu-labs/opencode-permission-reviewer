@@ -612,7 +612,7 @@ test("the fixed model and escalation reviewer still refuse a model ID that start
   expect(isProviderModelId(model)).toBe(false);
   expect(isReviewerModel(model)).toBe(false);
   const resolved = resolveConfig({ model, escalationReviewer: { model } });
-  expect(resolved.model).toBe("openai/gpt-6-luna");
+  expect(resolved.model).toBe("session");
   expect(resolved.escalationReviewer).toBeUndefined();
   expect(resolved.configDegraded).toEqual([
     "config model is invalid and was ignored",

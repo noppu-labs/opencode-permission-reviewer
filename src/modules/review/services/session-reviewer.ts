@@ -19,19 +19,18 @@ import {
 
 const MAX_SESSION_LOOKUP_MS = 10_000;
 
-const SESSION_MODEL_UNKNOWN =
-  "This session's model is not known, so nothing reviewed this request.";
+const SESSION_MODEL_UNKNOWN = `This session's model is not known, so nothing reviewed this request. Write a message in your session, or set "model" in ~/.config/opencode/permission-reviewer.jsonc and restart OpenCode.`;
 
 export function sessionModelUnavailable(model: string): string {
   return `The session's model "${model}" is not available to the reviewer. If only this project sets it up, add it to your global OpenCode config.`;
 }
 
 function sessionModelSystemOneByProvider(model: string): string {
-  return `The session's model "${model}" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models.`;
+  return `The session's model "${model}" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models and restart OpenCode.`;
 }
 
 function sessionModelSystemOneChat(model: string): string {
-  return `The session's model "${model}" is a System One model, and only a chat model can review when the reviewer follows the session. Switch the session's model or set a fixed "model".`;
+  return `The session's model "${model}" is a System One model, and only a chat model can review when the reviewer follows the session. Switch the session's model or set "model" in ~/.config/opencode/permission-reviewer.jsonc and restart OpenCode.`;
 }
 
 function countsAsSystemOneByProviderName(

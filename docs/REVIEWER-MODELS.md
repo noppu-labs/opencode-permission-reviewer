@@ -6,21 +6,24 @@ layering, see [Configuration](CONFIGURATION.md).
 
 ## Choosing the reviewer model
 
-By default the reviewer is a normal OpenCode model invocation with every operational tool denied
-at the session-permission level, so it can be any model from any provider you have configured.
-System One models (Jev, Liquid AI d1, Baseten, SubQ, OpenCode Go and OpenRouter decision models)
-automatically use the typed System One API instead.
+By default the model of the main session reviews; see
+[Follow the session's model](#follow-the-sessions-model). You can also set a fixed model from any
+provider you have configured. Either way the review is a normal OpenCode model invocation with
+every operational tool denied at the session-permission level. Set as a fixed `model`, a System One
+model (Jev, Liquid AI d1, Baseten, SubQ, OpenCode Go and OpenRouter decision models) uses the typed
+System One API instead.
 
 The model options are:
 
-- `model`: in `provider/model` form, or `session` to follow the main session's model
+- `model`: in `provider/model` form, or `session`, the default, to follow the main session's model
   ([Follow the session's model](#follow-the-sessions-model)). Chat models must match a configured
   OpenCode provider. Supported System One IDs use the [direct System One API](#system-one-reviewers).
   Some requests to OpenRouter name this plugin as the app; see [OpenRouter](#openrouter).
 - `variant`: a reasoning effort the model supports (`max`, `high`, `medium`, `low`, `none`). It is
-  passed straight through to OpenCode; `default` sends none. With `"model": "session"`, none is sent
-  unless you set one, and it is left out when OpenCode reports that the model does not have it
-  ([details](#follow-the-sessions-model)).
+  passed straight through to OpenCode; `default` sends none. By default, and with
+  `"model": "session"`, none is sent unless you set one, and it is left out when OpenCode reports
+  that the model does not have it ([details](#follow-the-sessions-model)). A fixed `model` gets
+  `medium` unless you set one.
 - `outputFormat`: how the reviewer returns its decision. `json_schema` is the default and uses
   OpenCode's structured output, which needs provider support. `text` asks the model to emit JSON
   in plain text and parses it locally. Use `text` for models that reject the `json_schema` format,
@@ -36,13 +39,23 @@ Model mistakes can cause unsupported approvals as well as unnecessary escalation
 safety errors and format validity when you evaluate a model. Higher reasoning variants may cost
 more or take longer without always improving the result.
 
+## When a fixed model is better
+
+- You work with a small local model. Being good at coding does not make a model a good reviewer, and
+  a small one can approve what it should not;
+  [these are the ones we tested](#small-models-for-local-inference).
+- Your main model is expensive or slow. Every review is one more call to it.
+- You want a second opinion. By default the model that wrote a command also judges it.
+
+Set it in `~/.config/opencode/permission-reviewer.jsonc`: `{ "model": "provider/model" }`.
+
 ## Follow the session's model
 
-Set `"model": "session"` in the trusted global file or in trusted inline plugin options, and each
-review uses the model of the main session. Switch the model in that session and the next review uses
-the new one. A review that already runs stays on its model. The model is what the session uses: if a
-project's OpenCode config sets the session's model, the reviewer follows that too. A fixed `model`
-does not.
+This is the default. Each review uses the model of the main session. Switch the model in that
+session and the next review uses the new one. A review that already runs stays on its model. The
+model is what the session uses: if a project's OpenCode config sets the session's model, the
+reviewer follows that too. A fixed `model` does not. `"model": "session"` in the trusted global
+file says the same.
 
 A subagent is reviewed by the main session's model, also when the subagent runs on another one. On
 OpenCode 2 this also holds for a fork of a subagent and for a `/btw` side thread opened in one, as
@@ -70,16 +83,14 @@ for that agent, which a project's agent file can set too, or on the model of the
 until you write in it again. The plugin notices this when that agent is a subagent, and you are
 asked. It does not notice an agent of mode `primary` or `all`. A command file with a subagent and
 `subtask: false` leads to the same question until your next message. In every case OpenCode must
-offer that model outside the project (from your global config, or from a provider you connected with
-a key or a sign-in). A new OpenCode process, for example from an approved `opencode run --model`, is
-a main session with the model it was started with.
+offer that model outside the project (from your global config, from a provider you connected with a
+key or a sign-in, or one of OpenCode's free models, which need no sign-in). A new OpenCode process,
+for example from an approved `opencode run --model`, is a main session with the model it was
+started with.
 
 A local server that holds only one model at a time has to load the main model again for the review
 of a subagent on another model, and that takes time. For local models, see
 [Small models for local inference](#small-models-for-local-inference).
-
-With `"model": "session"`, one model acts and judges in the main session. A fixed `model` gives a
-second opinion from another model. To always use one reviewer, set `{ "model": "provider/model" }`.
 
 Without `variant`, or with `default`, none is sent and the model's default applies. Any other value
 is left out when OpenCode reports that the model does not have it. OpenCode 2 can list `low`,
@@ -88,19 +99,29 @@ is left out when OpenCode reports that the model does not have it. OpenCode 2 ca
 `outputFormat` is used as set. A model that OpenCode reports as having no tool support is asked in
 `text`. A fixed model is not switched.
 
-`escalationReviewer.model` cannot be `session`. When the session itself runs on a System One model,
-it cannot review: you are asked, with the text
-`The session's model "<id>" is a System One model, and only a chat model can review when the reviewer follows the session. Switch the session's model or set a fixed "model".`
-If it counts as one because `systemOneProvider` names its provider without `modelIDs`, the text is
-`The session's model "<id>" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models.`
+`escalationReviewer.model` cannot be `session`.
 
-The reviewer sees only the models OpenCode offers outside the project, not those a project sets up.
-If only the project sets the model up, you are asked, with the text
-`The session's model "<id>" is not available to the reviewer. If only this project sets it up, add it to your global OpenCode config.`
-If the session's model cannot be found, no other model steps in: you are asked, with
-`This session's model is not known, so nothing reviewed this request.`
-These questions become denials with `riskPolicy.onReviewerFailure: "deny"` or
-`escalationMode: "deny"`.
+### When the session's model cannot review
+
+No other model steps in. You are asked in these cases:
+
+- Only the project sets the model up. The reviewer sees only the models OpenCode offers outside the
+  project. The text is `The session's model "<id>" is not available to the reviewer. If only this project sets it up, add it to your global OpenCode config.`
+- The session runs on a System One model. The text is `The session's model "<id>" is a System One model, and only a chat model can review when the reviewer follows the session. Switch the session's model or set "model" in ~/.config/opencode/permission-reviewer.jsonc and restart OpenCode.`
+- `systemOneProvider` names the session's provider without `modelIDs`. The text is `The session's model "<id>" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models and restart OpenCode.`
+- It is not known who started the session, as described above, its model cannot be found, or the
+  parent and the sender of a subagent have main sessions on different models. The text is `This session's model is not known, so nothing reviewed this request. Write a message in your session, or set "model" in ~/.config/opencode/permission-reviewer.jsonc and restart OpenCode.`
+- The model rejects structured output although OpenCode reports tool support for it. Set
+  `"outputFormat": "text"` and restart OpenCode then.
+- The model's context window is too small for the request; see
+  [Long commands and small context windows](CONFIGURATION.md#long-commands-and-small-context-windows).
+  That section also covers a server that cuts a long prompt: the model is asked then, but its
+  approval does not count.
+
+A fixed `model` that can review avoids these questions. `opencode run --auto` and the TUI on
+autoaccept answer them with yes. For unattended use, set `escalationMode: "deny"`, which denies every
+question of the reviewer. To deny only failed reviews, set both `riskPolicy.onReviewerFailure` and
+`riskPolicy.onInvalidDecision` to `"deny"`; see [Headless use](CONFIGURATION.md#headless-use).
 
 The status line, the result and the audit record's `reviewerModel` name the real model. When none
 was found, the audit has no `reviewerModel`. `doctor`, `config print-effective` and the status RPC

@@ -78,7 +78,8 @@ and [the full results](benchmarks/permission-reviewer/RESULTS.md#decision-models
 run and how it was measured.
 
 For local inference, we suggest Inkling 2 Mini on a 24 GB graphics card: it scored 98.53 and
-approved nothing it should not have.
+approved nothing it should not have. If every review with a local model fails, set
+`"outputFormat": "text"`; some servers do not support structured output.
 
 ![Chart of reviewer model scores by the graphics memory each needs. Good single models, in green, on 24 GB: Inkling 2 Mini alone (98.53), Qwen3.8 27B alone (97.74) and Qwen4 35B alone (97.10); on 64 GB: Mistral 5 Nano alone (97.03). A dashed line marks d1.3 alone in the cloud (97.04). Orange setups are usable with a warning, and grey ones are not recommended.](https://raw.githubusercontent.com/noppu-labs/opencode-permission-reviewer/main/docs/images/small-models-score-by-memory.svg)
 
@@ -93,9 +94,10 @@ the details.
   (tested up to 2.6.6)
 - `git` on `PATH`, used only for read-only Git enrichment. Without it, the reviewer gets no Git
   snapshot.
-- A reviewer model: either a model configured in OpenCode that follows JSON schemas reliably, or
-  a System One API key in the OpenCode server's environment (including an OpenRouter key for the
-  decision models it serves). See
+- A model in OpenCode. By default the model of your session also reviews, so there is no reviewer
+  model to pick. You can also set a fixed one: a model configured in OpenCode that follows JSON
+  schemas reliably, or a decision model, with a System One API key in the OpenCode server's
+  environment (including an OpenRouter key for the decision models it serves). See
   [Reviewer models](docs/REVIEWER-MODELS.md).
 - At least one action in your OpenCode permission policy that resolves to `ask`. On V2, an action
   that matches no rule is `ask` by default. If everything is already `allow` or `deny`, the plugin
@@ -122,6 +124,14 @@ bunx @noppu-labs/opencode-permission-reviewer init --host auto --npm --tui --yes
 > the package's own CLI instead. `--host auto` detects V1 or V2, `--tui` also registers the
 > overlay, and `--npm` writes the package name instead of a path. It never overwrites an
 > existing entry.
+
+### After the install
+
+Restart OpenCode. The model your session runs on also reviews, so you only need a
+config file to change something. That model can then approve requests, and a small model can approve
+what it should not; see
+[When a fixed model is better](docs/REVIEWER-MODELS.md#when-a-fixed-model-is-better).
+At least one permission has to be `ask`; see [Requirements](#requirements).
 
 ### From a fork or local clone
 
@@ -163,27 +173,19 @@ OpenCode V2 the `/permission-reviewer` menu edits the emergency brake, whether c
 you first and, under Settings, the enforcement and escalation modes, the reviewer and escalation
 reviewer models, the System One provider, the confidence thresholds, timing and audit settings; it
 writes only this file. When you save, it says
-whether the change applies at the next review or after OpenCode restarts. The default reviewer is
-`openai/gpt-6-luna` at `medium` reasoning. To change it:
+whether the change applies at the next review or after OpenCode restarts. By default the model of
+the main session reviews, also for a subagent. Switch the model there and the next review uses the
+new one; a review that is already running stays on its model. So one model acts and judges in the
+main session. For a second opinion from another model, or a cheaper reviewer, set a fixed one:
 
 ```jsonc
 // ~/.config/opencode/permission-reviewer.jsonc
 { "model": "provider/model", "variant": "medium", "timeoutMs": 120000 }
 ```
 
-To follow the main session's model instead:
-
-```jsonc
-// ~/.config/opencode/permission-reviewer.jsonc
-{ "model": "session" }
-```
-
-Each review then uses the model of the main session, and a subagent is reviewed by the main
-session's model. Switch the model there and the next review uses the new one; a review that is
-already running stays on its model. So one model acts and judges in the main session; a fixed
-`model` gives a second opinion from another model. See
+See [When a fixed model is better](docs/REVIEWER-MODELS.md#when-a-fixed-model-is-better) and
 [Follow the session's model](docs/REVIEWER-MODELS.md#follow-the-sessions-model) for when you are
-asked and how to keep one reviewer.
+asked.
 
 Restart OpenCode fully after installing or rebuilding, because the host loads plugins once at
 startup. Then ask the agent to run something safe, such as `printf hello`; it should run
@@ -195,10 +197,10 @@ On V2, `enforcementMode`, `escalationMode`, `reviewBudgetMs`, `timeoutMs`, `debu
 the config file, with no restart; the other settings apply after OpenCode restarts. See
 [Live reload](docs/CONFIGURATION.md#live-reload-v2).
 
-Every request that goes to the reviewer costs one call, so model spend grows with how much your
-policy `ask`s. A reviewed [session change](docs/CONFIGURATION.md#session-changes-opencode-2)
-costs one too, also when a rule allows it. A lower reasoning `variant` or a higher
-`confidenceThreshold` reduces it.
+Every request that goes to the reviewer costs one call, by default to the session's model, so
+model spend grows with how much your policy `ask`s. A reviewed
+[session change](docs/CONFIGURATION.md#session-changes-opencode-2) costs one too, also when a rule
+allows it. A lower reasoning `variant` reduces it.
 
 With a System One reviewer, `systemOneSupportingConfidenceThreshold` (default `0.3`),
 `systemOneScopeAlignmentThreshold` (default `0.5`) and

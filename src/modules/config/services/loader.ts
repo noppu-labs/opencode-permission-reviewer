@@ -154,7 +154,7 @@ function mergeLayers(
   // has a floor) and includes inline, which participates as a trusted source
   // the project layer is clamped against.
   // The default variant depends on the merged model, so `resolveConfig` adds it.
-  const { variant: _fixedDefault, ...defaults } = DEFAULT_CONFIG;
+  const { variant: _default, ...defaults } = DEFAULT_CONFIG;
   const trusted: Record<string, unknown> = {
     ...defaults,
     ...globalRaw,

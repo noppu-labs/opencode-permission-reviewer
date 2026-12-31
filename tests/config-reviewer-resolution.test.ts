@@ -257,7 +257,7 @@ describe("escalation reviewer", () => {
       reviewer({ model: "a/b", variant: "", outputFormat: "TEXT" }),
     ).toEqual({
       model: "a/b",
-      variant: DEFAULT_CONFIG.variant,
+      variant: "medium",
       outputFormat: "json_schema",
       timeoutMs: DEFAULT_CONFIG.timeoutMs,
     });
@@ -346,6 +346,13 @@ describe("escalation reviewer", () => {
         model: "session",
         escalationReviewer: { model: "acme/reviewer" },
       }).escalationReviewer?.variant,
-    ).toBe(DEFAULT_CONFIG.variant);
+    ).toBe("medium");
+  });
+
+  test("an escalationReviewer without a variant has medium when no model is set", () => {
+    expect(
+      resolveConfig({ escalationReviewer: { model: "acme/reviewer" } })
+        .escalationReviewer?.variant,
+    ).toBe("medium");
   });
 });

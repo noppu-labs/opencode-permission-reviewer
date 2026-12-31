@@ -18,7 +18,12 @@ import {
 import { buildEvidence } from "../src/modules/context/services/prompt/context.ts";
 import { askDecisionsField } from "../src/modules/review/services/audit-record/review-audit-facts.ts";
 import { SK_CREDENTIAL_LONG } from "./fixtures/synthetic-secrets.ts";
-import { runtime as buildRuntime, defined, request } from "./helpers.ts";
+import {
+  runtime as buildRuntime,
+  config,
+  defined,
+  request,
+} from "./helpers.ts";
 
 function asked(
   id: string,
@@ -451,7 +456,7 @@ describe("ask decisions in the reviewer evidence", () => {
           },
         ],
       },
-      { ...DEFAULT_CONFIG },
+      config(),
     );
     expect(withDecisions).toContain("USER_ASK_DECISIONS");
     const intent = withDecisions.indexOf("USER_INTENT_HISTORY");
@@ -461,7 +466,7 @@ describe("ask decisions in the reviewer evidence", () => {
     expect(ask).toBeGreaterThan(intent);
     expect(transcript).toBeGreaterThan(ask);
 
-    const without = buildEvidence(baseEnvelope, { ...DEFAULT_CONFIG });
+    const without = buildEvidence(baseEnvelope, config());
     expect(without).not.toContain("USER_ASK_DECISIONS");
   });
 });
@@ -474,7 +479,7 @@ describe("ask decisions in the coordinator lifecycle", () => {
     const { ctx } = buildRuntime();
     const runtime = new ApprovalReviewerRuntime(
       ctx,
-      { ...DEFAULT_CONFIG },
+      config(),
       undefined,
       undefined,
       registry,
@@ -504,7 +509,7 @@ describe("ask decisions in the coordinator lifecycle", () => {
     const { ctx } = buildRuntime();
     const runtime = new ApprovalReviewerRuntime(
       ctx,
-      { ...DEFAULT_CONFIG },
+      config(),
       undefined,
       undefined,
       registry,
@@ -551,7 +556,7 @@ describe("ask decisions in the coordinator lifecycle", () => {
     const { ctx } = buildRuntime();
     const runtime = new ApprovalReviewerRuntime(
       ctx,
-      { ...DEFAULT_CONFIG },
+      config(),
       undefined,
       undefined,
       registry,
@@ -610,7 +615,7 @@ describe("ask decisions in the coordinator lifecycle", () => {
     const { ctx } = buildRuntime();
     const runtime = new ApprovalReviewerRuntime(
       ctx,
-      { ...DEFAULT_CONFIG },
+      config(),
       undefined,
       undefined,
       registry,
@@ -636,7 +641,7 @@ describe("ask decisions in the coordinator lifecycle", () => {
     const { ctx } = buildRuntime(undefined, { askDecisions: false });
     const runtime = new ApprovalReviewerRuntime(
       ctx,
-      { ...DEFAULT_CONFIG, askDecisions: false },
+      config({ askDecisions: false }),
       undefined,
       undefined,
       registry,

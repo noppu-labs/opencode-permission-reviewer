@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import { loadLayers } from "./config-layer-fixtures.ts";
 
 function loadedVariant(
@@ -21,9 +20,14 @@ describe("the config loader resolves the variant for the merged model", () => {
     [{ model: "session", variant: "high" }, {}, "session", "high"],
     [{ model: "session", variant: "medium" }, {}, "session", "medium"],
     [{ model: "a/b" }, {}, "a/b", "medium"],
-    [{}, {}, DEFAULT_CONFIG.model, "medium"],
+    [{}, {}, "session", "default"],
+    [{ variant: "high" }, {}, "session", "high"],
+    [{ variant: "medium" }, {}, "session", "medium"],
+    [{ model: "a/b", variant: "" }, {}, "a/b", "medium"],
+    [{ model: "a/" }, {}, "session", "default"],
     [{ model: "session" }, { variant: "high" }, "session", "default"],
     [{ model: "a/b" }, { variant: "high" }, "a/b", "medium"],
+    [{}, { model: "a/b", variant: "high" }, "session", "default"],
     [{ model: "a/b" }, { model: "session" }, "a/b", "medium"],
     [{ model: "session" }, { model: "a/b" }, "session", "default"],
   ])(

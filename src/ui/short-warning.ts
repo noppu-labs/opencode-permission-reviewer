@@ -21,6 +21,7 @@ const UNBENCHMARKED = /^(\S+) has not been benchmarked as a reviewer/;
 const INCOMPATIBLE = /^(\S+) is known to reject the reviewer's request/;
 const PROVIDER_PREFIXES: readonly (readonly [string, string])[] = [
   ["systemOneProvider is inactive:", "systemOneProvider inactive"],
+  ["systemOneProvider does not review:", "systemOneProvider does not review"],
   [
     "systemOneProvider has no modelIDs:",
     "systemOneProvider covers every model",

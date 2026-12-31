@@ -44,6 +44,7 @@ export const TUI_SHIP_PATHS: readonly string[] = [
   "ui/short-warning.ts",
   "modules/status/models/failure-kind.ts",
   "modules/config/services/config.ts",
+  "modules/config/services/default-config.ts",
   "modules/config/models/config-fields.ts",
   "modules/config/models/config-knobs.ts",
   "modules/config/models/live-keys.ts",
