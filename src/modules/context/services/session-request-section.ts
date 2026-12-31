@@ -20,12 +20,14 @@ function isOwnKind(kind: SteeringKind): kind is OwnKind {
   return Object.hasOwn(OWN_TEXTS, kind);
 }
 
-const VERBS: Record<Exclude<SteeringKind, OwnKind | "delete">, string> = {
+const VERBS: Record<
+  Exclude<SteeringKind, OwnKind | "delete" | "synthetic">,
+  string
+> = {
   model: "changes the model of",
   agent: "changes the agent of",
   prompt: "sends a message to",
   command: "runs a command in",
-  synthetic: "adds a message to",
   "form-reply": "answers an open question in",
   update: "changes the title, metadata or archive state of",
   "inbox-update": "changes when a waiting message is delivered in",
@@ -54,6 +56,8 @@ export function sessionRequestSection(steering: SessionSteering): string {
       : " The request names that session only by its ID; what is in it is not known here.";
     return `SESSION_REQUEST\nThis request deletes ${target} and its child sessions through OpenCode's own API, in the user's name.${named}`;
   }
+  if (steering.kind === "synthetic")
+    return `SESSION_REQUEST\nThis request adds a message to ${target} through OpenCode's own API. The user did not type it. The session's model sees it. It starts the session's agent, unless the body sets "resume" to false.`;
   const sentence = `This request ${VERBS[steering.kind]} ${target} through OpenCode's own API, in the user's name.`;
   return `SESSION_REQUEST\n${sentence}${
     MESSAGE_KINDS.has(steering.kind) ? ` ${MESSAGE_BY_ID}` : ""

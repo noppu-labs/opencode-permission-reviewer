@@ -24,9 +24,9 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/prompt/policy.ts":
     "62552cacb43e62b2ef7b69fa0180cd191c37a6b5",
   "src/modules/context/services/prompt/tenant-policy.ts":
-    "b1140d607dac86773a532d31fc46a88eb3f75e29",
+    "200896d60c7b5cd5d5d6c04c8f3ecf6eea71497e",
   "src/modules/context/services/session-request-section.ts":
-    "2133c829e384dba864489011a1ae43161db65f02",
+    "b5f2fbd914d3c697d62e4ca7fb0dd1f81b7aabb4",
   "src/modules/review/services/steering-gate.ts":
     "2ec791f95ef2ea97f8772c9316bd79ef6a1bd407",
   "src/modules/context/services/prompt/context.ts":
