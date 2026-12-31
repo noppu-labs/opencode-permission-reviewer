@@ -90,8 +90,9 @@ export interface MatchedRoute {
   readonly sessionID: string | undefined;
 }
 
-/** Any other write at or below the automation path changes an automation; a
- *  pause does not, and no DELETE does. */
+/** Any other write at or below the automation path counts as a change of an
+ *  automation. A pause does not count as a change here, and neither does a
+ *  DELETE. */
 const AUTOMATION_WRITE =
   /^(?:POST|PUT|PATCH) \/api\/experimental\/automation(?:\/.*)?$/;
 const AUTOMATION_PAUSE = /^POST \/api\/experimental\/automation\/[^/]+\/pause$/;

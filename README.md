@@ -98,9 +98,9 @@ the details.
   [Reviewer models](docs/REVIEWER-MODELS.md).
 - At least one action in your OpenCode permission policy that resolves to `ask`. On V2, an action
   that matches no rule is `ask` by default. If everything is already `allow` or `deny`, the plugin
-  reviews nothing, except, on OpenCode 2.7.0 and later, the allowed requests that
-  [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2) lists, which go to you, or to
-  the reviewer if you choose that.
+  has nothing to review. On OpenCode 2.7.0 and later it still asks you about the requests that
+  [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2) lists, or has them reviewed if
+  you choose that.
 
 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) has the full support matrix.
 

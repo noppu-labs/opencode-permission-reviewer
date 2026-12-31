@@ -130,12 +130,12 @@ latest one second before `reviewBudgetMs` runs out.
 
 ## Cost
 
-Every `ask` action makes one reviewer call, which can take up to `timeoutMs`. Normal models use an
-extra child session, and System One uses a direct typed request. After some failures that request is
-sent up to three more times ([details](ARCHITECTURE.md#network-endpoints)), and the provider may bill
-each one. On OpenCode 2.7.0 and later, a [session change](#session-changes-opencode-2) that goes to
-the reviewer costs a call too. Your model spend scales with how much your policy `ask`s. To reduce it,
-lower the reasoning `variant` where the model supports it, or raise `confidenceThreshold`.
+Every request that goes to the reviewer makes one reviewer call, which can take up to `timeoutMs`.
+Normal models use an extra child session, and System One uses a direct typed request. After some
+failures that request is sent up to three more times ([details](ARCHITECTURE.md#network-endpoints)),
+and the provider may bill each one. A [session change](#session-changes-opencode-2) that goes to you
+without a review makes no call. Your model spend scales with how much your policy `ask`s. To reduce
+it, lower the reasoning `variant` where the model supports it, or raise `confidenceThreshold`.
 
 ## All configuration options
 
@@ -570,7 +570,9 @@ go to you is denied instead.
 - With `balanced` and `permissive`, a request that the reviewer cannot see in full goes to you without
   a review. OpenCode shows the first 500 characters of a body, so this is so for a longer message or
   automation. With `balanced`, an answer to an open question and starting or resuming an automation go
-  to you too, because the reviewer does not see the question or what the automation does.
+  to you too, because the reviewer does not see the question or what the automation does. A new
+  trigger, or a new or removed end time, can start a finished automation again; with `balanced` such
+  a request goes to the reviewer, because it is a change, not a start.
 - When a review fails, `strict` and `balanced` ask you, unless `riskPolicy.onReviewerFailure` or
   `riskPolicy.onInvalidDecision` denies that failure. They refuse the request when `enforcementMode`
   is `"enforce"`, any policy rule has the effect `deny`, and the rules could not be checked. A
