@@ -5,6 +5,7 @@ import {
   SESSION_MODEL,
 } from "../../src/kernel/reviewer-config.ts";
 import type { ReviewAuditRecord } from "../../src/modules/audit/models/audit-record.ts";
+import type { SessionRef } from "../../src/modules/review/services/main-session-model.ts";
 import type { ReviewUiStatus } from "../../src/modules/status/models/ui-protocol.ts";
 import { decision, MockClient, runtime } from "../helpers.ts";
 
@@ -22,9 +23,7 @@ export interface ModelSpec {
   variants?: readonly string[];
 }
 
-export interface SessionSpec {
-  model?: string;
-  parentID?: string;
+export interface SessionSpec extends Omit<SessionRef, "fork"> {
   agent?: string;
 }
 

@@ -32,6 +32,7 @@ import {
   SCRIPT_ANALYSIS,
   SHORTENED_REASON,
   systemOneByProvider,
+  systemOneChatModel,
   UNKNOWN,
   unavailable,
   V2_ADDED_CHARS,
@@ -222,7 +223,7 @@ const SYSTEM_ONE_CASES: ReadonlyArray<{
     name: "a fixed table System One model",
     model: NO_MODEL,
     overrides: {},
-    reason: unavailable(NO_MODEL),
+    reason: systemOneChatModel(NO_MODEL),
   },
   {
     name: "a generic System One provider model listed in modelIDs",
@@ -230,7 +231,7 @@ const SYSTEM_ONE_CASES: ReadonlyArray<{
     overrides: {
       systemOneProvider: { providerID: "acme", modelIDs: ["special"] },
     },
-    reason: unavailable("acme/special"),
+    reason: systemOneChatModel("acme/special"),
   },
   {
     name: "a generic System One provider model without modelIDs",

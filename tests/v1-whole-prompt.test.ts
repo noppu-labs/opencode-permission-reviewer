@@ -23,6 +23,7 @@ import {
 } from "../src/modules/decision/whole-prompt.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { config, decision, MockClient, request, runtime } from "./helpers.ts";
+import type { ModelSpec } from "./runtime/runtime-session-model-fixture.ts";
 import {
   expectQuestion,
   failTokens,
@@ -190,10 +191,8 @@ test("the second text try measures the prompt and the retry note", async () => {
 const JEV = "opencode/jev-1.13-free";
 const LUNA = "openai/gpt-6-luna";
 
-interface ProviderModelSpec {
-  model: string;
+interface ProviderModelSpec extends Pick<ModelSpec, "model" | "context"> {
   npm?: string;
-  context?: number;
 }
 
 function providersPayload(specs: readonly ProviderModelSpec[]): unknown {

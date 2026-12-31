@@ -26,6 +26,7 @@ import {
 } from "../src/kernel/reviewer-config.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
 import { ScriptAnalysisRegistry } from "../src/modules/evidence/ssh/verified-ssh-script.ts";
+import type { SessionRef } from "../src/modules/review/services/main-session-model.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { evaluateReview } from "../src/modules/review/services/review-engine.ts";
 import type { ReviewUiStatus } from "../src/modules/status/models/ui-protocol.ts";
@@ -59,10 +60,7 @@ export const V2_TOOL_SUFFIX =
   "\nReturn the decision using permission_reviewer_result exactly once, then stop.";
 export const NEWEST = "NEWEST_MESSAGE";
 
-export interface SessionSpec {
-  model?: string;
-  parentID?: string;
-  fork?: string;
+export interface SessionSpec extends SessionRef {
   directory?: string;
 }
 
@@ -114,6 +112,10 @@ export function unavailable(model: string): string {
 
 export function systemOneByProvider(model: string): string {
   return `The session's model "${model}" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models.`;
+}
+
+export function systemOneChatModel(model: string): string {
+  return `The session's model "${model}" is a System One model, and only a chat model can review when the reviewer follows the session. Switch the session's model or set a fixed "model".`;
 }
 
 export function limitFor(tokens: number): number {

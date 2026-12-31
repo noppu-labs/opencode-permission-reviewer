@@ -30,6 +30,10 @@ function sessionModelSystemOneByProvider(model: string): string {
   return `The session's model "${model}" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models.`;
 }
 
+function sessionModelSystemOneChat(model: string): string {
+  return `The session's model "${model}" is a System One model, and only a chat model can review when the reviewer follows the session. Switch the session's model or set a fixed "model".`;
+}
+
 function countsAsSystemOneByProviderName(
   model: string,
   config: ReviewerConfig,
@@ -116,7 +120,7 @@ export async function sessionReviewRefusal(
   if (isSystemOneReviewerModel(model, config.systemOneProvider)) {
     return countsAsSystemOneByProviderName(model, config)
       ? sessionModelSystemOneByProvider(model)
-      : sessionModelUnavailable(model);
+      : sessionModelSystemOneChat(model);
   }
   let facts: ReviewerModelFacts | undefined;
   try {

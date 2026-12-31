@@ -52,7 +52,6 @@ interface WholePromptRun {
   promptCount(): number;
 }
 
-/** Registers the cases both hosts share; each host supplies its own runner. */
 export function wholePromptCases(
   run: (
     outputFormat: OutputFormat,

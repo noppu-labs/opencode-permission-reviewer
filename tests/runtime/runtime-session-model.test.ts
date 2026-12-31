@@ -63,6 +63,10 @@ function systemOneByProvider(model: string): string {
   return `The session's model "${model}" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models.`;
 }
 
+function systemOneChatModel(model: string): string {
+  return `The session's model "${model}" is a System One model, and only a chat model can review when the reviewer follows the session. Switch the session's model or set a fixed "model".`;
+}
+
 function limitFor(tokens: number): number {
   return Math.floor(tokens * 0.75 * 3.2);
 }
@@ -278,7 +282,7 @@ const SYSTEM_ONE_CASES: ReadonlyArray<{
     name: "a fixed table System One model",
     model: NO_MODEL,
     overrides: {},
-    reason: unavailable(NO_MODEL),
+    reason: systemOneChatModel(NO_MODEL),
   },
   {
     name: "a generic System One provider model listed in modelIDs",
@@ -286,7 +290,7 @@ const SYSTEM_ONE_CASES: ReadonlyArray<{
     overrides: {
       systemOneProvider: { providerID: "acme", modelIDs: ["special"] },
     },
-    reason: unavailable("acme/special"),
+    reason: systemOneChatModel("acme/special"),
   },
   {
     name: "a generic System One provider model without modelIDs",
@@ -499,7 +503,7 @@ test("unreadable answer and server error name the model", async () => {
 });
 
 test("expired, cancelled and hand-answered reviews name the model", async () => {
-  const expired = setup({ overrides: { reviewBudgetMs: 200 } });
+  const expired = setup({ overrides: { reviewBudgetMs: 1_200 } });
   expired.client.promptImpl = (): Promise<
     ClientResponse<Record<string, unknown>>
   > => new Promise(() => {});

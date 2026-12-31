@@ -137,8 +137,8 @@ function partialResult(
   );
 }
 
-/** Turn a final allow into a question when the server read only part of the
- *  prompt. A failed package lookup counts as partly read. */
+/** Turn a final allow into a question or a denial when the server read only
+ *  part of the prompt. A failed package lookup counts as partly read. */
 export async function requireWholePrompt(
   result: ReviewExecutionResult,
   countedChars: number,
