@@ -135,6 +135,29 @@ test("V1 startedBy calls the agent list with the client object as this, the dire
   ]);
 });
 
+test("V1 startedBy of a session with a parent is unknown and asks for no agent list", async () => {
+  let agentsCalls = 0;
+  const client = withSession(
+    { id: "ses_child", parentID: "ses_main", agent: "general" },
+    async (): Promise<ClientResponse<unknown>> => {
+      agentsCalls += 1;
+      return { data: [agent("general", "subagent")] };
+    },
+  );
+  const reader = createV1SessionModelReader(client, "/workspace", signal);
+  expect(await reader.startedBy("ses_child")).toEqual({ by: "unknown" });
+  expect(agentsCalls).toBe(0);
+});
+
+test("V1 startedBy of a session with a parent does not wait for an agent list that never answers", async () => {
+  const client = withSession(
+    { id: "ses_child", parentID: "ses_main", agent: "general" },
+    () => new Promise<ClientResponse<unknown>>(() => {}),
+  );
+  const reader = createV1SessionModelReader(client, "/workspace", signal);
+  expect(await reader.startedBy("ses_child")).toEqual({ by: "unknown" });
+});
+
 test("V1 reader shares one session.get for session and startedBy and asks the agent list once per lookup", async () => {
   let gets = 0;
   let agentCalls = 0;

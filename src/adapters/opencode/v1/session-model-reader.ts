@@ -92,7 +92,12 @@ export function createV1SessionModelReader(
     },
 
     async startedBy(id: string): Promise<SessionStart> {
-      const agent = storedAgent(await readSession(id));
+      const payload = await readSession(id);
+      if (sessionRef(payload)?.parentID !== undefined) {
+        // OpenCode 1 does not store which session sent a prompt.
+        return { by: "unknown" };
+      }
+      const agent = storedAgent(payload);
       if (agent === undefined) return { by: "user" };
       return agentStart(await readAgents(), agent);
     },

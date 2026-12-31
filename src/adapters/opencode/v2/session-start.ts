@@ -111,8 +111,8 @@ async function hasEarlierOwnMessage(
   }
 }
 
-/** The session that sent the first prompt, or the user when a goal started it.
- *  Anything else is not known. */
+/** The session that sent the first prompt, the user when a goal started it, or
+ *  nobody when nothing has run in it. Anything else is not known. */
 function senderOrLater(
   messages: readonly SessionMessageInfo[],
   id: string,

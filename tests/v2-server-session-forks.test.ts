@@ -65,6 +65,52 @@ test("a V2 server child with an own message under a session in which nothing ran
   expect(harness.audits[0]?.reviewerModel).toBe(A);
 });
 
+test("a V2 server child prompted by another session uses the model both ways agree on", async () => {
+  const harness = v2Harness({
+    sessions: {
+      ses_parent: { model: A },
+      ses_child: { model: B, parentID: "ses_parent" },
+      ses_sender: { model: A },
+    },
+  });
+  harness.contexts.ses_parent = [user("own", "Fix the parser", 1)];
+  harness.contexts.ses_child = [
+    user("origin", "Open", 1, {
+      sessionOrigin: { sessionID: "ses_sender" },
+    }),
+  ];
+  harness.contexts.ses_sender = [user("own", "Fix the parser", 1)];
+  const result = await harness.start({
+    request: { sessionID: "ses_child" },
+  });
+  expect(result.kind).toBe("allow");
+  expect(createdModel(harness.created[0] ?? {})).toBe(A);
+  expect(harness.audits[0]?.reviewerModel).toBe(A);
+});
+
+test("a V2 server child prompted by another session asks without a model when the models differ", async () => {
+  const harness = v2Harness({
+    sessions: {
+      ses_parent: { model: A },
+      ses_child: { model: B, parentID: "ses_parent" },
+      ses_sender: { model: B },
+    },
+  });
+  harness.contexts.ses_parent = [user("own", "Fix the parser", 1)];
+  harness.contexts.ses_child = [
+    user("origin", "Open", 1, {
+      sessionOrigin: { sessionID: "ses_sender" },
+    }),
+  ];
+  harness.contexts.ses_sender = [user("own", "Fix the parser", 1)];
+  const result = await harness.start({
+    request: { sessionID: "ses_child" },
+  });
+  expect(result).toMatchObject({ kind: "escalate", reason: UNKNOWN });
+  expect(harness.created).toHaveLength(0);
+  expect(harness.prompts).toHaveLength(0);
+});
+
 test("a V2 server fork of a child whose parent is empty uses the source's first message", async () => {
   const harness = v2Harness({
     sessions: {

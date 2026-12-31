@@ -19,19 +19,13 @@ export interface SessionModelReader {
   startedBy(id: string): Promise<SessionStart>;
 }
 
-type Step =
-  | { done: true; model: string | undefined }
-  | {
-      done: false;
-      next: string;
-      child: string | undefined;
-      steps: number;
-    };
-
 type ForkSource =
-  | { by: "parent"; id: string; child: string; steps: number }
-  | { by: "own" }
-  | { by: "unknown" };
+  { by: "source"; id: string } | { by: "own" } | { by: "unknown" };
+
+interface Walk {
+  reader: SessionModelReader;
+  steps: number;
+}
 
 const MAX_STEPS = 8;
 
@@ -45,105 +39,112 @@ async function mainModel(
   return isFollowedModelId(answer) ? answer : undefined;
 }
 
-async function forkSource(
-  reader: SessionModelReader,
-  sourceID: string,
-  steps: number,
-): Promise<ForkSource> {
+function advance(walk: Walk): boolean {
+  walk.steps += 1;
+  return walk.steps <= MAX_STEPS;
+}
+
+async function forkSource(walk: Walk, sourceID: string): Promise<ForkSource> {
   let current = sourceID;
-  for (let used = steps + 1; used <= MAX_STEPS; used += 1) {
+  for (;;) {
+    if (!advance(walk)) return { by: "unknown" };
     // biome-ignore lint/performance/noAwaitInLoops: follows the source chain of a fork one step at a time; the next source is only known from the one just read
-    const source = await reader.session(current);
+    const source = await walk.reader.session(current);
     if (source === undefined) return { by: "own" };
-    if (source.parentID !== undefined)
-      return { by: "parent", id: source.parentID, child: current, steps: used };
+    if (source.parentID !== undefined) return { by: "source", id: current };
     if (source.fork === undefined) return { by: "own" };
     current = source.fork;
   }
-  return { by: "unknown" };
 }
 
-async function childStartStep(
-  reader: SessionModelReader,
+async function go(
+  walk: Walk,
+  id: string,
   child: string | undefined,
-  steps: number,
-): Promise<Step | undefined> {
+  path: ReadonlySet<string>,
+): Promise<string | undefined> {
+  if (!advance(walk)) return undefined;
+  return modelFrom(walk, id, child, path);
+}
+
+async function childWay(
+  walk: Walk,
+  child: string | undefined,
+  path: ReadonlySet<string>,
+): Promise<{ done: true; model: string | undefined } | { done: false }> {
   if (child === undefined) return { done: true, model: undefined };
-  const start = await reader.startedBy(child);
-  if (start.by === "user") return undefined;
+  const start = await walk.reader.startedBy(child);
+  if (start.by === "user") return { done: false };
   if (start.by === "session")
     return {
-      done: false,
-      next: start.sessionID,
-      child: undefined,
-      steps: steps + 1,
+      done: true,
+      model: await go(walk, start.sessionID, undefined, path),
     };
   return { done: true, model: undefined };
 }
 
-async function nextUp(
-  reader: SessionModelReader,
+async function forkModel(
+  walk: Walk,
   id: string,
   session: SessionRef,
-  steps: number,
-  child: string | undefined,
-): Promise<Step> {
-  if (session.parentID !== undefined)
-    return {
-      done: false,
-      next: session.parentID,
-      child: id,
-      steps: steps + 1,
-    };
-  const start = await reader.startedBy(id);
-  if (start.by === "session")
-    return {
-      done: false,
-      next: start.sessionID,
-      child: undefined,
-      steps: steps + 1,
-    };
-  if (start.by === "unknown") return { done: true, model: undefined };
-  if (start.by === "nobody") {
-    // A command that runs in a subagent stores its message only in the child.
-    const step = await childStartStep(reader, child, steps);
-    if (step !== undefined) return step;
-  }
-  if (session.fork === undefined)
-    return { done: true, model: await mainModel(reader, id, session) };
-  const source = await forkSource(reader, session.fork, steps);
-  if (source.by === "own")
-    return { done: true, model: await mainModel(reader, id, session) };
-  if (source.by === "unknown") return { done: true, model: undefined };
-  return {
-    done: false,
-    next: source.id,
-    child: source.child,
-    steps: source.steps + 1,
-  };
+  path: ReadonlySet<string>,
+): Promise<string | undefined> {
+  if (session.fork === undefined) return mainModel(walk.reader, id, session);
+  const source = await forkSource(walk, session.fork);
+  if (source.by === "own") return mainModel(walk.reader, id, session);
+  if (source.by === "unknown") return undefined;
+  return modelFrom(walk, source.id, undefined, path);
 }
 
-async function walk(
-  reader: SessionModelReader,
-  sessionID: string,
+async function mainSession(
+  walk: Walk,
+  id: string,
+  session: SessionRef,
+  child: string | undefined,
+  path: ReadonlySet<string>,
 ): Promise<string | undefined> {
-  const visited = new Set<string>();
-  let current = sessionID;
-  let child: string | undefined;
-  let steps = 0;
-  for (;;) {
-    if (visited.has(current)) return undefined;
-    visited.add(current);
-    // biome-ignore lint/performance/noAwaitInLoops: walks the session ancestry one step at a time; the next session is only known from the one just read
-    const session = await reader.session(current);
-    if (session === undefined) return undefined;
-    const step = await nextUp(reader, current, session, steps, child);
+  const start = await walk.reader.startedBy(id);
+  if (start.by === "session") return go(walk, start.sessionID, undefined, path);
+  if (start.by === "unknown") return undefined;
+  if (start.by === "nobody") {
+    // A command that runs in a subagent stores its message only in the child.
+    const step = await childWay(walk, child, path);
     if (step.done) return step.model;
-    if (step.steps > MAX_STEPS) return undefined;
-    steps = step.steps;
-    current = step.next;
-    child = step.child;
   }
+  return forkModel(walk, id, session, path);
+}
+
+async function parentSession(
+  walk: Walk,
+  id: string,
+  parentID: string,
+  path: ReadonlySet<string>,
+): Promise<string | undefined> {
+  const start = await walk.reader.startedBy(id);
+  if (start.by !== "session" || start.sessionID === parentID)
+    return go(walk, parentID, id, path);
+  const parentModel = await go(walk, parentID, id, path);
+  const senderModel = await go(walk, start.sessionID, undefined, path);
+  return parentModel !== undefined && parentModel === senderModel
+    ? parentModel
+    : undefined;
+}
+
+async function modelFrom(
+  walk: Walk,
+  id: string,
+  child: string | undefined,
+  path: ReadonlySet<string>,
+): Promise<string | undefined> {
+  if (path.has(id)) return undefined;
+  const nextPath = new Set(path);
+  nextPath.add(id);
+  const session = await walk.reader.session(id);
+  if (session === undefined) return undefined;
+  const parentID = session.parentID;
+  if (parentID !== undefined)
+    return parentSession(walk, id, parentID, nextPath);
+  return mainSession(walk, id, session, child, nextPath);
 }
 
 export async function mainSessionModel(
@@ -151,7 +152,8 @@ export async function mainSessionModel(
   sessionID: string,
 ): Promise<string | undefined> {
   try {
-    return await walk(reader, sessionID);
+    const walk: Walk = { reader, steps: 0 };
+    return await modelFrom(walk, sessionID, undefined, new Set());
   } catch {
     return undefined;
   }

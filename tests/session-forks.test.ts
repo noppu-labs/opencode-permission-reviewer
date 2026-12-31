@@ -264,6 +264,36 @@ test("a V2 fork of a child whose parent is empty follows the source's first mess
   }
 });
 
+test("a V2 fork of a child prompted by another session gives no model when the models differ on both paths", async () => {
+  for (const listed of [false, true]) {
+    const host: Host = {
+      sessions: {
+        parent: modelInfo("parent", "fixture/model-a"),
+        child: modelInfo("child", "fixture/model-b", { parentID: "parent" }),
+        sender: modelInfo("sender", "fixture/model-c"),
+        fork: forkInfo("fork", "child", "fixture/model-d"),
+      },
+      contexts: {
+        parent: [user("own", "Fix the parser", 1)],
+        child: [
+          user("origin", "Open", 1, {
+            sessionOrigin: { sessionID: "sender" },
+          }),
+        ],
+        sender: [user("own", "Fix the parser", 1)],
+        fork: [user("fork_own", "Fix the parser", 150)],
+      },
+      contextCalls: [],
+    };
+    expect(
+      await mainSessionModel(
+        readerFor(host, new KnownStarts(), listed),
+        "fork",
+      ),
+    ).toBeUndefined();
+  }
+});
+
 test.each<[string, SessionEntry]>([
   ["an ordinary source", modelInfo("source", "fixture/model-source")],
   ["a gone source", { reject: { _tag: "SessionNotFoundError" } }],
