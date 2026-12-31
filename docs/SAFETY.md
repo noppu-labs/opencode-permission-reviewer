@@ -23,9 +23,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ### Scope
 
-- The plugin acts only on `ask` requests and, on OpenCode 2.7.0 and later, on requests that change or
-  write to a session (see [Decisions](#decisions)). V1 handles `permission.asked`, and V2 handles
-  `permission.evaluate`. A `deny` by the host always stands.
+- The plugin acts only on `ask` requests and, on OpenCode 2.7.0 and later, on the requests
+  that [Session changes](CONFIGURATION.md#session-changes-opencode-2) lists. V1 handles
+  `permission.asked`, and V2 handles `permission.evaluate`. A `deny` by the host always stands.
 - A V2 `shell` action whose input is exactly `{code, language}`, with `language` one of `shell`,
   `bash` or `sh`, is reviewed as the command in `code`. Any other input to a `shell` action that
   has a `code` key, such as one with extra keys or another language (`zsh` included), is
@@ -60,11 +60,13 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
     until you write in it again.
 
   See [Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
-- On OpenCode 2.7.0 and later, a request of an agent that changes or writes to a session through
-  OpenCode's own API is decided by [`sessionSteeringStrictness`](CONFIGURATION.md#session-changes-opencode-2),
-  whatever `model` is and also when your OpenCode rules allow it. With the default `balanced`, an
-  approval counts only when the reviewer that makes the final decision rates your authorization
-  `high`; the plugin checks this in code. A request the reviewer cannot see in full goes to you.
+- On OpenCode 2.7.0 and later, the requests that
+  [Session changes](CONFIGURATION.md#session-changes-opencode-2) lists, which change or write to a
+  session through OpenCode's own API or set up or start an automation, are decided by
+  `sessionSteeringStrictness`, whatever `model` is and also when your OpenCode rules allow it. With
+  the default `balanced`, an approval counts only when the reviewer that makes the final decision
+  rates your authorization `high`; the plugin checks this in code. A request the reviewer cannot see
+  in full goes to you.
   When a request goes to you under `strict` or `balanced`, the plugin asks with a question of its own,
   and allows the request only after it sees your yes to that question.
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and

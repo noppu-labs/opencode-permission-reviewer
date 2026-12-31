@@ -48,8 +48,8 @@ export function escalate(
 }
 
 /** On one line and at most 300 characters long, because the question shares the
- *  terminal's rows with the command. */
-function shortened(text = ""): string {
+ *  terminal's rows with the request and its choices. */
+export function shortened(text = ""): string {
   return boundedText(text.replaceAll(/[\p{Cc}\p{Cf}]+/gu, " "), 300);
 }
 

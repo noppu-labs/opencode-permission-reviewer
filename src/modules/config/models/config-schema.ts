@@ -199,7 +199,7 @@ const SETTINGS: ShapeOf<
     "Whether a final escalation goes to you or is denied",
   ),
   sessionSteeringStrictness: oneOf(STRICTNESS_ORDER).describe(
-    "Who decides when an agent changes or writes to a session through OpenCode's API",
+    "Who decides when an agent changes or writes to a session, or sets up or starts an automation, through OpenCode's API",
   ),
   protectedConfigEscalation: flag(
     "Send requests that could change the global config to you without a review",

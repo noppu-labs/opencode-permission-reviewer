@@ -163,3 +163,27 @@ test.each(ORDINARY)(
     expect(records[0]?.resolution).not.toBe("session-question");
   },
 );
+
+test("a 2,000 character reason is shortened in the question and kept in the audit record", async () => {
+  const reason = "x".repeat(2_000);
+  const { host, harness } = await asking({
+    config: BALANCED,
+    result: { kind: "escalate", reason, decisionSource: "llm-reviewer" },
+  });
+  const input = reviewable(harness);
+  const work = harness.evaluate(input);
+  const requestID = await host.opened();
+  const shown = host.evaluated[0]?.message ?? "";
+  expect(shown.length).toBeLessThanOrEqual(300);
+  expect(shown).not.toContain("\n");
+  expect(shown.endsWith("…")).toBe(true);
+  await until(
+    async () => (await harness.records().catch(() => [])).length > 0,
+    "the audit record",
+  );
+  const records = await harness.records();
+  expect(records[0]?.reason).toBe(reason);
+  await host.reply(answer(requestID, "once"));
+  await work;
+  expect(input.effect).toBe("allow");
+});

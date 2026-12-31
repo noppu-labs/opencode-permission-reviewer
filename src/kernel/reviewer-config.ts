@@ -175,7 +175,8 @@ export interface ReviewerConfig {
    *   (non-interactive fail-closed). Never relaxes an explicit deny.
    */
   escalationMode: EscalationMode;
-  /** Who decides on a request that changes or writes to a session through OpenCode's API. */
+  /** Who decides on a request that changes or writes to a session, or sets up or
+   *  starts an automation, through OpenCode's API. */
   sessionSteeringStrictness: Strictness;
   /** When true (default), requests that could change the reviewer's global
    *  config are escalated to a human without review. When false, the normal

@@ -39,9 +39,22 @@ const VERBS: ReadonlyArray<readonly [SteeringKind, string]> = [
   ["synthetic", "adds a message to"],
   ["form-reply", "answers an open question in"],
   ["update", "changes the title, metadata or archive state of"],
-  ["delete", "deletes"],
+];
+const MESSAGE_VERBS: ReadonlyArray<readonly [SteeringKind, string]> = [
   ["inbox-update", "changes when a waiting message is delivered in"],
   ["inbox-delete", "removes a waiting message from"],
+];
+const MESSAGE_BY_ID =
+  "The request names the message only by its ID; what it says is not known here.";
+const DELETE_TEXTS: ReadonlyArray<readonly [boolean, string]> = [
+  [
+    true,
+    "This request deletes the session under review and its child sessions through OpenCode's own API, in the user's name.",
+  ],
+  [
+    false,
+    "This request deletes another session and its child sessions through OpenCode's own API, in the user's name. The request names that session only by its ID; what is in it is not known here.",
+  ],
 ];
 
 const STEERING: SessionSteering = {
@@ -117,6 +130,32 @@ describe("sessionRequestSection", () => {
     expect(section).toBe(
       `SESSION_REQUEST\nThis request ${verb} ${OTHER_SESSION} ${API_SUFFIX}`,
     );
+  });
+
+  test.each(MESSAGE_VERBS)(
+    "%s names the message only by its ID",
+    (kind, verb) => {
+      for (const [ownSession, target] of [
+        [true, OWN_SESSION],
+        [false, OTHER_SESSION],
+      ] as const) {
+        expect(
+          sessionRequestSection({ kind, ownSession, shownInFull: true }),
+        ).toBe(
+          `SESSION_REQUEST\nThis request ${verb} ${target} ${API_SUFFIX} ${MESSAGE_BY_ID}`,
+        );
+      }
+    },
+  );
+
+  test.each(DELETE_TEXTS)("delete with ownSession %s", (ownSession, text) => {
+    expect(
+      sessionRequestSection({
+        kind: "delete",
+        ownSession,
+        shownInFull: true,
+      }),
+    ).toBe(`SESSION_REQUEST\n${text}`);
   });
 
   const OWN_TEXTS: ReadonlyArray<readonly [SteeringKind, string]> = [

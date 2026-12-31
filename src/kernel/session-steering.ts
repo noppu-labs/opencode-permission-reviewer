@@ -14,7 +14,8 @@ export type SteeringKind =
   | "automation-update"
   | "automation-run";
 
-/** An `opencode_api` request that changes or writes to a session. */
+/** An `opencode_api` request that changes or writes to a session, or sets up or
+ *  starts an automation. */
 export interface SessionSteering {
   readonly kind: SteeringKind;
   /** The address names the session that made the request. */

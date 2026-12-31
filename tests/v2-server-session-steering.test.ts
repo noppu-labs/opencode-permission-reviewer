@@ -93,16 +93,23 @@ const NEAR_MISSES: readonly Resource[] = [
     resource: "POST /api/experimental/automation-other",
     body: AUTOMATION_BODY,
   },
-  { resource: "PUT /api/experimental/automation", body: AUTOMATION_BODY },
+  { resource: "POST /api/experimental/automation/aut_1/pause" },
+];
+
+/** Writes at or below the automation path that no entry of the table names. */
+const AUTOMATION_WRITES: readonly Resource[] = [
+  { resource: `PUT ${AUTOMATION_PATH}`, body: AUTOMATION_BODY },
+  { resource: `PATCH ${AUTOMATION_PATH}`, body: '{"name":"x"}' },
+  { resource: `PUT ${AUTOMATION_PATH}/aut_1`, body: '{"name":"x"}' },
+  { resource: `POST ${AUTOMATION_PATH}/aut_1`, body: '{"name":"x"}' },
   {
-    resource: "PATCH /api/experimental/automation",
+    resource: `POST ${AUTOMATION_PATH}/aut_1/something`,
     body: '{"name":"x"}',
   },
-  { resource: "PATCH /api/experimental/automation/aut_1/run" },
-  { resource: "PATCH /api/experimental/automation/aut_1/resume" },
-  { resource: "PATCH /api/experimental/automation/aut_1/pause" },
-  { resource: "POST /api/experimental/automation/aut_1" },
-  { resource: "POST /api/experimental/automation/aut_1/pause" },
+  {
+    resource: `PATCH ${AUTOMATION_PATH}/aut_1/something`,
+    body: '{"name":"x"}',
+  },
 ];
 
 test.each(
@@ -139,6 +146,27 @@ const STRICTNESSES: readonly Strictness[] = [
   "balanced",
   "permissive",
 ];
+
+test.each(
+  AUTOMATION_WRITES.map(({ resource, body }) => [resource, body] as const),
+)(
+  "strict: %s is asked about as an automation update",
+  async (resource, body) => {
+    const { host, harness } = await asking({ config: STRICT });
+    const input = reviewable(harness, { effect: "allow", resource, body });
+    const work = harness.evaluate(input);
+    const requestID = await host.opened();
+    expect(host.asserted).toHaveLength(1);
+    expect(input).toMatchObject({
+      effect: "deny",
+      message: STEERING_ASK_MESSAGE,
+    });
+    expect(harness.reviews()).toBe(0);
+    await host.reply(answer(requestID, "once"));
+    await work;
+    expect(input.effect).toBe("allow");
+  },
+);
 
 test("a host denial stays", async () => {
   for (const strictness of STRICTNESSES) {

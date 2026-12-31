@@ -183,7 +183,7 @@ back to the default with a [warning](#config-warnings), with five exceptions:
 | `debug`                                          | `false`                                                            | boolean                              | Verbose logs to stderr                                                                                                                                                       |
 | `enforcementMode`                                | `observe`                                                          | `observe` / `enforce`                | `enforce` applies declarative policy routes; `observe` audits them only                                                                                                      |
 | `escalationMode`                                 | `manual`                                                           | `manual` / `deny`                    | How final escalations are disposed (`manual` = human; `deny` = fail-closed reject)                                                                                           |
-| `sessionSteeringStrictness`                      | `balanced`                                                         | `strict` / `balanced` / `permissive` | Who decides when an agent changes or writes to a session; see [Session changes](#session-changes-opencode-2)                                                                 |
+| `sessionSteeringStrictness`                      | `balanced`                                                         | `strict` / `balanced` / `permissive` | Who decides when an agent changes or writes to a session or an automation; see [Session changes](#session-changes-opencode-2)                                                |
 | `protectedConfigEscalation`                      | `true`                                                             | boolean                              | Send requests that could change the global config to you; `false` uses the normal reviewer                                                                                   |
 | `maxSessionDepth`                                | `8`                                                                | `1` to `32`                          | Parent-session lineage walk depth                                                                                                                                            |
 | `maxParentSessions`                              | `8`                                                                | `0` to `32`                          | Max parent sessions resolved for actor context                                                                                                                               |
@@ -570,16 +570,17 @@ earlier `always` allow it:
   to you too, because the reviewer does not see the question or what the automation does.
 - When a review fails, `strict` and `balanced` ask you, unless `riskPolicy.onReviewerFailure` or
   `riskPolicy.onInvalidDecision` denies that failure. They refuse the request when `enforcementMode`
-  is `"enforce"`, any policy rule has the effect `deny`, and the rules could not be checked. When no
-  review can start, for example because the reviewer lost its connection to OpenCode, the request is
-  denied, as every other one.
+  is `"enforce"`, any policy rule has the effect `deny`, and the rules could not be checked. A
+  review that runs out of its total time, `reviewBudgetMs`, is denied without a question. When the
+  plugin loses OpenCode's event stream, the request is denied too, because it could not see an
+  answer; when only the connection for the review fails, you are asked.
 - In the run of a code automation nobody can answer, so what is not approved is denied.
 - `escalationMode: "deny"` denies every request that would go to you. `strict` then denies them all.
 - With `"model": "session"`, a change of the main session's model is reviewed by the model it has
   before the change.
-- Not affected: a change of only the title, pausing or deleting an automation, and the normal session
-  and automation tools. `opencode api …` in a shell is an ordinary shell command and gets the
-  ordinary review.
+- Not affected: a change of only the title, compacting a session or interrupting its run, pausing
+  or deleting an automation, and the normal session and automation tools. `opencode api …` in a
+  shell is an ordinary shell command and gets the ordinary review.
 - A project config can only choose a stricter value than yours.
 - OpenCode 1 has no such requests, so the setting changes nothing there.
 

@@ -1,9 +1,11 @@
-// An escalation of a steering request becomes the plugin's own question, or a
-// refusal where nobody may be asked.
+// An escalation of a steering request under `strict` or `balanced` becomes the
+// plugin's own question, or a refusal where nobody may be asked. Under
+// `permissive` it stays an ordinary escalation.
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import {
   deny,
   mayDenyByPolicy,
+  shortened,
 } from "../../../modules/review/services/deterministic-results.ts";
 import { REVIEWER_SESSION_REFUSAL } from "../../../modules/review/services/review-engine.ts";
 import {
@@ -48,7 +50,7 @@ export function askSessionQuestion(
   return openQuestion(
     server,
     run,
-    reason,
+    shortened(reason),
     { texts: SESSION_TEXTS, resources: input.resources },
     async (question) => {
       await server.ctx.permission.assert({

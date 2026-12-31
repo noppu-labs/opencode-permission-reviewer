@@ -28,7 +28,7 @@ export const SECTIONS = [
       {
         key: "sessionSteeringStrictness",
         label: "Session changes",
-        hint: "when an agent changes or writes to a session",
+        hint: "when an agent changes a session or automation",
         choices: {
           strict: "you decide, no review",
           balanced: "approved if you clearly asked for it",

@@ -150,12 +150,31 @@ describe("steeringOf automation and child kinds", () => {
   test.each([
     `POST ${A}/aut_1/pause`,
     `DELETE ${A}/aut_1`,
+    `DELETE ${A}`,
     `GET ${A}`,
     `GET ${A}/aut_1`,
-    `POST ${A}/aut_1/run/x`,
-    `POST ${A}/aut_1`,
+    `POST /api/experimental/automations`,
+    `PATCH /api/experimental/automations/aut_1`,
+    `POST ${A}-other`,
   ])("does not treat %s as steering", (resource) => {
     expect(steeringOf(api(resource))).toBeUndefined();
+  });
+
+  const laterWrites: Array<[string, string | undefined]> = [
+    [`PUT ${A}/aut_1`, '{"name":"x"}'],
+    [`PUT ${A}`, AUTOMATION_BODY],
+    [`POST ${A}/aut_1/something`, '{"name":"x"}'],
+    [`PATCH ${A}/aut_1/something`, '{"name":"x"}'],
+    [`PATCH ${A}`, '{"name":"x"}'],
+    [`POST ${A}/aut_1`, '{"name":"x"}'],
+    [`PATCH ${A}/aut_1/pause`, '{"name":"x"}'],
+  ];
+  test.each(laterWrites)("%s is an automation update", (resource, body) => {
+    expect(steeringOf(api(resource, body))).toEqual({
+      kind: "automation-update",
+      ownSession: false,
+      shownInFull: true,
+    });
   });
 
   const childNotSteering = [

@@ -42,6 +42,7 @@ const STEERING_ASK_MESSAGE =
   "This request changes a session or an automation, so the user decides. If the opencode.session or automation tools can do this, use them instead.";
 const STEERING_DENY_MESSAGE =
   'This request changes a session or an automation, and escalationMode is "deny", so it is denied. If the opencode.session or automation tools can do this, use them instead.';
+const NOT_FULL = "The body of this request is not shown in full.";
 const REVIEWER_REASON = "narrow and requested";
 const BLOCKED =
   "Automatic approval is blocked: a material part of the pending action was elided, truncated or hidden by secret redaction in the reviewer evidence, so the model judged an incomplete view of the action.";
@@ -430,6 +431,24 @@ describe("steering gate", () => {
           decisionSource: "deterministic-policy",
         });
         expect(reviewCalls).toBe(0);
+      },
+    );
+
+    test.each([
+      [true, "manual", STEERING_ASK_MESSAGE],
+      [false, "manual", `${STEERING_ASK_MESSAGE} ${NOT_FULL}`],
+      [false, "deny", STEERING_DENY_MESSAGE],
+    ] as const)(
+      "strict with shownInFull %s and escalationMode %s names %p",
+      async (shownInFull, escalationMode, reason) => {
+        const { result } = await evaluate(
+          "strict",
+          {
+            steering: { kind: "prompt", ownSession: true, shownInFull },
+          },
+          { escalationMode },
+        );
+        expect(result.reason).toBe(reason);
       },
     );
 

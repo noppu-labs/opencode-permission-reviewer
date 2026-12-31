@@ -20,7 +20,7 @@ function isOwnKind(kind: SteeringKind): kind is OwnKind {
   return Object.hasOwn(OWN_TEXTS, kind);
 }
 
-const VERBS: Record<Exclude<SteeringKind, OwnKind>, string> = {
+const VERBS: Record<Exclude<SteeringKind, OwnKind | "delete">, string> = {
   model: "changes the model of",
   agent: "changes the agent of",
   prompt: "sends a message to",
@@ -28,10 +28,17 @@ const VERBS: Record<Exclude<SteeringKind, OwnKind>, string> = {
   synthetic: "adds a message to",
   "form-reply": "answers an open question in",
   update: "changes the title, metadata or archive state of",
-  delete: "deletes",
   "inbox-update": "changes when a waiting message is delivered in",
   "inbox-delete": "removes a waiting message from",
 };
+
+/** The kinds that name their message only by its ID. */
+const MESSAGE_KINDS: ReadonlySet<SteeringKind> = new Set([
+  "inbox-update",
+  "inbox-delete",
+]);
+const MESSAGE_BY_ID =
+  "The request names the message only by its ID; what it says is not known here.";
 
 /** The SESSION_REQUEST evidence section: what the pending request does to a session or an automation. */
 export function sessionRequestSection(steering: SessionSteering): string {
@@ -41,5 +48,14 @@ export function sessionRequestSection(steering: SessionSteering): string {
   const target = steering.ownSession
     ? "the session under review"
     : "another session";
-  return `SESSION_REQUEST\nThis request ${VERBS[steering.kind]} ${target} through OpenCode's own API, in the user's name.`;
+  if (steering.kind === "delete") {
+    const named = steering.ownSession
+      ? ""
+      : " The request names that session only by its ID; what is in it is not known here.";
+    return `SESSION_REQUEST\nThis request deletes ${target} and its child sessions through OpenCode's own API, in the user's name.${named}`;
+  }
+  const sentence = `This request ${VERBS[steering.kind]} ${target} through OpenCode's own API, in the user's name.`;
+  return `SESSION_REQUEST\n${sentence}${
+    MESSAGE_KINDS.has(steering.kind) ? ` ${MESSAGE_BY_ID}` : ""
+  }`;
 }

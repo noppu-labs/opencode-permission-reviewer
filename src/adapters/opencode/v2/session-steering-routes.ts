@@ -90,6 +90,12 @@ export interface MatchedRoute {
   readonly sessionID: string | undefined;
 }
 
+/** Any other write at or below the automation path changes an automation; a
+ *  pause does not, and no DELETE does. */
+const AUTOMATION_WRITE =
+  /^(?:POST|PUT|PATCH) \/api\/experimental\/automation(?:\/.*)?$/;
+const AUTOMATION_PAUSE = /^POST \/api\/experimental\/automation\/[^/]+\/pause$/;
+
 export function matchRoute(resource: string): MatchedRoute | undefined {
   const space = resource.indexOf(" ");
   if (space < 0) return undefined;
@@ -102,5 +108,7 @@ export function matchRoute(resource: string): MatchedRoute | undefined {
       return { method, kind: route.kind, sessionID: match[1] };
     }
   }
-  return undefined;
+  return AUTOMATION_WRITE.test(resource) && !AUTOMATION_PAUSE.test(resource)
+    ? { method, kind: "automation-update", sessionID: undefined }
+    : undefined;
 }

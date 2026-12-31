@@ -4,6 +4,7 @@ import {
   type LiveSettings,
   liveSettingsOf,
 } from "../src/modules/config/models/live-keys.ts";
+import { STEERING_ASK_MESSAGE } from "../src/modules/review/services/steering-gate.ts";
 import { config } from "./helpers.ts";
 import { until } from "./poll-until.ts";
 import {
@@ -182,6 +183,27 @@ test.each(FAILURES)("%s with observe asks", async (_name, more, reason) => {
     await work;
     expect(input.effect).toBe("allow");
   }
+});
+
+test("a deny rule that does not match leaves the question in strict", async () => {
+  const { host, harness } = await asking({
+    config: {
+      sessionSteeringStrictness: "strict",
+      enforcementMode: "enforce",
+      policyRules: [NEVER_RULE],
+    },
+  });
+  const input = reviewable(harness);
+  const work = harness.evaluate(input);
+  const requestID = await host.opened();
+  expect(host.asserted).toHaveLength(1);
+  expect(input).toMatchObject({
+    effect: "deny",
+    message: STEERING_ASK_MESSAGE,
+  });
+  await host.reply(answer(requestID, "once"));
+  await work;
+  expect(input.effect).toBe("allow");
 });
 
 test.each(DENY_MODE_CASES)(

@@ -37,7 +37,7 @@ export interface ServerClock {
 }
 
 export interface ServerServices {
-  /** The timers of the brake's question; the runtime's own when absent. */
+  /** The timers of the plugin's own questions; the runtime's own when absent. */
   clock?: ServerClock;
   loadConfig: typeof loadResolvedConfig;
   connect: typeof resolveV2Host;

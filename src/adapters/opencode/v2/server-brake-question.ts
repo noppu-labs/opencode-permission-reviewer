@@ -1,8 +1,5 @@
-// The plugin's own questions on V2, the emergency brake's and a session
-// change's, are not the host's prompt: a client may answer that one by itself,
-// and it offers to allow the program for good. Each is marked `required` and
-// saves nothing, and only the user's yes to it, seen on the host event stream,
-// allows the request.
+// The emergency brake's question on V2: raised with the whole command, and with
+// the parts of the request when the host refuses the whole.
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import { reviewedCommand } from "../../../modules/analysis/reviewed-command.ts";
 import {

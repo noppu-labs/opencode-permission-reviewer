@@ -33,10 +33,9 @@ on Noppu Labs' AI Toolkit site.
 ## What it does
 
 - Leaves your existing policy alone: `allow` rules continue and `deny` rules stay blocked without
-  reaching the reviewer. On OpenCode 2.7.0 and later there is one exception: when an agent uses
-  OpenCode's own API to change or write to a session, or to set up or start an automation, the
-  request goes to the reviewer or to you; see
-  [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2).
+  reaching the reviewer. On OpenCode 2.7.0 and later there is one exception: the requests that
+  [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2) lists, which change or write
+  to a session, or set up or start an automation, go to the reviewer or to you.
 - Reviews in isolation. Normal models run in a scratch session with every operational tool
   denied. System One models use their typed System One API, which exposes no tools or project runtime.
 - Gives the reviewer bounded, sanitized, read-only evidence about SSH commands, local scripts,
@@ -99,8 +98,9 @@ the details.
   [Reviewer models](docs/REVIEWER-MODELS.md).
 - At least one action in your OpenCode permission policy that resolves to `ask`. On V2, an action
   that matches no rule is `ask` by default. If everything is already `allow` or `deny`, the plugin
-  reviews nothing, except, on OpenCode 2.7.0 and later, an allowed request that changes or writes to
-  a session, which goes to the reviewer or to you.
+  reviews nothing, except, on OpenCode 2.7.0 and later, the allowed requests that
+  [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2) lists, which go to the
+  reviewer or to you.
 
 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) has the full support matrix.
 
@@ -196,8 +196,8 @@ the config file, with no restart; the other settings apply after OpenCode restar
 [Live reload](docs/CONFIGURATION.md#live-reload-v2).
 
 Every `ask`, and on OpenCode 2.7.0 and later every reviewed request that changes or writes to a
-session, costs one reviewer call, so model spend grows with how much your policy asks. A lower reasoning
-`variant` or a higher `confidenceThreshold` reduces it.
+session, or sets up or starts an automation, costs one reviewer call, so model spend grows with how
+much your policy asks. A lower reasoning `variant` or a higher `confidenceThreshold` reduces it.
 
 With a System One reviewer, `systemOneSupportingConfidenceThreshold` (default `0.3`),
 `systemOneScopeAlignmentThreshold` (default `0.5`) and
