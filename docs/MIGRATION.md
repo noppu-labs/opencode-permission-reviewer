@@ -53,8 +53,8 @@ You are asked when the session's model cannot review, for example because its
 context window is too small, and when it is not known who started the session;
 see [the cases](REVIEWER-MODELS.md#when-the-sessions-model-cannot-review).
 `opencode run --auto` and the TUI on autoaccept answer such a question with yes.
-They do not approve the plugin's own question about a
-[session change](CONFIGURATION.md#session-changes-opencode-2). For unattended
+They do not approve [the plugin's own
+questions](CONFIGURATION.md#headless-use). For unattended
 use, set `escalationMode: "deny"`, which denies every question of the reviewer.
 To deny only failed reviews, set both `riskPolicy.onReviewerFailure` and
 `riskPolicy.onInvalidDecision` to `"deny"`

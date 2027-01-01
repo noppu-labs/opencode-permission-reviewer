@@ -1,5 +1,5 @@
-// The plugin's own questions, brake and session: which are open, which were
-// closed, and what the permission hook answers when one comes back to it.
+// The plugin's own questions: which are open, which were closed, and what the
+// permission hook answers when one comes back to it.
 import { createHash } from "node:crypto";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import { joinPluginMessage } from "../../../modules/status/services/plugin-message.ts";
@@ -9,7 +9,8 @@ import type { ServerState } from "./server-state.ts";
 
 export type BrakeAnswer =
   | { readonly approved: true }
-  | { readonly approved: false; readonly message: string };
+  | { readonly approved: false; readonly message: string }
+  | { readonly approved: false; readonly ordinary: true };
 
 export interface BrakeQuestion {
   readonly id: string;
@@ -41,7 +42,11 @@ export function carriedQuestion(
   metadata: unknown,
 ): BrakeQuestion | undefined {
   if (!isRecord(metadata)) return undefined;
-  for (const key of ["brakeQuestion", "sessionQuestion"] as const) {
+  for (const key of [
+    "brakeQuestion",
+    "sessionQuestion",
+    "pluginQuestion",
+  ] as const) {
     const id = metadata[key];
     if (typeof id !== "string") continue;
     const question = server.brakeQuestions.get(id);

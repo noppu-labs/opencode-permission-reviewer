@@ -64,6 +64,7 @@ const RESOLUTIONS: Record<ManualResolution, true> = {
   "budget-exhausted": true,
   "brake-question": true,
   "session-question": true,
+  "plugin-question": true,
 };
 
 const isStringList: Check = (value: unknown): boolean =>

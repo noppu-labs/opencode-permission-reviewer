@@ -116,6 +116,7 @@ const OTHER_ACTIONS = [
 test("strict: the reviewer's allow becomes a question with the message", async () => {
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "strict" },
+    hostVersion: "2.4.3",
   });
   const input = shell(harness, { message: M });
   expect(input.metadata).toBeUndefined();
@@ -157,6 +158,7 @@ test("balanced: a reviewer allow without clear authorization asks with the messa
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "balanced" },
     result: ALLOW_MEDIUM,
+    hostVersion: "2.4.3",
   });
   const input = shell(harness, { message: M });
   await harness.evaluate(input);
@@ -368,6 +370,7 @@ test("a session change in a code automation's run is denied without the message"
 test("the status of a strict escalation carries the plugin message apart from our reason", async () => {
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "strict" },
+    hostVersion: "2.4.3",
   });
   const input = shell(harness, { message: M });
   await harness.evaluate(input);
@@ -399,27 +402,36 @@ test("strict: a code automation's run that cannot be reviewed is denied", async 
   expect(harness.reviews()).toBe(0);
 });
 
-test("strict: an unchecked deny rule gives the same effect with and without the message", async () => {
+test("strict: an unchecked deny rule stays ordinary without a message and asks with it", async () => {
   quietErrors();
   const settings: Partial<ReviewerConfig> = {
     otherPluginAskStrictness: "strict",
     enforcementMode: "enforce",
     policyRules: [NEVER_RULE],
   };
-  const outcomes: { effect: Input["effect"]; message: string | undefined }[] =
-    [];
-  for (const message of [undefined, M]) {
-    const harness = await reviewed({
-      config: settings,
-      connectionError: true,
-    });
-    const input = shell(harness, { message });
-    await harness.evaluate(input);
-    expect(harness.reviews()).toBe(0);
-    outcomes.push({ effect: input.effect, message: input.message });
-  }
-  expect(outcomes[1]?.effect).toBe(outcomes[0]?.effect);
-  expect(outcomes[1]?.message).toBe(`${outcomes[0]?.message}${PREFIX}${M}`);
+  const plain = await reviewed({ config: settings, connectionError: true });
+  const plainInput = shell(plain);
+  await plain.evaluate(plainInput);
+  expect(plain.reviews()).toBe(0);
+  expect(plainInput).toMatchObject({
+    effect: "ask",
+    message: CONNECTION_REASON,
+  });
+  const { host, harness } = await asking({
+    config: settings,
+    connectionError: true,
+  });
+  const input = shell(harness, { message: M });
+  const work = harness.evaluate(input);
+  const requestID = await host.opened();
+  expect(harness.reviews()).toBe(0);
+  expect(input).toMatchObject({
+    effect: "deny",
+    message: `${CONNECTION_REASON}${PREFIX}${M}`,
+  });
+  await host.reply(answer(requestID, "once"));
+  await work;
+  expect(input.effect).toBe("allow");
 });
 
 test("the connection fails: the question keeps the failure reason and the message", async () => {
@@ -427,6 +439,7 @@ test("the connection fails: the question keeps the failure reason and the messag
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "strict" },
     connectionError: true,
+    hostVersion: "2.4.3",
   });
   const input = shell(harness, { message: M });
   await harness.evaluate(input);
@@ -475,6 +488,7 @@ test("a long message is redacted and cut, and its raw text reaches no file", asy
   const message = `${GITHUB_PAT} ${"x".repeat(5_000)}`;
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "strict" },
+    hostVersion: "2.4.3",
   });
   const input = shell(harness, { message });
   await harness.evaluate(input);
@@ -499,6 +513,7 @@ test("a long message is redacted and cut, and its raw text reaches no file", asy
 test("a coloured message reaches the audit file redacted", async () => {
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "strict" },
+    hostVersion: "2.4.3",
   });
   const input = shell(harness, { message: `\u001b[31m${GITHUB_PAT}\u001b[0m` });
   await harness.evaluate(input);
@@ -527,6 +542,7 @@ test("a live change from permissive to strict applies to the next request", asyn
   );
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "permissive" },
+    hostVersion: "2.4.3",
     liveSettings: {
       current: (): LiveSettings => ({
         ...base,
@@ -548,6 +564,7 @@ test("a live change from permissive to strict applies to the next request", asyn
 test("the audit record of the strict escalation", async () => {
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "strict" },
+    hostVersion: "2.4.3",
   });
   const input = shell(harness, { message: M });
   await harness.evaluate(input);
@@ -646,3 +663,113 @@ test("a user's rejection text of a session question stays beside our reason", as
   });
   expect(input.message).not.toContain(M);
 });
+
+const LATER_GUARD_MESSAGE = "Zebra plugin: flip the latch.";
+
+interface OwnQuestionKind {
+  readonly kind: string;
+  readonly config: Partial<ReviewerConfig>;
+  readonly notApproved: string;
+  readonly reason: string;
+  readonly input: (harness: ServerFixture, message: string) => Input;
+}
+
+const OWN_QUESTION_KINDS: readonly OwnQuestionKind[] = [
+  {
+    kind: "brake",
+    config: { otherPluginAskStrictness: "strict" },
+    notApproved: BRAKE_TEXTS.notApproved,
+    reason: REASON,
+    input: (_harness: ServerFixture, message: string) => ({
+      ...keyRequest(),
+      message,
+    }),
+  },
+  {
+    kind: "session",
+    config: { ...STRICT, otherPluginAskStrictness: "strict" },
+    notApproved: NOT_APPROVED,
+    reason: STEERING_ASK_MESSAGE,
+    input: (harness: ServerFixture, message: string) => {
+      const input = reviewable(harness, { effect: "ask" });
+      Object.assign(input, { message });
+      return input;
+    },
+  },
+  {
+    kind: "plugin",
+    config: { otherPluginAskStrictness: "strict" },
+    notApproved: BRAKE_TEXTS.notApproved,
+    reason: ALLOW_NOT_ENOUGH,
+    input: (harness: ServerFixture, message: string) =>
+      shell(harness, { message }),
+  },
+];
+
+interface LaterDenialChange {
+  readonly name: string;
+  readonly message: (ourText: string) => string;
+  readonly expected: (notApproved: string, reason: string) => string;
+}
+
+const LATER_DENIAL_CHANGES: readonly LaterDenialChange[] = [
+  {
+    name: "leaves our text",
+    message: (ourText: string) => ourText,
+    expected: (notApproved: string, reason: string) =>
+      `${notApproved} ${reason}`,
+  },
+  {
+    name: "cuts it in the middle of the message",
+    message: (ourText: string) => ourText.slice(0, -4),
+    expected: (notApproved: string, reason: string) =>
+      `${notApproved} ${reason}`,
+  },
+  {
+    name: "puts its own words before it",
+    message: (ourText: string) => `Denied by policy: ${ourText}`,
+    expected: (notApproved: string, reason: string) =>
+      `${notApproved} Denied by policy: ${reason}`,
+  },
+  {
+    name: "uses only its own text",
+    message: () => "Policy bot: refused.",
+    expected: (notApproved: string) => `${notApproved} Policy bot: refused.`,
+  },
+  {
+    name: "wraps before the message",
+    message: (ourText: string) =>
+      `${ourText.split(PREFIX)[0]}\nMessage from another plugin:${LATER_GUARD_MESSAGE}`,
+    expected: (notApproved: string, reason: string) =>
+      `${notApproved} ${reason}`,
+  },
+];
+
+const LATER_DENIAL_ROWS = OWN_QUESTION_KINDS.flatMap((kind) =>
+  LATER_DENIAL_CHANGES.map((change) => ({
+    label: kind.kind,
+    name: change.name,
+    kind,
+    change,
+  })),
+);
+
+test.each(LATER_DENIAL_ROWS)(
+  "a later plugin's denial of the $label question $name",
+  async ({ kind, change }) => {
+    const { host, harness } = await asking({ config: kind.config });
+    const input = kind.input(harness, LATER_GUARD_MESSAGE);
+    const ourText = `${kind.reason}${PREFIX}${LATER_GUARD_MESSAGE}`;
+    host.laterPlugin = (evaluation: Input): void => {
+      evaluation.effect = "deny";
+      evaluation.message = change.message(ourText);
+    };
+    await harness.evaluate(input);
+    const expected = change.expected(kind.notApproved, kind.reason);
+    expect(input.effect).toBe("deny");
+    expect(input.message).toBe(expected);
+    expect(input.message).not.toContain(LATER_GUARD_MESSAGE);
+    for (const piece of ["Zebra", "flip", "latch", "another plugin"])
+      expect(input.message).not.toContain(piece);
+  },
+);

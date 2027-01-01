@@ -5,6 +5,7 @@
 // interrupted or deleted session.
 import type { OpenCodeEvent } from "@opencode/client";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
+import { isRecord } from "../../../utils/is-record.ts";
 import {
   closeBrakeQuestions,
   observeBrakeQuestion,
@@ -14,7 +15,8 @@ import type { Context, ServerState } from "./server-state.ts";
 type HostEvents = ReturnType<Context["event"]["subscribe"]>;
 type HostEvent = HostEvents extends AsyncIterable<infer Event> ? Event : never;
 
-interface ToolCall {
+export interface ToolCall {
+  readonly tool: string;
   readonly sessionID: string;
   readonly messageID: string;
   readonly id: string;
@@ -25,16 +27,57 @@ function toolKey(sessionID: string, messageID: string, id: string): string {
   return `${sessionID}:${messageID}:${id}`;
 }
 
+function sourceCall(
+  state: Pick<ServerState, "tools">,
+  { sessionID, source }: PermissionEvaluation,
+): ToolCall | undefined {
+  return source
+    ? state.tools.get(toolKey(sessionID, source.messageID, source.id))
+    : undefined;
+}
+
 /** The exact tool input the tool hooks retain for the pending action. */
 export function exactToolInput(
   state: Pick<ServerState, "tools">,
   input: PermissionEvaluation,
 ): unknown {
-  return input.source
-    ? state.tools.get(
-        toolKey(input.sessionID, input.source.messageID, input.source.id),
-      )?.input
-    : undefined;
+  return sourceCall(state, input)?.input;
+}
+
+function shellCommandForCall(
+  call: ToolCall,
+  resources: readonly string[],
+): string | undefined {
+  if (call.tool !== "shell" || !isRecord(call.input)) return undefined;
+  const { command } = call.input;
+  if (typeof command !== "string") return undefined;
+  if (!command.includes("*")) return undefined;
+  if (
+    !resources.some(
+      (resource) => resource !== "*" && command.includes(resource),
+    )
+  )
+    return undefined;
+  return command;
+}
+
+/** For a request whose source is an `execute` call: the command of an open shell
+ *  call of the same message that holds `*` and at least one other resource of
+ *  the request. Not every resource: OpenCode can write a resource differently
+ *  from the command text, for example inside backticks. */
+export function nestedShellCommand(
+  state: Pick<ServerState, "tools">,
+  input: PermissionEvaluation,
+): string | undefined {
+  const script = sourceCall(state, input);
+  if (script?.tool !== "execute") return undefined;
+  for (const call of state.tools.values()) {
+    if (call.sessionID !== script.sessionID) continue;
+    if (call.messageID !== script.messageID) continue;
+    const command = shellCommandForCall(call, input.resources);
+    if (command !== undefined) return command;
+  }
+  return undefined;
 }
 
 /** The pending action as the review saw it, with the exact tool input the

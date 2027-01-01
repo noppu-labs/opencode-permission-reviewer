@@ -68,12 +68,14 @@ toast falls back to a fixed sentence.
 | The reviewer escalated without a hand-off | warning | Manual review required | the reviewer's reason |
 | An emergency brake rule set to `ask` | warning | Emergency brake: your decision | the question's reason |
 | A session change under `strict` or `balanced` | warning | Session change: your decision | the question's reason |
+| A question of another plugin about a shell command, under `strict` or `balanced`, on OpenCode 2.4.4 and later | warning | Another plugin asks: your decision | the question's reason |
 
 Both hosts name the configured reasoning reviewer when no review time was left: V1 from its own
 config, V2 from the reviewer's `status` RPC. When the TUI does not know it, the toast says "the
 reasoning reviewer".
 
-On V2, the emergency brake's question and the one about a session change are OpenCode's "Permission
+On V2, the plugin's own questions (the emergency brake's, about a session change and, on OpenCode
+2.4.4 and later, about a shell command another plugin asked about) are OpenCode's "Permission
 required" with "Allow once" and "Reject" and no "Always". The reason stands above the prompt while
 OpenCode shows the question, and the warning toast stays for 30 seconds. When another plugin left a
 message on a question, the toast adds it after the reason and stays for 30 seconds, and the reason

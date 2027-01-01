@@ -417,7 +417,7 @@ describe("plugin question gate", () => {
   });
 
   describe("pluginMessageText", () => {
-    test("a very long message reaches redaction shortened to at most 4,001 characters", () => {
+    test("a very long message reaches redaction shortened to at most 16,001 characters", () => {
       const spy = spyOn(redaction, "redactSecrets").mockImplementation(
         (value: string): string => value,
       );
@@ -425,14 +425,101 @@ describe("plugin question gate", () => {
         const text = pluginMessageText("word ".repeat(40_000));
         expect(text).toBeDefined();
         const received = String(spy.mock.calls[0]?.[0] ?? "");
-        expect(received.length).toBeLessThanOrEqual(4_001);
+        expect(received.length).toBeLessThanOrEqual(16_001);
       } finally {
         spy.mockRestore();
       }
     });
 
-    test("a single word longer than 4,000 characters becomes an ellipsis and stays a message", async () => {
-      expect(pluginMessageText("x".repeat(5_000))).toBe("…");
+    test("a made-up three-part token of 6,400 characters without a space leaves nothing of itself", () => {
+      const token = `eyJ${"a".repeat(2_130)}.eyJ${"b".repeat(2_130)}.${"c".repeat(2_132)}`;
+      expect(token).toHaveLength(6_400);
+      const text = pluginMessageText(token);
+      expect(text).toBe("[REDACTED:jwt]");
+      for (let index = 0; index <= token.length - 4; index += 1)
+        expect(text).not.toContain(token.slice(index, index + 4));
+    });
+
+    test("a URL with a password of 5,000 characters is redacted", () => {
+      const password = "p".repeat(5_000);
+      const text = pluginMessageText(`https://user:${password}@example.com`);
+      expect(text).toBe("https://[REDACTED:userinfo]@example.com");
+      expect(text).not.toContain(password);
+    });
+
+    test("a last word longer than 512 characters across the limit leaves nothing of it", () => {
+      const word = "a".repeat(16_800);
+      expect(
+        pluginMessageText(`Push to https://user:${word}@example.com ok?`),
+      ).toBe("Push to…");
+    });
+
+    test.each([
+      ["a newline", "\n"],
+      ["a tab", "\t"],
+    ])("white space at the cut can be %s", (_name, gap) => {
+      const spy = spyOn(redaction, "redactSecrets").mockImplementation(
+        (value: string): string => value,
+      );
+      try {
+        const kept = "a".repeat(15_990);
+        const text = pluginMessageText(`${kept}${gap}${"b".repeat(100)}`);
+        expect(String(spy.mock.calls[0]?.[0] ?? "")).toBe(`${kept}…`);
+        expect(text).toBe(`${"a".repeat(299)}…`);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("a message of exactly 16,000 characters keeps its last word", () => {
+      const spy = spyOn(redaction, "redactSecrets").mockImplementation(
+        (value: string): string => value,
+      );
+      try {
+        const message = `${"word ".repeat(3_199)}final`;
+        expect(message).toHaveLength(16_000);
+        pluginMessageText(message);
+        expect(spy.mock.calls[0]?.[0]).toBe(message);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("one word of 20,000 characters keeps its start, less 512", () => {
+      const spy = spyOn(redaction, "redactSecrets").mockImplementation(
+        (value: string): string => value,
+      );
+      try {
+        const text = pluginMessageText("z".repeat(20_000));
+        expect(String(spy.mock.calls[0]?.[0] ?? "")).toBe(
+          `${"z".repeat(15_488)}…`,
+        );
+        expect(text).toBe(`${"z".repeat(299)}…`);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("a made-up token across the 16,000-character cut leaves nothing of itself before redaction", () => {
+      const token = `madeUpToken${"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".repeat(2)}abcdefghijklmnopq`;
+      expect(token).toHaveLength(100);
+      const spy = spyOn(redaction, "redactSecrets").mockImplementation(
+        (value: string): string => value,
+      );
+      try {
+        const text = pluginMessageText(`${"word ".repeat(3_190)}${token} tail`);
+        expect(text).toBeDefined();
+        const received = String(spy.mock.calls[0]?.[0] ?? "");
+        expect(received).not.toContain(token.slice(0, 40));
+        for (let index = 0; index <= token.length - 4; index += 1)
+          expect(received).not.toContain(token.slice(index, index + 4));
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("a single long word keeps its start and stays a message", async () => {
+      expect(pluginMessageText("x".repeat(5_000))).toBe(`${"x".repeat(299)}…`);
       const { result } = await evaluate("strict", {
         pluginQuestion: "x".repeat(5_000),
         review: allowResult("high"),
@@ -443,9 +530,33 @@ describe("plugin question gate", () => {
       });
     });
 
-    test("a token across the 4,000-character cut leaves nothing of itself", () => {
+    test("a long message without spaces keeps its start", () => {
+      expect(pluginMessageText("中".repeat(4_500))).toBe(
+        `${"中".repeat(299)}…`,
+      );
+    });
+
+    test("a long message with a short start keeps the start", () => {
+      expect(
+        pluginMessageText(`Confirm the release: ${"x".repeat(5_000)}`),
+      ).toBe(`Confirm the release: ${"x".repeat(278)}…`);
+    });
+
+    test("spaces before the text are trimmed before the cut", () => {
+      expect(pluginMessageText(`${" ".repeat(5_000)}kept`)).toBe("kept");
+    });
+
+    test("5,000 spaces and 3,000 colour codes before a text still show the text", () => {
+      expect(
+        pluginMessageText(
+          `${" ".repeat(5_000)}${"\u001b[31m".repeat(3_000)}kept`,
+        ),
+      ).toBe("kept");
+    });
+
+    test("a token across the 16,000-character cut leaves nothing of itself", () => {
       const text = pluginMessageText(
-        `${"word ".repeat(799)}${GITHUB_PAT} tail`,
+        `${"word ".repeat(3_190)}${GITHUB_PAT} tail`,
       );
       expect(text).toBeDefined();
       expect(text?.endsWith("…")).toBe(true);
@@ -454,8 +565,8 @@ describe("plugin question gate", () => {
         expect(text).not.toContain(GITHUB_PAT.slice(index, index + 4));
     });
 
-    test("a private key across the 4,000-character cut is redacted", () => {
-      const message = `${KEY_BEGIN}\n${KEY_BODY}\n${"A".repeat(5_000)}`;
+    test("a private key across the 16,000-character cut is redacted", () => {
+      const message = `${KEY_BEGIN}\n${KEY_BODY}\n${"A".repeat(16_000)}`;
       const text = pluginMessageText(message);
       expect(text).toBe("[REDACTED:pem]");
       expect(text).not.toContain("PRIVATE KEY");

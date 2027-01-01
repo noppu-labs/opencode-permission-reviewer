@@ -112,6 +112,14 @@ export function manualToast(
         duration: 30_000,
       };
       break;
+    case "plugin-question":
+      toast = {
+        variant: "warning",
+        title: "Another plugin asks: your decision",
+        message: status.reason ?? fallback,
+        duration: 30_000,
+      };
+      break;
     default:
       toast = warning(status.reason ?? fallback);
   }

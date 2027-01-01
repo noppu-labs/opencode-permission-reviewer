@@ -8,8 +8,9 @@ import { joinPluginMessage } from "../modules/status/services/plugin-message.ts"
 import type { ReviewTheme } from "./components.tsx";
 import {
   type OpenPermission,
+  type OrdinaryLineRule,
   openRequests,
-  ordinaryLineShown,
+  ordinaryLineRule,
   promptedRequests,
 } from "./open-requests.ts";
 
@@ -29,10 +30,12 @@ export function brakeQuestionReason(
   prompted: readonly OpenPermission[],
   statuses: readonly ReviewUiStatus[] = [],
   open: readonly OpenPermission[] = prompted,
+  ordinaryRule: OrdinaryLineRule = "first-open",
 ): string | undefined {
   const ownQuestion = (request: OpenPermission): boolean =>
     typeof request.metadata?.brakeQuestion === "string" ||
-    typeof request.metadata?.sessionQuestion === "string";
+    typeof request.metadata?.sessionQuestion === "string" ||
+    typeof request.metadata?.pluginQuestion === "string";
   const line = (request: OpenPermission): string | undefined => {
     const { metadata, message } = request;
     if (ownQuestion(request) && metadata?.required === true && message !== "")
@@ -49,13 +52,16 @@ export function brakeQuestionReason(
       ? undefined
       : joinPluginMessage(status.reason ?? "", status.pluginMessage, 300);
   };
-  const firstOpen = open[0];
+  const firstOpen = ordinaryRule === "first-open" ? open[0] : undefined;
   const first = firstOpen === undefined ? undefined : line(firstOpen);
   const [reason, ...others] = new Set(
     prompted.map((request) => {
       const value = line(request);
-      // OpenCode before 2.4.3 always shows the first open request.
-      return ownQuestion(request) || value === first ? value : undefined;
+      if (ownQuestion(request)) return value;
+      if (ordinaryRule === "prompted") return value;
+      return ordinaryRule === "first-open" && value === first
+        ? value
+        : undefined;
     }),
   );
   return others.length === 0 ? reason : undefined;
@@ -166,9 +172,8 @@ export function registerBrakeQuestionReason(
               reason={brakeQuestionReason(
                 view()?.prompted ?? [],
                 statuses(),
-                ordinaryLineShown(ctx, input.sessionID)
-                  ? (view()?.open ?? [])
-                  : [],
+                view()?.open ?? [],
+                ordinaryLineRule(ctx, input.sessionID),
               )}
             />
           );

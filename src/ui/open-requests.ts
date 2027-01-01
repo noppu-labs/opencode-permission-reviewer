@@ -29,20 +29,48 @@ export function openRequests(
   return ids.flatMap((id) => list(id) ?? []);
 }
 
-/** A subagent's own view has no prompt on OpenCode before 2.3.1. */
-export function ordinaryLineShown(ctx: Context, sessionID: string): boolean {
+/** `undefined` when the host's version cannot be read. */
+function versionAtLeast(
+  ctx: Context,
+  major: number,
+  minor: number,
+  patch: number,
+): boolean | undefined {
   try {
-    if (!ctx.data.session.get?.(sessionID)?.parentID) return true;
     const version = (ctx.app as { readonly version?: unknown } | undefined)
       ?.version;
-    if (typeof version !== "string") return false;
+    if (typeof version !== "string") return undefined;
     const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
-    if (match === null) return false;
+    if (match === null) return undefined;
     const [a = 0, b = 0, c = 0] = match.slice(1, 4).map(Number);
-    return a > 2 || (a === 2 && (b > 3 || (b === 3 && c >= 1)));
+    return (
+      a > major || (a === major && (b > minor || (b === minor && c >= patch)))
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/** A subagent's own view has no prompt on OpenCode before 2.3.1. */
+function ordinaryLineShown(ctx: Context, sessionID: string): boolean {
+  try {
+    if (!ctx.data.session.get?.(sessionID)?.parentID) return true;
   } catch {
     return false;
   }
+  return versionAtLeast(ctx, 2, 3, 1) === true;
+}
+
+export type OrdinaryLineRule = "first-open" | "prompted" | "none";
+
+export function ordinaryLineRule(
+  ctx: Context,
+  sessionID: string,
+): OrdinaryLineRule {
+  if (!ordinaryLineShown(ctx, sessionID)) return "none";
+  // OpenCode before 2.4.3 shows the first open request; with the version
+  // unknown, the first open request is assumed.
+  return versionAtLeast(ctx, 2, 4, 3) !== true ? "first-open" : "prompted";
 }
 
 /** The requests the host's prompt may show now, given those it may have shown
