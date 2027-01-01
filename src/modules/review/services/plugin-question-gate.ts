@@ -16,16 +16,26 @@ export const ALLOW_NOT_ENOUGH_DENIED =
 const REMOVED = /[\p{Cf}\p{Cc}\u3164\u2800]|[\u{E0100}-\u{E01EF}]/gu;
 const SPACES = new Set(["\t", "\n", "\r", "\v", "\f", "\u0085"]);
 const MESSAGE_LIMIT = 16_000;
+const MESSAGE_TAIL = 512;
+
+function boundedMessage(text: string): string {
+  if (text.length <= MESSAGE_LIMIT) return text;
+  const head = text.slice(0, MESSAGE_LIMIT);
+  let index = head.length - 1;
+  while (index >= 0 && !/\s/.test(head[index] ?? "")) index -= 1;
+  const cut =
+    index === -1
+      ? head.slice(0, MESSAGE_LIMIT - MESSAGE_TAIL)
+      : head.slice(0, index);
+  return `${cut}…`;
+}
 
 /** One line of at most 300 characters with secrets redacted; undefined when it
  *  is not a string or is blank. */
 export function pluginMessageText(message: unknown): string | undefined {
   if (typeof message !== "string") return undefined;
   const trimmed = message.trim();
-  const bounded =
-    trimmed.length > MESSAGE_LIMIT
-      ? `${trimmed.slice(0, MESSAGE_LIMIT).replace(/\S{0,512}$/, "")}…`
-      : trimmed;
+  const bounded = boundedMessage(trimmed);
   const cleaned = stripVTControlCharacters(bounded).replace(REMOVED, (char) =>
     SPACES.has(char) ? " " : "",
   );

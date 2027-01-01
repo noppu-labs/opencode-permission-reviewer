@@ -1,6 +1,5 @@
-// The plugin's own questions, the emergency brake's, a session change's and
-// another plugin's: which are open, which were closed, and what the permission
-// hook answers when one comes back to it.
+// The plugin's own questions: which are open, which were closed, and what the
+// permission hook answers when one comes back to it.
 import { createHash } from "node:crypto";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import { joinPluginMessage } from "../../../modules/status/services/plugin-message.ts";
@@ -10,7 +9,8 @@ import type { ServerState } from "./server-state.ts";
 
 export type BrakeAnswer =
   | { readonly approved: true }
-  | { readonly approved: false; readonly message: string };
+  | { readonly approved: false; readonly message: string }
+  | { readonly approved: false; readonly ordinary: true };
 
 export interface BrakeQuestion {
   readonly id: string;

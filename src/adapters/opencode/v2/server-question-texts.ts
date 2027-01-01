@@ -1,5 +1,4 @@
-// The wording and metadata key of the plugin's own questions: the emergency
-// brake's, a session change's and another plugin's.
+// The wording and metadata key of the plugin's own questions.
 export interface QuestionTexts {
   /** The metadata key that holds the question's ID. */
   readonly key: "brakeQuestion" | "sessionQuestion" | "pluginQuestion";

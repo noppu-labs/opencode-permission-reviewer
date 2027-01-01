@@ -402,27 +402,36 @@ test("strict: a code automation's run that cannot be reviewed is denied", async 
   expect(harness.reviews()).toBe(0);
 });
 
-test("strict: an unchecked deny rule gives the same effect with and without the message", async () => {
+test("strict: an unchecked deny rule stays ordinary without a message and asks with it", async () => {
   quietErrors();
   const settings: Partial<ReviewerConfig> = {
     otherPluginAskStrictness: "strict",
     enforcementMode: "enforce",
     policyRules: [NEVER_RULE],
   };
-  const outcomes: { effect: Input["effect"]; message: string | undefined }[] =
-    [];
-  for (const message of [undefined, M]) {
-    const harness = await reviewed({
-      config: settings,
-      connectionError: true,
-    });
-    const input = shell(harness, { message });
-    await harness.evaluate(input);
-    expect(harness.reviews()).toBe(0);
-    outcomes.push({ effect: input.effect, message: input.message });
-  }
-  expect(outcomes[1]?.effect).toBe(outcomes[0]?.effect);
-  expect(outcomes[1]?.message).toBe(`${outcomes[0]?.message}${PREFIX}${M}`);
+  const plain = await reviewed({ config: settings, connectionError: true });
+  const plainInput = shell(plain);
+  await plain.evaluate(plainInput);
+  expect(plain.reviews()).toBe(0);
+  expect(plainInput).toMatchObject({
+    effect: "ask",
+    message: CONNECTION_REASON,
+  });
+  const { host, harness } = await asking({
+    config: settings,
+    connectionError: true,
+  });
+  const input = shell(harness, { message: M });
+  const work = harness.evaluate(input);
+  const requestID = await host.opened();
+  expect(harness.reviews()).toBe(0);
+  expect(input).toMatchObject({
+    effect: "deny",
+    message: `${CONNECTION_REASON}${PREFIX}${M}`,
+  });
+  await host.reply(answer(requestID, "once"));
+  await work;
+  expect(input.effect).toBe("allow");
 });
 
 test("the connection fails: the question keeps the failure reason and the message", async () => {

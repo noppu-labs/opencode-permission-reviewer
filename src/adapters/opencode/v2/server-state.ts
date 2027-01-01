@@ -21,6 +21,7 @@ import type { resolveV2Host } from "./connection.ts";
 import { V2AskDecisions } from "./event-codec.ts";
 import { canAskBrake } from "./server-brake-host.ts";
 import type { BrakeQuestion } from "./server-brake-registry.ts";
+import type { ToolCall } from "./server-events.ts";
 import { KnownStarts } from "./session-start.ts";
 import type { UserMessageLog } from "./user-message-log.ts";
 import { createUserMessageLog } from "./user-message-log-factory.ts";
@@ -67,8 +68,8 @@ export interface ReviewRun {
   actionSnapshot?: string;
   normalized?: NormalizedReviewRequest;
   envelope?: ReviewEnvelope;
-  /** The question the review ended in, the brake's, a session change's or
-   *  another plugin's; it resolves when the request has its final effect. */
+  /** The plugin's own question that the review ended in; it resolves when the
+   *  request has its final effect. */
   question?: Promise<void>;
 }
 
@@ -91,7 +92,7 @@ export interface ServerState {
   /** Unset where no review reads it. */
   readonly userMessages: UserMessageLog | undefined;
   readonly requests: Map<string, PendingReview>;
-  readonly tools: Map<string, { input: unknown }>;
+  readonly tools: Map<string, ToolCall>;
   readonly notifications: Set<Promise<unknown>>;
   readonly statuses: Map<string, ReviewUiStatus>;
   revision: number;

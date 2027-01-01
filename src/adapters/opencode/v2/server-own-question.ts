@@ -1,10 +1,9 @@
-// The life shared by the plugin's own questions, the emergency brake's, a
-// session change's and another plugin's: not the host's prompt, since a client
-// may answer that one by itself and it offers to allow the program for good.
-// Each is marked `required` and saves nothing, and only the user's yes to it,
-// seen on the host event stream, allows the request. One stays registered after
-// its answer, until 256 newer ones have closed, and a raise the host rejects
-// refuses it.
+// The life shared by the plugin's own questions: not the host's prompt, since a
+// client may answer that one by itself and it offers to allow the program for
+// good. Each is marked `required` and saves nothing, and only the user's yes to
+// it, seen on the host event stream, allows the request. One stays registered
+// after its answer, until 256 newer ones have closed, and a raise the host
+// rejects refuses it.
 import { randomUUID } from "node:crypto";
 import { shortened } from "../../../modules/review/services/deterministic-results.ts";
 import { PLUGIN_MESSAGE_PREFIX } from "../../../modules/status/services/plugin-message.ts";
@@ -62,8 +61,7 @@ export function openQuestion(
   return question.work;
 }
 
-/** Registers a question about the action in `run` under `texts.key`, marked
- *  `required`, and settles `run.input.effect` and `message`. Never throws. */
+/** `openQuestion` with the request's own resources, metadata and source. */
 export function askOwnQuestion(
   server: ServerRuntime,
   run: ReviewRun,
@@ -116,10 +114,15 @@ async function settle(
       else if (question.state === "open")
         timers.push(
           startTimer(server, REPLY_WAIT_MS, () =>
-            endQuestion(server, question, {
-              approved: false,
-              message: texts.notApproved,
-            }),
+            endQuestion(
+              server,
+              question,
+              // A plugin that runs later allowed the question, so it decides on
+              // the request too.
+              texts.key === "pluginQuestion" && question.requestID === undefined
+                ? { approved: false, ordinary: true }
+                : { approved: false, message: texts.notApproved },
+            ),
           ),
         );
     },
@@ -133,11 +136,14 @@ async function settle(
   );
   const answer = await answered;
   for (const stop of timers) stop();
-  const refusal = answer.approved
-    ? changedActionReason(server, run)
-    : answer.message;
+  const refusal =
+    "message" in answer ? answer.message : changedActionReason(server, run);
   if (refusal !== undefined) {
     input.message = refusal;
+    return;
+  }
+  if (!answer.approved) {
+    input.effect = "ask";
     return;
   }
   delete input.message;

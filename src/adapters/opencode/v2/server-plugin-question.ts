@@ -2,10 +2,9 @@
 // `balanced` an escalation of a shell command becomes a `required` question
 // that waits for the user. Under `permissive` it stays an ordinary escalation.
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
-import { mayDenyByPolicy } from "../../../modules/review/services/deterministic-results.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 import { automationRun } from "./server-automation-run.ts";
-import { exactToolInput } from "./server-events.ts";
+import { exactToolInput, nestedShellCommand } from "./server-events.ts";
 import { askOwnQuestion } from "./server-own-question.ts";
 import { PLUGIN_TEXTS } from "./server-question-texts.ts";
 import type { ReviewRun } from "./server-state.ts";
@@ -21,7 +20,6 @@ function keepsResult(result: ReviewExecutionResult): boolean {
   );
 }
 
-/** The command a request names, from its exact tool input or its metadata. */
 function knownCommand(
   server: ServerRuntime,
   run: ReviewRun,
@@ -33,27 +31,25 @@ function knownCommand(
     if (code !== undefined) return code;
   }
   const command = run.input.metadata?.command;
-  return typeof command === "string" ? command : undefined;
+  if (typeof command === "string") return command;
+  return nestedShellCommand(server, run.input);
 }
 
-/** A request that stays an ordinary question: another action, a host that
- *  cannot ask, a reviewer session, a code automation's run, or a silent check. */
 function staysOrdinary(server: ServerRuntime, run: ReviewRun): boolean {
   return (
     run.input.action !== "shell" ||
     !server.canAskBrake ||
     server.backend.owns(run.input.sessionID) ||
     automationRun(run) ||
-    // Silent checks ask about `*` and name no command.
+    // An automation created over HTTP or by a plugin has nobody to answer, and
+    // OpenCode refuses its question at once.
+    (run.input.metadata?.unattended === true &&
+      run.input.source === undefined) ||
+    // A code automation being created, and OpenCode's silent checks for it,
+    // ask about "*" and name no command.
     (run.input.resources.includes("*") &&
       knownCommand(server, run) === undefined)
   );
-}
-
-/** Whether the review ended before the policy rules were checked and one of
- *  them may deny the command. */
-function uncheckedPolicy(run: ReviewRun): boolean {
-  return run.envelope?.policyTrace === undefined && mayDenyByPolicy(run.config);
 }
 
 export function asOwnPluginQuestion(
@@ -65,8 +61,7 @@ export function asOwnPluginQuestion(
     keepsResult(result) ||
     run.pluginQuestion === undefined ||
     run.config.otherPluginAskStrictness === "permissive" ||
-    staysOrdinary(server, run) ||
-    uncheckedPolicy(run)
+    staysOrdinary(server, run)
   )
     return result;
   return { ...result, resolution: "plugin-question" };

@@ -447,6 +447,45 @@ describe("plugin question gate", () => {
       expect(text).not.toContain(password);
     });
 
+    test("a last word longer than 512 characters across the limit leaves nothing of it", () => {
+      const word = "a".repeat(16_800);
+      expect(
+        pluginMessageText(`Push to https://user:${word}@example.com ok?`),
+      ).toBe("Push to…");
+    });
+
+    test.each([
+      ["a newline", "\n"],
+      ["a tab", "\t"],
+    ])("white space at the cut can be %s", (_name, gap) => {
+      const spy = spyOn(redaction, "redactSecrets").mockImplementation(
+        (value: string): string => value,
+      );
+      try {
+        const kept = "a".repeat(15_990);
+        const text = pluginMessageText(`${kept}${gap}${"b".repeat(100)}`);
+        expect(String(spy.mock.calls[0]?.[0] ?? "")).toBe(`${kept}…`);
+        expect(text).toBe(`${"a".repeat(299)}…`);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("one word of 20,000 characters keeps its start, less 512", () => {
+      const spy = spyOn(redaction, "redactSecrets").mockImplementation(
+        (value: string): string => value,
+      );
+      try {
+        const text = pluginMessageText("z".repeat(20_000));
+        expect(String(spy.mock.calls[0]?.[0] ?? "")).toBe(
+          `${"z".repeat(15_488)}…`,
+        );
+        expect(text).toBe(`${"z".repeat(299)}…`);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
     test("a made-up token across the 16,000-character cut leaves nothing of itself before redaction", () => {
       const token = `madeUpToken${"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".repeat(2)}abcdefghijklmnopq`;
       expect(token).toHaveLength(100);

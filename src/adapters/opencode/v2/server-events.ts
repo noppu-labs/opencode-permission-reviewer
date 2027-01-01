@@ -5,6 +5,7 @@
 // interrupted or deleted session.
 import type { OpenCodeEvent } from "@opencode/client";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
+import { isRecord } from "../../../utils/is-record.ts";
 import {
   closeBrakeQuestions,
   observeBrakeQuestion,
@@ -14,7 +15,8 @@ import type { Context, ServerState } from "./server-state.ts";
 type HostEvents = ReturnType<Context["event"]["subscribe"]>;
 type HostEvent = HostEvents extends AsyncIterable<infer Event> ? Event : never;
 
-interface ToolCall {
+export interface ToolCall {
+  readonly tool: string;
   readonly sessionID: string;
   readonly messageID: string;
   readonly id: string;
@@ -35,6 +37,35 @@ export function exactToolInput(
         toolKey(input.sessionID, input.source.messageID, input.source.id),
       )?.input
     : undefined;
+}
+
+function shellCommandForCall(
+  call: ToolCall,
+  resources: readonly string[],
+): string | undefined {
+  if (call.tool !== "shell" || !isRecord(call.input)) return undefined;
+  const { command } = call.input;
+  if (typeof command !== "string") return undefined;
+  if (!resources.every((resource) => command.includes(resource)))
+    return undefined;
+  return command;
+}
+
+/** The command of an open shell call of a Code Mode script that holds every
+ *  resource of the request. */
+export function nestedShellCommand(
+  state: Pick<ServerState, "tools">,
+  input: PermissionEvaluation,
+): string | undefined {
+  const { source, resources } = input;
+  if (source === undefined || resources.length <= 1) return undefined;
+  for (const call of state.tools.values()) {
+    if (call.sessionID !== input.sessionID) continue;
+    if (call.messageID !== source.messageID) continue;
+    const command = shellCommandForCall(call, resources);
+    if (command !== undefined) return command;
+  }
+  return undefined;
 }
 
 /** The pending action as the review saw it, with the exact tool input the

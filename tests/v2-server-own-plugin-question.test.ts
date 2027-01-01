@@ -61,6 +61,11 @@ const REVIEWER_ESCALATE_RESULT = {
 const STRICT_OTHER = { otherPluginAskStrictness: "strict" } as const;
 const BALANCED_OTHER = { otherPluginAskStrictness: "balanced" } as const;
 const PERMISSIVE_OTHER = { otherPluginAskStrictness: "permissive" } as const;
+const ENFORCE_NEVER: Partial<ReviewerConfig> = {
+  ...STRICT_OTHER,
+  enforcementMode: "enforce",
+  policyRules: [NEVER_RULE],
+};
 const PLUGIN_NOT_APPROVED: string = COMMAND_NOT_APPROVED;
 const PLUGIN_REFUSED_BY_RULES =
   "OpenCode's own permission rules refused the question about this command, so nobody was asked. Do not try it in another form.";
@@ -82,6 +87,7 @@ interface ShellOptions {
   messageID?: string;
   metadata?: Record<string, unknown>;
   toolInput?: unknown;
+  tool?: string;
   source?: boolean;
 }
 
@@ -97,6 +103,7 @@ function shell(harness: ServerFixture, options: ShellOptions = {}): Input {
     messageID = MESSAGE_ID,
     metadata,
     toolInput = { command },
+    tool = "shell",
     source = true,
   } = options;
   if (source)
@@ -104,6 +111,7 @@ function shell(harness: ServerFixture, options: ShellOptions = {}): Input {
       sessionID: SESSION,
       messageID,
       id: CALL_ID,
+      tool,
       input: toolInput,
     });
   const input: Input = {
@@ -458,18 +466,22 @@ const ORDINARY_CASES: readonly OrdinaryCase[] = [
     message: `${INCOMPLETE}${PREFIX}${M}`,
   },
   {
-    name: "unchecked policy rules",
-    more: {
-      config: {
-        ...STRICT_OTHER,
-        enforcementMode: "enforce",
-        policyRules: [NEVER_RULE],
-      },
-      connectionError: true,
-    },
-    input: (harness: ServerFixture): Input => shell(harness, { message: M }),
+    name: "an automation created without a source",
+    more: { config: STRICT_OTHER },
+    input: (harness: ServerFixture): Input =>
+      shell(harness, {
+        resources: [COMMAND_TEXT],
+        source: false,
+        metadata: {
+          automation: "aut_1",
+          trigger: "manual",
+          unattended: true,
+          command: COMMAND_TEXT,
+        },
+        message: M,
+      }),
     effect: "ask",
-    message: `${CONNECTION_REASON}${PREFIX}${M}`,
+    message: SHOWN,
   },
   {
     name: "a result already answered manually",
@@ -520,7 +532,10 @@ test.each(ORDINARY_CASES)(
 
 const OPEN_QUESTION_CASES: readonly {
   readonly name: string;
+  readonly more?: FixtureOptions;
   readonly input: (harness: ServerFixture) => Input;
+  readonly shown?: string;
+  readonly reviews?: number;
 }[] = [
   {
     name: "a shell command with a * resource beside its command",
@@ -564,12 +579,25 @@ const OPEN_QUESTION_CASES: readonly {
         message: M,
       }),
   },
+  {
+    name: "unchecked policy rules",
+    more: { config: ENFORCE_NEVER, connectionError: true },
+    input: (harness: ServerFixture): Input => shell(harness, { message: M }),
+    shown: `${CONNECTION_REASON}${PREFIX}${M}`,
+  },
+  {
+    name: "an enforced deny rule that does not match, with a working review",
+    more: { config: ENFORCE_NEVER },
+    input: (harness: ServerFixture): Input => shell(harness, { message: M }),
+    reviews: 1,
+  },
 ];
 
 test.each(OPEN_QUESTION_CASES)(
   "$name opens our own question",
-  async ({ input: makeInput }) => {
-    const { host, harness } = await asking({ config: STRICT_OTHER });
+  async ({ more, input: makeInput, shown = SHOWN, reviews }) => {
+    if (more?.connectionError) quietErrors();
+    const { host, harness } = await asking(more ?? { config: STRICT_OTHER });
     const input = makeInput(harness);
     const work = harness.evaluate(input);
     const requestID = await host.opened();
@@ -578,7 +606,8 @@ test.each(OPEN_QUESTION_CASES)(
       required: true,
       pluginQuestion: expect.stringMatching(UUID),
     });
-    expect(host.evaluated[0]).toMatchObject({ effect: "ask", message: SHOWN });
+    expect(host.evaluated[0]).toMatchObject({ effect: "ask", message: shown });
+    if (reviews !== undefined) expect(harness.reviews()).toBe(reviews);
     await host.reply(answer(requestID, "once"));
     await work;
     expect(input.effect).toBe("allow");

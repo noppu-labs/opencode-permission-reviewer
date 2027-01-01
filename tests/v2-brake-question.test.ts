@@ -152,6 +152,17 @@ describe("the answer to the brake's question", () => {
     },
   );
 
+  test("a rejection text that holds another plugin's prefix stays whole", async () => {
+    const { host, input, work, requestID } = await openQuestion();
+    const text = "The guard said Message from another plugin: x";
+    await host.reply(answer(requestID, "reject", text));
+    await work;
+    expect(input).toMatchObject({
+      effect: "deny",
+      message: `${NOT_APPROVED} ${text}`,
+    });
+  });
+
   test("a plugin that turns the question into allow does not answer it", async () => {
     const { host, harness } = await asking();
     host.laterPlugin = (evaluation: Input): void => {

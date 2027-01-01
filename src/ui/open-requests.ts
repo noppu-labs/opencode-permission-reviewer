@@ -29,8 +29,7 @@ export function openRequests(
   return ids.flatMap((id) => list(id) ?? []);
 }
 
-/** Whether the host's version is at least `major.minor.patch`; undefined when
- *  it cannot be read. */
+/** `undefined` when the host's version cannot be read. */
 function versionAtLeast(
   ctx: Context,
   major: number,
@@ -64,7 +63,6 @@ function ordinaryLineShown(ctx: Context, sessionID: string): boolean {
 
 export type OrdinaryLineRule = "first-open" | "prompted" | "none";
 
-/** The rule for an ordinary question's line in this view. */
 export function ordinaryLineRule(
   ctx: Context,
   sessionID: string,

@@ -59,7 +59,6 @@ export function brakeQuestionReason(
       const value = line(request);
       if (ownQuestion(request)) return value;
       if (ordinaryRule === "prompted") return value;
-      // OpenCode before 2.4.3 always shows the first open request.
       return ordinaryRule === "first-open" && value === first
         ? value
         : undefined;
