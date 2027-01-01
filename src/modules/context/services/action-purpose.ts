@@ -25,9 +25,10 @@ const PURPOSE_METADATA_KEYS = [
  * 1. Explicit purpose fields on the permission/tool metadata (`agent-context`).
  * 2. Text from the exact assistant message that contains this tool call
  *    (`agent-context`), located via `request.tool.messageID` / `callID`.
- * 3. Local session intent, then a single unambiguous delegated task
- *    (`intent-derived`). Multiple parent delegated tasks are ignored — they
- *    may belong to sibling subagents and must not be attributed here.
+ * 3. Local session intent, then a parent delegated task (`intent-derived`):
+ *    the only one, or the newest when every one names this session. Otherwise
+ *    parent delegated tasks are ignored — they may belong to sibling
+ *    subagents and must not be attributed here.
  * 4. `unavailable` when no usable evidence exists.
  *
  * Purpose explains what the agent appears to be trying to do. It is untrusted
@@ -93,17 +94,25 @@ function purposeFromIntent(
     return { text: local, confidence: "medium" };
   }
 
-  // Parent delegated tasks are only safe when exactly one is present. With
-  // multiple siblings the parent transcript lists several briefs and the
-  // latest one may belong to a different child session.
-  const [onlyTask] = intent.delegatedTask;
-  if (intent.delegatedTask.length === 1 && onlyTask !== undefined) {
-    const text = boundPurpose(onlyTask.text);
+  // Parent delegated tasks are safe when there is one, or when every one
+  // names this session (the newest wins). Otherwise the latest may be a
+  // sibling's brief.
+  const task = delegatedTaskPurpose(intent);
+  if (task !== undefined) {
+    const text = boundPurpose(task.text);
     if (text !== undefined) {
       return { text, confidence: "medium" };
     }
   }
 
+  return undefined;
+}
+
+function delegatedTaskPurpose(intent: IntentContext): IntentBlock | undefined {
+  const tasks = intent.delegatedTask;
+  if (tasks.length === 1) return tasks[0];
+  if (tasks.length > 1 && intent.delegatedTasksNameSession === true)
+    return tasks.at(-1);
   return undefined;
 }
 

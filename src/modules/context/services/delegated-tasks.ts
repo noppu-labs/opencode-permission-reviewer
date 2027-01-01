@@ -6,6 +6,12 @@ import { asObjectLike } from "../../../utils/is-record.ts";
 import type { MessageWithParts } from "../models/message.ts";
 import { prov } from "./provenance.ts";
 
+export interface DelegatedTasks {
+  blocks: IntentBlock[];
+  /** Every block names this subagent. */
+  allNamed: boolean;
+}
+
 function promptOrDescription(
   record: Record<string, unknown> | undefined,
 ): string | undefined {
@@ -113,30 +119,27 @@ function countedAt(
   return kind === "this-child" || index >= unnamedFrom;
 }
 
-/** A delegation recorded as a subtask, V1 `task` or V2 `subagent` part in a
- *  parent session, oldest first. A part that names this child counts anywhere
- *  in the read: a V1 `task` through `state.metadata.sessionId`, a V2
- *  `subagent` through its known child id. A `subtask`, or a V1 `task` whose
- *  child id is missing or not a string, counts only in the newest
- *  `unnamedWithin` messages. Parts that name another child, and V2 `subagent`
- *  parts without a known child id, are dropped. */
+/** Delegations in a parent session, oldest first. A part that names this child
+ *  counts anywhere; a part that names none counts only in the newest
+ *  `unnamedWithin` messages, because an older one may be another subagent's. */
 export function extractDelegatedTasks(
   messages: MessageWithParts[],
   sessionID: string,
   childSessionID: string,
-  /** Parts that name no child count only in this many newest messages. */
   unnamedWithin: number,
-): IntentBlock[] {
+): DelegatedTasks {
   const blocks: IntentBlock[] = [];
-  const unnamedFrom = Math.max(0, messages.length - unnamedWithin);
+  let allNamed = true;
+  const unnamedFrom = messages.length - unnamedWithin;
   for (const [index, message] of messages.entries()) {
     for (const part of message.parts as Array<Record<string, unknown>>) {
       const kind = delegationKind(part, childSessionID);
       if (!countedAt(kind, index, unnamedFrom)) continue;
       const text = delegatedTaskText(part);
       if (!text?.trim()) continue;
+      if (kind !== "this-child") allNamed = false;
       blocks.push(delegatedTaskBlock(sessionID, message, part, text));
     }
   }
-  return blocks;
+  return { blocks, allNamed };
 }

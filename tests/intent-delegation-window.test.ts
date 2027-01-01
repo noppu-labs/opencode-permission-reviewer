@@ -1,22 +1,29 @@
 import { describe, expect, test } from "bun:test";
 import { createV1ContextReader } from "../src/adapters/opencode/v1/context-reader.ts";
+import type { ContextMessage } from "../src/adapters/opencode/v2/host-api.ts";
 import type { MessageWithParts } from "../src/modules/context/models/message.ts";
 import type { ContextReader } from "../src/modules/context/ports.ts";
 import { MockClient } from "./helpers.ts";
 import { text, user } from "./intent-builders.ts";
-import { CURRENT, fakeReader, lineage, resolve } from "./intent-fixtures.ts";
+import {
+  CURRENT,
+  delegation,
+  fakeReader,
+  lineage,
+  PARENT,
+  resolve,
+} from "./intent-fixtures.ts";
+import {
+  type AssistantContent,
+  subagentCall,
+  subagentFollowUpCall,
+  v2Assistant,
+  v2Reader,
+} from "./intent-v2-fixtures.ts";
 
-const PARENT = "ses_parent";
 const TASK = "Run the probe.";
 const SIBLING_TASK = "Sibling probe.";
 const FOLLOW_UP = "Continue the probe.";
-
-function delegation(
-  parts: Array<Record<string, unknown>>,
-  id: unknown = "pm1",
-): MessageWithParts {
-  return { info: { id, role: "assistant" }, parts } as MessageWithParts;
-}
 
 function later(count: number, offset = 0): MessageWithParts[] {
   return Array.from({ length: count }, (_, index) =>
@@ -53,7 +60,7 @@ function subagentFollowUp(prompt: string): Record<string, unknown> {
 
 function taskPart(
   prompt: string,
-  metadata?: { sessionId: unknown },
+  metadata?: { sessionId: string },
 ): Record<string, unknown> {
   return {
     type: "tool",
@@ -61,6 +68,38 @@ function taskPart(
     state: {
       input: { prompt },
       ...(metadata === undefined ? {} : { metadata }),
+    },
+  };
+}
+
+function v2Later(count: number, offset = 0): ContextMessage[] {
+  return Array.from({ length: count }, (_, index) =>
+    v2Assistant(`later_${offset + index}`, [
+      { type: "text", text: `Step ${offset + index}` },
+    ]),
+  );
+}
+
+function v2Synthetic(count: number): ContextMessage[] {
+  return Array.from({ length: count }, (_, index) => ({
+    type: "synthetic",
+    id: `synthetic_${index}`,
+    text: `Note ${index}`,
+    time: { created: 100 + index },
+  }));
+}
+
+function failedTaskCall(id: string, prompt: string): AssistantContent {
+  return {
+    type: "tool",
+    id,
+    name: "task",
+    time: { created: 2, ran: 2 },
+    state: {
+      status: "error",
+      input: { prompt },
+      error: { type: "aborted", message: "stopped" },
+      metadata: {},
     },
   };
 }
@@ -138,6 +177,15 @@ describe("resolveIntent — delegated task window in the parent", () => {
       expected: [TASK],
     },
     {
+      name: "keeps a subtask without a child ID 3 messages back when intentMessages is 2",
+      parentMessages: [
+        delegation([{ type: "subtask", prompt: TASK }], "task"),
+        ...later(3),
+      ],
+      intentMessages: 2,
+      expected: [TASK],
+    },
+    {
       name: "never takes a sibling's task from far back",
       parentMessages: [
         delegation(
@@ -182,7 +230,7 @@ describe("resolveIntent — delegated task window in the parent", () => {
   test("OpenCode 1 reads the parent once for its task and its user messages", async () => {
     const client = new MockClient();
     const parentMessages: MessageWithParts[] = [
-      delegation([subagentPart(TASK)], "task"),
+      delegation([taskPart(TASK, { sessionId: CURRENT })], "task"),
       ...later(21, 100),
       ...Array.from({ length: 8 }, (_, index) =>
         user(`pu_${index}`, [text(`Parent goal ${index}`)], 10 + index),
@@ -227,5 +275,85 @@ describe("resolveIntent — delegated task window in the parent", () => {
     expect(result.reasons).toContain(
       "no delegation subtask located in parent session",
     );
+  });
+});
+
+describe("resolveIntent — OpenCode 2 reads the task with its own reader", () => {
+  const chain = lineage("delegated", [
+    { sessionID: CURRENT, parentID: PARENT },
+    { sessionID: PARENT },
+  ]);
+
+  test("OpenCode 2 never shows a task that names no subagent", async () => {
+    const older = [
+      v2Assistant("other", [failedTaskCall("failed", SIBLING_TASK)]),
+      ...v2Synthetic(12),
+      v2Assistant("own", [subagentCall("own-call", TASK)]),
+    ];
+    const fromOlder = await resolve(v2Reader({ [PARENT]: older }), [], chain);
+    expect(fromOlder.delegatedTask.map((entry) => entry.text)).toEqual([TASK]);
+
+    const newest = [
+      v2Assistant("own", [subagentCall("own-call", TASK)]),
+      v2Assistant("other", [failedTaskCall("failed", SIBLING_TASK)]),
+    ];
+    const fromNewest = await resolve(v2Reader({ [PARENT]: newest }), [], chain);
+    expect(fromNewest.delegatedTask.map((entry) => entry.text)).toEqual([TASK]);
+  });
+
+  test("OpenCode 2 drops a task from an undone turn", async () => {
+    const turn: ContextMessage = {
+      type: "user",
+      id: "turn",
+      text: "Go on with the task.",
+      time: { created: 20 },
+    };
+    const messages: ContextMessage[] = [
+      v2Assistant("first", [subagentCall("first-call", TASK)]),
+      turn,
+      v2Assistant("follow", [subagentFollowUpCall("follow-call", FOLLOW_UP)]),
+      ...v2Later(12),
+    ];
+    const undone = await resolve(
+      v2Reader(
+        { [PARENT]: messages },
+        { parent: { revert: { messageID: "turn" } } },
+      ),
+      [],
+      chain,
+    );
+    expect(undone.delegatedTask.map((entry) => entry.text)).toEqual([TASK]);
+
+    const kept = await resolve(v2Reader({ [PARENT]: messages }), [], chain);
+    expect(kept.delegatedTask.map((entry) => entry.text)).toEqual([
+      TASK,
+      FOLLOW_UP,
+    ]);
+
+    const outside = await resolve(
+      v2Reader(
+        { [PARENT]: messages },
+        { parent: { revert: { messageID: "older" } } },
+      ),
+      [],
+      chain,
+    );
+    expect(outside.delegatedTask).toEqual([]);
+  });
+
+  test("several tasks that all name this session are marked for the purpose", async () => {
+    const named = [
+      delegation([taskPart(TASK, { sessionId: CURRENT })], "task"),
+      delegation([taskPart(FOLLOW_UP, { sessionId: CURRENT })], "follow"),
+    ];
+    const both = await resolve(slicedReader(named), [], chain);
+    expect(both.delegatedTasksNameSession).toBe(true);
+
+    const mixed = [
+      delegation([taskPart(TASK, { sessionId: CURRENT })], "task"),
+      delegation([{ type: "subtask", prompt: FOLLOW_UP }], "follow"),
+    ];
+    const oneUnnamed = await resolve(slicedReader(mixed), [], chain);
+    expect(oneUnnamed.delegatedTasksNameSession).toBeUndefined();
   });
 });

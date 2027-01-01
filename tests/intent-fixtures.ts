@@ -53,6 +53,14 @@ export function lineage(
 }
 
 export const CURRENT = "ses_current";
+export const PARENT = "ses_parent";
+
+export function delegation(
+  parts: Array<Record<string, unknown>>,
+  id: unknown = "pm1",
+): MessageWithParts {
+  return { info: { id, role: "assistant" }, parts } as MessageWithParts;
+}
 
 /** The result type adds `reasons`, which resolveIntent returns but IntentContext does not declare. */
 export function resolve(

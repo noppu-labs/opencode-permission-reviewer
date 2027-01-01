@@ -112,6 +112,8 @@ export interface IntentContext {
   conflictingInstructions: string[];
   latestExplicitAuthorization?: IntentBlock;
   completeness: "complete" | "partial" | "insufficient";
+  /** There are at least two delegated tasks and every one names this session. */
+  delegatedTasksNameSession?: true;
 }
 
 /** Meta-summary of what evidence was available. */
