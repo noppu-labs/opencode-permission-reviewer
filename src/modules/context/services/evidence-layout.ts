@@ -10,6 +10,7 @@ import {
   renderPolicySummary,
 } from "./evidence-sections.ts";
 import { stableJson } from "./prompt-budget.ts";
+import { sessionRequestSection } from "./session-request-section.ts";
 
 /** The evidence sections in prompt order. `askDecisions` is the rendered
  *  USER_ASK_DECISIONS body; the section is omitted entirely when it is
@@ -25,6 +26,9 @@ export function evidenceSections(
     envelope.intent !== undefined && envelope.lineage !== undefined;
   return [
     `PENDING_PERMISSION\n${pendingText}`,
+    ...(envelope.steering === undefined
+      ? []
+      : [sessionRequestSection(envelope.steering)]),
     ...(envelope.verifiedScript === undefined
       ? []
       : [envelope.verifiedScript.text]),

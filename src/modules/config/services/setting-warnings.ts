@@ -36,6 +36,7 @@ const UNTRUSTED_VALUES: ReadonlyMap<unknown, string> = new Map([
   ["repositoryTrust", '"untrusted"'],
   ["systemOneEscalation", '"standard"'],
   ["reasoningReviewerAllowStrictness", '"strict"'],
+  ["sessionSteeringStrictness", '"strict"'],
   ["systemOneDenialReview", "false"],
 ]);
 

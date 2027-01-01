@@ -53,12 +53,20 @@ export function isBrakeQuestion(result: ReviewExecutionResult): boolean {
   return result.kind === "escalate" && result.resolution === "brake-question";
 }
 
-/** The brake's own question counts as a refusal until the user has said yes. */
+export function isSessionQuestion(result: ReviewExecutionResult): boolean {
+  return result.kind === "escalate" && result.resolution === "session-question";
+}
+
+/** The plugin's own question counts as a refusal until the user has said yes. */
 function hostEffect(
   result: ReviewExecutionResult,
 ): ReviewRun["input"]["effect"] {
   if (result.kind === "allow") return "allow";
-  return result.kind === "deny" || isBrakeQuestion(result) ? "deny" : "ask";
+  return result.kind === "deny" ||
+    isBrakeQuestion(result) ||
+    isSessionQuestion(result)
+    ? "deny"
+    : "ask";
 }
 
 function finalPhase(

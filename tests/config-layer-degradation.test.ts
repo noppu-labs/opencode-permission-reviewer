@@ -294,6 +294,7 @@ describe("a message about an invalid setting does not repeat its value", () => {
     systemOneProvider: VALUE,
     enforcementMode: VALUE,
     escalationMode: VALUE,
+    sessionSteeringStrictness: VALUE,
     systemOneEscalation: VALUE,
     reasoningReviewerAllowStrictness: VALUE,
     systemOneDenialReview: VALUE,
@@ -304,7 +305,7 @@ describe("a message about an invalid setting does not repeat its value", () => {
 
   test.each([{ global: SETTINGS }, { inline: SETTINGS }])("%#", (layers) => {
     const { config, warnings } = loadLayers(layers);
-    expect(config.configWarnings).toHaveLength(5);
+    expect(config.configWarnings).toHaveLength(6);
     expect(config.configDegraded).toHaveLength(6);
     expect(
       [

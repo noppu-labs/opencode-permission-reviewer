@@ -13,9 +13,11 @@ export type EscalationMode = "manual" | "deny";
 /** Where an escalation that starts at Jev goes; `reasoning-first` sends every one to the escalation reviewer. */
 export type SystemOneEscalationMode = "standard" | "reasoning-first";
 
+/** From strictest to loosest. */
+export type Strictness = "strict" | "balanced" | "permissive";
+
 /** When the reasoning reviewer's allow counts on partial evidence. */
-export type ReasoningReviewerAllowStrictness =
-  "strict" | "balanced" | "permissive";
+export type ReasoningReviewerAllowStrictness = Strictness;
 
 /** Deterministic risk×authorization matrix that gates reviewer `allow`
  *  outcomes. For each risk level, lists the authorization levels that permit an
@@ -173,6 +175,9 @@ export interface ReviewerConfig {
    *   (non-interactive fail-closed). Never relaxes an explicit deny.
    */
   escalationMode: EscalationMode;
+  /** Who decides on a request that changes or writes to a session, or sets up or
+   *  starts an automation, through OpenCode's API. */
+  sessionSteeringStrictness: Strictness;
   /** When true (default), requests that could change the reviewer's global
    *  config are escalated to a human without review. When false, the normal
    *  reviewer handles them like any other request. */

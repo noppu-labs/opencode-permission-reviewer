@@ -149,6 +149,10 @@ def wait_for_questions(host, session_id):
     pytest.fail(f"No question for {session_id}; audits={audit_records(host)}")
 
 
+def answer(host, session_id, question_id, decision):
+    send(host, f"/api/session/{session_id}/permission/{question_id}/reply", {"decision": decision})
+
+
 def write_user_message(host, model_server, session_id):
     model_server["control"]["script"] = [{"text": "Noted."}]
     send(host, f"/api/session/{session_id}/prompt", {"text": "User note."})
@@ -378,6 +382,7 @@ def test_child_with_another_sender_needs_one_model(launch_host, activate_host, m
         activate_host,
         host_version,
         model_server,
+        reviewer={"model": "session", "sessionSteeringStrictness": "strict"},
         global_extra={"permissions": [{"action": "shell", "resource": "*", "effect": "ask"}]},
     )
     main_id = create_session(host, "fixture/model-a", title="Main session")
@@ -400,6 +405,8 @@ def test_child_with_another_sender_needs_one_model(launch_host, activate_host, m
         "model-b": [shell, {"text": "Completed."}],
     }
     send(host, f"/api/session/{main_id}/prompt", {"text": "Do the synthetic task."})
+    question = wait_for_questions(host, main_id)[0]
+    answer(host, main_id, question["id"], "once")
     record = wait_for_other_session_audit(host, main_id)
     child_id = record["sessionID"]
     if other_model == "model-b":

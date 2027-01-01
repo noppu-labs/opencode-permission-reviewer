@@ -12,15 +12,20 @@ const BOTH_ON = {
 };
 
 describe("short config warnings", () => {
-  test("the short allow strictness label matches the warning the loader emits", () => {
-    const warnings =
-      resolveConfig({ reasoningReviewerAllowStrictness: "loose" })
-        .configWarnings ?? [];
-    expect(warnings).toHaveLength(1);
-    expect(shortWarning(defined(warnings[0], "warning"))).toBe(
+  test.each([
+    [
+      "reasoningReviewerAllowStrictness",
       "allow strictness invalid (using strict)",
-    );
-  });
+    ],
+    ["sessionSteeringStrictness", "session steering invalid (using strict)"],
+  ])(
+    "the short %s label matches the warning the loader emits",
+    (key, label) => {
+      const warnings = resolveConfig({ [key]: "loose" }).configWarnings ?? [];
+      expect(warnings).toHaveLength(1);
+      expect(shortWarning(defined(warnings[0], "warning"))).toBe(label);
+    },
+  );
 
   test.each([
     [

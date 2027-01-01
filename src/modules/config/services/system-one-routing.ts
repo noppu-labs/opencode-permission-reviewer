@@ -120,6 +120,7 @@ function invalidValueWarnings(
     systemOneEscalation: escalation,
     reasoningReviewerAllowStrictness: strictness,
     systemOneDenialReview: denial,
+    sessionSteeringStrictness: steering,
   } = source;
   if (escalation !== undefined && escalation !== config.systemOneEscalation) {
     warnings.push(
@@ -136,6 +137,11 @@ function invalidValueWarnings(
   }
   if (denial !== undefined && denial !== config.systemOneDenialReview) {
     warnings.push("systemOneDenialReview is not a boolean; using false");
+  }
+  if (steering !== undefined && steering !== config.sessionSteeringStrictness) {
+    warnings.push(
+      'sessionSteeringStrictness is not "strict", "balanced" or "permissive"; using "strict"',
+    );
   }
   if (
     trimmedText(source.auditPath) !== undefined &&

@@ -29,6 +29,54 @@ describe("explain CLI", () => {
     }
   });
 
+  test("a steering request reports its kind and strictness", async () => {
+    const steering = Bun.spawn({
+      cmd: ["bun", "run", "src/cli/explain.ts", "--defaults"],
+      cwd: `${import.meta.dir}/..`,
+      stdin: new TextEncoder().encode(
+        JSON.stringify({
+          action: "opencode_api",
+          resources: ["POST /api/session/ses_a/model"],
+          sessionID: "ses_a",
+          metadata: {
+            input: {
+              method: "POST",
+              url: "opencode:///api/session/ses_a/model",
+              body: '{"model":{}}',
+            },
+          },
+          input: { code: "return 1" },
+        }),
+      ),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(await steering.exited).toBe(0);
+    const result = JSON.parse(await new Response(steering.stdout).text());
+    expect(result.sessionSteering).toEqual({
+      kind: "model",
+      strictness: "balanced",
+    });
+    expect(result.actionEvidenceComplete).toBe(true);
+
+    const read = Bun.spawn({
+      cmd: ["bun", "run", "src/cli/explain.ts", "--defaults"],
+      cwd: `${import.meta.dir}/..`,
+      stdin: new TextEncoder().encode(
+        JSON.stringify({
+          action: "read",
+          resources: ["file.txt"],
+          input: { path: "file.txt" },
+        }),
+      ),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(await read.exited).toBe(0);
+    const readResult = JSON.parse(await new Response(read.stdout).text());
+    expect("sessionSteering" in readResult).toBe(false);
+  });
+
   test("parses a bash fixture and prints capability + policyTrace", async () => {
     const proc = Bun.spawn({
       cmd: ["bun", "run", "src/cli/explain.ts"],

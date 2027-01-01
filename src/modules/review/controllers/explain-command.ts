@@ -59,6 +59,14 @@ Reads a permission request JSON, runs the capability analyzer and policy engine
           resources: request.patterns,
           actionEvidenceComplete: normalized.actionEvidenceComplete,
           nativeAction: normalized.nativeAction,
+          ...(normalized.steering === undefined
+            ? {}
+            : {
+                sessionSteering: {
+                  kind: normalized.steering.kind,
+                  strictness: config.sessionSteeringStrictness,
+                },
+              }),
         }
       : {}),
     ...(await analysis(request, command, directory, config)),

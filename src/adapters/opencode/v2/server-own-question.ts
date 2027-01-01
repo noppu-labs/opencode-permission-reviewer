@@ -1,0 +1,128 @@
+// The life shared by the plugin's own questions, the emergency brake's and a
+// session change's: not the host's prompt, since a client may answer that one
+// by itself and it offers to allow the program for good. Each is marked
+// `required` and saves nothing, and only the user's yes to it, seen on the host
+// event stream, allows the request. One stays registered after its answer,
+// until 256 newer ones have closed, and a raise the host rejects refuses it.
+import { randomUUID } from "node:crypto";
+import { isRecord } from "../../../utils/is-record.ts";
+import { closeBrakeQuestion, startTimer } from "./server-brake-events.ts";
+import {
+  type BrakeAnswer,
+  type BrakeQuestion,
+  endQuestion,
+  questionSubject,
+} from "./server-brake-registry.ts";
+import type { QuestionTexts } from "./server-question-texts.ts";
+import { changedActionReason } from "./server-review-outcome.ts";
+import type { ReviewRun } from "./server-state.ts";
+import type { ServerRuntime } from "./server-status.ts";
+
+/** How long a question waits for an answer. */
+export const QUESTION_MS = 30 * 60_000;
+/** `assert` can resolve before its reply arrives on the event stream. */
+const REPLY_WAIT_MS = 2000;
+
+/** Registers a question about the action in `run`, which the review has left
+ *  refused, and settles `run.input.effect` and `message`. Never throws. */
+export function openQuestion(
+  server: ServerRuntime,
+  run: ReviewRun,
+  reason: string,
+  about: {
+    readonly texts: QuestionTexts;
+    readonly resources: readonly string[];
+  },
+  raise: (question: BrakeQuestion) => Promise<void>,
+): Promise<void> {
+  const { input } = run;
+  let answer!: (answer: BrakeAnswer) => void;
+  const answered = new Promise<BrakeAnswer>((resolve) => {
+    answer = resolve;
+  });
+  const question: BrakeQuestion = {
+    id: randomUUID(),
+    sessionID: input.sessionID,
+    reason,
+    subject: questionSubject({ ...input, resources: about.resources }),
+    seen: false,
+    state: "open",
+    approved: false,
+    returned: false,
+    texts: about.texts,
+    answer,
+  };
+  server.brakeQuestions.set(question.id, question);
+  question.work = settle(server, run, question, raise, answered);
+  return question.work;
+}
+
+async function settle(
+  server: ServerRuntime,
+  run: ReviewRun,
+  question: BrakeQuestion,
+  raise: (question: BrakeQuestion) => Promise<void>,
+  answered: Promise<BrakeAnswer>,
+): Promise<void> {
+  const { input } = run;
+  const { texts } = question;
+  const timers = [
+    startTimer(server, QUESTION_MS, () =>
+      closeBrakeQuestion(server, question, texts.unanswered),
+    ),
+  ];
+  raise(question).then(
+    () => {
+      question.returned = true;
+      if (question.approved) endQuestion(server, question, { approved: true });
+      else if (question.state === "open")
+        timers.push(
+          startTimer(server, REPLY_WAIT_MS, () =>
+            endQuestion(server, question, {
+              approved: false,
+              message: texts.notApproved,
+            }),
+          ),
+        );
+    },
+    (error: unknown) => {
+      question.returned = true;
+      endQuestion(server, question, {
+        approved: false,
+        message: rejectionMessage(question, error),
+      });
+    },
+  );
+  const answer = await answered;
+  for (const stop of timers) stop();
+  const refusal = answer.approved
+    ? changedActionReason(server, run)
+    : answer.message;
+  if (refusal !== undefined) {
+    input.message = refusal;
+    return;
+  }
+  delete input.message;
+  input.effect = "allow";
+}
+
+export function refusedByHostRules(
+  question: BrakeQuestion,
+  error: unknown,
+): boolean {
+  if (question.seen) return false;
+  const blocked = (value: unknown): boolean =>
+    isRecord(value) && value._tag === "Permission.BlockedError";
+  return blocked(error) || (isRecord(error) && blocked(error.error));
+}
+
+/** The refusal the agent reads, with the text that came with the user's no. */
+function rejectionMessage(question: BrakeQuestion, error: unknown): string {
+  const { texts } = question;
+  if (refusedByHostRules(question, error)) return texts.refusedByRules;
+  const text =
+    isRecord(error) && typeof error.message === "string"
+      ? error.message.trim()
+      : "";
+  return text === "" ? texts.notApproved : `${texts.notApproved} ${text}`;
+}

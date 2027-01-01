@@ -68,8 +68,10 @@ before the first review. V1 reads them from each review status, so they first ap
 
 OpenCode V1 emits `permission.asked` for an `ask`-classified action. V2 calls the
 `permission.evaluate` hook; there, the plugin preserves decisions already made by the host or other
-plugins and reviews only requests that remain `ask`. With `"model": "session"`, an allowed request
-to OpenCode's own API can still become a question or a denial; see [Safety](SAFETY.md#decisions).
+plugins and reviews only requests that remain `ask`. On OpenCode 2.7.0 and later, the allowed
+requests that [Session changes](CONFIGURATION.md#session-changes-opencode-2) lists are the
+exception: they change or write to a session, or set up or start an automation, and go to the
+reviewer, and to you when it is not sure that you asked for it.
 
 ### 2. Emergency brake
 

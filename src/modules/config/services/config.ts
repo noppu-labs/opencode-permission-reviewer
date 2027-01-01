@@ -5,10 +5,10 @@ import {
   isStringArray,
   optional,
   resolveActorProfiles,
-  resolveEscalationMode,
   resolveRepositoryTrust,
   systemOneRoutingFields,
   trimmedText,
+  userDecisionFields,
 } from "../models/config-fields.ts";
 import {
   CONFIDENCE_FLOORS,
@@ -60,6 +60,7 @@ export const DEFAULT_CONFIG: ReviewerConfig = {
   debug: false,
   enforcementMode: "observe",
   escalationMode: "manual",
+  sessionSteeringStrictness: "balanced",
   protectedConfigEscalation: true,
   maxSessionDepth: 8,
   maxParentSessions: 8,
@@ -138,7 +139,7 @@ export function resolveConfig(
       source.enforcementMode === "enforce"
         ? "enforce"
         : DEFAULT_CONFIG.enforcementMode,
-    escalationMode: resolveEscalationMode(source.escalationMode),
+    ...userDecisionFields(source),
     protectedConfigEscalation: flag(source, "protectedConfigEscalation"),
     ...integerKnobs(source, LINEAGE_LIMITS, DEFAULT_CONFIG),
     actorProfiles: resolveActorProfiles(source.actorProfiles),

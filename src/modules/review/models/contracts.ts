@@ -1,4 +1,5 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
+import type { SessionSteering } from "../../../kernel/session-steering.ts";
 
 export interface NormalizedReviewRequest {
   reviewID: string;
@@ -9,6 +10,7 @@ export interface NormalizedReviewRequest {
   directory: string;
   nativeAction: string;
   actionEvidenceComplete: boolean;
+  steering?: SessionSteering;
   request: PermissionRequest;
 }
 

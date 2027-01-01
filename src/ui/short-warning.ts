@@ -9,6 +9,8 @@ const SHORT_WARNINGS: Readonly<Record<string, string>> = {
     "reasoning-first inactive (model is not System One)",
   'reasoningReviewerAllowStrictness is not "strict", "balanced" or "permissive"; using "strict"':
     "allow strictness invalid (using strict)",
+  'sessionSteeringStrictness is not "strict", "balanced" or "permissive"; using "strict"':
+    "session steering invalid (using strict)",
   "systemOneDenialReview is inactive: no escalationReviewer is configured; System One denials stay final":
     "denial review inactive (no escalationReviewer)",
   "systemOneDenialReview is inactive: the reviewer model is not a System One model":

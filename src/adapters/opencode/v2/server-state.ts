@@ -37,7 +37,7 @@ export interface ServerClock {
 }
 
 export interface ServerServices {
-  /** The timers of the brake's question; the runtime's own when absent. */
+  /** The timers of the plugin's own questions; the runtime's own when absent. */
   clock?: ServerClock;
   loadConfig: typeof loadResolvedConfig;
   connect: typeof resolveV2Host;
@@ -65,8 +65,8 @@ export interface ReviewRun {
   actionSnapshot?: string;
   normalized?: NormalizedReviewRequest;
   envelope?: ReviewEnvelope;
-  /** The brake's question the review ended in; it resolves when the command
-   *  has its final effect. */
+  /** The question of the plugin, brake or session, that the review ended in; it
+   *  resolves when the request has its final effect. */
   question?: Promise<void>;
 }
 

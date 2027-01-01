@@ -1,8 +1,8 @@
 // The host hooks a review depends on besides the permission hook: the tool
 // hooks that retain each call's exact input (and the action snapshot that
 // reads it), and the host event stream that feeds ask decisions, answers the
-// brake's questions, and cancels the reviews and questions of an interrupted
-// or deleted session.
+// plugin's own questions, and cancels the reviews and questions of an
+// interrupted or deleted session.
 import type { OpenCodeEvent } from "@opencode/client";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import {

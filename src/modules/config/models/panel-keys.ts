@@ -1,5 +1,5 @@
 import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
-import { ALLOW_STRICTNESS_ORDER } from "./config-fields.ts";
+import { STRICTNESS_ORDER } from "./config-fields.ts";
 import {
   CONFIDENCE_FLOORS,
   REVIEW_BUDGET_BOUNDS,
@@ -48,6 +48,7 @@ export type KeySpec = BaseSpec &
 export type PanelKey =
   | "enforcementMode"
   | "escalationMode"
+  | "sessionSteeringStrictness"
   | "model"
   | "variant"
   | "escalationReviewerModel"
@@ -68,6 +69,12 @@ export type PanelKey =
   | "askDecisions"
   | "retainReviewSessions"
   | "debug";
+
+const LOOSER_STRICTNESS = [
+  ["strict", "balanced"],
+  ["strict", "permissive"],
+  ["balanced", "permissive"],
+] as const;
 
 /** A threshold: bounds from the loader's own table, lowering loosens it. */
 function threshold<K extends keyof typeof CONFIDENCE_FLOORS>(
@@ -101,6 +108,12 @@ export const PANEL_KEYS = {
     options: ["manual", "deny"],
     loosen: [["deny", "manual"]],
   },
+  sessionSteeringStrictness: {
+    kind: "enum",
+    path: ["sessionSteeringStrictness"],
+    options: STRICTNESS_ORDER,
+    loosen: LOOSER_STRICTNESS,
+  },
   model: {
     kind: "text",
     path: ["model"],
@@ -123,12 +136,8 @@ export const PANEL_KEYS = {
   reasoningReviewerAllowStrictness: {
     kind: "enum",
     path: ["reasoningReviewerAllowStrictness"],
-    options: ALLOW_STRICTNESS_ORDER,
-    loosen: [
-      ["strict", "balanced"],
-      ["strict", "permissive"],
-      ["balanced", "permissive"],
-    ],
+    options: STRICTNESS_ORDER,
+    loosen: LOOSER_STRICTNESS,
   },
   systemOneDenialReview: {
     kind: "bool",

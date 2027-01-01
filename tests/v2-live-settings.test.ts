@@ -658,6 +658,7 @@ const EDITS: readonly [key: string, value: unknown][] = [
   ["systemOneDenialReview", true],
   ["timeoutMs", 90_000],
   ["escalationMode", "deny"],
+  ["sessionSteeringStrictness", "permissive"],
 ];
 
 for (const [key, value] of EDITS) {

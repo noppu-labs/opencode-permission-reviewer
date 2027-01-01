@@ -1,42 +1,38 @@
 import type {
   ActorProfile,
-  EscalationMode,
-  ReasoningReviewerAllowStrictness,
   RepositoryTrust,
   ReviewerConfig,
+  Strictness,
 } from "../../../kernel/reviewer-config.ts";
 import { ACTOR_PROFILES } from "../../policy/config-rule-condition.ts";
 
-/** The reasoning reviewer's allow strictness, from strictest to loosest. */
+/** The strictness order, from strictest to loosest. */
 // biome-ignore lint/nursery/useExplicitType: `as const satisfies` keeps the literal values the schema enum and panel use
-export const ALLOW_STRICTNESS_ORDER = [
+export const STRICTNESS_ORDER = [
   "strict",
   "balanced",
   "permissive",
-] as const satisfies readonly ReasoningReviewerAllowStrictness[];
+] as const satisfies readonly Strictness[];
 
-export function isAllowStrictness(
-  value: unknown,
-): value is ReasoningReviewerAllowStrictness {
-  return (ALLOW_STRICTNESS_ORDER as readonly unknown[]).includes(value);
+export function isStrictness(value: unknown): value is Strictness {
+  return (STRICTNESS_ORDER as readonly unknown[]).includes(value);
 }
 
-/** Absent resolves to balanced; anything else not listed fails closed to strict. */
-export function resolveReasoningReviewerAllowStrictness(
+/** Absent resolves to `defaultValue`; anything else not listed fails closed
+ *  to `strict`. */
+export function resolveStrictness(
   value: unknown,
-): ReasoningReviewerAllowStrictness {
-  if (value === undefined) return "balanced";
-  return isAllowStrictness(value) ? value : "strict";
+  defaultValue: Strictness,
+): Strictness {
+  if (value === undefined) return defaultValue;
+  return isStrictness(value) ? value : "strict";
 }
 
 export function atLeastAsStrict(
-  value: ReasoningReviewerAllowStrictness,
-  baseline: ReasoningReviewerAllowStrictness,
+  value: Strictness,
+  baseline: Strictness,
 ): boolean {
-  return (
-    ALLOW_STRICTNESS_ORDER.indexOf(value) <=
-    ALLOW_STRICTNESS_ORDER.indexOf(baseline)
-  );
+  return STRICTNESS_ORDER.indexOf(value) <= STRICTNESS_ORDER.indexOf(baseline);
 }
 
 /** Parse a trusted name→profile mapping. Invalid entries are dropped. */
@@ -58,8 +54,16 @@ export function resolveActorProfiles(
   return out;
 }
 
-export function resolveEscalationMode(value: unknown): EscalationMode {
-  return value === "deny" ? "deny" : "manual";
+export function userDecisionFields(
+  source: Record<string, unknown>,
+): Pick<ReviewerConfig, "escalationMode" | "sessionSteeringStrictness"> {
+  return {
+    escalationMode: source.escalationMode === "deny" ? "deny" : "manual",
+    sessionSteeringStrictness: resolveStrictness(
+      source.sessionSteeringStrictness,
+      "balanced",
+    ),
+  };
 }
 
 /** Invalid values fall back to `standard`, `strict` and `false`. None of these
@@ -78,8 +82,9 @@ export function systemOneRoutingFields(
       source.systemOneEscalation === "reasoning-first"
         ? "reasoning-first"
         : "standard",
-    reasoningReviewerAllowStrictness: resolveReasoningReviewerAllowStrictness(
+    reasoningReviewerAllowStrictness: resolveStrictness(
       source.reasoningReviewerAllowStrictness,
+      "balanced",
     ),
     systemOneDenialReview: source.systemOneDenialReview === true,
   };

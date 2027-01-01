@@ -564,6 +564,12 @@ const INVALID_STORED = [
     "strict",
   ],
   [
+    "sessionSteeringStrictness",
+    { sessionSteeringStrictness: "Strict" },
+    '"Strict"',
+    "strict",
+  ],
+  [
     "systemOneEscalation",
     { systemOneEscalation: "Standard" },
     '"Standard"',

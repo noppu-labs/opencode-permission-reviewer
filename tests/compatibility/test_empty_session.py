@@ -123,7 +123,14 @@ def test_child_of_a_session_in_which_nothing_ran_follows_the_prompt_sender(
 ):
     if host_version != "2.7.0":
         pytest.skip("the cross-session prompt tool exists on OpenCode 2.7.0")
-    host = launch_session_host(launch_host, activate_host, host_version, model_server, global_extra=RULES)
+    host = launch_session_host(
+        launch_host,
+        activate_host,
+        host_version,
+        model_server,
+        reviewer={"model": "session", "sessionSteeringStrictness": "strict"},
+        global_extra=RULES,
+    )
     main_id = create_session(host, "fixture/model-a", title="Main")
     code = (
         'const s = await tools.opencode.session.create({ title: "empty", model: "fixture/model-b" }); '
@@ -139,6 +146,8 @@ def test_child_of_a_session_in_which_nothing_ran_follows_the_prompt_sender(
         "model-b": [SHELL, {"text": "Done."}],
     }
     send(host, f"/api/session/{main_id}/prompt", {"text": "Do the synthetic task."})
+    question = wait_for_question(host, main_id)
+    answer(host, main_id, question["id"], "once")
     record = wait_for_other_audit(host, main_id)
     assert record["reviewerModel"] == "fixture/model-a", record
     assert record["outcome"] == "allow", record
@@ -150,7 +159,14 @@ def test_child_of_a_session_in_which_nothing_ran_follows_the_prompt_sender(
 def test_shell_automation_of_a_session_in_which_nothing_ran_asks_without_a_model(
     launch_host, activate_host, model_server
 ):
-    host = launch_session_host(launch_host, activate_host, "2.7.0", model_server, global_extra=RULES)
+    host = launch_session_host(
+        launch_host,
+        activate_host,
+        "2.7.0",
+        model_server,
+        reviewer={"model": "session", "sessionSteeringStrictness": "strict"},
+        global_extra=RULES,
+    )
     main_id = create_session(host, "fixture/model-a", title="Main")
     empty_id = create_session(host, "fixture/model-b", title="empty")
     code = (

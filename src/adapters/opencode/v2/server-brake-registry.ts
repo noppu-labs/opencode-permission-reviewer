@@ -1,7 +1,9 @@
-// The emergency brake's own questions: which are open, which were closed, and
-// what the permission hook answers when one of them comes back to it.
+// The plugin's own questions, brake and session: which are open, which were
+// closed, and what the permission hook answers when one comes back to it.
 import { createHash } from "node:crypto";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
+import { isRecord } from "../../../utils/is-record.ts";
+import type { QuestionTexts } from "./server-question-texts.ts";
 import type { ServerState } from "./server-state.ts";
 
 export type BrakeAnswer =
@@ -23,16 +25,28 @@ export interface BrakeQuestion {
   approved: boolean;
   /** Whether `assert` has returned; the host then holds the question no more. */
   returned: boolean;
+  readonly texts: QuestionTexts;
   readonly answer: (answer: BrakeAnswer) => void;
-  /** Settles once the command has its final effect. Never rejects. */
+  /** Settles once the request has its final effect. Never rejects. */
   work?: Promise<void>;
 }
 
 const CLOSED_QUESTIONS_KEPT = 256;
-export const CLOSED_MESSAGE =
-  "The question about this command was closed before anyone answered it.";
-const OTHER_QUESTION_MESSAGE =
-  "This request carries the ID of another question of the emergency brake, so it was refused.";
+
+/** The plugin's own question whose ID a request carries under the key of its kind. */
+export function carriedQuestion(
+  server: Pick<ServerState, "brakeQuestions">,
+  metadata: unknown,
+): BrakeQuestion | undefined {
+  if (!isRecord(metadata)) return undefined;
+  for (const key of ["brakeQuestion", "sessionQuestion"] as const) {
+    const id = metadata[key];
+    if (typeof id !== "string") continue;
+    const question = server.brakeQuestions.get(id);
+    if (question?.texts.key === key) return question;
+  }
+  return undefined;
+}
 
 /** A hash, because closed questions keep theirs. */
 export function questionSubject({
@@ -69,26 +83,25 @@ export function endQuestion(
   question.answer(answer);
 }
 
-/** When `input` carries the ID of a brake question, open or closed: sets ask
- *  while it is that open question, deny otherwise. A saved "Always" can make it
- *  arrive as allow; a denial by another plugin stands. True when it was one. */
+/** When `input` carries the ID of one of the plugin's own questions, open or
+ *  closed: sets ask while it is that open question, deny otherwise. A saved
+ *  "Always" can make it arrive as allow; a denial by another plugin stands. True
+ *  when it was one. */
 export function settleOwnQuestion(
   server: Pick<ServerState, "brakeQuestions" | "disposed">,
   input: PermissionEvaluation,
 ): boolean {
-  const id = input.metadata?.brakeQuestion;
-  const question =
-    typeof id === "string" ? server.brakeQuestions.get(id) : undefined;
+  const question = carriedQuestion(server, input.metadata);
   if (question === undefined) return false;
   question.seen = true;
   if (question.state === "closed" || server.disposed) {
     input.effect = "deny";
-    input.message = CLOSED_MESSAGE;
+    input.message = question.texts.closed;
     return true;
   }
   if (question.subject !== questionSubject(input)) {
     input.effect = "deny";
-    input.message = OTHER_QUESTION_MESSAGE;
+    input.message = question.texts.otherQuestion;
     return true;
   }
   if (input.effect === "deny") return true;

@@ -1,8 +1,8 @@
 import { isRecord } from "../../../utils/is-record.ts";
 import {
   atLeastAsStrict,
-  isAllowStrictness,
-  resolveReasoningReviewerAllowStrictness,
+  isStrictness,
+  resolveStrictness,
 } from "../models/config-fields.ts";
 import { asProjectRules } from "../models/config-policy-rules.ts";
 import { DEFAULT_RISK_POLICY } from "../models/config-risk-policy.ts";
@@ -39,7 +39,8 @@ export function mergeWithTrustBoundary(
   clampProjectRiskPolicy(clamped, trusted);
   clampEscalationMode(clamped, trusted);
   clampSystemOneRouting(clamped);
-  clampReasoningReviewerAllowStrictness(clamped, trusted);
+  clampStrictness("reasoningReviewerAllowStrictness", clamped, trusted);
+  clampStrictness("sessionSteeringStrictness", clamped, trusted);
   combinePolicyRules(clamped, trusted);
   return { ...trusted, ...clamped };
 }
@@ -126,23 +127,22 @@ function clampSystemOneRouting(clamped: Record<string, unknown>): void {
   }
 }
 
-/** reasoningReviewerAllowStrictness: a project may tighten the reasoning
- *  reviewer's allow strictness but not loosen it. Invalid values, including
+/** reasoningReviewerAllowStrictness and sessionSteeringStrictness: a project
+ *  may tighten either strictness but not loosen it. Invalid values, including
  *  null, are dropped so the trusted value stays. */
-function clampReasoningReviewerAllowStrictness(
+function clampStrictness(
+  key: "reasoningReviewerAllowStrictness" | "sessionSteeringStrictness",
   clamped: Record<string, unknown>,
   trusted: Record<string, unknown>,
 ): void {
-  const value = clamped.reasoningReviewerAllowStrictness;
-  if (!isAllowStrictness(value)) {
-    delete clamped.reasoningReviewerAllowStrictness;
+  const value = clamped[key];
+  if (!isStrictness(value)) {
+    delete clamped[key];
     return;
   }
-  const baseline = resolveReasoningReviewerAllowStrictness(
-    trusted.reasoningReviewerAllowStrictness,
-  );
+  const baseline = resolveStrictness(trusted[key], DEFAULT_CONFIG[key]);
   if (!atLeastAsStrict(value, baseline)) {
-    delete clamped.reasoningReviewerAllowStrictness;
+    delete clamped[key];
   }
 }
 

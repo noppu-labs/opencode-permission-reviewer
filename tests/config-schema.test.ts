@@ -93,6 +93,7 @@ const OTHER_VALUES = [
   "debug",
   "enforcementMode",
   "escalationMode",
+  "sessionSteeringStrictness",
   "protectedConfigEscalation",
   "actorProfiles",
   "riskPolicy.allow.low",
