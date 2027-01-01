@@ -6,10 +6,9 @@ import type { RuntimeContext } from "../src/adapters/opencode/types.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import type { ReviewAuditRecord } from "../src/modules/audit/models/audit-record.ts";
-import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import { writeReviewAudit } from "../src/modules/review/services/audit-record/review-coordinator-support.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
-import { decision, MockClient, request } from "./helpers.ts";
+import { config, decision, MockClient, request } from "./helpers.ts";
 import { actor, capability } from "./policy-fixtures.ts";
 
 export interface AuditCall {
@@ -22,7 +21,8 @@ export interface AuditCall {
   logs: unknown[][];
   /** Request IDs looked up in the manual-reply set, in order. */
   supersededChecks: string[];
-  /** The resolved config the writer sees; DEFAULT_CONFIG when absent. */
+  /** The resolved config the writer sees; the defaults with a fixed reviewer
+   *  when absent. */
   config?: ReviewerConfig;
 }
 
@@ -47,7 +47,7 @@ export function writeAudit(
   return writeReviewAudit(
     {
       ctx: call.ctx,
-      config: call.config ?? DEFAULT_CONFIG,
+      config: call.config ?? config(),
       generation: "gen_1",
       attempts: new Map(call.attempts.map((attempt) => [pending.id, attempt])),
       stopped: call.superseded,

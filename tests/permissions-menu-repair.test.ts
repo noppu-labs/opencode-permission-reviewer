@@ -24,6 +24,7 @@ async function onFile(
 
 describe("a stored value the loader does not use", () => {
   const DEFAULT_MODEL = String(resolvePanelSettings({}).model);
+  const SHOWN_MODEL = `${DEFAULT_MODEL} (follows your session)`;
 
   test("an invalid model is shown and choosing the default replaces it", async () => {
     const { t, stored } = await onFile(
@@ -35,7 +36,10 @@ describe("a stored value the loader does not use", () => {
       },
     );
     expect(options(t.selectCalls[1])).toContain(
-      `Reviewer model  ${DEFAULT_MODEL} · file: "a/" (invalid)`,
+      `Reviewer model  no model · file: "a/" (invalid)`,
+    );
+    expect(options(t.selectCalls[1])).toContain(
+      `Reasoning variant  ${resolvePanelSettings({}).variant}`,
     );
     expect(stored).toEqual({ model: DEFAULT_MODEL });
     expect(t.toasts[0]).toEqual({
@@ -43,7 +47,7 @@ describe("a stored value the loader does not use", () => {
       message: expect.stringContaining("Applies when OpenCode restarts"),
     });
     expect(options(t.selectCalls[2])).toContain(
-      `Reviewer model  ${DEFAULT_MODEL}`,
+      `Reviewer model  ${SHOWN_MODEL}`,
     );
   });
 

@@ -39,6 +39,10 @@ import {
 
 const { start, held, release, quietErrors } = lifecycle();
 
+/** The model the fixture's session runs on. It reviews when a file sets no
+ *  `model`. */
+const MAIN_MODEL = "fixture/model-a";
+
 type LiveChange = Partial<
   Omit<LiveSettings, "reviewBudgetMs" | "configDegraded">
 > & {
@@ -250,6 +254,7 @@ async function seenPerStep(
         ],
         () => startup,
       ),
+      sessionModel: MAIN_MODEL,
       ...(result && { result }),
       emit: async (name: string, payload: unknown): Promise<void> => {
         if (name === "review.updated")

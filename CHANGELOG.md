@@ -9,10 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `"model": "session"` in the trusted global file or trusted inline options makes each review use
-  the model of the main session, and a subagent is reviewed by the main session's model. So one
-  model acts and judges in the main session; a fixed `model` gives a second opinion from another
-  model. See [Follow the session's model](docs/REVIEWER-MODELS.md#follow-the-sessions-model).
+- `"model": "session"`, now the default, makes each review use the model of the main session, and a
+  subagent is reviewed by the main session's model, so one model acts and judges in the main
+  session; a fixed `model` gives a second opinion from another model. Set it in the trusted global
+  file. See [Follow the session's model](docs/REVIEWER-MODELS.md#follow-the-sessions-model).
 - `sessionSteeringStrictness` says who decides on a session change on OpenCode 2.7.0 or later.
   `balanced`, the default: the reviewer, but its approval counts only when it rates your
   authorization `high`; otherwise you are asked. `strict`: you, without a review, so no reviewer
@@ -38,12 +38,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Without a `model` setting, the model of your main session now reviews (`"model": "session"`)
+  instead of `openai/gpt-6-luna`. You need no OpenAI connection and no reviewer model of your own.
+  Each review is a call to your session's model, at its price and speed.
+  - That model can now approve requests, also if they all came to you before because no reviewer
+    was available. A small model can approve what it should not; see
+    [When a fixed model is better](docs/REVIEWER-MODELS.md#when-a-fixed-model-is-better).
+  - A `model` in `~/.config/opencode/permission-reviewer.jsonc` stays your reviewer. A `model` in
+    the plugin's options in `opencode.json` does not count, and neither does a default you only saw
+    in the menu. To get the old reviewer back, set `"model": "openai/gpt-6-luna"` in that file.
+  - You are asked when the session's model cannot review, for example because only the project sets
+    it up, it is a System One model, it rejects structured output or its context window is too small.
+    You are also asked when it is not known who started the session.
+    [When the session's model cannot review](docs/REVIEWER-MODELS.md#when-the-sessions-model-cannot-review)
+    lists the cases. A fixed `model` that can review avoids these questions.
+  - `opencode run --auto` and the TUI on autoaccept answer such a question with yes. They do not
+    approve the plugin's own question about a session change; see the next entry. For unattended
+    use, set `escalationMode: "deny"`, which denies every question of the reviewer. To deny only
+    failed reviews, set both `riskPolicy.onReviewerFailure` and `riskPolicy.onInvalidDecision` to
+    `"deny"`. See [Headless use](docs/CONFIGURATION.md#headless-use).
+  - A `variant`, `outputFormat` or `timeoutMs` you set without a `model` now applies to the
+    session's model. The audit names that model when it was found, also when it could not review. It
+    names none when no model was looked up, for example because the emergency brake denied the
+    request, or when none was found.
 - On OpenCode 2.7.0 and later, each request of an agent that changes or writes to a session, or
   creates, changes, starts or resumes an automation, through OpenCode's own API (`opencode://`) now
-  goes to the reviewer, also when your OpenCode rules allow it. An approval counts only when the
-  reviewer rates your authorization `high`; otherwise you are asked. You are asked without a review
-  when the reviewer cannot see enough, for example for a long message or the start of an automation.
-  `opencode run` answers that question with a no, with and without `--auto`, and with
+  goes to the reviewer, by default the model of your main session, also when your OpenCode rules
+  allow it. An approval counts only when the reviewer rates your authorization `high`; otherwise the
+  plugin asks you with a question of its own. It asks without a review when the reviewer cannot see
+  enough, for example for a long message or the start of an automation, or when no model can review.
+  `opencode run` answers this question with a no, with and without `--auto`, and with
   `escalationMode: "deny"` the request is denied. Each review costs one call. With
   `"sessionSteeringStrictness": "strict"` in your global config you decide on each request yourself,
   without a review. [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2) lists these

@@ -1,7 +1,7 @@
 import {
   type EscalationReviewerConfig,
+  FIXED_MODEL_VARIANT,
   MODEL_DEFAULT_VARIANT,
-  type ReviewerConfig,
   SESSION_MODEL,
   type SystemOneProviderConfig,
 } from "../../../kernel/reviewer-config.ts";
@@ -96,13 +96,12 @@ export function isFollowedModelId(value: unknown): value is string {
   );
 }
 
-export function resolveVariant(
-  source: { model?: unknown; variant?: unknown },
-  fixedDefault: string,
-): string {
+/** The variant for the model that was RESOLVED: the one the config sets, else
+ *  the built-in default for that model. */
+export function resolveVariant(model: string, variant: unknown): string {
   return nonEmptyStringOr(
-    source.variant,
-    source.model === SESSION_MODEL ? MODEL_DEFAULT_VARIANT : fixedDefault,
+    variant,
+    model === SESSION_MODEL ? MODEL_DEFAULT_VARIANT : FIXED_MODEL_VARIANT,
   );
 }
 
@@ -125,21 +124,16 @@ function escalationReviewerSource(
 
 export function resolveEscalationReviewer(
   value: unknown,
-  defaults: ReviewerConfig,
+  timeoutMs: number,
   generic?: SystemOneProviderConfig,
 ): EscalationReviewerConfig | undefined {
   const source = escalationReviewerSource(value, generic);
   if (source === undefined) return;
   return {
     model: source.model,
-    variant: nonEmptyStringOr(source.variant, defaults.variant),
+    variant: nonEmptyStringOr(source.variant, FIXED_MODEL_VARIANT),
     outputFormat: source.outputFormat === "text" ? "text" : "json_schema",
-    timeoutMs: boundedInteger(
-      source.timeoutMs,
-      defaults.timeoutMs,
-      5_000,
-      600_000,
-    ),
+    timeoutMs: boundedInteger(source.timeoutMs, timeoutMs, 5_000, 600_000),
   };
 }
 

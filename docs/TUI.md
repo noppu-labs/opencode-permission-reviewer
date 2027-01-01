@@ -7,8 +7,8 @@ variant the plugin sends, without the host's frame.
 
 The examples use System One (`typesafe-ai/jev-1.13.0`) as the reviewer and `openai/gpt-6-luna` as the
 `escalationReviewer`. The TUI names a model by the last segment of its ID, so they show as
-`jev-1.13.0` and `gpt-6-luna`. With `"model": "session"` it says `the session's model` until the
-model is known. Captions starting with `#` label the examples and are not part of the TUI.
+`jev-1.13.0` and `gpt-6-luna`. By default it says `the session's model` until the model is
+known. Captions starting with `#` label the examples and are not part of the TUI.
 
 ## While a review runs
 
@@ -158,7 +158,8 @@ Permission reviewer
   Anything else writes at once. Choosing the value already stored changes nothing and says so. A
   value the loader would not keep is refused with a message and nothing is written. A stored model,
   variant or audit path that is invalid shows as `file: "…" (invalid)`, and choosing the default
-  replaces it. A setting with named choices shows an invalid stored value the same way, and choosing
+  replaces it. While the stored model is invalid, its row shows `no model`, because none reviews. A
+  setting with named choices shows an invalid stored value the same way, and choosing
   a valid choice replaces it; on/off settings are not covered. For a setting with named choices
   whose stored value is invalid, the menu asks first if the choice is looser than the value the file
   resolves to or the value the server is running; when the server does not answer, it asks before

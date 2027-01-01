@@ -1,8 +1,8 @@
 import {
+  FIXED_MODEL_VARIANT,
   MODEL_DEFAULT_VARIANT,
   type ReviewerConfig,
 } from "../../../kernel/reviewer-config.ts";
-import { DEFAULT_CONFIG } from "../../../modules/config/services/config.ts";
 import {
   contextWindowTokens,
   type ReviewerModelFacts,
@@ -72,7 +72,7 @@ async function assertNoMcpServers(
  * `default` always means no variant, even when a model lists that name. A
  * missing `medium` falls back to the model's own default even when it was set
  * explicitly, because the resolved config cannot tell it apart from the
- * built-in default. Any other missing variant fails closed.
+ * built-in default for a fixed model. Any other missing variant fails closed.
  */
 export function selectVariant(
   configured: string,
@@ -80,7 +80,7 @@ export function selectVariant(
 ): string | undefined {
   if (!configured || configured === MODEL_DEFAULT_VARIANT) return undefined;
   if (available.includes(configured)) return configured;
-  if (configured === DEFAULT_CONFIG.variant) return undefined;
+  if (configured === FIXED_MODEL_VARIANT) return undefined;
   const offered = available.length
     ? `model offers: ${available.join(", ")}`
     : "model has no variants";

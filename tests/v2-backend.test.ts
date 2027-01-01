@@ -10,10 +10,10 @@ import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.
 import { selectVariant } from "../src/adapters/opencode/v2/v2-review-preflight.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import {
+  FIXED_MODEL_VARIANT,
   MODEL_DEFAULT_VARIANT,
   type ReviewerConfig,
 } from "../src/kernel/reviewer-config.ts";
-import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { config, decision, request } from "./helpers.ts";
@@ -614,10 +614,10 @@ test("an inert bootstrap reload keeps stripping MCP after the backend releases i
     expect(await harness.mcp()).toEqual([]);
   }));
 
-test("the default variant falls back to the model default when the model lacks it", async () => {
+test("the variant of a fixed model falls back when the model lacks it", async () => {
   for (const modelVariants of [[], ["low", "high"]])
     await withFixture(
-      { variant: DEFAULT_CONFIG.variant, modelVariants },
+      { variant: FIXED_MODEL_VARIANT, modelVariants },
       async (harness) => {
         expect((await harness.run()).kind).toBe("allow");
         expect(harness.state().prompts).toBe(1);
@@ -634,7 +634,7 @@ test("an available variant is sent as configured", () =>
 
 test("selectVariant names the offered variants", () => {
   expect(selectVariant("", ["max"])).toBeUndefined();
-  expect(selectVariant(DEFAULT_CONFIG.variant, ["low", "max"])).toBeUndefined();
+  expect(selectVariant(FIXED_MODEL_VARIANT, ["low", "max"])).toBeUndefined();
   expect(() => selectVariant("high", ["low", "max"])).toThrow(
     'Reviewer variant "high" is unavailable (model offers: low, max)',
   );

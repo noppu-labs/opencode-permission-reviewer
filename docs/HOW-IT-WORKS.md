@@ -208,7 +208,7 @@ project. As a result, the host cannot prepend repository instructions, and a wil
 denies every tool, including MCP tools, except the reviewer's own structured-output result tool in
 `json_schema` mode. If the host refuses isolation, the review fails safe.
 
-When `model` is `"session"`, the reviewer uses the main session's model; see
+By default the reviewer uses the main session's model; see
 [Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
 
 For normal models, the evidence starts with the pending action and repeats it at the end, after the
@@ -345,7 +345,7 @@ evidence and a script analysis, later reviews in the same conversation can reuse
 in-memory analysis for the same hash, host, interpreter, and configuration, for up to one hour.
 Only the analysis is reused: each command still receives a fresh authorization decision. A
 different script, host, or configuration, or an expired analysis, requires full inspection again.
-With `"model": "session"`, every review reads the script in full.
+This reuse needs a fixed `model`; by default, every review reads the script in full.
 
 The audit stores the hash and inspection status, never the script body. When an opaque or truncated
 SSH script is rejected, the agent receives guidance to stage a local copy and generate this form.

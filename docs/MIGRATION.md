@@ -31,11 +31,34 @@ are not converted or reordered.
 For both host generations, place model, variant, policy, and retention settings
 in the trusted global `permission-reviewer.jsonc`. Repository config and
 unknown-origin inline options cannot redirect the reviewer model or weaken
-trusted restrictions. With `"model": "session"`, the project's OpenCode config
-can choose the model, because it can set the session's model; see
-[Safety](SAFETY.md#decisions).
+trusted restrictions. By default the project's OpenCode config can choose the
+model, because it can set the session's model; see [Safety](SAFETY.md#decisions).
 The reviewer model must be configured globally in OpenCode so its isolated
 location can resolve it without loading project providers or instructions.
+
+Version 3.14.0 changes the default reviewer. Without a `model` in
+`~/.config/opencode/permission-reviewer.jsonc`, the main session's model
+reviews instead of `openai/gpt-6-luna`. Each review is then a call to that
+model, at its price and speed. Set `"model": "openai/gpt-6-luna"` in that
+file to keep the old reviewer. A `model` in the plugin's options in
+`opencode.json` does not count, and neither does a default you only saw in
+the menu.
+
+The session's model can now approve requests, also if they all came to you
+before because no reviewer was available. A small model can approve what it
+should not; see
+[When a fixed model is better](REVIEWER-MODELS.md#when-a-fixed-model-is-better).
+
+You are asked when the session's model cannot review, for example because its
+context window is too small, and when it is not known who started the session;
+see [the cases](REVIEWER-MODELS.md#when-the-sessions-model-cannot-review).
+`opencode run --auto` and the TUI on autoaccept answer such a question with yes.
+They do not approve the plugin's own question about a
+[session change](CONFIGURATION.md#session-changes-opencode-2). For unattended
+use, set `escalationMode: "deny"`, which denies every question of the reviewer.
+To deny only failed reviews, set both `riskPolicy.onReviewerFailure` and
+`riskPolicy.onInvalidDecision` to `"deny"`
+([Headless use](CONFIGURATION.md#headless-use)).
 
 On V2 the reviewer drives the review through the plugin context, so it works
 in every server mode with no setup. An independent server overrides the
@@ -63,8 +86,8 @@ uses a validated result tool, while all operational and MCP tools are denied.
 Text mode parses the complete response and rejects ambiguous JSON. A missing
 model is an explicit failure, never a silent fallback. On OpenCode 2, so is a
 variant a fixed model does not offer; `default` and a missing `medium` use the
-model's default. With `"model": "session"`, a variant the model does not have is left
-out. Validated low-confidence denials remain denials.
+model's default. When the session's model reviews, which is the default, a
+variant it does not have is left out. Validated low-confidence denials remain denials.
 
 V2 isolates each reviewer in a private location of its own with only its owned hooks.
 The total `reviewBudgetMs` includes context and retries; its default is

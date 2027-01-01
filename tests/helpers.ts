@@ -236,10 +236,16 @@ export class MockClient implements OpenCodeClientLike {
   };
 }
 
+/** A fixed reviewer model, for a test whose subject is not the default. */
+export const FIXED_REVIEWER = {
+  model: "openai/gpt-6-luna",
+  variant: "medium",
+} as const;
+
 export function config(
   overrides: Partial<ReviewerConfig> = {},
 ): ReviewerConfig {
-  return { ...DEFAULT_CONFIG, ...overrides };
+  return { ...DEFAULT_CONFIG, ...FIXED_REVIEWER, ...overrides };
 }
 
 /** The runtime context `runtime()` builds, plus the audit records it captured. */

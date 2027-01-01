@@ -21,6 +21,10 @@ import { lifecycle, type ServerFixture } from "./v2-server-fixture.ts";
 
 const { start } = lifecycle();
 
+/** The model the fixture's session runs on. It reviews when a file sets no
+ *  `model`. */
+const MAIN_MODEL = "fixture/model-a";
+
 /** The global file as a step leaves it. */
 type FileStep =
   Record<string, unknown> | "malformed" | "unreadable" | "deleted";
@@ -69,6 +73,7 @@ async function seenPerStep(steps: readonly Step[]): Promise<Seen[]> {
       await start(
         host.options({
           config: startup,
+          sessionModel: MAIN_MODEL,
           liveSettings: createLiveSettingsSource(
             load,
             [

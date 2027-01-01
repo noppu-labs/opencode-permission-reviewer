@@ -37,6 +37,7 @@ import {
   unavailable,
   V2_ADDED_CHARS,
   V2_TOOL_SUFFIX,
+  type V2Harness,
   v2Harness,
 } from "./v2-session-model-fixture.ts";
 import { compactedAt } from "./v2-user-message-log-fixture.ts";
@@ -260,6 +261,40 @@ test.each(SYSTEM_ONE_CASES)(
     expect(harness.audits[0]?.reviewerModel).toBe(model);
   },
 );
+
+test("with a 60-character model every question fits in 300 characters", async () => {
+  const id = "m".repeat(52);
+  const model = `fixture/${id}`;
+  expect(model).toHaveLength(60);
+  const cases: ReadonlyArray<{ harness: V2Harness; reason: string }> = [
+    { harness: v2Harness({ sessions: { ses_main: {} } }), reason: UNKNOWN },
+    {
+      harness: v2Harness({ sessions: { ses_main: { model } } }),
+      reason: unavailable(model),
+    },
+    {
+      harness: v2Harness({
+        sessions: { ses_main: { model } },
+        config: { systemOneProvider: { providerID: "fixture" } },
+      }),
+      reason: systemOneByProvider(model),
+    },
+    {
+      harness: v2Harness({
+        sessions: { ses_main: { model } },
+        config: {
+          systemOneProvider: { providerID: "fixture", modelIDs: [id] },
+        },
+      }),
+      reason: systemOneChatModel(model),
+    },
+  ];
+  for (const { harness, reason } of cases) {
+    const result = await harness.start();
+    expect(result.reason).toBe(reason);
+    expect(reason.length).toBeLessThanOrEqual(300);
+  }
+});
 
 test("a model without tools is asked in text format and its answer counts", async () => {
   const harness = v2Harness({

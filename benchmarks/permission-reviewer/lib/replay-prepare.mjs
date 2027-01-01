@@ -1,4 +1,4 @@
-import { replayConfig } from "./replay-config.mjs";
+import { REPLAY_REVIEWER, replayConfig } from "./replay-config.mjs";
 import { envelopeFor } from "./replay-envelope.mjs";
 import { sha256 } from "./util.mjs";
 
@@ -41,7 +41,11 @@ const promptHashFor = (
 /** Everything the kit sends to or records about a model for one case, plus the core preflight outcome. */
 export async function prepare(core, input, model) {
   const { context, policy, decisionSchema, systemOneQuestions } = core;
-  const cfg = replayConfig(core.config.DEFAULT_CONFIG, input, model),
+  const cfg = replayConfig(
+      { ...core.config.DEFAULT_CONFIG, ...REPLAY_REVIEWER },
+      input,
+      model,
+    ),
     envelope = envelopeFor(core, input, cfg);
   let reached = false;
   const preflight = await evaluate(core.engine, envelope, cfg, async () => {

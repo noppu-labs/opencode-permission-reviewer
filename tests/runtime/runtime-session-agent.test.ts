@@ -10,8 +10,7 @@ import {
   setup,
 } from "./runtime-session-model-fixture.ts";
 
-const UNKNOWN =
-  "This session's model is not known, so nothing reviewed this request.";
+const UNKNOWN = `This session's model is not known, so nothing reviewed this request. Write a message in your session, or set "model" in ~/.config/opencode/permission-reviewer.jsonc and restart OpenCode.`;
 
 beforeAll(async () => {
   await mkdir("/tmp/opencode", { recursive: true });

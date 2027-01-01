@@ -372,12 +372,17 @@ describe("the published JSON Schema", () => {
   test("describes every setting and gives its default", () => {
     for (const [key, property] of Object.entries(properties)) {
       expect([key, typeof property.description]).toEqual([key, "string"]);
-      if (key === "$schema") continue;
+      if (key === "$schema" || key === "variant") continue;
       expect([key, property.default]).toEqual([
         key,
         DEFAULT_CONFIG[key as keyof typeof DEFAULT_CONFIG],
       ]);
     }
+    // The variant's default follows the model it is sent to.
+    expect(properties.variant?.default).toBeUndefined();
+    expect(properties.variant?.description).toBe(
+      'Reasoning variant passed to OpenCode. Without one, a fixed model gets "medium" and the session\'s model gets none',
+    );
   });
 
   test("offers the values of a closed set, a rule's action classes among them", () => {

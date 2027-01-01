@@ -215,7 +215,7 @@ const ROWS: Row[] = [
     }),
     effects: { run: "deny", ordinary: "ask" },
     reason:
-      "No model reviewed this request: global config model is invalid and was ignored. Set model to a provider/model ID in the trusted config; restart OpenCode if approval stays off after the fix.",
+      'No model reviewed this request: global config model is invalid and was ignored. Set model to "session" or a provider/model ID in the trusted config, or remove the setting; restart OpenCode if approval stays off after the fix.',
     added: true,
   },
   {

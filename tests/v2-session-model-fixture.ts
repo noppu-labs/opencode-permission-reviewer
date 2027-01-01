@@ -45,12 +45,12 @@ import {
   type V2ReviewFixture,
   v2ReviewFixture,
 } from "./v2-review-fixture.ts";
+import { sessionModelField } from "./v2-server-fixture.ts";
 
 export const A = "fixture/model-a";
 export const B = "fixture/model-b";
 export const NO_MODEL = "opencode/jev-1.13-free";
-export const UNKNOWN =
-  "This session's model is not known, so nothing reviewed this request.";
+export const UNKNOWN = `This session's model is not known, so nothing reviewed this request. Write a message in your session, or set "model" in ~/.config/opencode/permission-reviewer.jsonc and restart OpenCode.`;
 export const SHORTENED_REASON =
   "older messages were left out to fit the model's context window";
 export const SCRIPT_ANALYSIS =
@@ -111,25 +111,20 @@ export function unavailable(model: string): string {
 }
 
 export function systemOneByProvider(model: string): string {
-  return `The session's model "${model}" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models.`;
+  return `The session's model "${model}" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models and restart OpenCode.`;
 }
 
 export function systemOneChatModel(model: string): string {
-  return `The session's model "${model}" is a System One model, and only a chat model can review when the reviewer follows the session. Switch the session's model or set a fixed "model".`;
+  return `The session's model "${model}" is a System One model, and only a chat model can review when the reviewer follows the session. Switch the session's model or set "model" in ~/.config/opencode/permission-reviewer.jsonc and restart OpenCode.`;
 }
 
 export function limitFor(tokens: number): number {
   return Math.floor(tokens * 0.75 * 3.2);
 }
 
-function modelRef(model: string): { providerID: string; id: string } {
-  const slash = model.indexOf("/");
-  return { providerID: model.slice(0, slash), id: model.slice(slash + 1) };
-}
-
 export function catalogModels(specs: readonly ModelSpec[]): unknown[] {
   return specs.map((spec) => {
-    const { providerID, id } = modelRef(spec.model);
+    const { providerID, id } = sessionModelField(spec.model);
     return {
       providerID,
       id,
@@ -237,7 +232,9 @@ function sessionAnswer(
             boundary: { type: "before", messageID: "msg_0" },
           },
         }),
-    ...(spec.model === undefined ? {} : { model: modelRef(spec.model) }),
+    ...(spec.model === undefined
+      ? {}
+      : { model: sessionModelField(spec.model) }),
   };
 }
 

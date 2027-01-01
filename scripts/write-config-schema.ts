@@ -11,6 +11,9 @@ export function configJsonSchema(): Record<string, unknown> {
     target: "draft-07",
   });
   const defaults: Partial<Record<string, unknown>> = { ...DEFAULT_CONFIG };
+  // `variant` has no default of its own: `medium` goes with a fixed model and
+  // none is sent when the reviewer follows the session.
+  delete defaults.variant;
   return {
     ...schema,
     title: "OpenCode permission reviewer configuration",

@@ -34,6 +34,11 @@ const reviewerModel = (model, base) =>
   model?.transport === "system-one"
     ? `${systemOneProvider(model)}/${model.model}`
     : (model?.model ?? base.model);
+/** The reviewer a recorded case stands for when its model sets none. */
+export const REPLAY_REVIEWER = {
+  model: "openai/gpt-6-luna",
+  variant: "medium",
+};
 /** The plugin defaults with the case config and the benchmark model applied; audit and session retention off. */
 export function replayConfig(defaults, input, model) {
   const base = structuredClone(defaults),

@@ -233,12 +233,14 @@ describe("decision parsing and invariants", () => {
 });
 
 describe("configuration", () => {
-  test("defaults to GPT-6 Luna at medium reasoning", () => {
-    expect(resolveConfig(undefined).model).toBe("openai/gpt-6-luna");
-    expect(resolveConfig(undefined).variant).toBe("medium");
-    expect(resolveConfig(undefined).outputFormat).toBe("json_schema");
-    expect(resolveConfig(undefined).systemOneConfidenceThreshold).toBe(0.4);
-    expect(resolveConfig(undefined).systemOneReasoningThreshold).toBe(0.38);
+  test("defaults to the session's model without a variant", () => {
+    expect(resolveConfig(undefined)).toMatchObject({
+      model: "session",
+      variant: "default",
+      outputFormat: "json_schema",
+      systemOneConfidenceThreshold: 0.4,
+      systemOneReasoningThreshold: 0.38,
+    });
   });
 
   test("resolves the output format", () => {

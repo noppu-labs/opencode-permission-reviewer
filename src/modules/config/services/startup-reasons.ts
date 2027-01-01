@@ -172,7 +172,7 @@ export function noModelReason(
     return `${unusable}. Fix the global config file; ${RESTART_IF_STILL_OFF}.`;
   const invalid = entries.find(isInvalidModelEntry);
   if (invalid !== undefined)
-    return `${invalid}. Set model to a provider/model ID in the trusted config; ${RESTART_IF_STILL_OFF}.`;
+    return `${invalid}. Set model to "session" or a provider/model ID in the trusted config, or remove the setting; ${RESTART_IF_STILL_OFF}.`;
   const restart = entries.find(isRestartWithoutModel);
   return restart === undefined
     ? undefined

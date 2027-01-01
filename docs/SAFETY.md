@@ -38,18 +38,27 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   hand-off is the reasoning reviewer. Under `systemOneEscalation: "reasoning-first"`, and for an
   uncertain System One denial sent for review, System One's critical label also holds through the hand-off. This
   does not guarantee that the model classifies every dangerous action correctly.
-- When `model` is `"session"`, the main session's model judges, also for a subagent. In the main
-  session the same model acts and judges; a fixed `model` can give a second opinion from another
-  one. No other model steps in when the session's model is not found, is set up only by the project
-  or is a System One model, or when it is not known who started a session without a parent: you are
-  asked, or the request is denied with `riskPolicy.onReviewerFailure: "deny"` or
-  `escalationMode: "deny"`. When a session that another session started also has a parent, as a
-  subagent does, the main sessions behind the parent and behind the sender must have the same model;
-  otherwise you are asked. When no sender is known, a session with a parent goes to its parent's
-  main session. Someone other than you can choose the judging model, for example in the following
-  cases, if OpenCode offers that model outside the project (from your global config, or from a
-  provider you connected with a key or a sign-in). A fixed `model` avoids them:
-  - a project's OpenCode config can set the session's model;
+- By default (`"model": "session"`), the main session's model judges, also for a subagent. In the
+  main session the same model acts and judges; a fixed `model` can give a second opinion from
+  another one. No other model steps in when the session's model is not found, is set up only by the
+  project or is a System One model, or when it is not known who started a session without a parent:
+  you are asked. `opencode run --auto` and the TUI on autoaccept answer that question with yes,
+  except the plugin's own question about a session change, described below. For unattended use, set
+  `escalationMode: "deny"`, which denies every question of the reviewer. To deny only failed
+  reviews, set both `riskPolicy.onReviewerFailure` and `riskPolicy.onInvalidDecision` to `"deny"`;
+  see [Headless use](CONFIGURATION.md#headless-use). When a session that another session started
+  also has a parent, as a subagent does, the main sessions behind the parent and behind the sender
+  must have the same model; otherwise you are asked. When no sender is known, a session with a
+  parent goes to its parent's main session. Someone other than you can choose the judging model, for
+  example in the following cases, if OpenCode offers that model outside the project (from your
+  global config, from a provider you connected with a key or a sign-in, or one of OpenCode's free
+  models, which need no sign-in). A fixed `model` avoids them:
+  - a project's OpenCode config can set the session's model, and with it the judging model, also
+    when you have not set anything. If only the project sets that model up, no model reviews;
+  - when you run a project's command that names a model, or whose agent does, your session switches
+    to that model unless the command runs in a subagent. On OpenCode 2 it stays there afterwards;
+  - on OpenCode 2.2.5 and later, a project's agent file can set the model of a session that has none
+    of its own;
   - an approved `opencode run --model` starts a main session with that model; with `--session` it
     changes an existing session, and `opencode api` in the shell can change a session too. Both are
     ordinary shell commands with the ordinary review;
@@ -67,9 +76,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   default (`balanced`) the reviewer can approve such a request without asking you. An approval
   counts only when the reviewer that makes the final decision rates your authorization `high`; the
   plugin checks this in code. The reviewer can still be wrong about what you asked for:
-  [Session changes](CONFIGURATION.md#session-changes-opencode-2) has the measured numbers. `strict`
-  avoids this: each such request comes to you, and no review runs. Under `balanced` and
-  `permissive`, a request the reviewer cannot see in full goes to you.
+  [Session changes](CONFIGURATION.md#session-changes-opencode-2) has measured numbers for two
+  reviewers. `strict` avoids this: each such request comes to you, and no review runs. Under
+  `balanced` and `permissive`, a request the reviewer cannot see in full goes to you.
   When a request goes to you under `strict` or `balanced`, the plugin asks with a question of its own,
   and allows the request only after it sees your yes to that question.
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and

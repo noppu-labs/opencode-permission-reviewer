@@ -11,7 +11,7 @@ import {
   sinkContext,
   writeAudit,
 } from "./coordinator-audit-fixtures.ts";
-import { defined, request } from "./helpers.ts";
+import { defined, FIXED_REVIEWER, request } from "./helpers.ts";
 import { actor, capability } from "./policy-fixtures.ts";
 
 const ALLOW = { kind: "allow", reason: "ok" } as const;
@@ -107,7 +107,7 @@ describe("writeReviewAudit", () => {
       decisionSource: "failure-safe",
       hostVersion: "unknown",
       application: "superseded",
-      reviewerModel: DEFAULT_CONFIG.model,
+      reviewerModel: FIXED_REVIEWER.model,
     });
     expect(JSON.stringify(record.verifiedScript)).toBe(
       JSON.stringify({ sha256: "b".repeat(64), status: "unavailable" }),

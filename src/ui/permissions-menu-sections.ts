@@ -6,6 +6,7 @@ import type {
   PanelSettings,
 } from "../modules/config/models/panel-keys.ts";
 import type { PanelRead } from "../modules/config/services/settings-file-io.ts";
+import { NO_REVIEWER } from "../modules/status/models/ui-protocol.ts";
 
 /** A read of the config file that did not fail. */
 export type StoredPanel = Exclude<PanelRead, { status: "error" }>;
@@ -103,6 +104,18 @@ function storedText(key: PanelKey, file: StoredPanel): string {
     : `${invalid} (invalid)`;
 }
 
+/** While the file's `model` is invalid, no model reviews, whatever the server
+ *  has loaded. */
+function runningValue(
+  key: PanelKey,
+  value: string | number | boolean | undefined,
+  file: StoredPanel,
+): string | number | boolean | undefined {
+  return key === "model" && file.invalid?.model !== undefined
+    ? NO_REVIEWER.model
+    : value;
+}
+
 /** `Label  value`. With `· file: value` when the stored value is not the one
  *  the server is running; when the server did not answer the file's value is
  *  shown and marked, since what is running is not known. */
@@ -116,7 +129,7 @@ export function rowTitle(
     return `${spec.label}  ${stored} · running value unknown`;
   }
   const raw = running[spec.key];
-  const now = shownValue(spec.key, raw);
+  const now = shownValue(spec.key, runningValue(spec.key, raw, file));
   const same =
     raw === file.settings[spec.key] && file.invalid?.[spec.key] === undefined;
   const marker = same ? "" : ` · file: ${stored}`;

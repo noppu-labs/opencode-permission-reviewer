@@ -74,16 +74,19 @@ underlying executable instead; see [Development](./DEVELOPMENT.md#3-compatibilit
 
 ### Every `ask` escalates
 
-The reviewer model is not found, or its provider is not configured. Check the model ID in the
-global `permission-reviewer.jsonc`. On V2, the plugin looks the model up in the host's catalog
-before each review, so a missing model, or a `variant` a fixed model does not offer, fails at once;
-`default` and a missing `medium` use the model's default. On V1, the review fails when the host
-rejects the prompt or `timeoutMs` expires.
+With a fixed `model`, the reviewer model is not found, or its provider is not configured. Check the
+model ID in the global `permission-reviewer.jsonc`. On V2, the plugin looks the model up in the
+host's catalog before each review, so a missing model, or a `variant` a fixed model does not offer,
+fails at once; `default` and a missing `medium` use the model's default. On V1, the review fails
+when the host rejects the prompt or `timeoutMs` expires.
 
-With `"model": "session"`, a variant the model does not offer is left out. You are asked when the
-session's model is not known or OpenCode does not offer it outside the project (from your global
-config, or from a provider you connected with a key or a sign-in); see
-[Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
+By default, and with `"model": "session"`, a variant the model does not offer is left out. You are
+asked when the session's model is not known or OpenCode does not offer it outside the project (from
+your global config, from a provider you connected with a key or a sign-in, or one of OpenCode's
+free models, which need no sign-in). When the model rejects structured output, set
+`"outputFormat": "text"` and restart OpenCode.
+[When the session's model cannot review](REVIEWER-MODELS.md#when-the-sessions-model-cannot-review)
+lists all cases.
 
 ### The plugin does nothing
 
