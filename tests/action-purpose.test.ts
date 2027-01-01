@@ -94,6 +94,38 @@ describe("resolveActionPurpose", () => {
     expect(result).toEqual({ source: "unavailable", confidence: "unknown" });
   });
 
+  test("uses the newest delegated task when every task names this subagent", () => {
+    const messages: MessageWithParts[] = [
+      {
+        info: { id: "msg_1", role: "assistant" },
+        parts: [{ type: "tool", tool: "bash", callID: "call_1" }],
+      },
+    ];
+    const result = resolveActionPurpose(
+      request({ tool: { messageID: "msg_1", callID: "call_1" } }),
+      intent({
+        delegatedTask: [block("First brief"), block("Follow-up brief")],
+        delegatedTasksNameSession: true,
+      }),
+      messages,
+    );
+    expect(result).toEqual({
+      text: "Follow-up brief",
+      source: "intent-derived",
+      confidence: "medium",
+    });
+  });
+
+  test("does not attribute several delegated tasks when one names no subagent", () => {
+    const result = resolveActionPurpose(
+      request(),
+      intent({
+        delegatedTask: [block("First brief"), block("Follow-up brief")],
+      }),
+    );
+    expect(result).toEqual({ source: "unavailable", confidence: "unknown" });
+  });
+
   test("returns unavailable when no evidence exists", () => {
     expect(resolveActionPurpose(request(), intent())).toEqual({
       source: "unavailable",

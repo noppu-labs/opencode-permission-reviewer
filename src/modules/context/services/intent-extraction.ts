@@ -16,37 +16,28 @@ import {
   intentReasons,
   latestAuthorization,
 } from "./intent-assessment.ts";
+import { normalizeMessages } from "./prompt/context.ts";
 import {
   humanIntentBlocks,
   localIntentBlocks,
 } from "./session-intent-blocks.ts";
 import { METADATA_TIMEOUT_MS } from "./session-lineage.ts";
 
+/** How far back the parent is searched for this session's task. It is the first
+ *  window of the OpenCode 1 reader, so the task and the user's words share a read. */
+const DELEGATION_MESSAGES = 200;
+
 // --- parent/root message fetch for intent extraction ------------------------
 
 async function fetchMessagesBounded(
-  reader: ContextReader,
-  sessionID: string,
-  directory: string,
-  limit: number,
-  intentOnly = false,
+  read: () => Promise<unknown>,
 ): Promise<MessageWithParts[]> {
   try {
-    const response = await withTimeout(
-      intentOnly && reader.intentMessages
-        ? reader.intentMessages(sessionID, directory, limit)
-        : reader.messages(sessionID, directory, limit),
-      METADATA_TIMEOUT_MS,
-    );
-    return normalizeFetched(response);
+    const response = await withTimeout(read(), METADATA_TIMEOUT_MS);
+    return normalizeMessages(response);
   } catch {
     return [];
   }
-}
-
-function normalizeFetched(raw: unknown): MessageWithParts[] {
-  if (!Array.isArray(raw)) return [];
-  return raw as MessageWithParts[];
 }
 
 export async function resolveIntent(
@@ -73,7 +64,14 @@ export async function resolveIntent(
     ? []
     : localSessionIntent;
   const delegatedTask: IntentBlock[] = [];
+  let allNamed = false;
   const limit = Math.max(config.intentMessages, 4);
+  const readUserMessages = (sessionID: string): Promise<MessageWithParts[]> =>
+    fetchMessagesBounded(
+      () =>
+        reader.intentMessages?.(sessionID, directory, limit) ??
+        reader.messages(sessionID, directory, limit),
+    );
 
   // Immediate parent: delegation that created/instructed this session. The
   // parent's own user messages are human intent only when the parent is
@@ -81,16 +79,25 @@ export async function resolveIntent(
   const parent = lineage.nodes[1];
   if (parent) {
     const [parentMessages, parentIntent] = await Promise.all([
-      fetchMessagesBounded(reader, parent.sessionID, directory, limit),
-      fetchMessagesBounded(reader, parent.sessionID, directory, limit, true),
-    ]);
-    delegatedTask.push(
-      ...extractDelegatedTasks(
-        parentMessages,
-        parent.sessionID,
-        request.sessionID,
+      fetchMessagesBounded(
+        () =>
+          reader.delegationMessages?.(
+            parent.sessionID,
+            directory,
+            DELEGATION_MESSAGES,
+          ) ??
+          reader.messages(parent.sessionID, directory, DELEGATION_MESSAGES),
       ),
+      readUserMessages(parent.sessionID),
+    ]);
+    const tasks = extractDelegatedTasks(
+      parentMessages,
+      parent.sessionID,
+      request.sessionID,
+      reader.delegationMessages === undefined ? limit : 0,
     );
+    delegatedTask.push(...tasks.blocks);
+    allNamed = tasks.allNamed;
     directUserIntent.push(...humanIntentBlocks(parentIntent, parent));
   }
 
@@ -98,13 +105,7 @@ export async function resolveIntent(
   // messages we already hold): authoritative user intent.
   const root = lineage.nodes[lineage.nodes.length - 1];
   if (root && root !== parent && root.sessionID !== request.sessionID) {
-    const rootMessages = await fetchMessagesBounded(
-      reader,
-      root.sessionID,
-      directory,
-      limit,
-      true,
-    );
+    const rootMessages = await readUserMessages(root.sessionID);
     directUserIntent.push(...humanIntentBlocks(rootMessages, root));
   }
 
@@ -132,5 +133,15 @@ export async function resolveIntent(
       : { latestExplicitAuthorization }),
     completeness,
     ...(reasons.length === 0 ? {} : { reasons }),
+    ...namedTasks(delegatedTask, allNamed),
   };
+}
+
+function namedTasks(
+  delegatedTask: IntentBlock[],
+  allNamed: boolean,
+): Pick<IntentContext, "delegatedTasksNameSession"> {
+  if (delegatedTask.length >= 2 && allNamed)
+    return { delegatedTasksNameSession: true };
+  return {};
 }

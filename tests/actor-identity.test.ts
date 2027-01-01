@@ -333,7 +333,7 @@ describe("resolveActorContext actor identity", () => {
     expect(calls).toEqual([
       `session ${CURRENT} /repo`,
       "session ses_parent /repo",
-      "messages ses_parent /repo 8",
+      "messages ses_parent /repo 200",
       "intentMessages ses_parent /repo 8",
     ]);
   });

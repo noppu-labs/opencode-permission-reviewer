@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { createV2ContextReader } from "../src/adapters/opencode/v2/context-reader.ts";
 import type { ContextMessage } from "../src/adapters/opencode/v2/host-api.ts";
 import type { IntentBlock } from "../src/kernel/actor-context-types.ts";
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
@@ -9,20 +8,20 @@ import { assembleEvidence } from "../src/modules/context/services/evidence-assem
 import { buildEvidence } from "../src/modules/context/services/prompt/context.ts";
 import { request } from "./helpers.ts";
 import { block, text, user } from "./intent-builders.ts";
-import { CURRENT, fakeReader, lineage, resolve } from "./intent-fixtures.ts";
-
-const PARENT = "ses_parent";
-type AssistantContent = Extract<
-  ContextMessage,
-  { type: "assistant" }
->["content"][number];
-
-function delegation(
-  parts: Array<Record<string, unknown>>,
-  id: unknown = "pm1",
-): MessageWithParts {
-  return { info: { id, role: "assistant" }, parts } as MessageWithParts;
-}
+import {
+  CURRENT,
+  delegation,
+  fakeReader,
+  lineage,
+  PARENT,
+  resolve,
+} from "./intent-fixtures.ts";
+import {
+  subagentCall,
+  subagentFollowUpCall,
+  v2Assistant,
+  v2Reader,
+} from "./intent-v2-fixtures.ts";
 
 describe("resolveIntent — delegated tasks in the parent session", () => {
   test("reads the task text from the part, then the task input, for this child only", async () => {
@@ -130,7 +129,7 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
       completeness: "complete",
     });
     expect(calls).toEqual([
-      `messages ${PARENT} /repo 4`,
+      `messages ${PARENT} /repo 200`,
       `intentMessages ${PARENT} /repo 4`,
     ]);
   });
@@ -184,7 +183,7 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
       ],
     });
     expect(calls).toEqual([
-      `messages ${PARENT} /repo 12`,
+      `messages ${PARENT} /repo 200`,
       `intentMessages ${PARENT} /repo 12`,
       "intentMessages ses_root /repo 12",
     ]);
@@ -227,7 +226,7 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
     );
     expect(result.directUserIntent.map((b) => b.messageID)).toEqual(["ru1"]);
     expect(calls).toEqual([
-      `messages ${PARENT} /repo 8`,
+      `messages ${PARENT} /repo 200`,
       `messages ${PARENT} /repo 8`,
       "messages ses_root /repo 8",
     ]);
@@ -563,43 +562,6 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
 
   test("OpenCode 2 context reader fills DELEGATED_TASK end to end without entering direct intent or USER_INTENT_HISTORY", async () => {
     const directory = "/workspace";
-    const sessions: Record<string, Record<string, unknown>> = {
-      [CURRENT]: {
-        id: CURRENT,
-        parentID: PARENT,
-        location: { directory },
-        time: { created: 10 },
-      },
-      [PARENT]: {
-        id: PARENT,
-        location: { directory },
-        time: { created: 1 },
-      },
-    };
-    const toolCall = (
-      id: string,
-      prompt: string,
-      childID: string | undefined,
-      metadata: Record<string, string>,
-    ): AssistantContent => ({
-      type: "tool",
-      id,
-      name: "subagent",
-      time: { created: 2, ran: 2, completed: 3 },
-      state: {
-        status: "completed",
-        input: {
-          agent: "general",
-          description: id,
-          prompt,
-          ...(childID === undefined ? {} : { sessionID: childID }),
-        },
-        content: [
-          { type: "text", text: `<subagent sessionID="${childID ?? ""}"/>` },
-        ],
-        metadata,
-      },
-    });
     const contexts: Record<string, ContextMessage[]> = {
       [CURRENT]: [
         {
@@ -616,53 +578,24 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
           text: "Fix the parser",
           time: { created: 1 },
         },
-        {
-          type: "assistant",
-          id: "reply",
-          agent: "build",
-          model: { id: "driver", providerID: "fixture" },
-          time: { created: 2 },
-          content: [
-            toolCall("sibling-call", "Sibling brief", "ses_sibling", {
+        v2Assistant(
+          "reply",
+          [
+            subagentCall("sibling-call", "Sibling brief", "ses_sibling", {
               sessionID: "ses_sibling",
               status: "running",
             }),
-            toolCall("child-call", "Child brief", undefined, {
+            subagentCall("child-call", "Child brief", undefined, {
               sessionID: CURRENT,
               status: "running",
             }),
-            {
-              type: "tool",
-              id: "follow-call",
-              name: "subagent",
-              time: { created: 4, ran: 4 },
-              state: {
-                status: "running",
-                input: {
-                  agent: "general",
-                  description: "follow-up",
-                  prompt: "Follow-up brief",
-                  sessionID: CURRENT,
-                },
-                metadata: {},
-              },
-            },
+            subagentFollowUpCall("follow-call", "Follow-up brief"),
           ],
-        },
+          2,
+        ),
       ],
     };
-    const host = {
-      session: {
-        get: async ({ sessionID }: { sessionID: string }) =>
-          sessions[sessionID],
-        context: async ({ sessionID }: { sessionID: string }) =>
-          contexts[sessionID] ?? [],
-      },
-    } as Parameters<typeof createV2ContextReader>[0];
-    const reader: ContextReader = createV2ContextReader(
-      host,
-      new AbortController().signal,
-    );
+    const reader: ContextReader = v2Reader(contexts, { directory });
     const pending = request({
       sessionID: CURRENT,
       permission: "read",

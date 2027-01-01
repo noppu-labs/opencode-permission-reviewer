@@ -1,8 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionLineage } from "../src/kernel/actor-context-types.ts";
+import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
+import type { ContextReader } from "../src/modules/context/ports.ts";
+import { resolveActorContext } from "../src/modules/context/services/actor-resolver.ts";
 import { normalizeMessages } from "../src/modules/context/services/prompt/context.ts";
+import { request } from "./helpers.ts";
 import { block, text, user } from "./intent-builders.ts";
-import { CURRENT, fakeReader, lineage, resolve } from "./intent-fixtures.ts";
+import {
+  CURRENT,
+  fakeReader,
+  lineage,
+  PARENT,
+  resolve,
+} from "./intent-fixtures.ts";
 
 function withoutOrigin({
   origin: _origin,
@@ -218,4 +228,86 @@ describe("context hardening batch 16", () => {
     expect(result.directUserIntent).toStrictEqual([]);
     expect(result.latestExplicitAuthorization).toBeUndefined();
   });
+});
+
+describe("resolveActorContext — a malformed parent message", () => {
+  const taskMessage = {
+    info: { id: "task", role: "assistant" },
+    parts: [
+      {
+        type: "tool",
+        tool: "task",
+        state: {
+          input: { prompt: "Run the probe." },
+          metadata: { sessionId: CURRENT },
+        },
+      },
+    ],
+  };
+
+  function parentReader(
+    parentMessages: unknown[],
+    parentIntent: unknown[],
+  ): ContextReader {
+    const sessions: Record<string, Record<string, unknown>> = {
+      [CURRENT]: { id: CURRENT, parentID: PARENT },
+      [PARENT]: { id: PARENT },
+    };
+    return {
+      messages: async (
+        sessionID: string,
+        _directory: string,
+        limit: number,
+      ): Promise<unknown> =>
+        sessionID === PARENT ? parentMessages.slice(-limit) : [],
+      intentMessages: async (
+        sessionID: string,
+        _directory: string,
+        limit: number,
+      ): Promise<unknown> =>
+        sessionID === PARENT ? parentIntent.slice(-limit) : [],
+      session: async (sessionID: string): Promise<unknown> =>
+        sessions[sessionID] ?? null,
+    };
+  }
+
+  function parentMessages(broken: unknown): unknown[] {
+    return [
+      user("goal", [text("Parent goal")], 1),
+      taskMessage,
+      broken,
+      ...Array.from({ length: 20 }, (_, index) => ({
+        info: { id: `later_${index}`, role: "assistant" },
+        parts: [],
+      })),
+    ];
+  }
+
+  test.each([
+    ["without parts", { info: { id: "broken", role: "assistant" } }],
+    [
+      "with an empty part",
+      { info: { id: "broken", role: "assistant" }, parts: [null] },
+    ],
+  ])(
+    "keeps origin, user words and task beside a message %s",
+    async (_name, broken) => {
+      const resolved = await resolveActorContext(
+        request({ sessionID: CURRENT }),
+        [],
+        parentReader(parentMessages(broken), [
+          user("goal", [text("Parent goal")], 1),
+        ]),
+        "/repo",
+        DEFAULT_CONFIG,
+      );
+      expect(resolved.lineage.origin).toBe("delegated");
+      expect(resolved.intent.directUserIntent.map((b) => b.text)).toEqual([
+        "Parent goal",
+      ]);
+      expect(resolved.intent.delegatedTask.map((b) => b.text)).toEqual([
+        "Run the probe.",
+      ]);
+    },
+  );
 });

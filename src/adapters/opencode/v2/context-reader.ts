@@ -17,24 +17,30 @@ type IntentLog = Pick<UserMessageLog, "read" | "reportUnused">;
 
 const LOG_TIMEOUT_MS = 2_000;
 
-/** The user's messages, without those a staged undo covers. An undone message
- *  that is not among `messages` counts as older than all of them. */
-function standingUsers(
+/** The messages before a staged undo, if any. An undone message that is not
+ *  among `messages` counts as older than all of them. */
+function beforeUndo<T extends { id: string }>(
   session: SessionInfo,
-  messages: ReadonlyArray<ContextMessage | LoggedMessage>,
-): LoggedMessage[] {
+  messages: ReadonlyArray<T>,
+): T[] {
   const undone = session.revert?.messageID;
   const end =
     undone === undefined
       ? messages.length
       : messages.findIndex((message) => message.id === undone);
-  return messages
-    .slice(0, Math.max(end, 0))
-    .filter(
-      (message): message is LoggedMessage =>
-        !("type" in message) ||
-        (message.type === "user" && isUsersOwn(message.metadata)),
-    );
+  return messages.slice(0, Math.max(end, 0));
+}
+
+/** The user's messages, without those a staged undo covers. */
+function standingUsers(
+  session: SessionInfo,
+  messages: ReadonlyArray<ContextMessage | LoggedMessage>,
+): LoggedMessage[] {
+  return beforeUndo(session, messages).filter(
+    (message): message is LoggedMessage =>
+      !("type" in message) ||
+      (message.type === "user" && isUsersOwn(message.metadata)),
+  );
 }
 
 function intent(
@@ -118,6 +124,15 @@ export function createV2ContextReader(
         ...read.context,
       ]);
       return intent(read.session, users, limit);
+    },
+    async delegationMessages(
+      sessionID: string,
+      directory: string,
+      limit: number,
+    ): Promise<MessageWithParts[]> {
+      const session = await located(sessionID, directory);
+      const messages = await ctx.session.context({ sessionID }, { signal });
+      return contextMessages(session, beforeUndo(session, messages), limit);
     },
   };
 }
