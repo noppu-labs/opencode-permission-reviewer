@@ -97,6 +97,7 @@ def _launch(
     profile: str | None = None,
     service: bool = False,
     host_url: bool = False,
+    project_files: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Registers the process for teardown before waiting, so a host that exits or never becomes ready
     is still stopped and its log closed.
@@ -104,7 +105,15 @@ def _launch(
     executable = _require_binary(binary)
     root, project, home = _disposable_profile(tmp_path, generation, profile)
     env = _isolated_env(root, home)
-    _write_configs(root, project, home, config=config, global_config=global_config, reviewer=reviewer)
+    _write_configs(
+        root,
+        project,
+        home,
+        config=config,
+        global_config=global_config,
+        reviewer=reviewer,
+        project_files=project_files,
+    )
     port = _free_port()
     if generation == "v2":
         _add_v2_env(env, port, service, host_url)
@@ -168,8 +177,19 @@ def _isolated_env(root: Path, home: Path) -> dict[str, str]:
 
 
 def _write_configs(
-    root: Path, project: Path, home: Path, *, config: object, global_config: object, reviewer: dict[str, Any] | None
+    root: Path,
+    project: Path,
+    home: Path,
+    *,
+    config: object,
+    global_config: object,
+    reviewer: dict[str, Any] | None,
+    project_files: dict[str, str] | None = None,
 ) -> None:
+    for relative, content in (project_files or {}).items():
+        path = project / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
     if config is not None:
         (project / "opencode.json").write_text(json.dumps(config), encoding="utf-8")
     if global_config is not None:
