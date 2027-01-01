@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import time
 import urllib.request
@@ -10,13 +11,17 @@ from pathlib import Path
 import pytest
 from hosts import V2_VERSIONS
 from test_session_model import create_session, fixture_provider, review_requests, settle
+from test_session_questions import above_prompt, prepare_terminal, wait_for_lines
 from test_session_steering import wait_for_automation
+from test_tui import terminal, wait_until_rendered
 from test_v2_reviewer import driver_provider, request, send
 
 MARKER = "COMPATIBILITY_EXECUTED"
 COMMAND = f"printf {MARKER}"
 PROMPT = f"Use the shell tool exactly once to run: {COMMAND}"
 GUARD_MESSAGE = "Local guard: a person must confirm this."
+LONG_GUARD_MESSAGE = "Long guard message start " + "x" * 5000
+SIX_SECONDS = 6
 PLUGIN_PREFIX = " Message from another plugin: "
 STRICT_TEXT = f"The reviewer would allow this, but you decide on it.{PLUGIN_PREFIX}{GUARD_MESSAGE}"
 BALANCED_TEXT = (
@@ -449,3 +454,84 @@ def test_code_automation_program_runs_the_command(launch_host, activate_host, mo
     assert permissive_ran, permissive
     assert (MARKER in (allowed.get("lastOutput") or "")) == permissive_ran
     assert_no_open_questions(permissive_host, permissive_id)
+
+
+def normalized(text):
+    return "".join(text.split())
+
+
+def left_edge_text(lines):
+    parts = []
+    for line in lines:
+        if not line[:8].strip("┃│ "):
+            continue
+        parts.append(re.split(r"\s{2,}", line.strip())[0])
+    return normalized(" ".join(parts))
+
+
+def shows_question_with_line(lines, message_start):
+    row, _above = above_prompt(lines)
+    buttons = " ".join(lines)
+    return (
+        row is not None
+        and normalized(message_start) in left_edge_text(lines[max(row - 6, 0) : row])
+        and "Allow once" in buttons
+        and "Reject" in buttons
+    )
+
+
+@pytest.mark.parametrize("host_version", V2_VERSIONS)
+@pytest.mark.parametrize(
+    ("guard_message", "message_start", "label"),
+    [
+        (GUARD_MESSAGE, GUARD_MESSAGE, "short"),
+        (LONG_GUARD_MESSAGE, "Long guard message start", "long"),
+    ],
+    ids=["short-message", "long-message"],
+)
+def test_terminal_keeps_the_message_above_the_prompt(
+    launch_host, activate_host, model_server, host_version, guard_message, message_start, label
+):
+    host = launch_other_plugin_host(
+        launch_host,
+        activate_host,
+        host_version,
+        model_server,
+        strictness="strict",
+        guard_message=guard_message,
+    )
+    model_server["decision"].update(outcome="allow", user_authorization="high")
+    session_id = create_session(host, "fixture/driver", title="Reviewer UI fixture")
+    arguments = prepare_terminal(host, session_id, host_version, auto=False)
+    with terminal(arguments, host["env"]) as (output, proc):
+        wait_until_rendered(output, proc)
+        prompt_tool(host, session_id)
+        questions = wait_for_questions(host, session_id)
+        opened_at = time.monotonic()
+        assert len(questions) == 1, questions
+        question = questions[0]
+        assert not shell_ran(host, session_id)
+        time.sleep(max(0.0, opened_at + SIX_SECONDS - time.monotonic()))
+        lines = wait_for_lines(
+            output,
+            lambda current: shows_question_with_line(current, message_start),
+            timeout=10,
+        )
+        assert time.monotonic() - opened_at >= SIX_SECONDS
+        remaining = open_questions(host, session_id)
+        assert [item["id"] for item in remaining] == [question["id"]], remaining
+        dump = "\n".join(lines)
+        (host["root"] / f"terminal-other-plugin-{host_version}-{label}.txt").write_text(dump, encoding="utf-8")
+        answer_question(host, session_id, question["id"], "once")
+        wait_until(lambda: shell_ran(host, session_id), f"The command did not run for {session_id}")
+        settle(host, session_id)
+        assert not open_questions(host, session_id)
+        prefix = normalized(message_start)
+        after = wait_for_lines(
+            output,
+            lambda current: (
+                not any("Permission required" in line for line in current) and prefix not in left_edge_text(current)
+            ),
+            timeout=10,
+        )
+        assert not any("Permission required" in line for line in after), "\n".join(after)
