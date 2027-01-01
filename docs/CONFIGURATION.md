@@ -644,9 +644,13 @@ In `~/.config/opencode/permission-reviewer.jsonc`, set `"otherPluginAskStrictnes
   The reviewer never sees it, and OpenCode does not say which plugin wrote it.
 - You are asked with an ordinary OpenCode question. Autoaccept and `--auto` answer it with yes;
   `opencode run` without `--auto` refuses it.
+- In the run of a code automation nobody is asked. OpenCode settles the question by what you
+  approved when the automation was created, so the command can run, also with `strict`. The
+  reviewer's denial still counts.
 - The emergency brake, your policy rules and the other fixed checks come first, as for any request.
   Their denials, and the reviewer's, stay denials and do not carry the message.
-- With `escalationMode: "deny"`, a request that would go to you is denied instead.
+- With `escalationMode: "deny"`, a request that would go to you is denied instead, and the agent
+  does not get the other plugin's message.
 - A question without a message looks like one from your own OpenCode rules, so it is reviewed like
   any other request.
 - "Always" in OpenCode's prompt does not stop the other plugin from asking again.

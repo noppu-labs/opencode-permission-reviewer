@@ -19,6 +19,7 @@ import { buildReviewerPrompt } from "../src/modules/context/services/prompt/poli
 import {
   ALLOW_NOT_ENOUGH,
   ALLOW_NOT_ENOUGH_DENIED,
+  pluginMessageText,
   withPluginMessage,
 } from "../src/modules/review/services/plugin-question-gate.ts";
 import {
@@ -251,16 +252,6 @@ describe("plugin question gate", () => {
       },
     );
 
-    test("a blank plugin question is no message", async () => {
-      const { result, reviewCalls } = await evaluate("strict", {
-        pluginQuestion: "\u001b\u0007\n",
-        review: allowResult("medium"),
-      });
-      expect(result.kind).toBe("allow");
-      expect(result.reason).toBe(REVIEWER_REASON);
-      expect(reviewCalls).toBe(1);
-    });
-
     test.each(STRICTNESSES)(
       "no usable model with %s gives the same result with or without the message",
       async (strictness) => {
@@ -378,6 +369,46 @@ describe("plugin question gate", () => {
     });
   });
 
+  describe("pluginMessageText", () => {
+    test("a long message with a secret is stored redacted", () => {
+      const message = `${"x".repeat(280)} ${GITHUB_PAT}`;
+      const start = message.indexOf(GITHUB_PAT);
+      const end = start + GITHUB_PAT.length;
+      expect(start).toBeLessThan(300);
+      expect(end).toBeGreaterThan(300);
+      const text = pluginMessageText(message);
+      expect(text).toBeDefined();
+      expect(text).toContain("[REDACTED:github]");
+      for (let index = 0; index <= GITHUB_PAT.length - 4; index += 1)
+        expect(text).not.toContain(GITHUB_PAT.slice(index, index + 4));
+    });
+
+    test("a coloured message is cleaned and redacted", () => {
+      const text = pluginMessageText(`\u001b[31m${GITHUB_PAT}\u001b[0m`);
+      expect(text).toBeDefined();
+      expect(text).toContain("[REDACTED:github]");
+      expect(text).not.toContain(GITHUB_PAT);
+      expect(text).not.toContain("\u001b[31m");
+    });
+
+    test("shortens the message to one line of at most 300 characters", () => {
+      const text = pluginMessageText(`a\n\u001b[31m${"x".repeat(400)}`);
+      expect(text).toBeDefined();
+      expect(text?.length).toBeLessThanOrEqual(300);
+      expect(text).not.toContain("\n");
+    });
+
+    test("a blank message is undefined", () => {
+      for (const blank of ["", "   ", "\u001b\u0007\n\t", "\u0000"])
+        expect(pluginMessageText(blank)).toBeUndefined();
+    });
+
+    test("not a string is undefined", () => {
+      for (const value of [undefined, null, 7, {}, ["x"]])
+        expect(pluginMessageText(value)).toBeUndefined();
+    });
+  });
+
   describe("withPluginMessage", () => {
     const asked: ReviewExecutionResult = {
       kind: "escalate",
@@ -389,15 +420,6 @@ describe("plugin question gate", () => {
       expect(withPluginMessage(asked, M).reason).toBe(
         "R. Message from another plugin: Local guard: confirm.",
       );
-    });
-
-    test("adds the message to a deny by escalationMode", () => {
-      const denied: ReviewExecutionResult = {
-        ...asked,
-        kind: "deny",
-        escalationDisposition: "deny",
-      };
-      expect(withPluginMessage(denied, M).reason).toContain(M);
     });
 
     test("returns the same object when nothing is added", () => {
@@ -415,30 +437,13 @@ describe("plugin question gate", () => {
       expect(withPluginMessage(superseded, M)).toBe(superseded);
     });
 
-    test("a blank message is no message", () => {
-      for (const blank of ["", "   ", "\u001b\u0007\n\t", "\u0000"])
-        expect(withPluginMessage(asked, blank)).toBe(asked);
-    });
-
-    test("shortens the message to one line of at most 300 characters", () => {
-      const reason = withPluginMessage(
-        asked,
-        `a\n\u001b[31m${"x".repeat(400)}`,
-      ).reason;
-      expect(reason.length).toBeLessThanOrEqual(2 + 29 + 1 + 300);
-      expect(reason).not.toContain("\n");
-    });
-
-    test("a long message with a secret is stored redacted", () => {
-      const message = `${"x".repeat(280)} ${GITHUB_PAT}`;
-      const start = message.indexOf(GITHUB_PAT);
-      const end = start + GITHUB_PAT.length;
-      expect(start).toBeLessThan(300);
-      expect(end).toBeGreaterThan(300);
-      const reason = withPluginMessage(asked, message).reason;
-      expect(reason).toContain("[REDACTED:github]");
-      for (let index = 0; index <= GITHUB_PAT.length - 4; index += 1)
-        expect(reason).not.toContain(GITHUB_PAT.slice(index, index + 4));
+    test("a deny by escalationMode is returned as the same object", () => {
+      const denied: ReviewExecutionResult = {
+        ...asked,
+        kind: "deny",
+        escalationDisposition: "deny",
+      };
+      expect(withPluginMessage(denied, M)).toBe(denied);
     });
 
     test("a long reason leaves room for the message", () => {

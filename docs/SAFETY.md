@@ -85,8 +85,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   whether the reviewer's approval is enough. By default (`balanced`) it is when the reviewer rates
   your authorization `high`; the plugin checks this in code, and the reviewer can still be wrong
   about what you asked for. With `strict` its approval never counts, but on autoaccept or
-  `opencode run --auto` OpenCode answers the question with yes by itself. The reviewer's denial
-  counts with every value. See
+  `opencode run --auto` OpenCode answers the question with yes by itself. In the run of a code
+  automation it settles the question by what you approved when the automation was created. The
+  reviewer's denial counts with every value. See
   [Questions from other plugins](CONFIGURATION.md#questions-from-other-plugins-opencode-2).
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and
   medium-risk actions with unknown authorization are deterministically escalated. The model

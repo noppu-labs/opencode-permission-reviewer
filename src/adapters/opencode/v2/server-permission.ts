@@ -12,6 +12,7 @@ import type { ReviewAuditRecord } from "../../../modules/audit/models/audit-reco
 import { withBrakeForHost } from "../../../modules/config/models/config-emergency-brake.ts";
 import { applyLive } from "../../../modules/config/models/live-keys.ts";
 import { reviewBudgetMs } from "../../../modules/config/services/config.ts";
+import { pluginMessageText } from "../../../modules/review/services/plugin-question-gate.ts";
 import { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 import { reviewConfig, reviewConfigHash } from "./review-config.ts";
 import type { AuditScope } from "./server-audit.ts";
@@ -107,15 +108,10 @@ function buildReviewConfig(server: ServerRuntime): {
 }
 
 /** The message another plugin left on this question, read once before anything
- *  here can replace it. A message that arrives on an `allow` belongs to that
- *  approval, so it is none. */
+ *  here can replace it, cleaned for display. A message that arrives on an
+ *  `allow` belongs to that approval, so it is none. */
 function otherPluginQuestion(input: PermissionEvaluation): string | undefined {
-  const message = input.message;
-  return input.effect === "ask" &&
-    typeof message === "string" &&
-    message.trim() !== ""
-    ? message
-    : undefined;
+  return input.effect === "ask" ? pluginMessageText(input.message) : undefined;
 }
 
 function startReview(
