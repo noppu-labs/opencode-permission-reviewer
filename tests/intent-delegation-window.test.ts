@@ -278,11 +278,39 @@ describe("resolveIntent — delegated task window in the parent", () => {
   });
 });
 
+const chain = lineage("delegated", [
+  { sessionID: CURRENT, parentID: PARENT },
+  { sessionID: PARENT },
+]);
+
 describe("resolveIntent — OpenCode 2 reads the task with its own reader", () => {
-  const chain = lineage("delegated", [
-    { sessionID: CURRENT, parentID: PARENT },
-    { sessionID: PARENT },
-  ]);
+  test.each([
+    [199, [TASK]],
+    [200, []],
+  ])(
+    "OpenCode 2 searches 200 messages: %d later ones",
+    async (count, expected) => {
+      const messages = [
+        v2Assistant("own", [subagentCall("own-call", TASK)]),
+        ...v2Later(count),
+      ];
+      const result = await resolve(v2Reader({ [PARENT]: messages }), [], chain);
+      expect(result.delegatedTask.map((entry) => entry.text)).toEqual(expected);
+    },
+  );
+
+  test("OpenCode 2 leaves out an undone turn before it counts the 200", async () => {
+    const messages = [
+      v2Assistant("own", [subagentCall("own-call", TASK)]),
+      ...v2Later(250),
+    ];
+    const reader = v2Reader(
+      { [PARENT]: messages },
+      { parent: { revert: { messageID: "later_0" } } },
+    );
+    const result = await resolve(reader, [], chain);
+    expect(result.delegatedTask.map((entry) => entry.text)).toEqual([TASK]);
+  });
 
   test("OpenCode 2 never shows a task that names no subagent", async () => {
     const older = [
@@ -340,7 +368,9 @@ describe("resolveIntent — OpenCode 2 reads the task with its own reader", () =
     );
     expect(outside.delegatedTask).toEqual([]);
   });
+});
 
+describe("resolveIntent — several tasks for one subagent", () => {
   test("several tasks that all name this session are marked for the purpose", async () => {
     const named = [
       delegation([taskPart(TASK, { sessionId: CURRENT })], "task"),

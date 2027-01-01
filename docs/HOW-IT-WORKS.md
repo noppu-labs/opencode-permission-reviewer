@@ -188,8 +188,8 @@ Intent attribution uses a single origin rule:
 - The task of a subagent is searched in the newest 200 messages of the session that started it,
   and shown in a section of its own. On OpenCode 1 a task that does not name its subagent counts
   only in the newest few messages (`intentMessages`, at least 4), because an older one may belong
-  to another subagent. On OpenCode 2 it never counts. There, a compaction of that session removes
-  the task from this section, and so does an undo of the turn.
+  to another subagent. On OpenCode 2 it never counts. There, a compaction of the session that gave
+  the task removes it from this section, and so does an undo of the turn.
 
 On OpenCode V2's default setup, the plugin keeps a redacted copy of the user's own messages of
 top-level sessions, so the reviewer still sees them after a compaction. Compaction summaries,

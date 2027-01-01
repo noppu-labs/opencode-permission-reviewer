@@ -94,9 +94,6 @@ function purposeFromIntent(
     return { text: local, confidence: "medium" };
   }
 
-  // Parent delegated tasks are safe when there is one, or when every one
-  // names this session (the newest wins). Otherwise the latest may be a
-  // sibling's brief.
   const task = delegatedTaskPurpose(intent);
   if (task !== undefined) {
     const text = boundPurpose(task.text);

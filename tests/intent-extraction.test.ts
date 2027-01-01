@@ -230,7 +230,7 @@ describe("context hardening batch 16", () => {
   });
 });
 
-describe("resolveIntent — a malformed parent message", () => {
+describe("resolveActorContext — a malformed parent message", () => {
   const taskMessage = {
     info: { id: "task", role: "assistant" },
     parts: [

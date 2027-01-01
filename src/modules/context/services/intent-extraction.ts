@@ -23,7 +23,8 @@ import {
 } from "./session-intent-blocks.ts";
 import { METADATA_TIMEOUT_MS } from "./session-lineage.ts";
 
-/** How many of the parent's newest messages are searched for this session's task. */
+/** How far back the parent is searched for this session's task. It is the first
+ *  window of the OpenCode 1 reader, so the task and the user's words share a read. */
 const DELEGATION_MESSAGES = 200;
 
 // --- parent/root message fetch for intent extraction ------------------------

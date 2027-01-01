@@ -24,8 +24,7 @@ function promptOrDescription(
 
 type DelegationKind = "this-child" | "no-child" | "other-child";
 
-/** Whose task a part is; undefined for any other part. A V2 `subagent` part
- *  without a known child id counts as another child's. */
+/** A V2 `subagent` part without a known child id counts as another child's. */
 function delegationKind(
   part: Record<string, unknown>,
   childSessionID: string,

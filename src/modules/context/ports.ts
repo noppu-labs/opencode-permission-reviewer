@@ -11,9 +11,9 @@ export interface ContextReader {
     directory: string,
     limit: number,
   ): Promise<unknown>;
-  /** The messages searched for a subagent's task, for a host whose calls always
-   *  name their subagent. Without it `messages` is searched, and a call that
-   *  names none counts only when it is recent. */
+  /** The messages searched for a subagent's task. With it, a call that names no
+   *  subagent never counts. Without it `messages` is searched, and such a call
+   *  counts only when it is recent. */
   delegationMessages?(
     sessionID: string,
     directory: string,

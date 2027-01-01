@@ -97,6 +97,6 @@ export function v2Reader(
       context: async ({ sessionID }: { sessionID: string }) =>
         contexts[sessionID] ?? [],
     },
-  } as unknown as V2Context;
+  } as V2Context;
   return createV2ContextReader(host, new AbortController().signal);
 }

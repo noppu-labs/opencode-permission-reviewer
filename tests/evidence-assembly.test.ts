@@ -255,7 +255,7 @@ describe("assembleEvidence", () => {
     expect(envelope.request.id).toBe("per_1");
   });
 
-  test("a long task leaves the pending action whole", async () => {
+  test("a long task is shortened and leaves the command whole beside one full source of evidence", async () => {
     const command = `echo ${"x".repeat(DEFAULT_CONFIG.maxPartChars + 2_000)}`;
     const pending = request({ metadata: { command } });
     const task = "t".repeat(30_000);
