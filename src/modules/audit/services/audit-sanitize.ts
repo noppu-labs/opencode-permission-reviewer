@@ -100,6 +100,13 @@ export function sanitizeAuditRecord(
   return {
     ...record,
     reason: redactSecrets(boundedReason(record.reason)),
+    ...(record.reviewerRationale === undefined
+      ? {}
+      : {
+          reviewerRationale: boundedReason(
+            redactSecrets(record.reviewerRationale),
+          ),
+        }),
     ...(record.warnings === undefined
       ? {}
       : {
