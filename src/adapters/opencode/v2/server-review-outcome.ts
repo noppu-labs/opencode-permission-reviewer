@@ -22,6 +22,7 @@ import {
 } from "../../../modules/status/services/ui-status-routing.ts";
 import { reviewAuditRecord } from "./server-audit.ts";
 import { snapshotAction } from "./server-events.ts";
+import { hostEffect } from "./server-question-kind.ts";
 import type { ReviewRun, ServerState } from "./server-state.ts";
 import { notify, publishStatus, type ServerRuntime } from "./server-status.ts";
 
@@ -52,26 +53,6 @@ export function changedActionReason(
   } catch {
     return "Pending action could not be revalidated";
   }
-}
-
-export function isBrakeQuestion(result: ReviewExecutionResult): boolean {
-  return result.kind === "escalate" && result.resolution === "brake-question";
-}
-
-export function isSessionQuestion(result: ReviewExecutionResult): boolean {
-  return result.kind === "escalate" && result.resolution === "session-question";
-}
-
-/** The plugin's own question counts as a refusal until the user has said yes. */
-function hostEffect(
-  result: ReviewExecutionResult,
-): ReviewRun["input"]["effect"] {
-  if (result.kind === "allow") return "allow";
-  return result.kind === "deny" ||
-    isBrakeQuestion(result) ||
-    isSessionQuestion(result)
-    ? "deny"
-    : "ask";
 }
 
 function finalPhase(

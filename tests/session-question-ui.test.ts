@@ -41,6 +41,13 @@ const ordinaryQuestion = (
   message,
 });
 
+const pluginQuestion = (message = REASON, id = "per_plugin"): OpenRequest => ({
+  id,
+  sessionID: "ses_main",
+  metadata: { required: true, pluginQuestion: "question-id" },
+  message,
+});
+
 function manual(extra: Partial<ReviewUiStatus>): ReviewUiStatus {
   return {
     ...createUiStatus(request(), "manual", {
@@ -213,5 +220,55 @@ describe("where an ordinary question's line counts", () => {
     expect(
       brakeQuestionReason([ordinaryQuestion()], [ordinaryStatus()], [own]),
     ).toBeUndefined();
+  });
+
+  test("a plugin question keeps its line although the first open request is another one", () => {
+    const own = pluginQuestion("Own reason.");
+    expect(
+      brakeQuestionReason([own], [ordinaryStatus()], [ordinaryQuestion()]),
+    ).toBe("Own reason.");
+    expect(
+      brakeQuestionReason([ordinaryQuestion()], [ordinaryStatus()], [own]),
+    ).toBeUndefined();
+  });
+});
+
+describe("the plugin question in the UI", () => {
+  test("the toast names another plugin's ask, shows the reason and lasts 30 seconds", () => {
+    expect(
+      manualToast(
+        manual({ resolution: "plugin-question", reason: REASON }),
+        FALLBACK,
+      ),
+    ).toEqual({
+      variant: "warning",
+      title: "Another plugin asks: your decision",
+      message: REASON,
+      duration: 30_000,
+    });
+  });
+
+  test("the reason line recognises a plugin question and needs required and a message", () => {
+    expect(brakeQuestionReason([pluginQuestion()])).toBe(REASON);
+    for (const request of [
+      { ...pluginQuestion(), metadata: { pluginQuestion: "question-id" } },
+      {
+        ...pluginQuestion(),
+        metadata: { required: false, pluginQuestion: "question-id" },
+      },
+      pluginQuestion(""),
+    ])
+      expect(brakeQuestionReason([request])).toBeUndefined();
+    expect(
+      brakeQuestionReason([
+        pluginQuestion(),
+        pluginQuestion("Another reason", "per_2"),
+      ]),
+    ).toBeUndefined();
+  });
+
+  test("the UI status accepts the plugin-question resolution", () => {
+    const status = manual({ resolution: "plugin-question", reason: REASON });
+    expect(parseUiStatus(status)).toEqual(status);
   });
 });

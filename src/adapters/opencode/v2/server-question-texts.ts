@@ -1,8 +1,8 @@
 // The wording and metadata key of the plugin's own questions: the emergency
-// brake's and the session change's.
+// brake's, a session change's and another plugin's.
 export interface QuestionTexts {
   /** The metadata key that holds the question's ID. */
-  readonly key: "brakeQuestion" | "sessionQuestion";
+  readonly key: "brakeQuestion" | "sessionQuestion" | "pluginQuestion";
   readonly notApproved: string;
   readonly refusedByRules: string;
   readonly unanswered: string;
@@ -38,4 +38,14 @@ export const SESSION_TEXTS: QuestionTexts = {
   otherQuestion:
     "This request carries the ID of another question of the permission reviewer, so it was refused.",
   notClosed: "A session question could not be closed",
+};
+
+export const PLUGIN_TEXTS: QuestionTexts = {
+  key: "pluginQuestion",
+  notApproved: BRAKE_TEXTS.notApproved,
+  refusedByRules: BRAKE_TEXTS.refusedByRules,
+  unanswered: BRAKE_TEXTS.unanswered,
+  closed: BRAKE_TEXTS.closed,
+  otherQuestion: SESSION_TEXTS.otherQuestion,
+  notClosed: "A plugin question could not be closed",
 };

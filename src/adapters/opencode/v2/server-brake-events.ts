@@ -1,6 +1,6 @@
-// The plugin's own questions, brake and session, on the host's side: the
-// user's reply as the event stream shows it, and how an open question is closed
-// and taken back.
+// The plugin's own questions, the emergency brake's, a session change's and
+// another plugin's, on the host's side: the user's reply as the event stream
+// shows it, and how an open question is closed and taken back.
 import { isRecord } from "../../../utils/is-record.ts";
 import {
   type BrakeQuestion,

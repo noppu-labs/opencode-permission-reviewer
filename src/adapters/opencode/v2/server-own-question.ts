@@ -1,10 +1,12 @@
-// The life shared by the plugin's own questions, the emergency brake's and a
-// session change's: not the host's prompt, since a client may answer that one
-// by itself and it offers to allow the program for good. Each is marked
-// `required` and saves nothing, and only the user's yes to it, seen on the host
-// event stream, allows the request. One stays registered after its answer,
-// until 256 newer ones have closed, and a raise the host rejects refuses it.
+// The life shared by the plugin's own questions, the emergency brake's, a
+// session change's and another plugin's: not the host's prompt, since a client
+// may answer that one by itself and it offers to allow the program for good.
+// Each is marked `required` and saves nothing, and only the user's yes to it,
+// seen on the host event stream, allows the request. One stays registered after
+// its answer, until 256 newer ones have closed, and a raise the host rejects
+// refuses it.
 import { randomUUID } from "node:crypto";
+import { shortened } from "../../../modules/review/services/deterministic-results.ts";
 import { joinPluginMessage } from "../../../modules/status/services/plugin-message.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 import { closeBrakeQuestion, startTimer } from "./server-brake-events.ts";
@@ -58,6 +60,39 @@ export function openQuestion(
   server.brakeQuestions.set(question.id, question);
   question.work = settle(server, run, question, raise, answered);
   return question.work;
+}
+
+/** Registers a question about the action in `run` under `texts.key`, marked
+ *  `required`, and settles `run.input.effect` and `message`. Never throws. */
+export function askOwnQuestion(
+  server: ServerRuntime,
+  run: ReviewRun,
+  reason: string,
+  pluginMessage: string | undefined,
+  texts: QuestionTexts,
+): Promise<void> {
+  const { input } = run;
+  return openQuestion(
+    server,
+    run,
+    shortened(reason),
+    pluginMessage,
+    { texts, resources: input.resources },
+    async (question) => {
+      await server.ctx.permission.assert({
+        sessionID: input.sessionID,
+        ...(input.agent === undefined ? {} : { agent: input.agent }),
+        action: input.action,
+        resources: [...input.resources],
+        metadata: {
+          ...(input.metadata ?? {}),
+          required: true,
+          [texts.key]: question.id,
+        },
+        ...(input.source === undefined ? {} : { source: input.source }),
+      });
+    },
+  );
 }
 
 async function settle(

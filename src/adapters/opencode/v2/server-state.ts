@@ -67,8 +67,8 @@ export interface ReviewRun {
   actionSnapshot?: string;
   normalized?: NormalizedReviewRequest;
   envelope?: ReviewEnvelope;
-  /** The question of the plugin, brake or session, that the review ended in; it
-   *  resolves when the request has its final effect. */
+  /** The question the review ended in, the brake's, a session change's or
+   *  another plugin's; it resolves when the request has its final effect. */
   question?: Promise<void>;
 }
 

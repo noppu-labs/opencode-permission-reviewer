@@ -23,13 +23,17 @@ import {
 } from "./server-automation-run.ts";
 import { askBrakeQuestion, PARTIAL_COMMAND } from "./server-brake-question.ts";
 import { exactToolInput, snapshotAction } from "./server-events.ts";
-import { brakeRefusal, settleFailedReview } from "./server-review-failure.ts";
 import {
-  finishReview,
+  askPluginQuestion,
+  asOwnPluginQuestion,
+} from "./server-plugin-question.ts";
+import {
   isBrakeQuestion,
+  isPluginQuestion,
   isSessionQuestion,
-  shownReviewer,
-} from "./server-review-outcome.ts";
+} from "./server-question-kind.ts";
+import { brakeRefusal, settleFailedReview } from "./server-review-failure.ts";
+import { finishReview, shownReviewer } from "./server-review-outcome.ts";
 import { reviewPorts } from "./server-review-ports.ts";
 import {
   askSessionQuestion,
@@ -133,6 +137,7 @@ export async function runReview(
   }
   result = denyFailedAutomationReview(run, result);
   result = withSessionQuestion(server, run, result);
+  result = asOwnPluginQuestion(server, run, result);
   const partial = run.normalized?.actionEvidenceComplete !== true;
   if (isBrakeQuestion(result) && partial)
     result = { ...result, reason: `${PARTIAL_COMMAND} ${result.reason}` };
@@ -142,6 +147,13 @@ export async function runReview(
     run.question = askBrakeQuestion(server, run, applied.reason, pluginMessage);
   else if (isSessionQuestion(applied))
     run.question = askSessionQuestion(
+      server,
+      run,
+      applied.reason,
+      pluginMessage,
+    );
+  else if (isPluginQuestion(applied))
+    run.question = askPluginQuestion(
       server,
       run,
       applied.reason,

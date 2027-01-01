@@ -116,6 +116,7 @@ const OTHER_ACTIONS = [
 test("strict: the reviewer's allow becomes a question with the message", async () => {
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "strict" },
+    hostVersion: "2.4.3",
   });
   const input = shell(harness, { message: M });
   expect(input.metadata).toBeUndefined();
@@ -157,6 +158,7 @@ test("balanced: a reviewer allow without clear authorization asks with the messa
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "balanced" },
     result: ALLOW_MEDIUM,
+    hostVersion: "2.4.3",
   });
   const input = shell(harness, { message: M });
   await harness.evaluate(input);
@@ -368,6 +370,7 @@ test("a session change in a code automation's run is denied without the message"
 test("the status of a strict escalation carries the plugin message apart from our reason", async () => {
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "strict" },
+    hostVersion: "2.4.3",
   });
   const input = shell(harness, { message: M });
   await harness.evaluate(input);
@@ -427,6 +430,7 @@ test("the connection fails: the question keeps the failure reason and the messag
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "strict" },
     connectionError: true,
+    hostVersion: "2.4.3",
   });
   const input = shell(harness, { message: M });
   await harness.evaluate(input);
@@ -475,6 +479,7 @@ test("a long message is redacted and cut, and its raw text reaches no file", asy
   const message = `${GITHUB_PAT} ${"x".repeat(5_000)}`;
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "strict" },
+    hostVersion: "2.4.3",
   });
   const input = shell(harness, { message });
   await harness.evaluate(input);
@@ -499,6 +504,7 @@ test("a long message is redacted and cut, and its raw text reaches no file", asy
 test("a coloured message reaches the audit file redacted", async () => {
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "strict" },
+    hostVersion: "2.4.3",
   });
   const input = shell(harness, { message: `\u001b[31m${GITHUB_PAT}\u001b[0m` });
   await harness.evaluate(input);
@@ -527,6 +533,7 @@ test("a live change from permissive to strict applies to the next request", asyn
   );
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "permissive" },
+    hostVersion: "2.4.3",
     liveSettings: {
       current: (): LiveSettings => ({
         ...base,
@@ -548,6 +555,7 @@ test("a live change from permissive to strict applies to the next request", asyn
 test("the audit record of the strict escalation", async () => {
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "strict" },
+    hostVersion: "2.4.3",
   });
   const input = shell(harness, { message: M });
   await harness.evaluate(input);

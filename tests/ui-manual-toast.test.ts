@@ -325,6 +325,7 @@ describe("manual-review toast", () => {
     "budget-exhausted",
     "brake-question",
     "session-question",
+    "plugin-question",
   ] as const;
 
   test.each(RESOLUTIONS)(

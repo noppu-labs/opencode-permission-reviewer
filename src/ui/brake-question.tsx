@@ -32,7 +32,8 @@ export function brakeQuestionReason(
 ): string | undefined {
   const ownQuestion = (request: OpenPermission): boolean =>
     typeof request.metadata?.brakeQuestion === "string" ||
-    typeof request.metadata?.sessionQuestion === "string";
+    typeof request.metadata?.sessionQuestion === "string" ||
+    typeof request.metadata?.pluginQuestion === "string";
   const line = (request: OpenPermission): string | undefined => {
     const { metadata, message } = request;
     if (ownQuestion(request) && metadata?.required === true && message !== "")
