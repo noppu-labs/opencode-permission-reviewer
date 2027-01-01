@@ -42,8 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   eight.
 - The plugin no longer tells the reviewer a grade for its evidence. In a main session that grade
   was nearly always `partial`, even with nothing missing, and the models tended to repeat it, so
-  harmless requests could come to you. The prompt now lists only what was cut, hidden or could not
-  be read. A command that was cut or partly hidden is still never approved automatically.
+  harmless requests could come to you. The prompt now says only what was cut or hidden, that a
+  script could not be checked, or that working out the session failed. A command that was cut or
+  partly hidden is still never approved automatically.
 
 ## [3.14.0] - 2027-01-01
 

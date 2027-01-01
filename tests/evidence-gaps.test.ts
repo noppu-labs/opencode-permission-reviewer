@@ -31,8 +31,8 @@ const SCRIPT_REASON =
   "verified script content was unavailable or did not match its hash";
 const SHORTENED_REASON =
   "older messages were left out to fit the model's context window";
-const UNREADABLE_REASON =
-  "the session could not be read: its agent, its parents and which messages are the user's are unknown";
+const FAILED_SESSION_REASON =
+  "working out the session failed: its agent, its parents and which messages are the user's are unknown";
 
 const KEY = "sk-" + "syntheticcredential1234567890abcdef";
 
@@ -318,7 +318,7 @@ const CASES: GapCase[] = [
         messages: [USER, TOOL_MESSAGE],
         config: { actorProfiles: throwingProfiles() },
       }),
-    gaps: [`- ${UNREADABLE_REASON}`],
+    gaps: [`- ${FAILED_SESSION_REASON}`],
     overall: "insufficient",
     reasons: [`actor resolution failed: lookup failed ${KEY}`],
     complete: true,

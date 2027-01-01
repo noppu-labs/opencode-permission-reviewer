@@ -3,9 +3,12 @@ import { reviewerEvidencePrompt } from "../src/adapters/opencode/v1/v1-review-de
 import { pendingGeneration } from "../src/adapters/opencode/v2/v2-review-pending.ts";
 import type { PermissionRequest } from "../src/kernel/permission-request.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
+import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import { resolveConfig } from "../src/modules/config/services/config.ts";
 import type { MessageWithParts } from "../src/modules/context/models/message.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import { pendingReasons } from "../src/modules/context/services/evidence-completeness.ts";
+import { pendingPermissionSection } from "../src/modules/context/services/pending-permission.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import {
   evaluateReview,
@@ -42,6 +45,18 @@ const KEY_TEXT = `${KEY_LINE}\n${KEY_LINE}`;
 const CUT_COMMAND = `echo ${"x".repeat(20_000)}`;
 const HIDDEN_COMMAND = `h = '''${PEM_BEGIN}\n${KEY_TEXT}'''\nimport os`;
 const SHORT_COMMAND = "printf safe";
+const LATE_CUT_DIRECTORY = `/workspace${"/deeper".repeat(140)}`;
+const LATE_CUT_SETTINGS = {
+  maxContextChars: 4_000,
+  maxPartChars: 3_000,
+  maxEnrichmentChars: 1_000,
+  maxIntentChars: 1_000,
+};
+const LATE_CUT_COMMAND = `echo ${"x".repeat(5_895)}`;
+const LATE_CUT_MESSAGES = ["one", "two"].map((id) => ({
+  id,
+  text: `${id} `.repeat(700),
+}));
 
 const USER = {
   info: { id: "msg_0", role: "user", time: { created: 1 } },
@@ -61,9 +76,37 @@ interface Outcome {
   effect?: "allow" | "ask" | "deny";
   reason: string;
   prompt: string;
+  beforeReview: BeforeReview;
 }
 
-const CASES = [
+interface BeforeReview {
+  actionEvidenceComplete: boolean | undefined;
+  reasons: readonly string[];
+}
+
+interface Setup {
+  command: string;
+  config?: Partial<ReviewerConfig>;
+  directory?: string;
+  longTranscript?: boolean;
+}
+
+interface CaseRow {
+  title: string;
+  command: string;
+  gap: string | undefined;
+  asks: boolean;
+  setup?: Omit<Setup, "command">;
+  provesLateCut?: boolean;
+}
+
+const LATE_CUT_SETUP: Omit<Setup, "command"> = {
+  config: LATE_CUT_SETTINGS,
+  directory: LATE_CUT_DIRECTORY,
+  longTranscript: true,
+};
+
+const CASES: readonly CaseRow[] = [
   {
     title: "a cut command asks",
     command: CUT_COMMAND,
@@ -82,10 +125,75 @@ const CASES = [
     gap: undefined,
     asks: false,
   },
-] as const;
+  {
+    title: "a command that is cut only beside a lot of other evidence asks",
+    command: LATE_CUT_COMMAND,
+    gap: CUT_REASON,
+    asks: true,
+    setup: LATE_CUT_SETUP,
+    provesLateCut: true,
+  },
+  {
+    title: "a short command beside the same evidence allows",
+    command: SHORT_COMMAND,
+    gap: undefined,
+    asks: false,
+    setup: LATE_CUT_SETUP,
+  },
+];
 
 function pendingOf(command: string): PermissionRequest {
   return request({ metadata: { command }, patterns: [command] });
+}
+
+function beforeReviewOf(envelope: ReviewEnvelope): BeforeReview {
+  return {
+    actionEvidenceComplete: envelope.actionEvidenceComplete,
+    reasons: [...(envelope.evidenceCompleteness?.reasons ?? [])],
+  };
+}
+
+function lateCutV1Messages(): unknown {
+  return [
+    {
+      info: { id: "msg_user", role: "user" },
+      parts: [{ type: "text", text: "Print the long line." }],
+    },
+    ...LATE_CUT_MESSAGES.map(({ id, text }) => ({
+      info: { id, role: "assistant" },
+      parts: [{ type: "text", text }],
+    })),
+  ];
+}
+
+function lateCutV2Context(): unknown[] {
+  return [
+    {
+      type: "user",
+      id: "msg_user",
+      text: "Print the long line.",
+      time: { created: 1 },
+    },
+    ...LATE_CUT_MESSAGES.map(({ id, text }, index) => ({
+      type: "assistant",
+      id,
+      content: [{ type: "text", text }],
+      time: { created: index + 2 },
+    })),
+  ];
+}
+
+function lateCutMessages(): MessageWithParts[] {
+  return [
+    {
+      info: { id: "msg_user", role: "user", time: { created: 1 } },
+      parts: [{ type: "text", text: "Print the long line." }],
+    },
+    ...LATE_CUT_MESSAGES.map(({ id, text }, index) => ({
+      info: { id, role: "assistant", time: { created: index + 2 } },
+      parts: [{ type: "text", text }],
+    })),
+  ];
 }
 
 function expectGapLine(text: string, gap: string | undefined): void {
@@ -96,27 +204,46 @@ function expectGapLine(text: string, gap: string | undefined): void {
   expect(text).toContain(`EVIDENCE_GAPS\n- ${gap}`);
 }
 
-async function v1Chat(command: string): Promise<Outcome> {
+async function v1Chat(setup: Setup): Promise<Outcome> {
   const client = new MockClient();
+  if (setup.longTranscript) client.messageData = lateCutV1Messages();
   client.nextStructured = decision("allow");
-  const harness = runtime(client);
+  const harness = runtime(
+    client,
+    setup.config,
+    undefined,
+    setup.directory === undefined ? {} : { directory: setup.directory },
+  );
   try {
-    const result = await harness.runtime.process(pendingOf(command));
+    const pending = pendingOf(setup.command);
+    const section = pendingPermissionSection(pending, config(setup.config));
+    const result = await harness.runtime.process(pending);
     return {
       kind: result.kind,
       reason: result.reason,
       prompt: promptTextOf(client),
+      beforeReview: {
+        actionEvidenceComplete: section.actionEvidenceComplete,
+        reasons: pendingReasons(section),
+      },
     };
   } finally {
     await harness.runtime.dispose();
   }
 }
 
-async function v2Chat(command: string): Promise<Outcome> {
-  const reviewConfig = config();
+async function v2Chat(setup: Setup): Promise<Outcome> {
+  const reviewConfig = config(setup.config);
   const attempt = new ReviewAttempt("generation", 60_000);
   let prompt = "";
+  let beforeReview: BeforeReview = {
+    actionEvidenceComplete: false,
+    reasons: [],
+  };
   const harness = await start({
+    ...(setup.config === undefined ? {} : { config: setup.config }),
+    ...(setup.directory === undefined ? {} : { location: setup.directory }),
+    ...(setup.longTranscript ? { context: lateCutV2Context() } : {}),
     result: {
       kind: "allow",
       reason: "The action is narrow, reversible, and explicitly requested.",
@@ -124,10 +251,12 @@ async function v2Chat(command: string): Promise<Outcome> {
       decisionSource: "llm-reviewer",
     },
     inspect: (envelope: ReviewEnvelope) => {
+      beforeReview = beforeReviewOf(envelope);
       prompt = pendingGeneration(envelope, attempt, reviewConfig).prompt;
     },
   });
   try {
+    const command = setup.command;
     const input = {
       ...harness.input(),
       metadata: { command },
@@ -139,16 +268,21 @@ async function v2Chat(command: string): Promise<Outcome> {
       effect: input.effect,
       reason: input.message ?? "",
       prompt,
+      beforeReview,
     };
   } finally {
     attempt.close("finished");
   }
 }
 
-async function envelopeFor(command: string): Promise<ReviewEnvelope> {
-  const { envelope } = await assemble(pendingOf(command), {
+async function envelopeFor(setup: Setup): Promise<ReviewEnvelope> {
+  const { envelope } = await assemble(pendingOf(setup.command), {
     sessions: MAIN,
-    messages: [USER, TOOL_MESSAGE],
+    messages: setup.longTranscript ? lateCutMessages() : [USER, TOOL_MESSAGE],
+    ...(setup.config === undefined ? {} : { config: setup.config }),
+    ...(setup.directory === undefined
+      ? {}
+      : { context: { directory: setup.directory, worktree: setup.directory } }),
   });
   return envelope;
 }
@@ -166,8 +300,11 @@ function reviewPorts(
   };
 }
 
-async function systemOneAlone(command: string): Promise<Outcome> {
-  const reviewerConfig = resolveConfig({ model: JEV_MODEL });
+async function systemOneAlone(setup: Setup): Promise<Outcome> {
+  const reviewerConfig = resolveConfig({
+    model: JEV_MODEL,
+    ...(setup.config ?? {}),
+  });
   let prompt = "";
   const invoke: SystemOneInvoke = async (
     state: SystemOneState,
@@ -183,8 +320,9 @@ async function systemOneAlone(command: string): Promise<Outcome> {
   );
   const attempt = new ReviewAttempt("generation", 60_000);
   try {
-    const pending = pendingOf(command);
-    const envelope = await envelopeFor(command);
+    const pending = pendingOf(setup.command);
+    const envelope = await envelopeFor(setup);
+    const beforeReview = beforeReviewOf(envelope);
     const result = await evaluateReview(
       pending,
       reviewerConfig,
@@ -193,14 +331,16 @@ async function systemOneAlone(command: string): Promise<Outcome> {
         (value) => backend.review(value, attempt),
       ),
     );
-    return { kind: result.kind, reason: result.reason, prompt };
+    return { kind: result.kind, reason: result.reason, prompt, beforeReview };
   } finally {
     attempt.close("finished");
   }
 }
 
-async function systemOneHandover(command: string): Promise<Outcome> {
-  const reviewerConfig = routingConfig("reasoning-first");
+async function systemOneHandover(setup: Setup): Promise<Outcome> {
+  const reviewerConfig = routingConfig("reasoning-first", false, {
+    ...(setup.config ?? {}),
+  });
   const attempt = new ReviewAttempt("generation", 60_000);
   let prompt = "";
   const { backend } = routedBackend(
@@ -212,8 +352,9 @@ async function systemOneHandover(command: string): Promise<Outcome> {
     },
   );
   try {
-    const pending = pendingOf(command);
-    const envelope = await envelopeFor(command);
+    const pending = pendingOf(setup.command);
+    const envelope = await envelopeFor(setup);
+    const beforeReview = beforeReviewOf(envelope);
     const result = await evaluateReview(
       pending,
       reviewerConfig,
@@ -222,7 +363,7 @@ async function systemOneHandover(command: string): Promise<Outcome> {
         (value) => backend.review(value, attempt),
       ),
     );
-    return { kind: result.kind, reason: result.reason, prompt };
+    return { kind: result.kind, reason: result.reason, prompt, beforeReview };
   } finally {
     attempt.close("finished");
   }
@@ -238,20 +379,25 @@ const PATHS = [
   },
 ] as const;
 
-describe("the model says allow, the plugin still asks", () => {
+describe("an allow from the model counts only when the whole command was shown", () => {
   test.each(
     PATHS.flatMap((path) =>
       CASES.map((item) => ({
         name: path.name,
         title: item.title,
         run: path.run,
-        command: item.command,
+        setup: { command: item.command, ...(item.setup ?? {}) },
         gap: item.gap,
         asks: item.asks,
+        provesLateCut: item.provesLateCut === true,
       })),
     ),
-  )("$name: $title", async ({ run, command, gap, asks }) => {
-    const outcome = await run(command);
+  )("$name: $title", async ({ run, setup, gap, asks, provesLateCut }) => {
+    const outcome = await run(setup);
+    if (provesLateCut) {
+      expect(outcome.beforeReview.actionEvidenceComplete).toBe(true);
+      expect(outcome.beforeReview.reasons).not.toContain(CUT_REASON);
+    }
     if (asks) {
       expect(outcome.kind).toBe("escalate");
       expect(outcome.reason).toStartWith(BLOCKED_PREFIX);

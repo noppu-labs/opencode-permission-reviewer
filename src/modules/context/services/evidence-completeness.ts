@@ -36,15 +36,15 @@ const GAP_REASONS = new Set([
   TRANSCRIPT_SHORTENED_REASON,
 ]);
 
-const UNREADABLE_SESSION_GAP =
-  "the session could not be read: its agent, its parents and which messages are the user's are unknown";
+const FAILED_SESSION_GAP =
+  "working out the session failed: its agent, its parents and which messages are the user's are unknown";
 
-/** What the reviewer could not see, one line each, for the prompt. The error of a
- *  failed resolution stays in the audit. */
+/** What the prompt says is missing, one line each, without what its other
+ *  sections already show. The error of a failed resolution stays in the audit. */
 export function evidenceGaps(reasons: readonly string[]): string[] {
   return reasons.flatMap((reason) => {
     if (reason.startsWith(RESOLUTION_FAILED_REASON))
-      return [UNREADABLE_SESSION_GAP];
+      return [FAILED_SESSION_GAP];
     return GAP_REASONS.has(reason) ? [reason] : [];
   });
 }
