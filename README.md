@@ -193,9 +193,9 @@ normally. A denied action returns a short reason the agent can act on.
 
 On V2, `enforcementMode`, `escalationMode`, `reviewBudgetMs`, `timeoutMs`, `debug`,
 `systemOneEscalation`, `reasoningReviewerAllowStrictness`, `sessionSteeringStrictness`,
-`systemOneDenialReview` and the six confidence thresholds apply at the next review after you edit
-the config file, with no restart; the other settings apply after OpenCode restarts. See
-[Live reload](docs/CONFIGURATION.md#live-reload-v2).
+`otherPluginAskStrictness`, `systemOneDenialReview` and the six confidence thresholds apply at the
+next review after you edit the config file, with no restart; the other settings apply after
+OpenCode restarts. See [Live reload](docs/CONFIGURATION.md#live-reload-v2).
 
 Every request that goes to the reviewer costs one call, by default to the session's model, so
 model spend grows with how much your policy `ask`s. A reviewed

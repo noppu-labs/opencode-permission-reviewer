@@ -59,6 +59,18 @@ its own question with `Allow once` and `Reject`. On V1 and earlier V2 it counts 
 config warning. An editor connected over ACP that approves everything by itself also approves the
 brake's question and a question about a session change, without showing it to you.
 
+Questions from other plugins are handled by `otherPluginAskStrictness`; see
+[Questions from other plugins](CONFIGURATION.md#questions-from-other-plugins-opencode-2). OpenCode
+runs plugins in `.opencode/plugins/` before those in `plugins`, and the last one to set the effect
+wins. For plugin authors:
+
+- Set `effect = "ask"` **and** a `message` that says why. Without the message, the reviewer cannot
+  tell your question from a rule's `ask`.
+- Leave an existing `deny` alone (`if (event.effect === "deny") return;`). A guard listed after this
+  plugin can also turn a denial into a question.
+- Use `deny` when nobody may approve the action. If a person must always confirm it, an OpenCode
+  policy is the firmest way; OpenCode marks it as experimental.
+
 ## Platform notes
 
 Full enrichment assumes a Unix-like system (macOS or Linux). On Windows, SSH and Git enrichment
