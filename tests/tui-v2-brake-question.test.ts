@@ -25,6 +25,7 @@ const {
 );
 
 type OpenRequest = import("../src/ui/open-requests.ts").OpenPermission;
+type OrdinaryLineRule = import("../src/ui/open-requests.ts").OrdinaryLineRule;
 type Requests = Record<string, OpenRequest[]>;
 
 const REASON = "Emergency brake: the command carries a key.";
@@ -40,6 +41,28 @@ const plain: OpenRequest = {
   metadata: { command: "printf harmless" },
   message: "A plain request",
 };
+const ordinary = (id: string): OpenRequest => {
+  const reason = `Reason ${id}.`;
+  const message = `Guard ${id}.`;
+  return {
+    id,
+    sessionID: "root",
+    metadata: { command: `printf ${id}` },
+    message: joinPluginMessage(reason, message),
+  };
+};
+const manualStatus = (
+  id: string,
+  reason: string,
+  pluginMessage: string,
+): ReturnType<typeof createUiStatus> =>
+  createUiStatus(request({ id, sessionID: "root" }), "manual", {
+    model: "fixture/reviewer",
+    variant: "medium",
+    timeoutMs: 10_000,
+    reason,
+    pluginMessage,
+  });
 
 /** The host's rule for its prompt: the shown request stays while it is open. */
 function hostPrompt(
@@ -107,27 +130,58 @@ describe("which request the host's prompt may show", () => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
       return Math.floor((seed / 2147483648) * below);
     };
-    const change = (requests: OpenRequest[], id: string): void => {
-      if (random(5) < 2) requests.splice(random(requests.length), 1);
-      else requests.push(random(2) === 0 ? { ...plain, id } : own(id, id));
+    const statuses: ReturnType<typeof createUiStatus>[] = [];
+    const requestFor = (id: string): OpenRequest => {
+      const pick = random(3);
+      if (pick === 0) return own(id, id);
+      if (pick === 1) return { ...plain, id };
+      statuses.push(manualStatus(id, `Reason ${id}.`, `Guard ${id}.`));
+      return ordinary(id);
     };
+    const autoKeepRequired = (sessions: OpenRequest[][]): void => {
+      for (const list of sessions)
+        list.splice(
+          0,
+          list.length,
+          ...list.filter((item) => item.metadata?.required === true),
+        );
+    };
+    const keptLine = (
+      shown: OpenRequest | undefined,
+      open: readonly OpenRequest[],
+    ): boolean =>
+      shown !== undefined &&
+      shown.message?.includes("Message from another plugin:") === true &&
+      open[0]?.id !== shown.id;
+    const change = (
+      sessions: OpenRequest[][],
+      id: string,
+      auto: boolean,
+    ): void => {
+      const list = defined(sessions[random(3)]);
+      if (random(5) < 2) list.splice(random(list.length), 1);
+      else list.push(requestFor(id));
+      if (auto) autoKeepRequired(sessions);
+    };
+    let kept = 0;
     /** One session view under random changes; returns how often it had a reason. */
-    const view = (run: number): number => {
+    const view = (run: number, rule: OrdinaryLineRule): number => {
       const sessions: OpenRequest[][] = [[], [], []];
       let reasons = 0;
       let auto = run % 2 === 0;
       let shown: OpenRequest | undefined;
       let candidates: readonly OpenRequest[] = [];
       for (let step = 0; step < 25; step++) {
-        change(defined(sessions[random(3)]), `per_${run}_${step}`);
+        change(sessions, `per_${run}_${step}`, auto);
         const open = sessions.flat();
         shown = hostPrompt(shown, open, auto);
         candidates = promptedRequests(candidates, open);
         expect([undefined, ...candidates]).toContain(shown);
-        const reason = brakeQuestionReason(candidates, [], open);
+        const reason = brakeQuestionReason(candidates, statuses, open, rule);
         if (reason !== undefined) {
           expect(reason).toBe(defined(shown?.message));
           reasons++;
+          kept += Number(keptLine(shown, open));
         }
         // The user can change the mode while a prompt is on the screen.
         if (shown === undefined || random(4) > 0) continue;
@@ -136,10 +190,13 @@ describe("which request the host's prompt may show", () => {
       }
       return reasons;
     };
-    const runs = Array.from({ length: 400 }, (_, run) => view(run));
-    expect(runs.reduce((sum, reasons) => sum + reasons, 0)).toBeGreaterThan(
-      1000,
+    const runs = Array.from({ length: 400 }, (_, run) =>
+      view(run, run % 2 === 0 ? "first-open" : "prompted"),
     );
+    expect(runs.reduce((sum, reasons) => sum + reasons, 0)).toBeGreaterThan(
+      100,
+    );
+    expect(kept).toBeGreaterThan(0);
   });
 });
 
@@ -591,58 +648,42 @@ describe("the brake question reason above the prompt", () => {
     }
   });
 
-  const manualStatus = (
-    id: string,
-    reason: string,
-    pluginMessage: string,
-  ): ReturnType<typeof createUiStatus> =>
-    createUiStatus(request({ id, sessionID: "root" }), "manual", {
-      model: "fixture/reviewer",
-      variant: "medium",
-      timeoutMs: 10_000,
-      reason,
-      pluginMessage,
+  for (const [name, version, shown] of [
+    ["2.4.2", "2.4.2", false],
+    ["without a version", null, false],
+    ["2.4.3", "2.4.3", true],
+  ] as const)
+    test(`the line of an ordinary question on ${name} ${shown ? "stays with the shown request" : "needs the first open request"}`, async () => {
+      const a = ordinary("a");
+      const b = ordinary("b");
+      const lineA = defined(a.message);
+      const lineB = defined(b.message);
+      const { running, view, waitFor } = await mount({
+        requests: { root: [a] },
+        reviews: [
+          manualStatus("a", "Reason a.", "Guard a."),
+          manualStatus("b", "Reason b.", "Guard b."),
+        ],
+        version,
+      });
+      try {
+        expect(await waitFor(lineA, true)).toContain(lineA);
+        running.setRequests({ root: [a, b] });
+        await view.flush();
+        await Bun.sleep(20);
+        expect(view.captureCharFrame()).toContain(lineA);
+        running.setRequests({ root: [b, a] });
+        await view.flush();
+        await Bun.sleep(20);
+        await view.flush();
+        const frame = view.captureCharFrame();
+        expect(frame.includes(lineA)).toBe(shown);
+        expect(frame).not.toContain(lineB);
+      } finally {
+        running.dispose();
+        view.renderer.destroy();
+      }
     });
-
-  test("the line of an ordinary question follows the first open request", async () => {
-    const reasonA = "Our reason A.";
-    const messageA = "Guard A.";
-    const lineA = joinPluginMessage(reasonA, messageA);
-    const reasonB = "Our reason B.";
-    const messageB = "Guard B.";
-    const lineB = joinPluginMessage(reasonB, messageB);
-    const a: OpenRequest = {
-      id: "per_a",
-      sessionID: "root",
-      metadata: { command: "printf a" },
-      message: lineA,
-    };
-    const b: OpenRequest = {
-      id: "per_b",
-      sessionID: "root",
-      metadata: { command: "printf b" },
-      message: lineB,
-    };
-    const { running, view, waitFor } = await mount({
-      requests: { root: [a] },
-      reviews: [
-        manualStatus("per_a", reasonA, messageA),
-        manualStatus("per_b", reasonB, messageB),
-      ],
-    });
-    try {
-      expect(await waitFor(lineA, true)).toContain(lineA);
-      running.setRequests({ root: [a, b] });
-      await view.flush();
-      await Bun.sleep(20);
-      expect(view.captureCharFrame()).toContain(lineA);
-      running.setRequests({ root: [b, a] });
-      expect(await waitFor(lineA, false)).not.toContain(lineA);
-    } finally {
-      running.dispose();
-      view.renderer.destroy();
-    }
-  });
 
   for (const [name, version, shown] of [
     ["2.3.0", "2.3.0", false],

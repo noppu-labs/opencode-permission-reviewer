@@ -20,16 +20,14 @@ const SPACES = new Set(["\t", "\n", "\r", "\v", "\f", "\u0085"]);
  *  is not a string or is blank. */
 export function pluginMessageText(message: unknown): string | undefined {
   if (typeof message !== "string") return undefined;
-  // The message is shortened before it is cleaned.
+  const cleaned = stripVTControlCharacters(message).trim();
   const raw =
-    message.length > 4_000
-      ? `${message.slice(0, 4_000).replace(/\S*$/, "")}…`
-      : message;
+    cleaned.length > 4_000
+      ? `${cleaned.slice(0, 4_000).replace(/\S{0,512}$/, "")}…`
+      : cleaned;
   const text = shortened(
     redactSecrets(
-      stripVTControlCharacters(raw).replace(REMOVED, (char) =>
-        SPACES.has(char) ? " " : "",
-      ),
+      raw.replace(REMOVED, (char) => (SPACES.has(char) ? " " : "")),
     ),
   );
   return text === "" ? undefined : text;

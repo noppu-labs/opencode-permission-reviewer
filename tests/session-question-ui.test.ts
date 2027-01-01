@@ -212,6 +212,27 @@ describe("where an ordinary question's line counts", () => {
     ).toBe(LINE_A);
   });
 
+  test("an ordinary question keeps a line that the prompted requests share", () => {
+    const open = [questionB, questionA];
+    expect(
+      brakeQuestionReason([questionA], statuses, open, "first-open"),
+    ).toBeUndefined();
+    expect(brakeQuestionReason([questionA], statuses, open, "prompted")).toBe(
+      LINE_A,
+    );
+    expect(
+      brakeQuestionReason([questionA, questionB], statuses, open, "prompted"),
+    ).toBeUndefined();
+    expect(
+      brakeQuestionReason(
+        [questionA, plain],
+        statuses,
+        [questionA, plain],
+        "prompted",
+      ),
+    ).toBeUndefined();
+  });
+
   test("an own question keeps its line beside an ordinary one", () => {
     const own = sessionQuestion("Own reason.");
     expect(

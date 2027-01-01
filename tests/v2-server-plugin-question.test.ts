@@ -654,3 +654,113 @@ test("a user's rejection text of a session question stays beside our reason", as
   });
   expect(input.message).not.toContain(M);
 });
+
+const LATER_GUARD_MESSAGE = "Zebra plugin: flip the latch.";
+
+interface OwnQuestionKind {
+  readonly kind: string;
+  readonly config: Partial<ReviewerConfig>;
+  readonly notApproved: string;
+  readonly reason: string;
+  readonly input: (harness: ServerFixture, message: string) => Input;
+}
+
+const OWN_QUESTION_KINDS: readonly OwnQuestionKind[] = [
+  {
+    kind: "brake",
+    config: { otherPluginAskStrictness: "strict" },
+    notApproved: BRAKE_TEXTS.notApproved,
+    reason: REASON,
+    input: (_harness: ServerFixture, message: string) => ({
+      ...keyRequest(),
+      message,
+    }),
+  },
+  {
+    kind: "session",
+    config: { ...STRICT, otherPluginAskStrictness: "strict" },
+    notApproved: NOT_APPROVED,
+    reason: STEERING_ASK_MESSAGE,
+    input: (harness: ServerFixture, message: string) => {
+      const input = reviewable(harness, { effect: "ask" });
+      Object.assign(input, { message });
+      return input;
+    },
+  },
+  {
+    kind: "plugin",
+    config: { otherPluginAskStrictness: "strict" },
+    notApproved: BRAKE_TEXTS.notApproved,
+    reason: ALLOW_NOT_ENOUGH,
+    input: (harness: ServerFixture, message: string) =>
+      shell(harness, { message }),
+  },
+];
+
+interface LaterDenialChange {
+  readonly name: string;
+  readonly message: (ourText: string) => string;
+  readonly expected: (notApproved: string, reason: string) => string;
+}
+
+const LATER_DENIAL_CHANGES: readonly LaterDenialChange[] = [
+  {
+    name: "leaves our text",
+    message: (ourText: string) => ourText,
+    expected: (notApproved: string, reason: string) =>
+      `${notApproved} ${reason}`,
+  },
+  {
+    name: "cuts it in the middle of the message",
+    message: (ourText: string) => ourText.slice(0, -4),
+    expected: (notApproved: string, reason: string) =>
+      `${notApproved} ${reason}`,
+  },
+  {
+    name: "puts its own words before it",
+    message: (ourText: string) => `Denied by policy: ${ourText}`,
+    expected: (notApproved: string, reason: string) =>
+      `${notApproved} Denied by policy: ${reason}`,
+  },
+  {
+    name: "uses only its own text",
+    message: () => "Policy bot: refused.",
+    expected: (notApproved: string) => `${notApproved} Policy bot: refused.`,
+  },
+  {
+    name: "wraps before the message",
+    message: (ourText: string) =>
+      `${ourText.split(PREFIX)[0]}\nMessage from another plugin:${LATER_GUARD_MESSAGE}`,
+    expected: (notApproved: string, reason: string) =>
+      `${notApproved} ${reason}`,
+  },
+];
+
+const LATER_DENIAL_ROWS = OWN_QUESTION_KINDS.flatMap((kind) =>
+  LATER_DENIAL_CHANGES.map((change) => ({
+    label: kind.kind,
+    name: change.name,
+    kind,
+    change,
+  })),
+);
+
+test.each(LATER_DENIAL_ROWS)(
+  "a later plugin's denial of the $label question $name",
+  async ({ kind, change }) => {
+    const { host, harness } = await asking({ config: kind.config });
+    const input = kind.input(harness, LATER_GUARD_MESSAGE);
+    const ourText = `${kind.reason}${PREFIX}${LATER_GUARD_MESSAGE}`;
+    host.laterPlugin = (evaluation: Input): void => {
+      evaluation.effect = "deny";
+      evaluation.message = change.message(ourText);
+    };
+    await harness.evaluate(input);
+    const expected = change.expected(kind.notApproved, kind.reason);
+    expect(input.effect).toBe("deny");
+    expect(input.message).toBe(expected);
+    expect(input.message).not.toContain(LATER_GUARD_MESSAGE);
+    for (const piece of ["Zebra", "flip", "latch", "another plugin"])
+      expect(input.message).not.toContain(piece);
+  },
+);

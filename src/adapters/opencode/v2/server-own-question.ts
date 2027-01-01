@@ -7,7 +7,7 @@
 // refuses it.
 import { randomUUID } from "node:crypto";
 import { shortened } from "../../../modules/review/services/deterministic-results.ts";
-import { joinPluginMessage } from "../../../modules/status/services/plugin-message.ts";
+import { PLUGIN_MESSAGE_PREFIX } from "../../../modules/status/services/plugin-message.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 import { closeBrakeQuestion, startTimer } from "./server-brake-events.ts";
 import {
@@ -162,7 +162,10 @@ function rejectionMessage(question: BrakeQuestion, error: unknown): string {
     isRecord(error) && typeof error.message === "string"
       ? error.message.trim()
       : "";
-  const own = joinPluginMessage(question.reason, question.pluginMessage).trim();
-  const reason = text !== "" && text === own ? question.reason : text;
+  const messageAt =
+    question.pluginMessage === undefined
+      ? -1
+      : text.indexOf(PLUGIN_MESSAGE_PREFIX.trim());
+  const reason = messageAt === -1 ? text : text.slice(0, messageAt).trim();
   return reason === "" ? texts.notApproved : `${texts.notApproved} ${reason}`;
 }
