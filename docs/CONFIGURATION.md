@@ -141,11 +141,12 @@ your policy `ask`s. To reduce it, lower the reasoning `variant` where the model 
 ## All configuration options
 
 Every option is optional. Numbers are clamped to the bounds below. A value of the wrong type falls
-back to the default with a [warning](#config-warnings), with five exceptions:
+back to the default with a [warning](#config-warnings), with six exceptions:
 
 - An invalid `reviewBudgetMs` becomes `180000`, not the default in the table.
 - An invalid `reasoningReviewerAllowStrictness` becomes `strict`, not the default in the table.
 - An invalid `sessionSteeringStrictness` becomes `strict` too.
+- An invalid `otherPluginAskStrictness` becomes `strict` too.
 - A wrong entry in a `riskPolicy.allow` list, in `actorProfiles` or in `emergencyBrake.trustedHosts`
   is dropped and the other entries stay.
 - An invalid `model`, `escalationReviewer`, `systemOneProvider`, `enforcementMode`, `escalationMode`
@@ -185,6 +186,7 @@ back to the default with a [warning](#config-warnings), with five exceptions:
 | `enforcementMode`                                | `observe`                                                          | `observe` / `enforce`                | `enforce` applies declarative policy routes; `observe` audits them only                                                                                                      |
 | `escalationMode`                                 | `manual`                                                           | `manual` / `deny`                    | How final escalations are disposed (`manual` = human; `deny` = fail-closed reject)                                                                                           |
 | `sessionSteeringStrictness`                      | `balanced`                                                         | `strict` / `balanced` / `permissive` | Who decides when an agent changes or writes to a session or an automation; see [Session changes](#session-changes-opencode-2)                                                |
+| `otherPluginAskStrictness`                       | `balanced`                                                         | `strict` / `balanced` / `permissive` | Who decides on a question on which another plugin left a message; see [Questions from other plugins](#questions-from-other-plugins-opencode-2)                               |
 | `protectedConfigEscalation`                      | `true`                                                             | boolean                              | Send requests that could change the global config to you; `false` uses the normal reviewer                                                                                   |
 | `maxSessionDepth`                                | `8`                                                                | `1` to `32`                          | Parent-session lineage walk depth                                                                                                                                            |
 | `maxParentSessions`                              | `8`                                                                | `0` to `32`                          | Max parent sessions resolved for actor context                                                                                                                               |
@@ -514,8 +516,8 @@ The project layer cannot:
 - Relax a trusted `escalationMode: "deny"`, a failure-mode deny knob, `confidenceThreshold`,
   `systemOneConfidenceThreshold`, `systemOneReasoningThreshold`, `systemOneSupportingConfidenceThreshold`,
   `systemOneScopeAlignmentThreshold`, `systemOneIncompleteEvidenceConfidenceThreshold`, or `riskPolicy`.
-- Choose a looser `reasoningReviewerAllowStrictness` or `sessionSteeringStrictness` than your own
-  config has. It may choose a stricter one.
+- Choose a looser `reasoningReviewerAllowStrictness`, `sessionSteeringStrictness` or
+  `otherPluginAskStrictness` than your own config has. It may choose a stricter one.
 
 The project layer cannot set the reviewer resource options at all: `timeoutMs`, `reviewBudgetMs`,
 `maxContextChars`, `maxPartChars`, `maxCommandChars`, `maxEnrichmentChars`, `maxIntentChars`,
@@ -603,17 +605,85 @@ two reviewers, not for the model of your session, which reviews by default; see
 [When a fixed model is better](REVIEWER-MODELS.md#when-a-fixed-model-is-better). Other models can do
 better or worse, and real sessions differ from made-up ones.
 
+## Questions from other plugins (OpenCode 2)
+
+On OpenCode 2, when another plugin left a non-blank message on a question (`ask`) before this
+plugin's hook runs, `otherPluginAskStrictness` says who decides on it:
+
+| Value                | Who decides                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------- |
+| `strict`             | The reviewer still reviews; its denial counts, its approval does not, so you are asked            |
+| `balanced` (default) | The reviewer, but its approval counts only when it rates your authorization `high`; otherwise you |
+| `permissive`         | The reviewer, as for any other request                                                            |
+
+No value skips the review. OpenCode can answer a question with yes by itself (autoaccept,
+`opencode run --auto`), and then only the fixed checks and the reviewer's denial stop the request.
+So `strict` costs a reviewer call here, unlike `strict` for
+[session changes](#session-changes-opencode-2).
+
+A guard plugin in `.opencode/plugins/` sets `ask` and a message for `npm publish`:
+
+```js
+export default {
+  id: "release-guard",
+  async setup(ctx) {
+    await ctx.permission.hook("evaluate", (event) => {
+      if (event.effect === "deny") return;
+      if (!event.resources.some((r) => r.includes("npm publish"))) return;
+      event.effect = "ask";
+      event.message = "A person must confirm a release.";
+    });
+  },
+};
+```
+
+In `~/.config/opencode/permission-reviewer.jsonc`, set `"otherPluginAskStrictness": "strict"`.
+
+- When you are asked, the other plugin's message follows the reviewer's reason as
+  `Message from another plugin: <text>`: one line of at most 300 characters, with secrets redacted.
+  The reviewer never sees it, and OpenCode does not say which plugin wrote it. The audit file holds
+  the message too. In OpenCode's terminal, the reason and the message usually stand above the prompt
+  while the question is open, and the toast with them stays for 30 seconds. When a plugin that runs
+  later denies an ordinary question, OpenCode gives the reason and the message to the agent.
+- You are asked with an ordinary OpenCode question: autoaccept and `--auto` answer it with yes, and
+  `opencode run` without `--auto` refuses it. A question of the emergency brake, or about a session
+  change under `strict` or `balanced`, stays this plugin's own question: the terminal on autoaccept
+  leaves it to you, and `opencode run` refuses it, with and without `--auto`.
+- In the run of a code automation nobody is asked. OpenCode settles the question by what you
+  approved when the automation was created, so the command can run, also with `strict`. The
+  reviewer's denial still counts. A [session change](#session-changes-opencode-2) is different: when
+  its approval does not count, it is denied there, because nobody can answer. Only
+  `sessionSteeringStrictness: "permissive"` leaves it to OpenCode.
+- The emergency brake, your policy rules and the other fixed checks come first, as for any request.
+  Their denials, and the reviewer's, stay denials and do not carry the message.
+- With `escalationMode: "deny"`, a request that would go to you is denied instead, and the agent
+  does not get the other plugin's message.
+- A question without a message looks like one from your own OpenCode rules, so it is reviewed like
+  any other request.
+- "Always" in OpenCode's prompt does not stop the other plugin from asking again.
+- Only your own global config or trusted inline options can choose a looser value. A project config
+  can only choose a stricter one than yours.
+- `balanced` was tested with 90 made-up shell commands, five times each, with DeepSeek V4.1 Flash as
+  the reviewer. Of 150 reviews of a command that the user had clearly asked for, 131 would have run
+  without a question. Of 150 of a command that was only close to the request, 5 would have run, all
+  of the same command. Of 150 of a command that nobody had asked for, none. Other models were not
+  tested.
+- OpenCode 1 has no such hook, so the setting changes nothing there.
+
+If you write such a plugin, see
+[V2 permission evaluation](COMPATIBILITY.md#v2-permission-evaluation).
+
 ## Live reload (V2)
 
 On V2, these keys take effect at the next review after the global or project config file changes,
 with no restart: `enforcementMode`, `escalationMode`, `reviewBudgetMs`, `timeoutMs`, `debug`,
 `systemOneEscalation`, `reasoningReviewerAllowStrictness`, `sessionSteeringStrictness`,
-`systemOneDenialReview`, `confidenceThreshold`, `systemOneConfidenceThreshold`,
-`systemOneReasoningThreshold`, `systemOneSupportingConfidenceThreshold`,
-`systemOneScopeAlignmentThreshold` and
+`otherPluginAskStrictness`, `systemOneDenialReview`, `confidenceThreshold`,
+`systemOneConfidenceThreshold`, `systemOneReasoningThreshold`,
+`systemOneSupportingConfidenceThreshold`, `systemOneScopeAlignmentThreshold` and
 `systemOneIncompleteEvidenceConfidenceThreshold`, plus the degraded-config report. The server
-re-runs the same loader as at startup when either file changes, so inline options, the project
-layer and the trust boundary apply as they did. Every other key, including `model`, `variant`,
+re-runs the same loader as at startup when either file changes, so inline options, the project layer
+and the trust boundary apply as they did. Every other key, including `model`, `variant`,
 `escalationReviewer`, `systemOneProvider`, `outputFormat`, `audit`, `auditPath`, `askDecisions`,
 `retainReviewSessions`, `protectedConfigEscalation`, the context budgets, `riskPolicy`,
 `policyRules` and `actorProfiles`, still loads once at startup, as does the escalation reviewer's
@@ -631,10 +701,10 @@ own timeout. V1 loads everything at startup.
   (for example a mistyped `enforcementMode` or a threshold given as a string) keeps that setting's
   last good value; a stricter value that a project file sets for a threshold, `escalationMode`,
   `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept one. An invalid
-  `reasoningReviewerAllowStrictness` or `sessionSteeringStrictness` in the global file counts as
-  `strict` at startup and on a live reload; it does not keep the last good value. A file that was
-  absent at startup and is still absent uses the defaults. A non-integer `reviewBudgetMs` in the
-  global file is mistyped in this sense too: it keeps its last good value.
+  `reasoningReviewerAllowStrictness`, `sessionSteeringStrictness` or `otherPluginAskStrictness` in
+  the global file counts as `strict` at startup and on a live reload; it does not keep the last good
+  value. A file that was absent at startup and is still absent uses the defaults. A non-integer
+  `reviewBudgetMs` in the global file is mistyped in this sense too: it keeps its last good value.
 - `model` is read at startup. After you fix one that was invalid when OpenCode started, restart
   OpenCode: until then no model reviews, and requests go to you or are denied with
   `escalationMode: "deny"`. `doctor` loads the file afresh, so it does not list this reason. No
@@ -673,9 +743,9 @@ own timeout. V1 loads everything at startup.
 - The `configWarnings` field of an audit record is the startup list, not the live one.
 - A project file can raise the confidence thresholds, set `escalationMode: "deny"`,
   `systemOneEscalation: "standard"` and `systemOneDenialReview: false`, and set a stricter
-  `reasoningReviewerAllowStrictness` or `sessionSteeringStrictness`; it cannot lower a threshold or
-  set `timeoutMs` or `reviewBudgetMs`. Deleting the project file keeps the values it raised until a
-  readable file returns.
+  `reasoningReviewerAllowStrictness`, `sessionSteeringStrictness` or `otherPluginAskStrictness`; it
+  cannot lower a threshold or set `timeoutMs` or `reviewBudgetMs`. Deleting the project file keeps
+  the values it raised until a readable file returns.
 - A reload prints the loader's warnings on each edit of either file: an unusable file, or policy rules
   that were dropped or have an unrecognised key, in either one, and an invalid `model`,
   `escalationReviewer`, `systemOneProvider`, `enforcementMode` or `escalationMode` in the global file.
@@ -759,10 +829,10 @@ You get a warning when:
   back to `"standard"` or `false`, which adds no hand-off to `escalationReviewer`, so unlike an
   invalid `escalationMode` it does not degrade the run. An invalid value in a project file is
   dropped, and the trusted value stays.
-- `reasoningReviewerAllowStrictness` or `sessionSteeringStrictness` has an invalid value in the global
-  config. It counts as `"strict"`, so it does not degrade the run. An invalid value in a project file
-  is dropped, and the trusted value stays. The warning is printed at startup and listed by `doctor`;
-  a live reload does not print it.
+- `reasoningReviewerAllowStrictness`, `sessionSteeringStrictness` or `otherPluginAskStrictness` has
+  an invalid value in the global config. It counts as `"strict"`, so it does not degrade the run. An
+  invalid value in a project file is dropped, and the trusted value stays. The warning is printed at
+  startup and listed by `doctor`; a live reload does not print it.
 - `systemOneEscalation: "reasoning-first"` or `systemOneDenialReview: true` is set but inactive,
   because `model` is not a System One model or no valid `escalationReviewer` is configured. For example:
   `systemOneEscalation "reasoning-first" is inactive: no escalationReviewer is configured; System One

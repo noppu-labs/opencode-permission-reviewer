@@ -24,7 +24,7 @@ import {
 
 useLiveSettingsFiles();
 
-test("LIVE_KEYS lists the sixteen keys that apply at the next review", () => {
+test("LIVE_KEYS lists the seventeen keys that apply at the next review", () => {
   expect([...LIVE_KEYS]).toEqual([
     "enforcementMode",
     "reviewBudgetMs",
@@ -42,6 +42,7 @@ test("LIVE_KEYS lists the sixteen keys that apply at the next review", () => {
     "timeoutMs",
     "escalationMode",
     "sessionSteeringStrictness",
+    "otherPluginAskStrictness",
   ]);
 });
 
@@ -352,6 +353,7 @@ test("a mistyped global threshold keeps a last good value below the default", ()
 const STRICTNESS_KEYS = [
   "reasoningReviewerAllowStrictness",
   "sessionSteeringStrictness",
+  "otherPluginAskStrictness",
 ] as const;
 const INVALID_STRICTNESS_VALUES = ["Strict", null, 3] as const;
 
@@ -480,6 +482,7 @@ test("every LIVE_KEYS entry reaches the review copy", () => {
     timeoutMs: 77000,
     escalationMode: "deny",
     sessionSteeringStrictness: "permissive",
+    otherPluginAskStrictness: "permissive",
   };
   expect(Object.keys(distinct).sort()).toEqual([...LIVE_KEYS].sort());
   const live = { ...liveSettingsOf(base), ...distinct } as LiveSettings;

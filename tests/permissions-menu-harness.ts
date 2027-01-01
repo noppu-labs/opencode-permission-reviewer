@@ -26,6 +26,7 @@ const PANEL: PanelSettings = {
   enforcementMode: "observe",
   escalationMode: "manual",
   sessionSteeringStrictness: "balanced",
+  otherPluginAskStrictness: "balanced",
   protectedConfigEscalation: true,
 };
 

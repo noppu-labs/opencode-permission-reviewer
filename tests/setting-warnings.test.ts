@@ -219,6 +219,7 @@ describe("settings that give no new warning", () => {
     { systemOneEscalation: "x" },
     { reasoningReviewerAllowStrictness: "x" },
     { sessionSteeringStrictness: "x" },
+    { otherPluginAskStrictness: "x" },
     { systemOneDenialReview: "x" },
     { auditPath: "relative.jsonl" },
     { emergencyBrake: { trustedHosts: [3] } },
@@ -493,6 +494,7 @@ describe("a name a project file or inline options cannot set", () => {
     [{ systemOneEscalation: "x" }, '"standard"'],
     [{ reasoningReviewerAllowStrictness: "x" }, '"strict"'],
     [{ sessionSteeringStrictness: "x" }, '"strict"'],
+    [{ otherPluginAskStrictness: "x" }, '"strict"'],
     [{ systemOneDenialReview: "x" }, "false"],
   ])("%j is not told a value they cannot set", (layer, value) => {
     const text = `${Object.keys(layer)[0]} is not valid; expected ${value}`;

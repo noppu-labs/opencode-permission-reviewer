@@ -1,10 +1,10 @@
 // The V2 `permission.evaluate` hook settles the plugin's own questions, the
-// emergency brake's and a session change's, first, then turns a steering
-// request that arrives as `allow` into `ask`; a `deny` stays a `deny`. Only an
-// `ask` is reviewed: it is denied while the reviewer shuts down or has lost the
-// host event stream, denied and audited at the concurrency limit of reviews,
-// and otherwise awaited until its review, and the question of the plugin it
-// raised, has ended.
+// emergency brake's and a session change's, first, then reads the message
+// another plugin left on the request and turns a steering request that arrives
+// as `allow` into `ask`; a `deny` stays a `deny`. Only an `ask` is reviewed: it
+// is denied while the reviewer shuts down or has lost the host event stream,
+// denied and audited at the concurrency limit of reviews, and otherwise awaited
+// until its review, and the question of the plugin it raised, has ended.
 import { randomUUID } from "node:crypto";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
@@ -12,6 +12,7 @@ import type { ReviewAuditRecord } from "../../../modules/audit/models/audit-reco
 import { withBrakeForHost } from "../../../modules/config/models/config-emergency-brake.ts";
 import { applyLive } from "../../../modules/config/models/live-keys.ts";
 import { reviewBudgetMs } from "../../../modules/config/services/config.ts";
+import { pluginMessageText } from "../../../modules/review/services/plugin-question-gate.ts";
 import { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 import { reviewConfig, reviewConfigHash } from "./review-config.ts";
 import type { AuditScope } from "./server-audit.ts";
@@ -106,9 +107,15 @@ function buildReviewConfig(server: ServerRuntime): {
   }
 }
 
+/** A message that arrives on an `allow` belongs to that approval, so it is not a question. */
+function otherPluginQuestion(input: PermissionEvaluation): string | undefined {
+  return input.effect === "ask" ? pluginMessageText(input.message) : undefined;
+}
+
 function startReview(
   server: ServerRuntime,
   input: PermissionEvaluation,
+  pluginQuestion: string | undefined,
 ): Promise<void> {
   const { config, setupError } = buildReviewConfig(server);
   const budget = reviewBudgetMs(config);
@@ -122,6 +129,7 @@ function startReview(
     config,
     configHash: reviewConfigHash(config),
     ...(setupError === undefined ? {} : { setupError }),
+    ...(pluginQuestion === undefined ? {} : { pluginQuestion }),
   };
   const work = runReview(server, run).finally(() => {
     attempt.close("cancelled");
@@ -138,6 +146,8 @@ async function evaluatePermission(
 ): Promise<void> {
   // Before the effect check: the plugin's own question can arrive as allow.
   if (settleOwnQuestion(server, input)) return;
+  // Must be read before the steering rewrite below turns an `allow` into `ask`.
+  const pluginQuestion = otherPluginQuestion(input);
   if (steeringOf(input) !== undefined && input.effect === "allow")
     input.effect = "ask";
   if (input.effect !== "ask") return;
@@ -146,7 +156,7 @@ async function evaluatePermission(
     refuseOverload(server, input);
     return;
   }
-  await startReview(server, input);
+  await startReview(server, input, pluginQuestion);
 }
 
 export async function registerPermissionHook(

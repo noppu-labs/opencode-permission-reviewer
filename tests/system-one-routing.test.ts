@@ -66,6 +66,7 @@ describe("invalid System One routing values", () => {
 const STRICTNESS_KEYS = [
   ["reasoningReviewerAllowStrictness", "balanced"],
   ["sessionSteeringStrictness", "balanced"],
+  ["otherPluginAskStrictness", "balanced"],
 ] as const;
 
 test("only an absent strictness takes the default", () => {

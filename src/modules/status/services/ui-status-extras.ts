@@ -16,7 +16,10 @@ const MAX_FAILURE_KIND_CHARS = 40;
 export function boundedText(value: string, max: number): string {
   const compact = value.replace(/\s+/g, " ").trim();
   if (compact.length <= max) return compact;
-  return `${compact.slice(0, Math.max(0, max - 1))}…`;
+  const head = compact
+    .slice(0, Math.max(0, max - 1))
+    .replace(/[\uD800-\uDBFF]$/, "");
+  return `${head}…`;
 }
 
 export interface StatusExtrasOptions {

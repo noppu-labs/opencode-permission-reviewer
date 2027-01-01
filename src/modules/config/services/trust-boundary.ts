@@ -41,6 +41,7 @@ export function mergeWithTrustBoundary(
   clampSystemOneRouting(clamped);
   clampStrictness("reasoningReviewerAllowStrictness", clamped, trusted);
   clampStrictness("sessionSteeringStrictness", clamped, trusted);
+  clampStrictness("otherPluginAskStrictness", clamped, trusted);
   combinePolicyRules(clamped, trusted);
   return { ...trusted, ...clamped };
 }
@@ -127,11 +128,13 @@ function clampSystemOneRouting(clamped: Record<string, unknown>): void {
   }
 }
 
-/** reasoningReviewerAllowStrictness and sessionSteeringStrictness: a project
- *  may tighten either strictness but not loosen it. Invalid values, including
- *  null, are dropped so the trusted value stays. */
+/** A project may tighten a strictness but not loosen it. Invalid values,
+ *  including null, are dropped so the trusted value stays. */
 function clampStrictness(
-  key: "reasoningReviewerAllowStrictness" | "sessionSteeringStrictness",
+  key:
+    | "reasoningReviewerAllowStrictness"
+    | "sessionSteeringStrictness"
+    | "otherPluginAskStrictness",
   clamped: Record<string, unknown>,
   trusted: Record<string, unknown>,
 ): void {

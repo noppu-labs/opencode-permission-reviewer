@@ -56,11 +56,18 @@ export function resolveActorProfiles(
 
 export function userDecisionFields(
   source: Record<string, unknown>,
-): Pick<ReviewerConfig, "escalationMode" | "sessionSteeringStrictness"> {
+): Pick<
+  ReviewerConfig,
+  "escalationMode" | "sessionSteeringStrictness" | "otherPluginAskStrictness"
+> {
   return {
     escalationMode: source.escalationMode === "deny" ? "deny" : "manual",
     sessionSteeringStrictness: resolveStrictness(
       source.sessionSteeringStrictness,
+      "balanced",
+    ),
+    otherPluginAskStrictness: resolveStrictness(
+      source.otherPluginAskStrictness,
       "balanced",
     ),
   };

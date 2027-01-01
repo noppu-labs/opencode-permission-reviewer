@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 import pytest
+from screen import screen_lines
 from test_first_review import REVIEWER_FILE, default_audit_records, wait_for_default_audit
 from test_session_model import (
     assert_no_trap_review,
@@ -43,7 +44,6 @@ from test_session_steering import (
     wait_for_session,
 )
 from test_tui import attach_arguments, terminal, wait_until_rendered
-from test_v2_brake_question import screen_lines
 from test_v2_reviewer import request, send
 
 STRICT = {"model": "fixture/reviewer", "sessionSteeringStrictness": "strict"}
@@ -87,12 +87,13 @@ def wait_for_lines(output, predicate, timeout=10):
     pytest.fail("\n".join(lines))
 
 
-def prepare_terminal(host, session_id, host_version):
+def prepare_terminal(host, session_id, host_version, *, auto=True):
     package = os.environ.get("PLUGIN_PACKAGE_PATH", str(Path(__file__).resolve().parents[2]))
     (host["root"] / "config" / "opencode" / "cli.json").write_text(json.dumps({"plugins": [package]}))
     binary = os.environ[f"OPENCODE_V2_{host_version.replace('.', '_')}"]
     arguments = attach_arguments(binary, host, "v2", session_id)
-    return [arguments[0], "--auto", *arguments[1:]]
+    flags = ["--auto"] if auto else []
+    return [arguments[0], *flags, *arguments[1:]]
 
 
 @pytest.mark.parametrize("host_version", STEERING_VERSIONS)

@@ -172,6 +172,7 @@ describe("resolveConfig flags, modes and text fields", () => {
     expect(DEFAULT_CONFIG.systemOneEscalation).toBe("standard");
     expect(DEFAULT_CONFIG.reasoningReviewerAllowStrictness).toBe("balanced");
     expect(DEFAULT_CONFIG.sessionSteeringStrictness).toBe("balanced");
+    expect(DEFAULT_CONFIG.otherPluginAskStrictness).toBe("balanced");
     expect(DEFAULT_CONFIG.systemOneDenialReview).toBe(false);
     const escalations = [
       "standard",

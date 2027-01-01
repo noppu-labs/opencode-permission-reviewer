@@ -21,6 +21,8 @@ const LOOSENING_COPY: Readonly<Partial<Record<PanelKey, string>>> = {
     "More of the reasoning reviewer's allows will then stand although it rated its evidence partial, instead of coming to you. With permissive, you need not have clearly asked for the action.",
   sessionSteeringStrictness:
     "The reviewer will then decide more requests that change or write to a session, or set up or start an automation, instead of you. With permissive, you need not have clearly asked for them.",
+  otherPluginAskStrictness:
+    "The reviewer will then decide more questions on which another plugin left a message, instead of you. With permissive, you need not have clearly asked for the action.",
   systemOneDenialReview:
     "Uncertain System One denials will be sent to the escalation reviewer, which can allow them.",
   protectedConfigEscalation:

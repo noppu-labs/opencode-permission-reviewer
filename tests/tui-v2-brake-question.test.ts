@@ -1,29 +1,42 @@
 import { describe, expect, test } from "bun:test";
-import { defined } from "./helpers.ts";
+import { createUiStatus } from "../src/modules/status/models/ui-protocol.ts";
+import { joinPluginMessage } from "../src/modules/status/services/plugin-message.ts";
+import { defined, request } from "./helpers.ts";
+import { until } from "./poll-until.ts";
 import { setupTuiV2, testRender } from "./tui-loader.ts";
+import {
+  type Channel,
+  event,
+  push,
+  snapshot,
+  update,
+} from "./tui-v2-feed-data.ts";
 import { subscription } from "./tui-v2-feed-rpc.ts";
 
 const { createMemo, createSignal, untrack }: typeof import("solid-js") =
   await import("solid-js");
+const { brakeQuestionReason }: typeof import("../src/ui/brake-question.tsx") =
+  await import("../src/ui/brake-question.tsx");
 const {
-  brakeQuestionReason,
   openRequests,
   promptedRequests,
-}: typeof import("../src/ui/brake-question.tsx") = await import(
-  "../src/ui/brake-question.tsx"
+}: typeof import("../src/ui/open-requests.ts") = await import(
+  "../src/ui/open-requests.ts"
 );
 
-type OpenRequest = import("../src/ui/brake-question.tsx").OpenPermission;
+type OpenRequest = import("../src/ui/open-requests.ts").OpenPermission;
 type Requests = Record<string, OpenRequest[]>;
 
 const REASON = "Emergency brake: the command carries a key.";
 const own = (message = REASON, id = "per_brake"): OpenRequest => ({
   id,
+  sessionID: "root",
   metadata: { required: true, brakeQuestion: "question-id" },
   message,
 });
 const plain: OpenRequest = {
   id: "per_plain",
+  sessionID: "root",
   metadata: { command: "printf harmless" },
   message: "A plain request",
 };
@@ -111,7 +124,7 @@ describe("which request the host's prompt may show", () => {
         shown = hostPrompt(shown, open, auto);
         candidates = promptedRequests(candidates, open);
         expect([undefined, ...candidates]).toContain(shown);
-        const reason = brakeQuestionReason(candidates);
+        const reason = brakeQuestionReason(candidates, [], open);
         if (reason !== undefined) {
           expect(reason).toBe(defined(shown?.message));
           reasons++;
@@ -140,6 +153,12 @@ interface QuestionHostOptions {
   home?: boolean;
   /** The host has not loaded any session yet. */
   unloaded?: boolean;
+  /** The host's version in `ctx.app`; null for a host without it. */
+  version?: string | null;
+  /** Collects the channel of each subscription the review feed opens. */
+  channels?: Channel[];
+  /** The snapshot reviews of the review feed; a pending snapshot when unset. */
+  reviews?: unknown[];
 }
 
 interface QuestionSession {
@@ -178,6 +197,9 @@ async function questionHost(
   };
   const ctx = {
     location: { directory: "/workspace/fixture" },
+    ...(options.version === null
+      ? {}
+      : { app: { version: options.version ?? "2.7.0" } }),
     data: {
       session: {
         get: () => (options.unloaded ? undefined : info),
@@ -212,13 +234,17 @@ async function questionHost(
     },
     client: {
       rpc: (): object => ({
-        snapshot: (): Promise<never> => new Promise(() => {}),
+        snapshot: (): Promise<unknown> =>
+          options.reviews === undefined
+            ? new Promise(() => {})
+            : Promise.resolve(snapshot(options.reviews)),
         status: async (): Promise<object> => ({}),
         events: {
           subscribe: (
             _name: string,
             { signal }: { signal: AbortSignal },
-          ): AsyncGenerator<unknown, void, unknown> => subscription([], signal),
+          ): AsyncGenerator<unknown, void, unknown> =>
+            subscription(options.channels ?? [], signal),
         },
       }),
     },
@@ -471,7 +497,7 @@ describe("the brake question reason above the prompt", () => {
     }
   });
 
-  test("shows a sub-agent's reason while the parent session is open", async () => {
+  test("shows a subagent's reason while the parent session is open", async () => {
     const { running, view, waitFor } = await mount({
       family: ["root", "child"],
       requests: { child: [own()] },
@@ -522,6 +548,168 @@ describe("the brake question reason above the prompt", () => {
       await waitFor(REASON, true);
       running.setRequests({ root: [] });
       expect(await waitFor(REASON, false)).not.toContain(REASON);
+    } finally {
+      running.dispose();
+      view.renderer.destroy();
+    }
+  });
+
+  test("shows the line for an ordinary question when its status arrives later", async () => {
+    const channels: Channel[] = [];
+    const ourReason = "Our reason.";
+    const message = "Local guard: confirm.";
+    const line = joinPluginMessage(ourReason, message);
+    const ordinary: OpenRequest = {
+      id: "per_ordinary",
+      sessionID: "root",
+      metadata: { command: "printf safe" },
+      message: line,
+    };
+    const { running, view, waitFor } = await mount({
+      requests: { root: [ordinary] },
+      channels,
+      reviews: [],
+    });
+    try {
+      await view.flush();
+      await Bun.sleep(50);
+      await view.flush();
+      expect(view.captureCharFrame()).not.toContain(ourReason);
+      await until(() => channels.length > 0, "the feed subscription");
+      const status = createUiStatus(request({ sessionID: "root" }), "manual", {
+        model: "fixture/reviewer",
+        variant: "medium",
+        timeoutMs: 10_000,
+        reason: ourReason,
+        pluginMessage: message,
+      });
+      push(defined(channels[0]), event(update(2, status)));
+      expect(await waitFor(line, true)).toContain(line);
+    } finally {
+      running.dispose();
+      view.renderer.destroy();
+    }
+  });
+
+  const manualStatus = (
+    id: string,
+    reason: string,
+    pluginMessage: string,
+  ): ReturnType<typeof createUiStatus> =>
+    createUiStatus(request({ id, sessionID: "root" }), "manual", {
+      model: "fixture/reviewer",
+      variant: "medium",
+      timeoutMs: 10_000,
+      reason,
+      pluginMessage,
+    });
+
+  test("the line of an ordinary question follows the first open request", async () => {
+    const reasonA = "Our reason A.";
+    const messageA = "Guard A.";
+    const lineA = joinPluginMessage(reasonA, messageA);
+    const reasonB = "Our reason B.";
+    const messageB = "Guard B.";
+    const lineB = joinPluginMessage(reasonB, messageB);
+    const a: OpenRequest = {
+      id: "per_a",
+      sessionID: "root",
+      metadata: { command: "printf a" },
+      message: lineA,
+    };
+    const b: OpenRequest = {
+      id: "per_b",
+      sessionID: "root",
+      metadata: { command: "printf b" },
+      message: lineB,
+    };
+    const { running, view, waitFor } = await mount({
+      requests: { root: [a] },
+      reviews: [
+        manualStatus("per_a", reasonA, messageA),
+        manualStatus("per_b", reasonB, messageB),
+      ],
+    });
+    try {
+      expect(await waitFor(lineA, true)).toContain(lineA);
+      running.setRequests({ root: [a, b] });
+      await view.flush();
+      await Bun.sleep(20);
+      expect(view.captureCharFrame()).toContain(lineA);
+      running.setRequests({ root: [b, a] });
+      expect(await waitFor(lineA, false)).not.toContain(lineA);
+    } finally {
+      running.dispose();
+      view.renderer.destroy();
+    }
+  });
+
+  for (const [name, version, shown] of [
+    ["2.3.0", "2.3.0", false],
+    ["without a version", null, false],
+    ["2.3.1", "2.3.1", true],
+  ] as const)
+    test(`a subagent's ordinary question on ${name} ${shown ? "shows a line" : "has no line"}`, async () => {
+      const ourReason = "Our reason.";
+      const message = "Local guard: confirm.";
+      const line = joinPluginMessage(ourReason, message);
+      const ordinary: OpenRequest = {
+        id: "per_ordinary",
+        sessionID: "root",
+        metadata: { command: "printf safe" },
+        message: line,
+      };
+      const { running, view, waitFor } = await mount({
+        requests: { root: [ordinary] },
+        reviews: [manualStatus("per_ordinary", ourReason, message)],
+        parentID: "parent",
+        version,
+      });
+      try {
+        if (shown) expect(await waitFor(line, true)).toContain(line);
+        else {
+          await view.flush();
+          await Bun.sleep(50);
+          await view.flush();
+          expect(view.captureCharFrame()).not.toContain(ourReason);
+        }
+      } finally {
+        running.dispose();
+        view.renderer.destroy();
+      }
+    });
+
+  test("a main session's ordinary question shows a line on 2.3.0", async () => {
+    const ourReason = "Our reason.";
+    const message = "Local guard: confirm.";
+    const line = joinPluginMessage(ourReason, message);
+    const ordinary: OpenRequest = {
+      id: "per_ordinary",
+      sessionID: "root",
+      metadata: { command: "printf safe" },
+      message: line,
+    };
+    const { running, view, waitFor } = await mount({
+      requests: { root: [ordinary] },
+      reviews: [manualStatus("per_ordinary", ourReason, message)],
+      version: "2.3.0",
+    });
+    try {
+      expect(await waitFor(line, true)).toContain(line);
+    } finally {
+      running.dispose();
+      view.renderer.destroy();
+    }
+  });
+
+  test("a subagent's own question shows a line on 2.3.0", async () => {
+    const { running, view, waitFor } = await mount({
+      requests: { root: [own()] },
+      parentID: "parent",
+      version: "2.3.0",
+    });
+    try {
+      expect(await waitFor(REASON, true)).toContain(REASON);
     } finally {
       running.dispose();
       view.renderer.destroy();

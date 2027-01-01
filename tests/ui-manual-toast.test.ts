@@ -5,6 +5,7 @@ import {
   createUiStatus,
   type ReviewUiStatus,
 } from "../src/modules/status/models/ui-protocol.ts";
+import { PLUGIN_MESSAGE_PREFIX } from "../src/modules/status/services/plugin-message.ts";
 import { manualToast } from "../src/ui/manual-toast.ts";
 import { config, request } from "./helpers.ts";
 
@@ -314,5 +315,53 @@ describe("manual-review toast", () => {
       message: reason,
       duration: 30_000,
     });
+  });
+
+  const RESOLUTIONS = [
+    undefined,
+    "reviewer",
+    "reasoning-escalated",
+    "reasoning-unavailable",
+    "budget-exhausted",
+    "brake-question",
+    "session-question",
+  ] as const;
+
+  test.each(RESOLUTIONS)(
+    "a %s manual status with a plugin message adds it and lasts 30 seconds",
+    (resolution) => {
+      const base = manual({
+        ...(resolution === undefined ? {} : { resolution }),
+        reason: "Our reason.",
+      });
+      const withMessage = manualToast(
+        { ...base, pluginMessage: "Local guard: confirm." },
+        FALLBACK,
+      );
+      const without = manualToast(base, FALLBACK);
+      expect(withMessage).toEqual({
+        ...without,
+        message: `${without.message}${PLUGIN_MESSAGE_PREFIX}Local guard: confirm.`,
+        duration: 30_000,
+      });
+    },
+  );
+
+  test("an authentication failure keeps its word when the message mentions a timeout", () => {
+    const toast = manualToast(
+      manual({
+        resolution: "reasoning-unavailable",
+        reason:
+          "reasoning reviewer failed (AuthenticationError): Invalid API key.",
+        pluginMessage: "The release lock timed out; a person must confirm.",
+      }),
+      FALLBACK,
+    );
+    expect(toast.message).toContain("failed (auth)");
+    expect(toast.message).not.toContain("failed (timeout)");
+    expect(toast.message).toEndWith(
+      `${PLUGIN_MESSAGE_PREFIX}The release lock timed out; a person must confirm.`,
+    );
+    expect(toast.duration).toBe(30_000);
   });
 });

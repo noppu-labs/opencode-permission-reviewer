@@ -37,7 +37,9 @@ where it approves something it should not. In scope:
 
 A reviewer model that misjudges an action's risk is a known limit of the design, not a
 vulnerability on its own. The plugin checks a decision's consistency, not its semantic
-correctness. Other plugins loaded into the same OpenCode host can also override its decisions.
+correctness. Other plugins loaded into the same OpenCode host can also override its decisions. On
+OpenCode 2 this plugin also answers questions another plugin raised; see
+[Questions from other plugins](CONFIGURATION.md#questions-from-other-plugins-opencode-2).
 [docs/SAFETY.md](SAFETY.md) covers the threat model.
 
 This project began as a fork of

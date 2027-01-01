@@ -107,6 +107,7 @@ const STATUS_CHECKS: Record<keyof ReviewUiStatus, Check> = {
   emittedAt: isFiniteNumber,
   timeoutMs: (value: unknown): boolean => isFiniteNumber(value) && value >= 0,
   reason: optional(isString),
+  pluginMessage: optional(isString),
   decision: optional(isDecision),
   escalationDisposition: optional(oneOf(["manual", "deny"])),
   actorName: optional(isString),

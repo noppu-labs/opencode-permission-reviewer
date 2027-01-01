@@ -81,6 +81,13 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   `balanced` and `permissive`, a request the reviewer cannot see in full goes to you.
   When a request goes to you under `strict` or `balanced`, the plugin asks with a question of its own,
   and allows the request only after it sees your yes to that question.
+- On OpenCode 2, when another plugin left a message on a question, `otherPluginAskStrictness` says
+  whether the reviewer's approval is enough. By default (`balanced`) it counts only when the reviewer
+  rates your authorization `high`; the plugin checks this in code, and the reviewer can still be
+  wrong about what you asked for. With `strict` it never counts, but OpenCode can still settle the
+  question without you: with yes on autoaccept or `opencode run --auto`, and in the run of a code
+  automation by what you approved when you created it. The reviewer's denial counts with every
+  value. See [Questions from other plugins](CONFIGURATION.md#questions-from-other-plugins-opencode-2).
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and
   medium-risk actions with unknown authorization are deterministically escalated. The model
   cannot get them auto-approved by labeling a contradictory combination. Only trusted global
@@ -187,16 +194,16 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 On V2 these settings reload at the next review when a config file changes (see
 [Live reload](CONFIGURATION.md#live-reload-v2)): `enforcementMode`, `escalationMode`,
 `reviewBudgetMs`, `timeoutMs`, `debug`, `systemOneEscalation`, `reasoningReviewerAllowStrictness`,
-`sessionSteeringStrictness`, `systemOneDenialReview`, and the six confidence thresholds
-(`confidenceThreshold` and the five `systemOne…Threshold` settings), together
+`sessionSteeringStrictness`, `otherPluginAskStrictness`, `systemOneDenialReview`, and the six
+confidence thresholds (`confidenceThreshold` and the five `systemOne…Threshold` settings), together
 with the degraded-config report. Every other setting loads at startup. Each review runs under one
-copy of the config, read when it starts (a hand-off to the escalation reviewer reads the same
-copy), so an edit never changes a review in flight and a review never mixes two values. The
-audit's `effectiveConfigHash` is the hash of that per-review copy without `configWarnings`,
-including the emergency brake in force, and the status RPC reports the current one. A
-`configWarnings` entry in an audit record is the startup list, not a description of the live edit.
-The warning about a rule on `"ask"` on a host that cannot ask is the exception on V2: it is added
-from the live brake settings, so it follows them.
+copy of the config, read when it starts (a hand-off to the escalation reviewer reads the same copy),
+so an edit never changes a review in flight and a review never mixes two values. The audit's
+`effectiveConfigHash` is the hash of that per-review copy without `configWarnings`, including the
+emergency brake in force, and the status RPC reports the current one. A `configWarnings` entry in an
+audit record is the startup list, not a description of the live edit. The warning about a rule on
+`"ask"` on a host that cannot ask is the exception on V2: it is added from the live brake settings,
+so it follows them.
 A global or project file that becomes malformed, unreadable or missing after it was read
 blocks automatic approval until a readable file returns, and the running session keeps its last
 good live settings instead of falling back to the defaults. While the global file is malformed or
@@ -207,8 +214,9 @@ automatic approval off until OpenCode restarts, or until the global file asks fo
 use; see [Live reload](CONFIGURATION.md#live-reload-v2). A mistyped live value in the global file
 also keeps the last good one; a stricter value that the project file sets for a threshold,
 `escalationMode`, `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept one.
-An invalid `reasoningReviewerAllowStrictness` or `sessionSteeringStrictness` in the global file counts
-as `strict` at startup and on a live reload, instead of keeping its last good value.
+An invalid `reasoningReviewerAllowStrictness`, `sessionSteeringStrictness` or
+`otherPluginAskStrictness` in the global file counts as `strict` at startup and on a live reload,
+instead of keeping its last good value.
 With `protectedConfigEscalation: true` (the default), a write to the global config file by an agent
 still goes to you.
 
@@ -222,16 +230,16 @@ Comments and other keys are kept, and an edit whose value is already stored leav
 
 Moving `enforcementMode` to `observe`, `escalationMode` from `deny` to `manual`, turning
 `systemOneDenialReview` on, `systemOneEscalation` from `standard` to `reasoning-first`, moving
-`reasoningReviewerAllowStrictness` or `sessionSteeringStrictness` to a looser value, turning `audit`
-or `protectedConfigEscalation` off, or lowering a confidence threshold loosens a safeguard, so the
-menu asks first with a sentence on what stops happening. It checks this against the file as it is
-when you confirm, not as it was when the menu opened, and the write is refused if the file changed
-between that read and the write. For a setting with named choices whose stored value is invalid, it also
-compares the choice with the value the server is running; when the server does not answer, it asks
-before any choice other than the strictest. Changing `model`, `variant` or the escalation reviewer
-model does not ask, because there is no reliable way to order models by strength. A change to the
-emergency brake applies to the next request, and settings the menu marks as live apply at the next
-review. The others apply when OpenCode restarts.
+`reasoningReviewerAllowStrictness`, `sessionSteeringStrictness` or `otherPluginAskStrictness` to a
+looser value, turning `audit` or `protectedConfigEscalation` off, or lowering a confidence threshold
+loosens a safeguard, so the menu asks first with a sentence on what stops happening. It checks this
+against the file as it is when you confirm, not as it was when the menu opened, and the write is
+refused if the file changed between that read and the write. For a setting with named choices whose
+stored value is invalid, it also compares the choice with the value the server is running; when the
+server does not answer, it asks before any choice other than the strictest. Changing `model`,
+`variant` or the escalation reviewer model does not ask, because there is no reliable way to order
+models by strength. A change to the emergency brake applies to the next request, and settings the
+menu marks as live apply at the next review. The others apply when OpenCode restarts.
 
 A confirmed change that loosens a live setting (`observe`, `escalationMode` from `deny` to
 `manual`, denial review on, a lower threshold) therefore takes effect at the next review, with no

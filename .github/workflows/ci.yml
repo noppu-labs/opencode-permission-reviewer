@@ -167,6 +167,7 @@ jobs:
               tests/compatibility/test_empty_session.py \
               tests/compatibility/test_session_steering.py \
               tests/compatibility/test_session_questions.py \
+              tests/compatibility/test_other_plugin_ask.py \
               tests/compatibility/test_v2_compaction_intent.py \
               tests/compatibility/test_v2_analysis_regressions.py \
               tests/compatibility/test_v2_brake_question.py \

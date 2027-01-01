@@ -23,6 +23,7 @@ export const TRUST_BOUNDARY_KEYS: ReadonlySet<string> = new Set([
   "riskPolicy",
   "escalationMode",
   "sessionSteeringStrictness",
+  "otherPluginAskStrictness",
   "protectedConfigEscalation",
   "systemOneEscalation",
   "reasoningReviewerAllowStrictness",

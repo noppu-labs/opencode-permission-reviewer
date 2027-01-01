@@ -119,6 +119,32 @@ function systemOneProviderConfigWarnings(
   ];
 }
 
+const INVALID_VALUE_WARNINGS: readonly (readonly [
+  keyof ReviewerConfig,
+  string,
+])[] = [
+  [
+    "systemOneEscalation",
+    'systemOneEscalation is not "standard" or "reasoning-first"; using "standard"',
+  ],
+  [
+    "reasoningReviewerAllowStrictness",
+    'reasoningReviewerAllowStrictness is not "strict", "balanced" or "permissive"; using "strict"',
+  ],
+  [
+    "systemOneDenialReview",
+    "systemOneDenialReview is not a boolean; using false",
+  ],
+  [
+    "sessionSteeringStrictness",
+    'sessionSteeringStrictness is not "strict", "balanced" or "permissive"; using "strict"',
+  ],
+  [
+    "otherPluginAskStrictness",
+    'otherPluginAskStrictness is not "strict", "balanced" or "permissive"; using "strict"',
+  ],
+];
+
 /** A present source value the resolver did not keep was invalid. A blank or
  *  non-text `auditPath` counts as absent. The warning names the setting and
  *  leaves its value out, because warnings are copied into audit records. */
@@ -127,32 +153,10 @@ function invalidValueWarnings(
   source: Record<string, unknown>,
 ): string[] {
   const warnings: string[] = [];
-  const {
-    systemOneEscalation: escalation,
-    reasoningReviewerAllowStrictness: strictness,
-    systemOneDenialReview: denial,
-    sessionSteeringStrictness: steering,
-  } = source;
-  if (escalation !== undefined && escalation !== config.systemOneEscalation) {
-    warnings.push(
-      'systemOneEscalation is not "standard" or "reasoning-first"; using "standard"',
-    );
-  }
-  if (
-    strictness !== undefined &&
-    strictness !== config.reasoningReviewerAllowStrictness
-  ) {
-    warnings.push(
-      'reasoningReviewerAllowStrictness is not "strict", "balanced" or "permissive"; using "strict"',
-    );
-  }
-  if (denial !== undefined && denial !== config.systemOneDenialReview) {
-    warnings.push("systemOneDenialReview is not a boolean; using false");
-  }
-  if (steering !== undefined && steering !== config.sessionSteeringStrictness) {
-    warnings.push(
-      'sessionSteeringStrictness is not "strict", "balanced" or "permissive"; using "strict"',
-    );
+  for (const [key, warning] of INVALID_VALUE_WARNINGS) {
+    if (source[key] !== undefined && source[key] !== config[key]) {
+      warnings.push(warning);
+    }
   }
   if (
     trimmedText(source.auditPath) !== undefined &&

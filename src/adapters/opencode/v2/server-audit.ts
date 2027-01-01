@@ -90,6 +90,7 @@ export function reviewAuditRecord(
   run: ReviewRun,
   result: ReviewExecutionResult,
   active: boolean,
+  reason = result.reason,
 ): ReviewAuditRecord {
   const { input, attempt, normalized, envelope } = run;
   const reviewConfig = withChosenReviewer(run.config, attempt);
@@ -115,7 +116,7 @@ export function reviewAuditRecord(
     timestamp: new Date().toISOString(),
     durationMs: Date.now() - attempt.startedAt,
     outcome: result.kind,
-    reason: result.reason,
+    reason,
     decisionSource: result.decisionSource ?? "failure-safe",
     ...decisionFields(result),
     ...evidenceFields(envelope),

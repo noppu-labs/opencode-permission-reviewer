@@ -13,6 +13,7 @@ const CLAMPED = [
   "riskPolicy",
   "escalationMode",
   "sessionSteeringStrictness",
+  "otherPluginAskStrictness",
   "systemOneEscalation",
   "reasoningReviewerAllowStrictness",
   "systemOneDenialReview",

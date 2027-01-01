@@ -241,8 +241,12 @@ routing.
 Code then enforces the invariants listed in [Safety](SAFETY.md#decisions). A single enforcement
 boundary disposes of every internal `escalate` according to
 [`escalationMode`](CONFIGURATION.md#interactive-vs-autonomous): `manual` sends it to a human, and
-`deny` rejects it with the original reason. In the run of a code automation nobody can answer, so
-a failed review is denied. V2 also denies requests invalidated by cancellation,
+`deny` rejects it with the original reason. On OpenCode 2, an approval of a question on which
+another plugin left a message is also checked there: `otherPluginAskStrictness` decides whether it
+counts or the request goes to you; see
+[Questions from other plugins](CONFIGURATION.md#questions-from-other-plugins-opencode-2). In the run
+of a code automation nobody can answer, so a failed review is denied. V2 also denies requests
+invalidated by cancellation,
 the review deadline, or loss of the host event connection, in either mode. A reviewer that does
 not answer within `timeoutMs` is a reviewer failure instead and follows
 `riskPolicy.onReviewerFailure`. The review deadline is reached only when something else uses up the

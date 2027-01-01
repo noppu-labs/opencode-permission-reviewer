@@ -4,6 +4,7 @@ import {
   decodeUiStatus,
   UI_COMMAND_PREFIX,
 } from "../src/modules/status/models/ui-protocol.ts";
+import { boundedText } from "../src/modules/status/services/ui-status-extras.ts";
 import { decision, request } from "./helpers.ts";
 
 const options = {
@@ -26,6 +27,7 @@ function fullStatus(): Record<string, unknown> {
       ...options,
       emittedAt: 123,
       reason: "Concrete reason",
+      pluginMessage: "Local guard: confirm.",
       decision: decision("deny"),
       escalationDisposition: "manual",
       actorName: "builder",
@@ -75,6 +77,8 @@ const REJECTED_FIELDS: ReadonlyArray<[string, Record<string, unknown>]> = [
   ["negative timeoutMs", { timeoutMs: -1 }],
   ["reason as a number", { reason: 1 }],
   ["reason as null", { reason: null }],
+  ["pluginMessage as a number", { pluginMessage: 1 }],
+  ["pluginMessage as null", { pluginMessage: null }],
   ["decision as null", { decision: null }],
   ["decision as an array", { decision: [] }],
   ["decision as a string", { decision: "deny" }],
@@ -172,6 +176,7 @@ const ACCEPTED_FIELDS: ReadonlyArray<[string, Record<string, unknown>]> = [
     "every optional field absent",
     {
       reason: undefined,
+      pluginMessage: undefined,
       decision: undefined,
       escalationDisposition: undefined,
       actorName: undefined,
@@ -197,6 +202,7 @@ const ACCEPTED_FIELDS: ReadonlyArray<[string, Record<string, unknown>]> = [
       model: "",
       variant: "",
       reason: "",
+      pluginMessage: "",
       actorName: "",
       decidedBy: "",
     },
@@ -324,5 +330,19 @@ describe("TUI status protocol field checks", () => {
 
   test("rejects an empty payload after the prefix", () => {
     expect(decodeUiStatus(UI_COMMAND_PREFIX)).toBeUndefined();
+  });
+
+  test("bounds the plugin message to 300 characters", () => {
+    const status = createUiStatus(request(), "manual", {
+      ...options,
+      pluginMessage: "m".repeat(400),
+    });
+    expect(status.pluginMessage).toBe(`${"m".repeat(299)}…`);
+  });
+
+  test("cuts text without leaving half of a character", () => {
+    const before = "a".repeat(298);
+    expect(boundedText(`${before}😀`, 300)).toBe(`${before}😀`);
+    expect(boundedText(`${before}😀b`, 300)).toBe(`${before}…`);
   });
 });

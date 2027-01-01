@@ -2,6 +2,7 @@
 // closed, and what the permission hook answers when one comes back to it.
 import { createHash } from "node:crypto";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
+import { joinPluginMessage } from "../../../modules/status/services/plugin-message.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 import type { QuestionTexts } from "./server-question-texts.ts";
 import type { ServerState } from "./server-state.ts";
@@ -14,6 +15,7 @@ export interface BrakeQuestion {
   readonly id: string;
   readonly sessionID: string;
   readonly reason: string;
+  readonly pluginMessage: string | undefined;
   /** What it asks about. Another request can carry its ID, but not this too. */
   subject: string;
   /** Whether the permission hook has seen it; the host's own rules can refuse it before. */
@@ -106,6 +108,6 @@ export function settleOwnQuestion(
   }
   if (input.effect === "deny") return true;
   input.effect = "ask";
-  input.message = question.reason;
+  input.message = joinPluginMessage(question.reason, question.pluginMessage);
   return true;
 }

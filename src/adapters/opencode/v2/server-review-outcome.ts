@@ -5,11 +5,16 @@
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import { noModelReason } from "../../../modules/config/services/startup-reasons.ts";
+import {
+  pluginMessageText,
+  shownPluginMessage,
+} from "../../../modules/review/services/plugin-question-gate.ts";
 import { withChosenReviewer } from "../../../modules/review/services/review-attempt.ts";
 import {
   NO_REVIEWER,
   type ReviewUiStatus,
 } from "../../../modules/status/models/ui-protocol.ts";
+import { joinPluginMessage } from "../../../modules/status/services/plugin-message.ts";
 import { createServerUiStatus } from "../../../modules/status/services/ui-action-segments.ts";
 import {
   decidedByField,
@@ -113,12 +118,14 @@ function finalStatus(
   run: ReviewRun,
   request: PermissionRequest,
   result: ReviewExecutionResult,
+  pluginMessage: string | undefined,
 ): ReviewUiStatus {
   const config = withChosenReviewer(run.config, run.attempt);
   return createServerUiStatus(request, finalPhase(result.kind), {
     ...shownReviewer(server, run, result.reviewerModel),
     timeoutMs: run.budget,
     reason: result.reason,
+    pluginMessage,
     ...(result.decision ? { decision: result.decision } : {}),
     ...statusRouting(result, config),
     ...decidedByField(result, config),
@@ -130,18 +137,22 @@ function queueReport(
   run: ReviewRun,
   result: ReviewExecutionResult,
   active: boolean,
+  pluginMessage: string | undefined,
+  reason: string,
 ): void {
   const { normalized } = run;
   if (normalized)
     notify(server, () =>
       publishStatus(
         server,
-        finalStatus(server, run, normalized.request, result),
+        finalStatus(server, run, normalized.request, result, pluginMessage),
       ),
     );
   const audit = server.audit;
   if (audit)
-    notify(server, () => audit(reviewAuditRecord(server, run, result, active)));
+    notify(server, () =>
+      audit(reviewAuditRecord(server, run, result, active, reason)),
+    );
 }
 
 /** Applies the review's result to the hook's input and queues its report.
@@ -160,6 +171,8 @@ export function finishReview(
       "Review was cancelled or its total deadline expired",
       result,
     );
+  const pluginMessage = shownPluginMessage(result, run.pluginQuestion);
+  const message = joinPluginMessage(result.reason, pluginMessage);
   // The hook owns this evaluation; there is no published permission ID to reply to.
   run.input.effect = hostEffect(result);
   if (
@@ -170,10 +183,15 @@ export function finishReview(
       run.envelope?.verifiedScript,
       result.decision,
     );
-  if (run.input.effect !== "allow") run.input.message = result.reason;
+  if (run.input.effect === "allow") {
+    // OpenCode or a later plugin can still ask after our approval and show this message.
+    const cleaned = pluginMessageText(run.input.message);
+    delete run.input.message;
+    if (cleaned !== undefined) run.input.message = cleaned;
+  } else run.input.message = message;
   run.attempt.close("finished");
   // No awaited I/O between the terminal mutation and returning the hook.
   // Presentation and audit cannot extend the window for a stale approval.
-  queueReport(server, run, result, active);
+  queueReport(server, run, result, active, pluginMessage, message);
   return result;
 }

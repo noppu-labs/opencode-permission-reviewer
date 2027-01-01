@@ -45,12 +45,14 @@ export function askSessionQuestion(
   server: ServerRuntime,
   run: ReviewRun,
   reason: string,
+  pluginMessage: string | undefined,
 ): Promise<void> {
   const { input } = run;
   return openQuestion(
     server,
     run,
     shortened(reason),
+    pluginMessage,
     { texts: SESSION_TEXTS, resources: input.resources },
     async (question) => {
       await server.ctx.permission.assert({

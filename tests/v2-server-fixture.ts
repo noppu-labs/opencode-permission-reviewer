@@ -21,6 +21,7 @@ import type { LiveSettingsSource } from "../src/modules/config/services/live-set
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
 import type { ReviewerModelFacts } from "../src/modules/review/services/model-window.ts";
 import type { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
+import type { ReviewUiStatus } from "../src/modules/status/models/ui-protocol.ts";
 import { config, decision, defined } from "./helpers.ts";
 import { hostEventStream } from "./v2-host-event-stream.ts";
 
@@ -31,7 +32,7 @@ type HostPermission = Context["permission"];
 type ServerRpc = {
   identity(): Promise<string>;
   status(): Promise<Record<string, unknown>>;
-  snapshot(): Promise<{ reviews: unknown[] }>;
+  snapshot(): Promise<{ reviews: ReviewUiStatus[] }>;
 };
 export interface ServerFixture {
   evaluate: (value: Input) => Promise<void>;

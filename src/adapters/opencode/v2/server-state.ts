@@ -62,6 +62,8 @@ export interface ReviewRun {
   readonly configHash: string;
   /** Set when the review config could not be built; the review then fails safe. */
   readonly setupError?: unknown;
+  /** The message another plugin left on this `ask`, cleaned for display. */
+  readonly pluginQuestion?: string;
   actionSnapshot?: string;
   normalized?: NormalizedReviewRequest;
   envelope?: ReviewEnvelope;

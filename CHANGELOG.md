@@ -12,6 +12,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The audit log records how the reviewer rated its own evidence (`reviewerEvidence`). When the
   plugin stops the approval of a reasoning or chat reviewer, the log usually also keeps that
   reviewer's reasoning (`reviewerRationale`). See [Audit log](docs/CONFIGURATION.md#audit-log).
+- `otherPluginAskStrictness` says who decides on a question on OpenCode 2 on which another plugin
+  left a message. `balanced`, the default: the reviewer, but its approval counts only when it rates
+  your authorization `high`; otherwise you are asked. `strict`: the reviewer still reviews and its
+  denial counts, but its approval does not, so you are asked. `permissive`: the reviewer, as for any
+  other request. The other plugin's message is shown to you, with secrets redacted and cut to one
+  line of at most 300 characters, and never reaches the reviewer. In OpenCode's terminal it usually
+  stands above the prompt while the question is open. The setting is in the `/permission-reviewer`
+  menu under Safety modes as `Other plugins' questions`, applies at the next review, and a project
+  config can only make it stricter. See
+  [Questions from other plugins](docs/CONFIGURATION.md#questions-from-other-plugins-opencode-2).
+
+### Changed
+
+- On OpenCode 2, when another plugin left a message on a question, the reviewer's approval now counts
+  only when it finds that you clearly asked for the action; otherwise you are asked
+  (`otherPluginAskStrictness: "balanced"`, the default). `opencode run` without `--auto` refuses that
+  question, and `escalationMode: "deny"` denies the request. Before, the approval was enough.
+  `"permissive"` gives the earlier behavior. See
+  [Questions from other plugins](docs/CONFIGURATION.md#questions-from-other-plugins-opencode-2).
 
 ### Fixed
 

@@ -68,6 +68,7 @@ describe("the safety modes section", () => {
       "Enforcement mode  observe",
       "Escalation mode  manual",
       "Session changes  balanced",
+      "Other plugins' questions  balanced",
     ]);
     expect(section?.options[0]).toMatchObject({
       description: expect.stringContaining("enforce"),

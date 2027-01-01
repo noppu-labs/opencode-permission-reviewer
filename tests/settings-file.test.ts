@@ -570,6 +570,12 @@ const INVALID_STORED = [
     "strict",
   ],
   [
+    "otherPluginAskStrictness",
+    { otherPluginAskStrictness: "Strict" },
+    '"Strict"',
+    "strict",
+  ],
+  [
     "systemOneEscalation",
     { systemOneEscalation: "Standard" },
     '"Standard"',

@@ -35,12 +35,14 @@ export function askBrakeQuestion(
   server: ServerRuntime,
   run: ReviewRun,
   reason: string,
+  pluginMessage: string | undefined,
 ): Promise<void> {
   const command = judgedCommand(run);
   return openQuestion(
     server,
     run,
     reason,
+    pluginMessage,
     { texts: BRAKE_TEXTS, resources: [command] },
     (question) => raiseQuestion(server, run, question, command),
   );

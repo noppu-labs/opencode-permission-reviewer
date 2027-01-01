@@ -210,6 +210,7 @@ const DEFAULTS: PanelSettings = {
   systemOneEscalation: "standard",
   reasoningReviewerAllowStrictness: "balanced",
   sessionSteeringStrictness: "balanced",
+  otherPluginAskStrictness: "balanced",
   systemOneDenialReview: false,
   protectedConfigEscalation: true,
   confidenceThreshold: 0.7,
