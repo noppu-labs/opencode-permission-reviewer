@@ -1,0 +1,453 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { PermissionRequest } from "../src/kernel/permission-request.ts";
+import type { UserAuthorization } from "../src/kernel/review-decision.ts";
+import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
+import type {
+  PolicyRule,
+  ReviewerConfig,
+  Strictness,
+} from "../src/kernel/reviewer-config.ts";
+import type { SessionSteering } from "../src/kernel/session-steering.ts";
+import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
+import { setGlobalConfigPathForTests } from "../src/modules/config/services/loader.ts";
+import { UNUSABLE_GLOBAL_FILE } from "../src/modules/config/services/startup-reasons.ts";
+import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import { buildEvidence } from "../src/modules/context/services/prompt/context.ts";
+import { buildReviewerPrompt } from "../src/modules/context/services/prompt/policy.ts";
+import {
+  ALLOW_NOT_ENOUGH,
+  ALLOW_NOT_ENOUGH_DENIED,
+  withPluginMessage,
+} from "../src/modules/review/services/plugin-question-gate.ts";
+import {
+  evaluateReview,
+  type ReviewEnginePorts,
+} from "../src/modules/review/services/review-engine.ts";
+import { NOT_CLEAR } from "../src/modules/review/services/steering-gate.ts";
+import { GITHUB_PAT } from "./fixtures/synthetic-secrets.ts";
+import { decision, request } from "./helpers.ts";
+
+const M = "Local guard: confirm.";
+const REVIEWER_REASON = "narrow and requested";
+const STEERING_ASK_MESSAGE =
+  "This request changes a session or an automation, so the user decides. If the opencode.session or automation tools can do this, use them instead.";
+const STRICTNESSES: readonly Strictness[] = [
+  "strict",
+  "balanced",
+  "permissive",
+];
+
+type ReviewPort = (envelope: ReviewEnvelope) => Promise<ReviewExecutionResult>;
+
+interface PortOptions {
+  pluginQuestion?: string;
+  steering?: SessionSteering;
+  review?: ReviewExecutionResult | ReviewPort;
+  request?: PermissionRequest;
+}
+
+function configFor(
+  strictness: Strictness,
+  overrides: Partial<ReviewerConfig> = {},
+): ReviewerConfig {
+  return {
+    ...DEFAULT_CONFIG,
+    otherPluginAskStrictness: strictness,
+    ...overrides,
+  };
+}
+
+function allowResult(
+  authorization: UserAuthorization | "none",
+): ReviewExecutionResult {
+  return {
+    kind: "allow",
+    reason: REVIEWER_REASON,
+    decisionSource: "llm-reviewer",
+    ...(authorization === "none"
+      ? {}
+      : { decision: decision("allow", { user_authorization: authorization }) }),
+  };
+}
+
+function makePorts(options: PortOptions = {}): {
+  ports: ReviewEnginePorts;
+  reviewCalls: () => number;
+} {
+  let calls = 0;
+  return {
+    reviewCalls: () => calls,
+    ports: {
+      collect: async (pending: PermissionRequest): Promise<ReviewEnvelope> => ({
+        request: pending,
+        directory: "/workspace",
+        worktree: "/workspace",
+        transcript: "",
+        intentHistory: "",
+        enrichment: "",
+        sshAudit: [],
+        actionEvidenceComplete: true,
+        ...(options.pluginQuestion === undefined
+          ? {}
+          : { pluginQuestion: options.pluginQuestion }),
+        ...(options.steering === undefined
+          ? {}
+          : { steering: options.steering }),
+      }),
+      review: async (envelope: ReviewEnvelope) => {
+        calls += 1;
+        if (typeof options.review === "function")
+          return options.review(envelope);
+        return options.review ?? allowResult("high");
+      },
+      active: () => true,
+      auxiliarySession: () => false,
+      observe: () => {},
+    },
+  };
+}
+
+async function evaluate(
+  strictness: Strictness,
+  options: PortOptions = {},
+  overrides: Partial<ReviewerConfig> = {},
+): Promise<{ result: ReviewExecutionResult; reviewCalls: number }> {
+  const harness = makePorts(options);
+  const result = await evaluateReview(
+    options.request ?? request(),
+    configFor(strictness, overrides),
+    harness.ports,
+  );
+  return { result, reviewCalls: harness.reviewCalls() };
+}
+
+const ALWAYS_DENY: PolicyRule = {
+  id: "always-deny",
+  source: "global",
+  effect: "deny",
+  reason: "rule says deny",
+  when: { always: true },
+};
+
+const NEVER_LOOSER_ROWS = STRICTNESSES.flatMap((strictness) =>
+  (
+    [
+      ["allow high", allowResult("high")],
+      ["allow medium", allowResult("medium")],
+      ["deny", { kind: "deny", reason: "no", decisionSource: "llm-reviewer" }],
+      [
+        "escalate",
+        { kind: "escalate", reason: "unsure", decisionSource: "llm-reviewer" },
+      ],
+    ] as const
+  ).flatMap(([label, review]) =>
+    (["manual", "deny"] as const).map(
+      (escalationMode) =>
+        [
+          `${strictness}, ${label}, escalationMode ${escalationMode}`,
+          strictness,
+          review,
+          escalationMode,
+        ] as const,
+    ),
+  ),
+);
+
+describe("plugin question gate", () => {
+  const configPath = join(
+    tmpdir(),
+    "plugin-question-gate-test",
+    "permission-reviewer.jsonc",
+  );
+  beforeEach(() => setGlobalConfigPathForTests(configPath));
+  afterEach(() => setGlobalConfigPathForTests(undefined));
+
+  describe("after the review", () => {
+    test("strict never counts an approval", async () => {
+      const { result, reviewCalls } = await evaluate("strict", {
+        pluginQuestion: M,
+        review: allowResult("high"),
+      });
+      expect(result).toMatchObject({
+        kind: "escalate",
+        reason: ALLOW_NOT_ENOUGH,
+        decisionSource: "deterministic-policy",
+        escalationDisposition: "manual",
+      });
+      expect(reviewCalls).toBe(1);
+    });
+
+    test("strict counts a denial", async () => {
+      const reason = "The reviewer denied it.";
+      const { result, reviewCalls } = await evaluate("strict", {
+        pluginQuestion: M,
+        review: { kind: "deny", reason, decisionSource: "llm-reviewer" },
+      });
+      expect(result).toMatchObject({
+        kind: "deny",
+        reason,
+        decisionSource: "llm-reviewer",
+      });
+      expect(reviewCalls).toBe(1);
+    });
+
+    test("strict with escalationMode deny denies the approval", async () => {
+      const { result, reviewCalls } = await evaluate(
+        "strict",
+        { pluginQuestion: M, review: allowResult("high") },
+        { escalationMode: "deny" },
+      );
+      expect(result).toMatchObject({
+        kind: "deny",
+        reason: ALLOW_NOT_ENOUGH_DENIED,
+        decisionSource: "deterministic-policy",
+        escalationDisposition: "deny",
+      });
+      expect(reviewCalls).toBe(1);
+    });
+
+    test.each([
+      ["high", "allow"],
+      ["medium", "escalate"],
+      ["low", "escalate"],
+      ["unknown", "escalate"],
+      ["none", "escalate"],
+    ] as const)(
+      "balanced with %s authorization is %s",
+      async (authorization, kind) => {
+        const { result, reviewCalls } = await evaluate("balanced", {
+          pluginQuestion: M,
+          review: allowResult(authorization),
+        });
+        expect(result.kind).toBe(kind);
+        expect(result.reason).toBe(
+          kind === "allow" ? REVIEWER_REASON : NOT_CLEAR,
+        );
+        expect(reviewCalls).toBe(1);
+      },
+    );
+
+    test("permissive ignores the message", async () => {
+      const { result, reviewCalls } = await evaluate("permissive", {
+        pluginQuestion: M,
+        review: allowResult("medium"),
+      });
+      expect(result.kind).toBe("allow");
+      expect(result.reason).toBe(REVIEWER_REASON);
+      expect(reviewCalls).toBe(1);
+    });
+
+    test.each(STRICTNESSES)(
+      "%s without a message: the allow stands",
+      async (strictness) => {
+        const { result, reviewCalls } = await evaluate(strictness, {
+          review: allowResult("medium"),
+        });
+        expect(result.kind).toBe("allow");
+        expect(result.reason).toBe(REVIEWER_REASON);
+        expect(reviewCalls).toBe(1);
+      },
+    );
+
+    test("a blank plugin question is no message", async () => {
+      const { result, reviewCalls } = await evaluate("strict", {
+        pluginQuestion: "\u001b\u0007\n",
+        review: allowResult("medium"),
+      });
+      expect(result.kind).toBe("allow");
+      expect(result.reason).toBe(REVIEWER_REASON);
+      expect(reviewCalls).toBe(1);
+    });
+
+    test.each(STRICTNESSES)(
+      "no usable model with %s gives the same result with or without the message",
+      async (strictness) => {
+        const overrides = {
+          configDegraded: [UNUSABLE_GLOBAL_FILE.malformed],
+        };
+        const withMessage = await evaluate(
+          strictness,
+          { pluginQuestion: M },
+          overrides,
+        );
+        const withoutMessage = await evaluate(strictness, {}, overrides);
+        expect(withMessage.result).toEqual(withoutMessage.result);
+        expect(withMessage.result.kind).toBe("escalate");
+        expect(withMessage.result.reason).toContain(
+          "No model reviewed this request",
+        );
+        expect(withMessage.reviewCalls).toBe(0);
+      },
+    );
+
+    test("a brake denial wins", async () => {
+      const command = "rm -rf /";
+      const { result, reviewCalls } = await evaluate("strict", {
+        pluginQuestion: M,
+        request: request({ metadata: { command }, patterns: [command] }),
+      });
+      expect(result).toMatchObject({
+        kind: "deny",
+        decisionSource: "emergency-brake",
+      });
+      expect(reviewCalls).toBe(0);
+    });
+
+    test("an enforced deny rule wins", async () => {
+      const { result, reviewCalls } = await evaluate(
+        "strict",
+        { pluginQuestion: M },
+        { enforcementMode: "enforce", policyRules: [ALWAYS_DENY] },
+      );
+      expect(result.kind).toBe("deny");
+      expect(result.reason).toContain("rule says deny");
+      expect(reviewCalls).toBe(0);
+    });
+
+    test("a session change comes first", async () => {
+      const { result, reviewCalls } = await evaluate(
+        "strict",
+        {
+          pluginQuestion: M,
+          steering: { kind: "prompt", ownSession: true, shownInFull: true },
+        },
+        { sessionSteeringStrictness: "strict" },
+      );
+      expect(result.kind).toBe("escalate");
+      expect(result.reason).toBe(STEERING_ASK_MESSAGE);
+      expect(reviewCalls).toBe(0);
+    });
+
+    test.each(NEVER_LOOSER_ROWS)(
+      "never looser: %s",
+      async (_name, strictness, review, escalationMode) => {
+        const without = await evaluate(
+          strictness,
+          { review },
+          { escalationMode },
+        );
+        const withMessage = await evaluate(
+          strictness,
+          { pluginQuestion: M, review },
+          { escalationMode },
+        );
+        if (without.result.kind === "allow") {
+          const allowed: readonly string[] =
+            escalationMode === "deny"
+              ? ["allow", "escalate", "deny"]
+              : ["allow", "escalate"];
+          expect(allowed).toContain(withMessage.result.kind);
+        } else {
+          expect(withMessage.result.kind).toBe(without.result.kind);
+        }
+        expect(withMessage.reviewCalls).toBe(1);
+      },
+    );
+
+    test("the prompt does not hold the message", () => {
+      const envelope = (pluginQuestion?: string): ReviewEnvelope => ({
+        request: request(),
+        directory: "/workspace",
+        worktree: "/workspace",
+        transcript: "",
+        intentHistory: "",
+        enrichment: "",
+        sshAudit: [],
+        ...(pluginQuestion === undefined ? {} : { pluginQuestion }),
+      });
+      const withMessage = buildEvidence(envelope(M), DEFAULT_CONFIG);
+      const withoutMessage = buildEvidence(envelope(), DEFAULT_CONFIG);
+      expect(withMessage).toBe(withoutMessage);
+      const withPrompt = buildReviewerPrompt(
+        "Never export secrets.",
+        withMessage,
+        "text",
+        "printf safe",
+      );
+      expect(withPrompt).toBe(
+        buildReviewerPrompt(
+          "Never export secrets.",
+          withoutMessage,
+          "text",
+          "printf safe",
+        ),
+      );
+      expect(withPrompt).not.toContain("Local guard");
+    });
+  });
+
+  describe("withPluginMessage", () => {
+    const asked: ReviewExecutionResult = {
+      kind: "escalate",
+      reason: "R.",
+      escalationDisposition: "manual",
+    };
+
+    test("adds the message to an escalation's reason", () => {
+      expect(withPluginMessage(asked, M).reason).toBe(
+        "R. Message from another plugin: Local guard: confirm.",
+      );
+    });
+
+    test("adds the message to a deny by escalationMode", () => {
+      const denied: ReviewExecutionResult = {
+        ...asked,
+        kind: "deny",
+        escalationDisposition: "deny",
+      };
+      expect(withPluginMessage(denied, M).reason).toContain(M);
+    });
+
+    test("returns the same object when nothing is added", () => {
+      expect(withPluginMessage(asked, undefined)).toBe(asked);
+      const allow: ReviewExecutionResult = { kind: "allow", reason: "R." };
+      const deny: ReviewExecutionResult = { kind: "deny", reason: "R." };
+      const superseded: ReviewExecutionResult = {
+        kind: "escalate",
+        reason:
+          "Request already answered manually; automatic review superseded.",
+        decisionSource: "manual-superseded",
+      };
+      expect(withPluginMessage(allow, M)).toBe(allow);
+      expect(withPluginMessage(deny, M)).toBe(deny);
+      expect(withPluginMessage(superseded, M)).toBe(superseded);
+    });
+
+    test("a blank message is no message", () => {
+      for (const blank of ["", "   ", "\u001b\u0007\n\t", "\u0000"])
+        expect(withPluginMessage(asked, blank)).toBe(asked);
+    });
+
+    test("shortens the message to one line of at most 300 characters", () => {
+      const reason = withPluginMessage(
+        asked,
+        `a\n\u001b[31m${"x".repeat(400)}`,
+      ).reason;
+      expect(reason.length).toBeLessThanOrEqual(2 + 29 + 1 + 300);
+      expect(reason).not.toContain("\n");
+    });
+
+    test("a long message with a secret is stored redacted", () => {
+      const message = `${"x".repeat(280)} ${GITHUB_PAT}`;
+      const start = message.indexOf(GITHUB_PAT);
+      const end = start + GITHUB_PAT.length;
+      expect(start).toBeLessThan(300);
+      expect(end).toBeGreaterThan(300);
+      const reason = withPluginMessage(asked, message).reason;
+      expect(reason).toContain("[REDACTED:github]");
+      for (let index = 0; index <= GITHUB_PAT.length - 4; index += 1)
+        expect(reason).not.toContain(GITHUB_PAT.slice(index, index + 4));
+    });
+
+    test("a long reason leaves room for the message", () => {
+      const long = withPluginMessage(
+        { ...asked, reason: "r".repeat(2_000) },
+        M,
+      ).reason;
+      expect(long.length).toBeLessThanOrEqual(2_000);
+      expect(long).toContain(M);
+    });
+  });
+});

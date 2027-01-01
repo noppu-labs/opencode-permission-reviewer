@@ -28,7 +28,7 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/session-request-section.ts":
     "b5f2fbd914d3c697d62e4ca7fb0dd1f81b7aabb4",
   "src/modules/review/services/steering-gate.ts":
-    "2ec791f95ef2ea97f8772c9316bd79ef6a1bd407",
+    "c01f983a0b3a30d567a4280d68a859f10aa64bc1",
   "src/modules/context/services/prompt/context.ts":
     "dcf08c5eaece017646345cfd768f1a2aa643ccb3",
   "src/modules/context/services/evidence-sections.ts":
@@ -99,7 +99,7 @@ export const PINNED_BLOBS = {
   "src/modules/review/services/review-engine.ts":
     "4ab0207d45883f57158de66f0d354775d71f52e6",
   "src/modules/review/services/review-result-gates.ts":
-    "450676344a264432af1aa3af016626887f2c6c99",
+    "b79dd3d4ee17e1bf25321d2e8d0c1226f6f38a60",
   "src/modules/review/services/protected-config.ts":
     "f9810135b2a3de7bf0c4f78814b01d1ec1f801b2",
   "src/modules/review/services/protected-config-reach.ts":

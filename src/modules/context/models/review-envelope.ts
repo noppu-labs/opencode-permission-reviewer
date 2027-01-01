@@ -72,4 +72,6 @@ export interface ReviewEnvelope {
    *  captured live from question events. Observe-only: flows into the reviewer
    *  prompt (USER_ASK_DECISIONS) and audit, never into enforcement. */
   askDecisions?: AskDecision[];
+  /** The message another plugin left on this request. Never part of the prompt. */
+  pluginQuestion?: string;
 }
