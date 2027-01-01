@@ -1,6 +1,12 @@
 import type { EmergencyBrakeSettings } from "./emergency-brake-settings.ts";
 import type { UserAuthorization } from "./review-decision.ts";
 
+/** The reviewer uses the model of the main session. */
+export const SESSION_MODEL = "session";
+
+/** No variant is sent; the model's own default applies. */
+export const MODEL_DEFAULT_VARIANT = "default";
+
 /** How final escalations are disposed after reviewer/policy/fail-safe produce them. */
 export type EscalationMode = "manual" | "deny";
 

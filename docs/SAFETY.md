@@ -24,7 +24,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 ### Scope
 
 - The plugin reviews only `ask` requests. V1 handles `permission.asked`, and V2 handles
-  `permission.evaluate` without replacing an existing host decision.
+  `permission.evaluate` without replacing an existing host decision. The exception is
+  `"model": "session"`: an allowed request to OpenCode's own API can become a question or a denial;
+  see [Decisions](#decisions).
 - A V2 `shell` action whose input is exactly `{code, language}`, with `language` one of `shell`,
   `bash` or `sh`, is reviewed as the command in `code`. Any other input to a `shell` action that
   has a `code` key, such as one with extra keys or another language (`zsh` included), is
@@ -37,6 +39,36 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   hand-off is the reasoning reviewer. Under `systemOneEscalation: "reasoning-first"`, and for an
   uncertain System One denial sent for review, System One's critical label also holds through the hand-off. This
   does not guarantee that the model classifies every dangerous action correctly.
+- When `model` is `"session"`, the main session's model judges, also for a subagent. In the main
+  session the same model acts and judges; a fixed `model` can give a second opinion from another
+  one. No other model steps in when the session's model is not found, is set up only by the project
+  or is a System One model, or when it is not known who started a session without a parent: you are
+  asked, or the request is denied with `riskPolicy.onReviewerFailure: "deny"` or
+  `escalationMode: "deny"`. When a session that another session started also has a parent, as a
+  subagent does, the main sessions behind the parent and behind the sender must have the same model;
+  otherwise you are asked. When no sender is known, a session with a parent goes to its parent's
+  main session. Someone other than you can choose the judging model, for example in the following
+  cases, if OpenCode offers that model outside the project (from your global config, or from a
+  provider you connected with a key or a sign-in). A fixed `model` avoids them:
+  - a project's OpenCode config can set the session's model;
+  - an approved `opencode run --model` starts a main session with that model; with `--session` it
+    changes an existing session, and `opencode api` in the shell can change a session too. Both are
+    ordinary shell commands with the ordinary review;
+  - on OpenCode 2 an agent can create a session with a model it chose, which the main session's
+    model reviews until you write in it yourself, and its own model from then on;
+  - on OpenCode 1 an agent can continue your session with the `task` tool and an agent of mode
+    `primary` or `all`, and the session then runs on that agent's model or the calling session's
+    until you write in it again.
+
+  With `"model": "session"`, you decide before an agent uses OpenCode's own API (`opencode://`,
+  OpenCode 2.7.0 and later) to switch a session's model or agent, to send a session a prompt, a
+  slash command, a message or an answer to a form, or to create, change, run, pause or resume an
+  automation. OpenCode asks each time, also after you answered `always`. `opencode run` rejects the
+  request. `opencode run --auto` and the TUI on autoaccept answer it with yes, like every question
+  that is not marked as required. With `escalationMode: "deny"` it is denied. The normal session and
+  automation tools are not affected.
+
+  See [Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and
   medium-risk actions with unknown authorization are deterministically escalated. The model
   cannot get them auto-approved by labeling a contradictory combination. Only trusted global
@@ -69,6 +101,14 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 - Invalid, low-confidence, or inconsistent output is never itself an approval, and neither is a
   reviewer error or timeout. When System One fails and you have set an `escalationReviewer`, that
   model reviews the request instead; otherwise the request comes to you or is denied.
+- For every chat reviewer, also a fixed model, the plugin compares the prompt with the input tokens
+  the server reports. When they are too few, an approval becomes a question, or a denial with
+  `riskPolicy.onReviewerFailure: "deny"` or `escalationMode: "deny"`. A denial stays a denial. The
+  check notices when a large part was not read, not every cut: for ordinary text, a sixth to two
+  thirds of the prompt can be missing unnoticed, and more on OpenCode 1. A text made to hide a cut
+  can hide far more, so only `limit.context` protects. A server that gives no comparable count is
+  not checked. See
+  [Long commands and small context windows](CONFIGURATION.md#long-commands-and-small-context-windows).
 - A degraded trusted config (see [Degraded config](CONFIGURATION.md#degraded-config)), or evidence
   where a material part of the action itself was elided, truncated or hidden by secret redaction, blocks
   automatic approval regardless of confidence. For a shell command, a redaction that covers text in

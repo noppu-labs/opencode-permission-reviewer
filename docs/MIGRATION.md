@@ -31,7 +31,9 @@ are not converted or reordered.
 For both host generations, place model, variant, policy, and retention settings
 in the trusted global `permission-reviewer.jsonc`. Repository config and
 unknown-origin inline options cannot redirect the reviewer model or weaken
-trusted restrictions.
+trusted restrictions. With `"model": "session"`, the project's OpenCode config
+can choose the model, because it can set the session's model; see
+[Safety](SAFETY.md#decisions).
 The reviewer model must be configured globally in OpenCode so its isolated
 location can resolve it without loading project providers or instructions.
 
@@ -59,8 +61,10 @@ credentials; use HTTPS for non-loopback connections.
 Both formats use the same decision parser and policy gates. Structured mode
 uses a validated result tool, while all operational and MCP tools are denied.
 Text mode parses the complete response and rejects ambiguous JSON. A missing
-model or unsupported variant is an explicit failure, never a silent fallback.
-Validated low-confidence denials remain denials.
+model is an explicit failure, never a silent fallback. On OpenCode 2, so is a
+variant a fixed model does not offer; `default` and a missing `medium` use the
+model's default. With `"model": "session"`, a variant the model does not have is left
+out. Validated low-confidence denials remain denials.
 
 V2 isolates each reviewer in a private location of its own with only its owned hooks.
 The total `reviewBudgetMs` includes context and retries; its default is

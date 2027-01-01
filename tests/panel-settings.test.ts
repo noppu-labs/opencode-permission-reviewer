@@ -139,9 +139,11 @@ function endpoints(spec: KeySpec): unknown[] {
       return [spec.min, spec.max];
     case "text":
       return [
-        spec.shape === "provider/model"
-          ? "acme/model-1"
-          : join(tmpdir(), "panel-no-such-dir", "audit.jsonl"),
+        spec.shape === "reviewer-model"
+          ? "session"
+          : spec.shape === "provider/model"
+            ? "acme/model-1"
+            : join(tmpdir(), "panel-no-such-dir", "audit.jsonl"),
       ];
   }
 }
@@ -462,6 +464,16 @@ test("newWarnings returns only what the edit adds", () => {
 
 const setEdit = (key: PanelKey, value: unknown): PanelEdit =>
   unchecked({ kind: "set", key, value });
+
+test("the panel takes session for model and refuses it for escalationReviewerModel", () => {
+  expect(validatePanelEdit(setEdit("model", "session"))).toBeUndefined();
+  expect(
+    validatePanelEdit(setEdit("escalationReviewerModel", "session")),
+  ).toContain("provider/model");
+  expect(validatePanelEdit(setEdit("model", "no-slash"))).toBe(
+    "model must be session or look like provider/model",
+  );
+});
 
 test("systemOneEscalation standard to reasoning-first loosens, the reverse does not", () => {
   const edit = (value: string): PanelEdit =>

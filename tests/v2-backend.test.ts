@@ -9,7 +9,10 @@ import type { Plugin } from "@opencode/plugin";
 import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
 import { selectVariant } from "../src/adapters/opencode/v2/v2-review-preflight.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
-import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
+import {
+  MODEL_DEFAULT_VARIANT,
+  type ReviewerConfig,
+} from "../src/kernel/reviewer-config.ts";
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
@@ -637,5 +640,15 @@ test("selectVariant names the offered variants", () => {
   );
   expect(() => selectVariant("high", [])).toThrow(
     'Reviewer variant "high" is unavailable (model has no variants)',
+  );
+});
+
+test("selectVariant never sends default, even when the model lists it", () => {
+  expect(
+    selectVariant(MODEL_DEFAULT_VARIANT, ["default", "max"]),
+  ).toBeUndefined();
+  expect(selectVariant(MODEL_DEFAULT_VARIANT, [])).toBeUndefined();
+  expect(() => selectVariant("high", ["default", "max"])).toThrow(
+    'Reviewer variant "high" is unavailable (model offers: default, max)',
   );
 });

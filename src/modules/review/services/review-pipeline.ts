@@ -6,6 +6,7 @@ import { withoutAsk } from "../../../kernel/emergency-brake-settings.ts";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { HandoffInfo } from "../../../kernel/review-handoff.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
+import { SESSION_MODEL } from "../../../kernel/reviewer-config.ts";
 import { invariant } from "../../../utils/invariant.ts";
 import { brakeFinding } from "../../analysis/brake/brake-finding.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
@@ -17,10 +18,11 @@ import {
   isSuperseded,
   supersedeResult,
 } from "./coordinator-state.ts";
-import { fitReviewToWindow } from "./model-window.ts";
+import { fitReviewToWindow, type ReviewerModelFacts } from "./model-window.ts";
 import { applyDisposition } from "./review-disposition.ts";
 import { evaluateReview } from "./review-engine.ts";
 import { publishHandoffStatus, publishReviewStatus } from "./review-status.ts";
+import { sessionReviewRefusal } from "./session-reviewer.ts";
 
 export async function processRequest(
   state: CoordinatorState,
@@ -36,9 +38,25 @@ export async function processRequest(
       collect: (pending: PermissionRequest) => collectEnvelope(state, pending),
       refusal: async (envelope: ReviewEnvelope) => {
         const modelFacts = state.backend.modelFacts;
+        if (state.config.model === SESSION_MODEL)
+          return sessionReviewRefusal(envelope, state.config, attempt, {
+            findModel: (signal: AbortSignal): Promise<string | undefined> =>
+              state.host.sessionModel === undefined
+                ? Promise.resolve(undefined)
+                : state.host.sessionModel(envelope.request.sessionID, signal),
+            facts: (model: string): Promise<ReviewerModelFacts | undefined> =>
+              modelFacts === undefined
+                ? Promise.resolve(undefined)
+                : modelFacts.call(state.backend, attempt, model),
+            chosen: () => {
+              void publishReviewStatus(state, request, "reviewing").catch(
+                () => {},
+              );
+            },
+          });
         if (modelFacts === undefined) return undefined;
         return fitReviewToWindow(envelope, state.config, () =>
-          modelFacts.call(state.backend, attempt),
+          modelFacts.call(state.backend, attempt, state.config.model),
         );
       },
       review: (envelope: ReviewEnvelope) => runReviewer(state, envelope),
@@ -75,7 +93,9 @@ async function collectEnvelope(
     directory: state.ctx.directory,
     worktree: state.ctx.worktree,
     config: state.config,
-    scriptRegistry: state.scriptRegistry,
+    ...(state.config.model === SESSION_MODEL
+      ? {}
+      : { scriptRegistry: state.scriptRegistry }),
     ...(state.askDecisions === undefined
       ? {}
       : { askDecisions: state.askDecisions }),

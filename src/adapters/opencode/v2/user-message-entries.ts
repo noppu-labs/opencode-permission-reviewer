@@ -62,6 +62,10 @@ export function parsedEntries(value: unknown): LogEntry[] | undefined {
   return Array.isArray(value) && value.every(isEntry) ? value : undefined;
 }
 
+export function holdsMessage(row: unknown): boolean {
+  return parsedEntries(row)?.some((entry) => !isMark(entry)) ?? false;
+}
+
 function startOf(entry: LogEntry): number {
   return isMark(entry) ? entry.compaction : entry.time.created;
 }

@@ -7,8 +7,8 @@ variant the plugin sends, without the host's frame.
 
 The examples use System One (`typesafe-ai/jev-1.13.0`) as the reviewer and `openai/gpt-6-luna` as the
 `escalationReviewer`. The TUI names a model by the last segment of its ID, so they show as
-`jev-1.13.0` and `gpt-6-luna`. Captions starting with `#` label the examples and are not part of
-the TUI.
+`jev-1.13.0` and `gpt-6-luna`. With `"model": "session"` it says `the session's model` until the
+model is known. Captions starting with `#` label the examples and are not part of the TUI.
 
 ## While a review runs
 

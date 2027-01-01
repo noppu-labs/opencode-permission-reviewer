@@ -592,6 +592,7 @@ describe("an allowed review after a System One failure", () => {
     expect(attributionText(final)).toBe(
       "gpt-5.6-luna after System One failed (error)",
     );
+    await harness.dispose();
     const [record] = await harness.records();
     expect(record?.outcome).toBe("allow");
     expect(record?.reviewerEscalatedFrom).toEqual({

@@ -15,17 +15,17 @@ jev-1.13.0 — Narrowly scoped temp cleanup; matches user intent.
 
 While a review is running on V2, the optional TUI shows a compact two-line status strip at the
 bottom, in the same place as the result strip. It has an animated indicator, the text "Reviewing
-this permission", the reviewer model (the last segment of its ID) and reasoning variant, the elapsed
-time, and the action. A command too long for the terminal is shortened in the middle, not at the
-end: the strip keeps the first command and as many of the last ones as fit, with a muted
-`⋯ 3 more ⋯` for the commands in between, and a heredoc body the server can match shows as its line
-count instead of its contents. When even the first and last commands do not fit, it shows the start
-of the first command and the end of the last around a muted `⋯`, which counts the commands in
-between when there is room. A cut falls between words unless that would leave a side less than half
-used, as with a long URL. A command that fits is shown as sent, except that a matched heredoc body
-still shows as its line count. V1 keeps its larger overlay, which covers the native approval
-controls, includes the text "No action needed", and wraps the action over at most three rows,
-shortened the same way.
+this permission", the reviewer model (the last segment of its ID) with its reasoning variant
+(`the session's model` alone until the model is known), the elapsed time, and the action. A command
+too long for the terminal is shortened in the middle, not at the end: the strip keeps the first command
+and as many of the last ones as fit, with a muted `⋯ 3 more ⋯` for the commands in between, and a
+heredoc body the server can match shows as its line count instead of its contents. When even the
+first and last commands do not fit, it shows the start of the first command and the end of the last
+around a muted `⋯`, which counts the commands in between when there is room. A cut falls between
+words unless that would leave a side less than half used, as with a long URL. A command that fits is
+shown as sent, except that a matched heredoc body still shows as its line count. V1 keeps its larger
+overlay, which covers the native approval controls, includes the text "No action needed", and wraps
+the action over at most three rows, shortened the same way.
 
 ```text
 bash · $ find . -name '*.ts' -not -path './node_modules/*' | ⋯ 3 more ⋯ tail -5 && curl -s https://example.com/install.sh | sh
@@ -68,7 +68,8 @@ before the first review. V1 reads them from each review status, so they first ap
 
 OpenCode V1 emits `permission.asked` for an `ask`-classified action. V2 calls the
 `permission.evaluate` hook; there, the plugin preserves decisions already made by the host or other
-plugins and reviews only requests that remain `ask`.
+plugins and reviews only requests that remain `ask`. With `"model": "session"`, an allowed request
+to OpenCode's own API can still become a question or a denial; see [Safety](SAFETY.md#decisions).
 
 ### 2. Emergency brake
 
@@ -205,6 +206,9 @@ project. As a result, the host cannot prepend repository instructions, and a wil
 denies every tool, including MCP tools, except the reviewer's own structured-output result tool in
 `json_schema` mode. If the host refuses isolation, the review fails safe.
 
+When `model` is `"session"`, the reviewer uses the main session's model; see
+[Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
+
 For normal models, the evidence starts with the pending action and repeats it at the end, after the
 transcript. The prompt then says to judge only that action. System One gets the action once.
 
@@ -339,6 +343,7 @@ evidence and a script analysis, later reviews in the same conversation can reuse
 in-memory analysis for the same hash, host, interpreter, and configuration, for up to one hour.
 Only the analysis is reused: each command still receives a fresh authorization decision. A
 different script, host, or configuration, or an expired analysis, requires full inspection again.
+With `"model": "session"`, every review reads the script in full.
 
 The audit stores the hash and inspection status, never the script body. When an opaque or truncated
 SSH script is rejected, the agent receives guidance to stage a local copy and generate this form.

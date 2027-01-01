@@ -413,6 +413,23 @@ audit
     });
   }, 15_000);
 
+  test("the human report explains the session model and json keeps its value", async () => {
+    fresh();
+    const global = join(home, ".config", "opencode");
+    mkdirSync(global, { recursive: true });
+    writeFileSync(
+      join(global, "permission-reviewer.jsonc"),
+      JSON.stringify({ model: "session" }),
+    );
+    const human = await cli(["doctor"]);
+    expect(human.code).toBe(0);
+    expect(human.stderr).toContain(
+      "  model:      session (each review uses its session's model)\n",
+    );
+    const json = await cli(["doctor", "--json"]);
+    expect(JSON.parse(json.stdout).config.model).toBe("session");
+  }, 15_000);
+
   test("the human report states the emergency brake settings", async () => {
     fresh();
     const global = join(home, ".config", "opencode");

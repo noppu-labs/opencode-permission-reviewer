@@ -63,6 +63,11 @@ describe("model label", () => {
   ])("labels %p as %p", (model, label) => {
     expect(modelLabel(model)).toBe(label);
   });
+
+  test("labels the whole session value as the session's model", () => {
+    expect(modelLabel("session")).toBe("the session's model");
+    expect(modelLabel("acme/session")).toBe("session");
+  });
 });
 
 describe("attribution text", () => {
@@ -143,6 +148,21 @@ describe("attribution text", () => {
     expect(
       attributionText(status("denied", { model: LUNA, decidedBy: JEV })),
     ).toBe("jev-1.13-free");
+  });
+
+  test("credits the session's model in words", () => {
+    expect(
+      attributionText(
+        status("approved", { model: "session", decidedBy: "session" }),
+      ),
+    ).toBe("the session's model");
+    expect(
+      attributionText(
+        status("approved", {
+          handoff: { ...handoff("jev-escalate"), to: "session" },
+        }),
+      ),
+    ).toBe("the session's model after System One's escalation");
   });
 
   test("credits no model when none decided", () => {
@@ -250,6 +270,20 @@ describe("strip text", () => {
         }),
       ),
     ).toBe("/// after System One's escalation");
+  });
+
+  test("the progress label and result detail name the session's model in words", () => {
+    expect(reviewerLabel(status("reviewing", { model: "session" }))).toBe(
+      "the session's model",
+    );
+    expect(
+      resultDetail(
+        status("approved", {
+          decidedBy: "session",
+          reason: "Read-only command.",
+        }),
+      ),
+    ).toBe("the session's model — Read-only command.");
   });
 
   test.each<[HandoffTrigger, string | undefined, string]>([

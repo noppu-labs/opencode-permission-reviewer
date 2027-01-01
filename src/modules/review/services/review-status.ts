@@ -20,6 +20,7 @@ import {
   statusRouting,
 } from "../../status/services/ui-status-routing.ts";
 import type { CoordinatorState } from "./coordinator-state.ts";
+import { withChosenReviewer } from "./review-attempt.ts";
 
 type StatusScope = Pick<
   CoordinatorState,
@@ -73,15 +74,20 @@ function statusFor(
   details: StatusDetails,
 ): ReviewUiStatus {
   const { reason, decision, reviewerModel } = details;
-  const actor = scope.attempts.get(request.id)?.evidence.actor;
+  const attempt = scope.attempts.get(request.id);
+  const config =
+    attempt === undefined
+      ? scope.config
+      : withChosenReviewer(scope.config, attempt);
+  const actor = attempt?.evidence.actor;
   return createServerUiStatus(request, phase, {
-    ...shownReviewer(scope.config, reviewerModel),
-    timeoutMs: reviewBudgetMs(scope.config),
+    ...shownReviewer(config, reviewerModel),
+    timeoutMs: reviewBudgetMs(config),
     ...(reason === undefined ? {} : { reason }),
     ...(decision === undefined ? {} : { decision }),
-    ...statusRouting(details, scope.config),
-    ...decidedByField(details, scope.config),
-    ...configNoticeFields(scope.config),
+    ...statusRouting(details, config),
+    ...decidedByField(details, config),
+    ...configNoticeFields(config),
     ...(actor?.agentName.value === undefined
       ? {}
       : { actorName: actor.agentName.value }),

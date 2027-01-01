@@ -4,14 +4,13 @@
 // messages, with a mark where each compaction started.
 import type { SessionInfo } from "@opencode/client";
 import type { Logger } from "../../../utils/logger.ts";
-import { hasExplicitHost } from "./connection.ts";
 import { FirstReads } from "./first-reads.ts";
 import type { ContextMessages } from "./host-api.ts";
-import { isReviewerLocation } from "./isolated-location.ts";
 import { logOnce, type ReportOnce } from "./log-once.ts";
 import type { Context } from "./server-state.ts";
 import {
   appended,
+  holdsMessage,
   isKept,
   type LogEntry,
   type LoggedMessage,
@@ -24,7 +23,7 @@ import { rowKey, rowOf, storedEntries } from "./user-message-row.ts";
 
 export type LogStorage = Pick<Context["storage"], "get" | "set" | "remove">;
 
-interface Options {
+export interface UserMessageLogOptions {
   storage: LogStorage;
   directory: string;
   session: (sessionID: string) => Promise<SessionInfo>;
@@ -53,7 +52,7 @@ export class UserMessageLog {
   private readonly report: ReportOnce;
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly options: Options) {
+  constructor(private readonly options: UserMessageLogOptions) {
     this.report = logOnce(options.log);
   }
 
@@ -74,6 +73,12 @@ export class UserMessageLog {
    *  the log does not keep. Rejects when the host or the storage fails. */
   read(sessionID: string): Promise<LogReading | undefined> {
     return this.enqueue(sessionID, () => this.reconcile(sessionID));
+  }
+
+  /** Whether the user wrote in the session, by its stored row alone. The row
+   *  may be from the log of another folder. */
+  async hasLoggedMessage(sessionID: string): Promise<boolean> {
+    return holdsMessage(await this.options.storage.get(rowKey(sessionID)));
   }
 
   reportUnused(error: unknown): void {
@@ -196,15 +201,4 @@ export class UserMessageLog {
       await this.options.storage.set(rowKey(sessionID), entries);
     this.state(sessionID).row = next;
   }
-}
-
-/** The log of a plugin location, or `undefined` where no review reads one: an
- *  explicit host lists the messages itself, and no user writes in a reviewer
- *  location. */
-export function createUserMessageLog(
-  options: Options,
-): UserMessageLog | undefined {
-  return hasExplicitHost() || isReviewerLocation(options.directory)
-    ? undefined
-    : new UserMessageLog(options);
 }

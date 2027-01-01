@@ -6,11 +6,19 @@ import {
   markTranscriptShortened,
 } from "../../context/services/window-budget.ts";
 
-export interface ReviewerModelFacts {
-  contextTokens?: number;
-  /** Characters the host adds to every request. */
-  addedChars: number;
-}
+export type ReviewerModelFacts =
+  | { listed: false }
+  | {
+      listed: true;
+      contextTokens?: number;
+      /** Characters the host adds to every request. */
+      addedChars: number;
+      tools?: boolean;
+      variants?: readonly string[];
+    };
+
+export type ModelLookup<M> =
+  { readonly listed: false } | { readonly listed: true; readonly model: M };
 
 const MAX_LOOKUP_MS = 10_000;
 
@@ -52,11 +60,12 @@ export async function fitReviewToWindow(
   } catch {
     found = undefined;
   }
+  const listed = found?.listed === true ? found : undefined;
   const fit = fitToWindow(
     envelope,
     config,
-    found?.contextTokens,
-    found?.addedChars ?? 0,
+    listed?.contextTokens,
+    listed?.addedChars ?? 0,
   );
   if ("refusal" in fit) return fit.refusal;
   if (fit.transcript !== undefined) {

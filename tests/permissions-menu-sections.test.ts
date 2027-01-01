@@ -768,3 +768,29 @@ describe("review fixes", () => {
     }
   }
 });
+
+describe("the session reviewer model row", () => {
+  test("spells out that session follows the session for running and stored values", async () => {
+    const row = async (file: string, running: string): Promise<string> => {
+      const t = harness({
+        panelFile: {
+          status: "ok",
+          settings: resolvePanelSettings({ model: file }),
+        },
+        panel: [resolvePanelSettings({ model: running })],
+        selects: ["section:reviewer", undefined],
+      });
+      await t.run();
+      return options(t.selectCalls[1])[0] ?? "";
+    };
+    expect(await row("session", "session")).toBe(
+      "Reviewer model  session (follows your session)",
+    );
+    expect(await row("a/b", "session")).toBe(
+      "Reviewer model  session (follows your session) · file: a/b",
+    );
+    expect(await row("session", "a/b")).toBe(
+      "Reviewer model  a/b · file: session (follows your session)",
+    );
+  });
+});

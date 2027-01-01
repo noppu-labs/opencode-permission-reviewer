@@ -25,6 +25,7 @@ export interface V2ReviewBackend {
   modelFacts?(
     client: V2HostApi,
     attempt: ReviewAttempt,
+    model: string,
   ): Promise<ReviewerModelFacts | undefined>;
   review(
     envelope: ReviewEnvelope,

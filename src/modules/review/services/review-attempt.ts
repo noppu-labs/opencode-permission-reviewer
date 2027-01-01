@@ -1,13 +1,29 @@
 import { randomUUID } from "node:crypto";
 import type { ReviewAttemptView } from "../../../kernel/review-attempt.ts";
+import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
 import type { ApplicationResult } from "../models/contracts.ts";
 
 export type AttemptState = "reviewing" | "finished" | "cancelled" | "expired";
 
+export type ChosenReviewer = Pick<
+  ReviewerConfig,
+  "model" | "variant" | "outputFormat"
+>;
+
+export function withChosenReviewer(
+  config: ReviewerConfig,
+  attempt: { readonly reviewer?: ChosenReviewer },
+): ReviewerConfig {
+  return attempt.reviewer === undefined
+    ? config
+    : { ...config, ...attempt.reviewer };
+}
+
 /** One invocation owns its deadline, identity, and terminal transition. */
 export class ReviewAttempt implements ReviewAttemptView {
   application: ApplicationResult = "human-pending";
+  reviewer?: ChosenReviewer;
   readonly evidence: Partial<
     Pick<
       ReviewEnvelope,

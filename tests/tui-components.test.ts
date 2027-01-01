@@ -131,6 +131,22 @@ describe("review result strip", () => {
       "gpt-6-luna after System One's escalation — Requested push.",
     ]);
   });
+
+  test("credits the session's model in words", async () => {
+    const shown = await rows(() =>
+      ReviewResult({
+        theme,
+        status: status("approved", {
+          decidedBy: "session",
+          reason: "Read-only command.",
+        }),
+      }),
+    );
+    expect(shown).toEqual([
+      "✓ Review approved · bash · $ printf safe",
+      "the session's model — Read-only command.",
+    ]);
+  });
 });
 
 describe("review progress strip", () => {
@@ -181,6 +197,19 @@ describe("review progress strip", () => {
       "◐ Reviewing this permission · gpt-6-luna after System One's escalation · medium",
     );
   });
+
+  test("names the session's model in words", async () => {
+    const shown = await rows(() =>
+      ReviewProgress({
+        theme,
+        frame,
+        status: status("reviewing", { model: "session", variant: "default" }),
+      }),
+    );
+    expect(shown[0]).toMatch(
+      /^◐ Reviewing this permission · the session's model +\d/,
+    );
+  });
 });
 
 describe("review overlay", () => {
@@ -226,6 +255,31 @@ describe("review overlay", () => {
     );
     expect(shown[5]).toMatch(
       /^│ {4}gpt-6-luna · reasoning medium · after System One failed \(timeout\) +No action needed$/,
+    );
+  });
+
+  test("shows the session's model without a reasoning part", async () => {
+    const shown = await rows(() =>
+      ReviewOverlay({
+        theme,
+        frame,
+        status: status("reviewing", { model: "session", variant: "default" }),
+      }),
+    );
+    expect(shown[5]).toMatch(/^│ {4}the session's model +No action needed$/);
+    expect(shown[5]).not.toContain("reasoning");
+  });
+
+  test("keeps the reasoning part for a real model with the default variant", async () => {
+    const shown = await rows(() =>
+      ReviewOverlay({
+        theme,
+        frame,
+        status: status("reviewing", { variant: "default" }),
+      }),
+    );
+    expect(shown[5]).toMatch(
+      /^│ {4}reviewer · reasoning default +No action needed$/,
     );
   });
 });

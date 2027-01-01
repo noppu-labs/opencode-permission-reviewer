@@ -4,6 +4,7 @@ import type { MouseEvent } from "@opentui/core";
 import { useTerminalDimensions } from "@opentui/solid";
 import type { JSX } from "solid-js";
 import { Show } from "solid-js";
+import { SESSION_MODEL } from "../kernel/reviewer-config.ts";
 import type { ReviewUiStatus } from "../modules/status/models/ui-protocol.ts";
 import { type ActionFitPart, fitAction } from "./action-fit.ts";
 import { ActionSpans, overlayActionColumns } from "./action-spans.tsx";
@@ -26,6 +27,7 @@ export function ReviewOverlay(props: {
     return `${(elapsedMs / 1_000).toFixed(1)}s`;
   };
   const terminal = useTerminalDimensions();
+  const model = (): string => props.status.handoff?.to ?? props.status.model;
   const action = (): ActionFitPart[] =>
     fitAction(
       props.status,
@@ -94,8 +96,9 @@ export function ReviewOverlay(props: {
         </box>
         <box paddingLeft={2} flexDirection="row" gap={1}>
           <text fg={theme().textMuted}>
-            {modelLabel(props.status.handoff?.to ?? props.status.model)} ·
-            reasoning {props.status.variant}
+            {model() === SESSION_MODEL
+              ? modelLabel(model())
+              : `${modelLabel(model())} · reasoning ${props.status.variant}`}
             <Show when={handoffPhrase(props.status)} keyed>
               {(phrase: string) => (
                 <span style={{ fg: theme().info }}> · {phrase}</span>

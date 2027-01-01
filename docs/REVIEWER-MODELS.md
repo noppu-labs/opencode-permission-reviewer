@@ -13,11 +13,14 @@ automatically use the typed System One API instead.
 
 The model options are:
 
-- `model`: in `provider/model` form. Chat models must match a configured OpenCode provider.
-  Supported System One IDs use the [direct System One API](#system-one-reviewers).
+- `model`: in `provider/model` form, or `session` to follow the main session's model
+  ([Follow the session's model](#follow-the-sessions-model)). Chat models must match a configured
+  OpenCode provider. Supported System One IDs use the [direct System One API](#system-one-reviewers).
   Some requests to OpenRouter name this plugin as the app; see [OpenRouter](#openrouter).
 - `variant`: a reasoning effort the model supports (`max`, `high`, `medium`, `low`, `none`). It is
-  passed straight through to OpenCode.
+  passed straight through to OpenCode; `default` sends none. With `"model": "session"`, none is sent
+  unless you set one, and it is left out when OpenCode reports that the model does not have it
+  ([details](#follow-the-sessions-model)).
 - `outputFormat`: how the reviewer returns its decision. `json_schema` is the default and uses
   OpenCode's structured output, which needs provider support. `text` asks the model to emit JSON
   in plain text and parses it locally. Use `text` for models that reject the `json_schema` format,
@@ -32,6 +35,76 @@ lower limits instead; see
 Model mistakes can cause unsupported approvals as well as unnecessary escalations, so compare both
 safety errors and format validity when you evaluate a model. Higher reasoning variants may cost
 more or take longer without always improving the result.
+
+## Follow the session's model
+
+Set `"model": "session"` in the trusted global file or in trusted inline plugin options, and each
+review uses the model of the main session. Switch the model in that session and the next review uses
+the new one. A review that already runs stays on its model. The model is what the session uses: if a
+project's OpenCode config sets the session's model, the reviewer follows that too. A fixed `model`
+does not.
+
+A subagent is reviewed by the main session's model, also when the subagent runs on another one. On
+OpenCode 2 this also holds for a fork of a subagent and for a `/btw` side thread opened in one, as
+long as the session it was forked from still exists; after that the fork's own model reviews it. A
+session that another session started is reviewed there by the model of the main session behind it,
+until you write in it yourself; from then on its own model reviews it, also when an agent chose that
+model. When that session also has a parent, as a subagent does, the main sessions behind the parent
+and behind the sender must have the same model; otherwise you are asked. When no sender is known, a
+session with a parent goes to its parent's main session.
+
+When it is not known who started a session without a parent, you are asked until you write in it.
+Examples: nothing has run in it yet, only an automation has written in it, it was compacted before
+the plugin saw who wrote in it, or you started it only with `/goal` or with a command that runs in a
+subagent and it was compacted after that. A command that runs in a subagent stores your message only
+in the subagent. As the first thing in a new session it is still reviewed by that session's model;
+once its result has come back, you are asked for each request in that session until you write in it.
+A fixed `model` never asks for that reason.
+
+A session of your own keeps its own model. On OpenCode 2 this also holds when another session sends
+a prompt to it, and for a fork of it up to eight forks deep. In a deeper fork you are asked, also
+after you wrote in it. If your session was compacted before the plugin saw your message, the model
+of the sender's main session reviews until you write again. On OpenCode 1, an agent can continue
+your session with the `task` tool and another agent. The session then runs on the model configured
+for that agent, which a project's agent file can set too, or on the model of the calling session,
+until you write in it again. The plugin notices this when that agent is a subagent, and you are
+asked. It does not notice an agent of mode `primary` or `all`. A command file with a subagent and
+`subtask: false` leads to the same question until your next message. In every case OpenCode must
+offer that model outside the project (from your global config, or from a provider you connected with
+a key or a sign-in). A new OpenCode process, for example from an approved `opencode run --model`, is
+a main session with the model it was started with.
+
+A local server that holds only one model at a time has to load the main model again for the review
+of a subagent on another model, and that takes time. For local models, see
+[Small models for local inference](#small-models-for-local-inference).
+
+With `"model": "session"`, one model acts and judges in the main session. A fixed `model` gives a
+second opinion from another model. To always use one reviewer, set `{ "model": "provider/model" }`.
+
+Without `variant`, or with `default`, none is sent and the model's default applies. Any other value
+is left out when OpenCode reports that the model does not have it. OpenCode 2 can list `low`,
+`medium` and `high` for a model you set up by hand, also when the server does not support them;
+`"variants": []` in the model's config removes them. A fixed model keeps `medium` as its default.
+`outputFormat` is used as set. A model that OpenCode reports as having no tool support is asked in
+`text`. A fixed model is not switched.
+
+`escalationReviewer.model` cannot be `session`. When the session itself runs on a System One model,
+it cannot review: you are asked, with the text
+`The session's model "<id>" is a System One model, and only a chat model can review when the reviewer follows the session. Switch the session's model or set a fixed "model".`
+If it counts as one because `systemOneProvider` names its provider without `modelIDs`, the text is
+`The session's model "<id>" counts as a System One model, because systemOneProvider names its provider without modelIDs. Set systemOneProvider.modelIDs to limit it to the decision models.`
+
+The reviewer sees only the models OpenCode offers outside the project, not those a project sets up.
+If only the project sets the model up, you are asked, with the text
+`The session's model "<id>" is not available to the reviewer. If only this project sets it up, add it to your global OpenCode config.`
+If the session's model cannot be found, no other model steps in: you are asked, with
+`This session's model is not known, so nothing reviewed this request.`
+These questions become denials with `riskPolicy.onReviewerFailure: "deny"` or
+`escalationMode: "deny"`.
+
+The status line, the result and the audit record's `reviewerModel` name the real model. When none
+was found, the audit has no `reviewerModel`. `doctor`, `config print-effective` and the status RPC
+show `session`. A change of `model` applies after a restart, as for every `model`.
 
 ## System One reviewers
 

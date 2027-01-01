@@ -2,7 +2,7 @@ import { lstatSync } from "node:fs";
 import { hasErrorCode } from "../../../utils/errno.ts";
 import { expandHome, isAbsoluteOrHome } from "../../../utils/expand-home.ts";
 import type { KeySpec } from "../models/panel-keys.ts";
-import { isProviderModelId } from "./reviewer-model.ts";
+import { isProviderModelId, isReviewerModel } from "./reviewer-model.ts";
 
 function describeBounds(spec: KeySpec & { kind: "int" | "number" }): string {
   const noun = spec.kind === "int" ? "an integer" : "a number";
@@ -17,9 +17,11 @@ function textProblem(
   if (typeof value !== "string" || value.trim() === "") {
     return `${key} must be non-empty text`;
   }
-  return spec.shape === "provider/model" && !isProviderModelId(value)
-    ? `${key} must look like provider/model`
-    : undefined;
+  if (spec.shape === "provider/model" && !isProviderModelId(value))
+    return `${key} must look like provider/model`;
+  if (spec.shape === "reviewer-model" && !isReviewerModel(value))
+    return `${key} must be session or look like provider/model`;
+  return undefined;
 }
 
 function numberProblem(

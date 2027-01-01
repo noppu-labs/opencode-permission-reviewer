@@ -4,6 +4,7 @@ import type { ToolContext } from "@opencode/plugin/promise/tool";
 import type { z } from "zod";
 import { REVIEWER_SYSTEM_PROMPT } from "../../../modules/context/services/prompt/policy.ts";
 import { parseDecision } from "../../../modules/decision/decision.ts";
+import { countChars } from "../../../modules/decision/whole-prompt.ts";
 import { labelOpenRouterRequest } from "./v2-review-attribution.ts";
 import {
   type PendingGeneration,
@@ -52,27 +53,26 @@ async function isolateContext(
     await ctx.session.interrupt({ sessionID: event.sessionID });
     throw new Error("Decision captured; no further step");
   }
-  event.system = [
-    {
-      type: "text",
-      text:
-        REVIEWER_SYSTEM_PROMPT +
-        (pending.structured
-          ? `\nReturn the decision using ${TOOL} exactly once, then stop.`
-          : ""),
-    },
-  ];
+  const systemText =
+    REVIEWER_SYSTEM_PROMPT +
+    (pending.structured
+      ? `\nReturn the decision using ${TOOL} exactly once, then stop.`
+      : "");
+  const note = pending.rejection ? `\n${pending.rejection}` : "";
+  event.system = [{ type: "text", text: systemText }];
   event.messages = [
     {
       role: "user",
       content: pending.rejection
         ? [
             { type: "text", text: pending.prompt },
-            { type: "text", text: `\n${pending.rejection}` },
+            { type: "text", text: note },
           ]
         : [{ type: "text", text: pending.prompt }],
     },
   ];
+  pending.countedChars =
+    countChars(systemText) + countChars(pending.prompt) + countChars(note);
   const definition = event.tools[TOOL];
   event.tools = pending.structured && definition ? { [TOOL]: definition } : {};
 }

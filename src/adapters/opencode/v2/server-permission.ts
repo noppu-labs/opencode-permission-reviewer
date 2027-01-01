@@ -2,7 +2,9 @@
 // while the reviewer shuts down or has lost the host event stream, denied and
 // audited at the concurrency limit of reviews, and otherwise awaited until its
 // review, and the brake's question if it raised one, has ended. The plugin's
-// own question is settled first.
+// own question is settled first. With model "session", requests that steer a
+// session or an automation come next: they ask the user or are denied, also
+// when the host allowed them, and get no review.
 import { randomUUID } from "node:crypto";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
@@ -17,6 +19,12 @@ import { settleOwnQuestion } from "./server-brake-registry.ts";
 import { runReview } from "./server-review-run.ts";
 import type { PendingReview, ReviewRun } from "./server-state.ts";
 import { notify, type ServerRuntime } from "./server-status.ts";
+import {
+  asksForSteering,
+  isSessionSteering,
+  STEERING_ASK_MESSAGE,
+  STEERING_DENY_MESSAGE,
+} from "./session-steering.ts";
 
 const MAX_PENDING_REVIEWS = 32;
 
@@ -129,12 +137,38 @@ function startReview(
   return work.then(() => run.question);
 }
 
+/** The config a review would fall back to stands in when the live one cannot
+ *  be read. */
+function steeringConfig(server: ServerRuntime): ReviewerConfig {
+  try {
+    return reviewConfig(server);
+  } catch {
+    return fallbackConfig(server);
+  }
+}
+
+function settleSteering(
+  server: ServerRuntime,
+  input: PermissionEvaluation,
+): boolean {
+  if (!isSessionSteering(input)) return false;
+  const config = steeringConfig(server);
+  if (!asksForSteering(config)) return false;
+  if (input.effect !== "deny") {
+    const denied = config.escalationMode === "deny";
+    input.effect = denied ? "deny" : "ask";
+    input.message = denied ? STEERING_DENY_MESSAGE : STEERING_ASK_MESSAGE;
+  }
+  return true;
+}
+
 async function evaluatePermission(
   server: ServerRuntime,
   input: PermissionEvaluation,
 ): Promise<void> {
   // Before the effect check: the brake's own question can arrive as allow.
   if (settleOwnQuestion(server, input)) return;
+  if (settleSteering(server, input)) return;
   if (input.effect !== "ask") return;
   if (refusedUnavailable(server, input)) return;
   if (server.requests.size >= MAX_PENDING_REVIEWS) {

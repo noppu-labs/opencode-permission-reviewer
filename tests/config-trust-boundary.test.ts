@@ -75,6 +75,35 @@ describe("the project layer cannot set a trusted-only key", () => {
   );
 });
 
+describe('"session" as model is trusted-only', () => {
+  test('a project file cannot set "session" or replace it', () => {
+    expect(loadConfig({ project: { model: "session" } }).model).toBe(
+      DEFAULT_CONFIG.model,
+    );
+    expect(
+      loadConfig({
+        global: { model: "session" },
+        project: { model: "other/model" },
+      }).model,
+    ).toBe("session");
+  });
+
+  test('unknown-origin inline options cannot set "session" or replace it', () => {
+    for (const trust of ["unknown", "project"] as const) {
+      expect(loadConfig({ inline: { model: "session" }, trust }).model).toBe(
+        DEFAULT_CONFIG.model,
+      );
+      expect(
+        loadConfig({
+          global: { model: "session" },
+          inline: { model: "other/model" },
+          trust,
+        }).model,
+      ).toBe("session");
+    }
+  });
+});
+
 describe("systemOneProvider is trusted-only", () => {
   const trusted = {
     systemOneProvider: {

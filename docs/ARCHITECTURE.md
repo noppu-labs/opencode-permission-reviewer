@@ -11,7 +11,7 @@ the invariants, [Safety](SAFETY.md).
 | --- | --- | --- |
 | User | The person running OpenCode | Writes the OpenCode permission policy and the reviewer configuration, answers the reviews that escalate, and runs the CLI |
 | OpenCode V1 host | OpenCode `>=1.18.29 <2` | Loads the `server` plugin function, emits `permission.asked` events, and takes the plugin's reply (`once` or `reject`) through its SDK transport ([V1 reply transport](COMPATIBILITY.md#v1-reply-transport)) |
-| OpenCode V2 host | OpenCode `>=2.0.22 <3` | Calls the plugin's `setup`, then its `permission.evaluate` hook for each request still at `ask`, and serves the plugin's read-only [RPC protocol](#rpc-protocol) |
+| OpenCode V2 host | OpenCode `>=2.0.22 <3` | Calls the plugin's `setup`, then its `permission.evaluate` hook for each request its rules do not deny, and serves the plugin's read-only [RPC protocol](#rpc-protocol) |
 | Primary agent | The agent whose tool call needs permission | Never talks to the plugin. It gets the host's normal tool result on approval and a short reason on denial ([Reply](HOW-IT-WORKS.md#6-reply)) |
 | Plugin server part | `dist/index.js`, loaded into the OpenCode server process | Runs the brake, gathers evidence, calls the reviewer, enforces the invariants, replies, writes the audit log |
 | Reviewer: OpenCode model | A model configured in OpenCode, in an auxiliary session | Runs in an isolated location with every operational tool denied ([Reviewer backend](HOW-IT-WORKS.md#4-reviewer-backend)). Provider credentials stay inside OpenCode. |

@@ -1,3 +1,4 @@
+import { SESSION_MODEL } from "../kernel/reviewer-config.ts";
 import type {
   PANEL_KEYS,
   PanelEdit,
@@ -85,11 +86,20 @@ export function describeMove(
   return `${spec.label} would change from ${storedText(spec.key, file)} to ${to}.`;
 }
 
+function shownValue(
+  key: PanelKey,
+  value: string | number | boolean | undefined,
+): string {
+  if (key === "model" && value === SESSION_MODEL)
+    return `${value} (follows your session)`;
+  return valueText(value);
+}
+
 /** The value `key` has in the file; one the loader ignores is shown as stored. */
 function storedText(key: PanelKey, file: StoredPanel): string {
   const invalid = file.invalid?.[key];
   return invalid === undefined
-    ? valueText(file.settings[key])
+    ? shownValue(key, file.settings[key])
     : `${invalid} (invalid)`;
 }
 
@@ -105,7 +115,10 @@ export function rowTitle(
   if (running === undefined) {
     return `${spec.label}  ${stored} · running value unknown`;
   }
-  const now = valueText(running[spec.key]);
-  const marker = now === stored ? "" : ` · file: ${stored}`;
+  const raw = running[spec.key];
+  const now = shownValue(spec.key, raw);
+  const same =
+    raw === file.settings[spec.key] && file.invalid?.[spec.key] === undefined;
+  const marker = same ? "" : ` · file: ${stored}`;
   return `${spec.label}  ${now}${marker}`;
 }

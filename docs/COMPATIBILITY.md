@@ -49,7 +49,8 @@ change without notice. If startup fails, see
 
 V2 evaluates pending permissions through `permission.evaluate`. `shell` and `subagent` map to the
 shared internal `bash` and `task` labels. Input that is already marked allow or deny is neither
-elevated nor reviewed.
+elevated nor reviewed. The exception is `"model": "session"`: an allowed request to OpenCode's own
+API can become a question or a denial; see [Safety](SAFETY.md#decisions).
 
 An `emergencyBrake` rule set to `"ask"` needs OpenCode V2 2.4.4 or later, where the plugin raises
 its own question with `Allow once` and `Reject`. On V1 and earlier V2 it counts as on and gives a
@@ -73,8 +74,14 @@ underlying executable instead; see [Development](./DEVELOPMENT.md#3-compatibilit
 
 The reviewer model is not found, or its provider is not configured. Check the model ID in the
 global `permission-reviewer.jsonc`. On V2, the plugin looks the model up in the host's catalog
-before each review, so a missing model, or a `variant` the model does not offer, fails at once. On
-V1, the review fails when the host rejects the prompt or `timeoutMs` expires.
+before each review, so a missing model, or a `variant` a fixed model does not offer, fails at once;
+`default` and a missing `medium` use the model's default. On V1, the review fails when the host
+rejects the prompt or `timeoutMs` expires.
+
+With `"model": "session"`, a variant the model does not offer is left out. You are asked when the
+session's model is not known or OpenCode does not offer it outside the project (from your global
+config, or from a provider you connected with a key or a sign-in); see
+[Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
 
 ### The plugin does nothing
 

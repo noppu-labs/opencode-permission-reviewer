@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `"model": "session"` in the trusted global file or trusted inline options makes each review use
+  the model of the main session, and a subagent is reviewed by the main session's model. So one
+  model acts and judges in the main session; a fixed `model` gives a second opinion from another
+  model. See [Follow the session's model](docs/REVIEWER-MODELS.md#follow-the-sessions-model). With
+  this setting you also decide before an agent uses OpenCode's own API to switch a session's model
+  or agent, to send a session a prompt, a slash command, a message or an answer to a form, or to
+  create, change, run, pause or resume an automation; see [Safety](docs/SAFETY.md#decisions).
 - `reasoningReviewerAllowStrictness` says when the reasoning reviewer's allow counts although it rated
   its evidence `partial`. `strict`: never. `balanced`, the default: when System One also said allow,
   but was unsure, and the reasoning reviewer rates your authorization `high`. `permissive`: whenever
@@ -34,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `escalationReviewer`.
 - A transcript that is shortened for a small window or for a long command now starts with the line
   that names the message it was cut in, with its role. This holds for every reviewer model.
+- For every chat reviewer, also a fixed model, the plugin now compares the prompt with the input
+  tokens the server reports. When they are too few, an approval becomes a question, or a denial with
+  `riskPolicy.onReviewerFailure: "deny"` or `escalationMode: "deny"`; a denial stays a denial. This
+  notices when a large part was not read, not every cut: for ordinary text, a sixth to two thirds
+  of the prompt can be missing unnoticed, and more on OpenCode 1. A text made to hide a cut can
+  hide far more, so only `limit.context` protects. See
+  [Long commands and small context windows](docs/CONFIGURATION.md#long-commands-and-small-context-windows).
 - On OpenCode 2, with the default `outputFormat: "json_schema"`, a review whose first decision is
   valid now makes one model request instead of two. It is faster and costs less. The rules for an
   approval stay the same.
@@ -114,6 +128,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `variant: "default"` now sends no variant on both hosts, also with a fixed model. On OpenCode 2
+  such a review ended in a failure.
 - On OpenCode 2, `timeoutMs` now ends a review by a model that does not answer, instead of holding
   the request until `reviewBudgetMs` (300 seconds by default) runs out and denying it. Each try
   ends after `timeoutMs` (120 seconds by default), or one second before the budget ends if that

@@ -5,16 +5,20 @@ import { splitModel } from "../../../modules/config/services/reviewer-model.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
 import { applyEscalationDisposition } from "../../../modules/decision/escalation.ts";
 import { formatFailureReason } from "../../../modules/decision/failure-reason.ts";
-import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
+import { addNotComparedWarning } from "../../../modules/decision/whole-prompt.ts";
+import {
+  type ReviewAttempt,
+  withChosenReviewer,
+} from "../../../modules/review/services/review-attempt.ts";
 import type { V2HostApi } from "./host-api.ts";
 import { withinReviewerLimit } from "./reviewer-limit.ts";
+import type { ModelCatalog } from "./v2-model-catalog.ts";
 import { finishReviewSession } from "./v2-review-cleanup.ts";
 import type { ReviewerLocation } from "./v2-review-location.ts";
 import {
   type PendingGeneration,
   pendingGeneration,
 } from "./v2-review-pending.ts";
-import type { ModelCatalog } from "./v2-review-preflight.ts";
 import { assertReviewerLocation } from "./v2-review-preflight.ts";
 import {
   createReviewSession,
@@ -57,6 +61,7 @@ export async function runV2Review(
   const { providerID, modelID } = splitModel(config.model);
   const id = `ses_${randomBytes(16).toString("hex")}`;
   let createIssued = false;
+  let reviewConfig = config;
   let result: ReviewExecutionResult;
   try {
     const { directory } = await attempt.wait(run.location(client));
@@ -73,7 +78,8 @@ export async function runV2Review(
           signal,
           run.modelCatalog,
         );
-        const pending = pendingGeneration(envelope, attempt, config);
+        reviewConfig = withChosenReviewer(config, attempt);
+        const pending = pendingGeneration(envelope, attempt, reviewConfig);
         sessions.set(id, pending);
         createIssued = true;
         await createReviewSession(
@@ -92,12 +98,19 @@ export async function runV2Review(
         return pending;
       },
     );
-    result = await promptUntilDecided(client, id, pending, config);
+    result = await promptUntilDecided(client, id, pending, reviewConfig, {
+      directory,
+      model: config.model,
+      onNotCompared: () => addNotComparedWarning(envelope),
+    });
   } catch (error) {
     result = reviewerFailure(id, error, config);
   }
   try {
-    await finishReviewSession(client, sessions, id, { createIssued, config });
+    await finishReviewSession(client, sessions, id, {
+      createIssued,
+      config: reviewConfig,
+    });
   } catch (error) {
     if (result.kind === "deny") return result;
     const cleanup = reviewerFailure(id, error, config);
