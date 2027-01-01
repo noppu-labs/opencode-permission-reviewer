@@ -13,6 +13,7 @@ import {
   brakeFinding,
 } from "../../../modules/analysis/brake/brake-finding.ts";
 import type { NormalizedReviewRequest } from "../../../modules/review/models/contracts.ts";
+import { withPluginMessage } from "../../../modules/review/services/plugin-question-gate.ts";
 import { evaluateReview } from "../../../modules/review/services/review-engine.ts";
 import { createServerUiStatus } from "../../../modules/status/services/ui-action-segments.ts";
 import { normalizeV2Permission } from "./permission-codec.ts";
@@ -132,6 +133,7 @@ export async function runReview(
   }
   result = denyFailedAutomationReview(run, result);
   result = withSessionQuestion(server, run, result);
+  result = withPluginMessage(result, run.pluginQuestion);
   const partial = run.normalized?.actionEvidenceComplete !== true;
   if (isBrakeQuestion(result) && partial)
     result = { ...result, reason: `${PARTIAL_COMMAND} ${result.reason}` };

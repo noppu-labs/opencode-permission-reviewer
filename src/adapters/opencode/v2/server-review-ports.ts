@@ -55,6 +55,8 @@ async function collectEvidence(
     permission.actionEvidenceComplete;
   if (permission.steering !== undefined)
     envelope.steering = permission.steering;
+  if (run.pluginQuestion !== undefined)
+    envelope.pluginQuestion = run.pluginQuestion;
   return envelope;
 }
 

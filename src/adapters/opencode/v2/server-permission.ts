@@ -1,10 +1,10 @@
 // The V2 `permission.evaluate` hook settles the plugin's own questions, the
-// emergency brake's and a session change's, first, then turns a steering
-// request that arrives as `allow` into `ask`; a `deny` stays a `deny`. Only an
-// `ask` is reviewed: it is denied while the reviewer shuts down or has lost the
-// host event stream, denied and audited at the concurrency limit of reviews,
-// and otherwise awaited until its review, and the question of the plugin it
-// raised, has ended.
+// emergency brake's and a session change's, first, then reads the message
+// another plugin left on the request and turns a steering request that arrives
+// as `allow` into `ask`; a `deny` stays a `deny`. Only an `ask` is reviewed: it
+// is denied while the reviewer shuts down or has lost the host event stream,
+// denied and audited at the concurrency limit of reviews, and otherwise awaited
+// until its review, and the question of the plugin it raised, has ended.
 import { randomUUID } from "node:crypto";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
@@ -106,9 +106,22 @@ function buildReviewConfig(server: ServerRuntime): {
   }
 }
 
+/** The message another plugin left on this question, read once before anything
+ *  here can replace it. A message that arrives on an `allow` belongs to that
+ *  approval, so it is none. */
+function otherPluginQuestion(input: PermissionEvaluation): string | undefined {
+  const message = input.message;
+  return input.effect === "ask" &&
+    typeof message === "string" &&
+    message.trim() !== ""
+    ? message
+    : undefined;
+}
+
 function startReview(
   server: ServerRuntime,
   input: PermissionEvaluation,
+  pluginQuestion: string | undefined,
 ): Promise<void> {
   const { config, setupError } = buildReviewConfig(server);
   const budget = reviewBudgetMs(config);
@@ -122,6 +135,7 @@ function startReview(
     config,
     configHash: reviewConfigHash(config),
     ...(setupError === undefined ? {} : { setupError }),
+    ...(pluginQuestion === undefined ? {} : { pluginQuestion }),
   };
   const work = runReview(server, run).finally(() => {
     attempt.close("cancelled");
@@ -138,6 +152,9 @@ async function evaluatePermission(
 ): Promise<void> {
   // Before the effect check: the plugin's own question can arrive as allow.
   if (settleOwnQuestion(server, input)) return;
+  // Before the allow-to-ask below, so that a message an approval carries is not
+  // taken for another plugin's question.
+  const pluginQuestion = otherPluginQuestion(input);
   if (steeringOf(input) !== undefined && input.effect === "allow")
     input.effect = "ask";
   if (input.effect !== "ask") return;
@@ -146,7 +163,7 @@ async function evaluatePermission(
     refuseOverload(server, input);
     return;
   }
-  await startReview(server, input);
+  await startReview(server, input, pluginQuestion);
 }
 
 export async function registerPermissionHook(
