@@ -27,16 +27,21 @@ function toolKey(sessionID: string, messageID: string, id: string): string {
   return `${sessionID}:${messageID}:${id}`;
 }
 
+function sourceCall(
+  state: Pick<ServerState, "tools">,
+  { sessionID, source }: PermissionEvaluation,
+): ToolCall | undefined {
+  return source
+    ? state.tools.get(toolKey(sessionID, source.messageID, source.id))
+    : undefined;
+}
+
 /** The exact tool input the tool hooks retain for the pending action. */
 export function exactToolInput(
   state: Pick<ServerState, "tools">,
   input: PermissionEvaluation,
 ): unknown {
-  return input.source
-    ? state.tools.get(
-        toolKey(input.sessionID, input.source.messageID, input.source.id),
-      )?.input
-    : undefined;
+  return sourceCall(state, input)?.input;
 }
 
 function shellCommandForCall(
@@ -56,20 +61,20 @@ function shellCommandForCall(
   return command;
 }
 
-/** The command of an open shell call of a Code Mode script that holds `*` and
- *  at least one other resource of the request. Not every resource: OpenCode can
- *  write a resource differently from the command text, for example inside
- *  backticks. */
+/** For a request whose source is an `execute` call: the command of an open shell
+ *  call of the same message that holds `*` and at least one other resource of
+ *  the request. Not every resource: OpenCode can write a resource differently
+ *  from the command text, for example inside backticks. */
 export function nestedShellCommand(
   state: Pick<ServerState, "tools">,
   input: PermissionEvaluation,
 ): string | undefined {
-  const { source, resources } = input;
-  if (source === undefined || resources.length <= 1) return undefined;
+  const script = sourceCall(state, input);
+  if (script?.tool !== "execute") return undefined;
   for (const call of state.tools.values()) {
-    if (call.sessionID !== input.sessionID) continue;
-    if (call.messageID !== source.messageID) continue;
-    const command = shellCommandForCall(call, resources);
+    if (call.sessionID !== script.sessionID) continue;
+    if (call.messageID !== script.messageID) continue;
+    const command = shellCommandForCall(call, input.resources);
     if (command !== undefined) return command;
   }
   return undefined;

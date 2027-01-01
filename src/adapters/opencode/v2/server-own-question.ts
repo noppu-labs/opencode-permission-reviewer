@@ -3,7 +3,8 @@
 // good. Each is marked `required` and saves nothing, and only the user's yes to
 // it, seen on the host event stream, allows the request. One stays registered
 // after its answer, until 256 newer ones have closed, and a raise the host
-// rejects refuses it.
+// rejects refuses it. Another plugin's request goes back as an ordinary question
+// when the host let the raise pass without a question.
 import { randomUUID } from "node:crypto";
 import { shortened } from "../../../modules/review/services/deterministic-results.ts";
 import { PLUGIN_MESSAGE_PREFIX } from "../../../modules/status/services/plugin-message.ts";

@@ -212,6 +212,22 @@ const ORDINARY_CASES: readonly {
     input: (harness: ServerFixture): Input => codeMode(harness, ["*"]),
   },
   {
+    name: "a source that is not execute, beside an open shell call",
+    input: (harness: ServerFixture): Input => {
+      const input = shell(harness, {
+        resources: ["*", "make release"],
+        toolInput: { action: { type: "code", code: CODE } },
+        tool: "automation_create",
+        message: M,
+      });
+      harness.tool(
+        "execute.before",
+        toolEvent({ id: NESTED_CALL_ID, input: { command: NESTED_COMMAND } }),
+      );
+      return input;
+    },
+  },
+  {
     name: "a * resource with another and no source",
     input: (harness: ServerFixture): Input => {
       const input = shell(harness, {

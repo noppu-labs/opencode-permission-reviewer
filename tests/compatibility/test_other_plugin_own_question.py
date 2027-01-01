@@ -1,7 +1,8 @@
 """Our own question for another plugin's shell request on a real V2 host: autoaccept, long messages, automations.
 
 The code automation is created by a real agent tool call, so its silent permission checks run exactly as they do
-when a model creates one. The shell automation is the case where our own question must open.
+when a model creates one. Our own question opens when an agent creates a shell automation; one created over HTTP
+is refused by OpenCode without a question.
 """
 
 import json

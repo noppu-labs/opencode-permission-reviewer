@@ -88,8 +88,8 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   ordinary question without you: with yes on autoaccept or `opencode run --auto`, and in the run of
   a code automation by what you approved when you created it. On OpenCode 2.4.4 and later, under
   `strict` or `balanced`, a question about a shell command is this plugin's own and waits for you on
-  autoaccept, except in the run of a code automation. The reviewer's denial counts with every value.
-  See [Questions from other plugins](CONFIGURATION.md#questions-from-other-plugins-opencode-2).
+  autoaccept, with some exceptions. The reviewer's denial counts with every value. See
+  [Questions from other plugins](CONFIGURATION.md#questions-from-other-plugins-opencode-2).
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and
   medium-risk actions with unknown authorization are deterministically escalated. The model
   cannot get them auto-approved by labeling a contradictory combination. Only trusted global

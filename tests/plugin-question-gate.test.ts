@@ -471,6 +471,20 @@ describe("plugin question gate", () => {
       }
     });
 
+    test("a message of exactly 16,000 characters keeps its last word", () => {
+      const spy = spyOn(redaction, "redactSecrets").mockImplementation(
+        (value: string): string => value,
+      );
+      try {
+        const message = `${"word ".repeat(3_199)}final`;
+        expect(message).toHaveLength(16_000);
+        pluginMessageText(message);
+        expect(spy.mock.calls[0]?.[0]).toBe(message);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
     test("one word of 20,000 characters keeps its start, less 512", () => {
       const spy = spyOn(redaction, "redactSecrets").mockImplementation(
         (value: string): string => value,

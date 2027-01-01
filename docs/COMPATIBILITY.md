@@ -64,7 +64,8 @@ Questions from other plugins are handled by `otherPluginAskStrictness`; see
 [Questions from other plugins](CONFIGURATION.md#questions-from-other-plugins-opencode-2). OpenCode
 runs plugins in `.opencode/plugins/` before those in `plugins`, and the last one to set the effect
 wins. This also holds for this plugin's own question about a shell command: when a plugin listed
-later allows it, you are not asked and the command runs. For plugin authors:
+later allows it, you are not asked and the command runs, after a wait of about two seconds. For
+plugin authors:
 
 - Set `effect = "ask"` **and** a `message` that says why. Without the message, this plugin cannot
   tell your question from a rule's `ask`.

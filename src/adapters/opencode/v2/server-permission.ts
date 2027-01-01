@@ -3,8 +3,8 @@
 // steering request that arrives as `allow` into `ask`; a `deny` stays a `deny`.
 // Only an `ask` is reviewed: it is denied while the reviewer shuts down or has
 // lost the host event stream, denied and audited at the concurrency limit of
-// reviews, and otherwise awaited until its review, and the question of the
-// plugin it raised, has ended.
+// reviews, and otherwise awaited until its review has ended, and with it any
+// question of the plugin's own that the review raised.
 import { randomUUID } from "node:crypto";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";

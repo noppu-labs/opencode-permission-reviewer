@@ -648,17 +648,18 @@ In `~/.config/opencode/permission-reviewer.jsonc`, set `"otherPluginAskStrictnes
 - On OpenCode 2.4.4 and later, under `strict` or `balanced`, a question about a shell command is
   this plugin's own, with "Allow once" and "Reject" and no "Always". The terminal on autoaccept
   leaves it to you, `opencode run` refuses it, with and without `--auto`, and without an answer it
-  is refused after 30 minutes. After "Reject" the command is refused and the agent goes on;
-  "Reject" also refuses another open question of the same agent step. This also holds when an agent
-  creates an automation that runs a shell command. Questions of the emergency brake, and about a
-  session change under `strict` or `balanced`, work the same way, but the brake refuses such an
-  automation instead of asking.
-- In all other cases you are asked with an ordinary OpenCode question: autoaccept and `--auto`
+  is refused after 30 minutes. After "Reject" the command is refused and the agent goes on. "Reject"
+  also refuses another open question of the same agent step; if that is an ordinary one, OpenCode can
+  end the agent's turn. All this also holds when an agent creates an automation that runs a shell
+  command. Questions of the emergency brake, and about a session change under `strict` or `balanced`,
+  work the same way, but the brake refuses such an automation instead of asking.
+- In most other cases you are asked with an ordinary OpenCode question: autoaccept and `--auto`
   answer it with yes, and `opencode run` without `--auto` refuses it. This is so for any other
-  action, on older OpenCode, under `permissive`, when an agent creates a code automation, and when
-  a Code Mode script runs a shell command of which OpenCode names only `*`, such as `cd dist && *`.
-- An automation created over the HTTP API or by a plugin has nobody to answer, so OpenCode refuses
-  it at once when another plugin asks about it.
+  action, on older OpenCode, under `permissive`, when an agent creates a code automation, and in some
+  cases when a Code Mode script runs a shell command, such as `cd dist && *`, of which OpenCode names
+  only `*`.
+- An automation created over the HTTP API or by a plugin has nobody to answer. When you would have to
+  be asked about it, OpenCode refuses it at once; when the reviewer's approval counts, it is created.
 - In the run of a code automation nobody is asked. OpenCode settles the question by what you
   approved when the automation was created, so the command can run, also with `strict`. The
   reviewer's denial still counts. A [session change](#session-changes-opencode-2) is different: when
