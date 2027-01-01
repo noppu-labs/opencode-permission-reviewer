@@ -55,6 +55,7 @@ describe("resolveConfig structured fields", () => {
       "enforcementMode",
       "escalationMode",
       "sessionSteeringStrictness",
+      "otherPluginAskStrictness",
       "protectedConfigEscalation",
       "maxSessionDepth",
       "maxParentSessions",

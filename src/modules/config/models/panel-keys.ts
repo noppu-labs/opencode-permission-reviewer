@@ -49,6 +49,7 @@ export type PanelKey =
   | "enforcementMode"
   | "escalationMode"
   | "sessionSteeringStrictness"
+  | "otherPluginAskStrictness"
   | "model"
   | "variant"
   | "escalationReviewerModel"
@@ -111,6 +112,12 @@ export const PANEL_KEYS = {
   sessionSteeringStrictness: {
     kind: "enum",
     path: ["sessionSteeringStrictness"],
+    options: STRICTNESS_ORDER,
+    loosen: LOOSER_STRICTNESS,
+  },
+  otherPluginAskStrictness: {
+    kind: "enum",
+    path: ["otherPluginAskStrictness"],
     options: STRICTNESS_ORDER,
     loosen: LOOSER_STRICTNESS,
   },

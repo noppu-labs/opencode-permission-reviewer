@@ -34,6 +34,7 @@ export const DEFAULT_CONFIG: ReviewerConfig = {
   enforcementMode: "observe",
   escalationMode: "manual",
   sessionSteeringStrictness: "balanced",
+  otherPluginAskStrictness: "balanced",
   protectedConfigEscalation: true,
   maxSessionDepth: 8,
   maxParentSessions: 8,

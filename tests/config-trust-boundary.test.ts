@@ -326,6 +326,7 @@ describe("monotonic fields", () => {
   describe.each([
     ["reasoningReviewerAllowStrictness", "balanced"],
     ["sessionSteeringStrictness", "balanced"],
+    ["otherPluginAskStrictness", "balanced"],
   ] as const)("%s", (key, absent) => {
     const warning = `${key} is not "strict", "balanced" or "permissive"; using "strict"`;
     test.each<
@@ -439,10 +440,12 @@ describe("monotonic fields", () => {
       {
         reasoningReviewerAllowStrictness: "balanced",
         sessionSteeringStrictness: "balanced",
+        otherPluginAskStrictness: "balanced",
       },
     );
     expect(merged.reasoningReviewerAllowStrictness).toBe("balanced");
     expect(merged.sessionSteeringStrictness).toBe("balanced");
+    expect(merged.otherPluginAskStrictness).toBe("balanced");
     const looser = mergeWithTrustBoundary(
       {},
       { sessionSteeringStrictness: "permissive" },
@@ -455,16 +458,18 @@ describe("monotonic fields", () => {
     expect(stricter.sessionSteeringStrictness).toBe("strict");
   });
 
-  test("the two strictness settings are independent", () => {
+  test("the three strictness settings are independent", () => {
     const loaded = loadConfig({
       global: {
         reasoningReviewerAllowStrictness: "permissive",
         sessionSteeringStrictness: "permissive",
+        otherPluginAskStrictness: "permissive",
       },
       project: { sessionSteeringStrictness: "strict" },
     });
     expect(loaded.reasoningReviewerAllowStrictness).toBe("permissive");
     expect(loaded.sessionSteeringStrictness).toBe("strict");
+    expect(loaded.otherPluginAskStrictness).toBe("permissive");
   });
 
   test.each([null, 1, "reasoning-firts"])(

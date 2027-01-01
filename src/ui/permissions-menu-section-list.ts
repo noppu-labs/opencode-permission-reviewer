@@ -35,6 +35,16 @@ export const SECTIONS = [
           permissive: "reviewed like any other request",
         },
       },
+      {
+        key: "otherPluginAskStrictness",
+        label: "Other plugins' questions",
+        hint: "when another plugin left a message",
+        choices: {
+          strict: "you decide; the reviewer can only deny",
+          balanced: "approved if you clearly asked for it",
+          permissive: "reviewed like any other request",
+        },
+      },
     ],
   },
   {

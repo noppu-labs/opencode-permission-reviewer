@@ -19,6 +19,7 @@ describe("short config warnings", () => {
       "allow strictness invalid (using strict)",
     ],
     ["sessionSteeringStrictness", "session steering invalid (using strict)"],
+    ["otherPluginAskStrictness", "other plugin ask invalid (using strict)"],
   ])(
     "the short %s label matches the warning the loader emits",
     (key, label) => {

@@ -205,6 +205,9 @@ const SETTINGS: ShapeOf<
   sessionSteeringStrictness: oneOf(STRICTNESS_ORDER).describe(
     "Who decides when an agent changes or writes to a session, or sets up or starts an automation, through OpenCode's API",
   ),
+  otherPluginAskStrictness: oneOf(STRICTNESS_ORDER).describe(
+    "Who decides on a question on which another plugin left a message (OpenCode 2)",
+  ),
   protectedConfigEscalation: flag(
     "Send requests that could change the global config to you without a review",
   ),

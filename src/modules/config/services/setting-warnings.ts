@@ -37,6 +37,7 @@ const UNTRUSTED_VALUES: ReadonlyMap<unknown, string> = new Map([
   ["systemOneEscalation", '"standard"'],
   ["reasoningReviewerAllowStrictness", '"strict"'],
   ["sessionSteeringStrictness", '"strict"'],
+  ["otherPluginAskStrictness", '"strict"'],
   ["systemOneDenialReview", "false"],
 ]);
 

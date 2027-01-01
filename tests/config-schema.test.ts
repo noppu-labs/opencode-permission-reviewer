@@ -94,6 +94,7 @@ const OTHER_VALUES = [
   "enforcementMode",
   "escalationMode",
   "sessionSteeringStrictness",
+  "otherPluginAskStrictness",
   "protectedConfigEscalation",
   "actorProfiles",
   "riskPolicy.allow.low",

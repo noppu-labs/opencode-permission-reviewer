@@ -33,6 +33,7 @@ const REPORTED_IF_TRUSTED: ReadonlySet<unknown> = new Set([
   "systemOneEscalation",
   "reasoningReviewerAllowStrictness",
   "sessionSteeringStrictness",
+  "otherPluginAskStrictness",
   "systemOneDenialReview",
 ]);
 

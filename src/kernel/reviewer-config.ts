@@ -182,6 +182,9 @@ export interface ReviewerConfig {
   /** Who decides on a request that changes or writes to a session, or sets up or
    *  starts an automation, through OpenCode's API. */
   sessionSteeringStrictness: Strictness;
+  /** Who decides on a question on which another plugin left a message
+   *  (OpenCode 2). */
+  otherPluginAskStrictness: Strictness;
   /** When true (default), requests that could change the reviewer's global
    *  config are escalated to a human without review. When false, the normal
    *  reviewer handles them like any other request. */

@@ -664,6 +664,7 @@ const EDITS: readonly [key: string, value: unknown][] = [
   ["timeoutMs", 90_000],
   ["escalationMode", "deny"],
   ["sessionSteeringStrictness", "permissive"],
+  ["otherPluginAskStrictness", "permissive"],
 ];
 
 for (const [key, value] of EDITS) {
