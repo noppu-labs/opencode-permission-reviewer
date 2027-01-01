@@ -71,7 +71,8 @@ wins. For plugin authors:
   plugin can also turn a denial into a question.
 - Use `deny` when nobody may approve the action. If a person must always confirm it, the firmest way
   is an OpenCode policy with the action `experimental.tool.auto` and the effect `deny` (OpenCode
-  2.4.4 and later, experimental).
+  2.4.4 and later, experimental). With that policy OpenCode asks once more after you answered this
+  plugin's own question.
 
 ## Platform notes
 

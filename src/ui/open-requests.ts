@@ -62,12 +62,6 @@ function ordinaryLineShown(ctx: Context, sessionID: string): boolean {
   return versionAtLeast(ctx, 2, 3, 1) === true;
 }
 
-/** OpenCode before 2.4.3 shows the first open request; with the version
- *  unknown, the first open request is assumed. */
-function firstOpenRequestRule(ctx: Context): boolean {
-  return versionAtLeast(ctx, 2, 4, 3) !== true;
-}
-
 export type OrdinaryLineRule = "first-open" | "prompted" | "none";
 
 /** The rule for an ordinary question's line in this view. */
@@ -76,7 +70,9 @@ export function ordinaryLineRule(
   sessionID: string,
 ): OrdinaryLineRule {
   if (!ordinaryLineShown(ctx, sessionID)) return "none";
-  return firstOpenRequestRule(ctx) ? "first-open" : "prompted";
+  // OpenCode before 2.4.3 shows the first open request; with the version
+  // unknown, the first open request is assumed.
+  return versionAtLeast(ctx, 2, 4, 3) !== true ? "first-open" : "prompted";
 }
 
 /** The requests the host's prompt may show now, given those it may have shown

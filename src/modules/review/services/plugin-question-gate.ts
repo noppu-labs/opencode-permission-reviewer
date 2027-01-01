@@ -15,21 +15,21 @@ export const ALLOW_NOT_ENOUGH_DENIED =
 
 const REMOVED = /[\p{Cf}\p{Cc}\u3164\u2800]|[\u{E0100}-\u{E01EF}]/gu;
 const SPACES = new Set(["\t", "\n", "\r", "\v", "\f", "\u0085"]);
+const MESSAGE_LIMIT = 16_000;
 
 /** One line of at most 300 characters with secrets redacted; undefined when it
  *  is not a string or is blank. */
 export function pluginMessageText(message: unknown): string | undefined {
   if (typeof message !== "string") return undefined;
-  const cleaned = stripVTControlCharacters(message).trim();
-  const raw =
-    cleaned.length > 4_000
-      ? `${cleaned.slice(0, 4_000).replace(/\S{0,512}$/, "")}…`
-      : cleaned;
-  const text = shortened(
-    redactSecrets(
-      raw.replace(REMOVED, (char) => (SPACES.has(char) ? " " : "")),
-    ),
+  const trimmed = message.trim();
+  const bounded =
+    trimmed.length > MESSAGE_LIMIT
+      ? `${trimmed.slice(0, MESSAGE_LIMIT).replace(/\S{0,512}$/, "")}…`
+      : trimmed;
+  const cleaned = stripVTControlCharacters(bounded).replace(REMOVED, (char) =>
+    SPACES.has(char) ? " " : "",
   );
+  const text = shortened(redactSecrets(cleaned));
   return text === "" ? undefined : text;
 }
 

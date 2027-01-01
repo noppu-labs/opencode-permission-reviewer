@@ -36,6 +36,19 @@ const MESSAGE_ID = "msg_tool";
 const CALL_ID = "call_1";
 const COMMAND_TEXT = "printf safe";
 const RESOURCE = "printf *";
+const CODE = 'const marker = "x";';
+const CODE_AUTOMATION_CALL: Record<string, unknown> = {
+  name: "fixture-code",
+  trigger: { type: "at", at: "in 10 minutes" },
+  action: { type: "code", code: CODE },
+};
+const CODE_AUTOMATION_METADATA: Record<string, unknown> = {
+  automation: "fixture-code",
+  trigger: CODE_AUTOMATION_CALL.trigger,
+  unattended: true,
+  code: CODE,
+  tools: [],
+};
 const M = "Local guard: confirm.";
 const PREFIX = " Message from another plugin: ";
 const SHOWN = `${ALLOW_NOT_ENOUGH}${PREFIX}${M}`;
@@ -57,6 +70,8 @@ const PLUGIN_CLOSED =
   "The question about this command was closed before anyone answered it.";
 const OTHER_QUESTION =
   "This request carries the ID of another question of the permission reviewer, so it was refused.";
+const INCOMPLETE =
+  "Automatic approval is blocked: a material part of the pending action was elided, truncated or hidden by secret redaction in the reviewer evidence, so the model judged an incomplete view of the action.";
 
 interface ShellOptions {
   effect?: Input["effect"];
@@ -66,6 +81,8 @@ interface ShellOptions {
   command?: string;
   messageID?: string;
   metadata?: Record<string, unknown>;
+  toolInput?: unknown;
+  source?: boolean;
 }
 
 /** A shell call as OpenCode sends it: no metadata, the exact command in the
@@ -79,19 +96,22 @@ function shell(harness: ServerFixture, options: ShellOptions = {}): Input {
     command = COMMAND_TEXT,
     messageID = MESSAGE_ID,
     metadata,
+    toolInput = { command },
+    source = true,
   } = options;
-  harness.tool("execute.before", {
-    sessionID: SESSION,
-    messageID,
-    id: CALL_ID,
-    input: { command },
-  });
+  if (source)
+    harness.tool("execute.before", {
+      sessionID: SESSION,
+      messageID,
+      id: CALL_ID,
+      input: toolInput,
+    });
   const input: Input = {
     sessionID: SESSION,
     agent: "build",
     action: "shell",
     resources: resources === undefined ? [resource] : [...resources],
-    source: { type: "tool", messageID, id: CALL_ID },
+    ...(source ? { source: { type: "tool", messageID, id: CALL_ID } } : {}),
     effect,
     ...(metadata === undefined ? {} : { metadata }),
   };
@@ -405,20 +425,37 @@ const ORDINARY_CASES: readonly OrdinaryCase[] = [
     message: SHOWN,
   },
   {
-    name: "the resource * alone",
+    name: "the resource * of a code automation's silent check",
     more: { config: STRICT_OTHER },
     input: (harness: ServerFixture): Input =>
-      shell(harness, { resources: ["*"], command: "*", message: M }),
+      shell(harness, {
+        resources: ["*"],
+        toolInput: CODE_AUTOMATION_CALL,
+        metadata: CODE_AUTOMATION_METADATA,
+        message: M,
+      }),
     effect: "ask",
-    message: SHOWN,
+    message: `${INCOMPLETE}${PREFIX}${M}`,
   },
   {
-    name: "the resource * with another",
+    name: "the resource * of a silent check without a source",
     more: { config: STRICT_OTHER },
     input: (harness: ServerFixture): Input =>
-      shell(harness, { resources: ["*", RESOURCE], message: M }),
+      shell(harness, { resources: ["*"], source: false, message: M }),
     effect: "ask",
-    message: SHOWN,
+    message: `${INCOMPLETE}${PREFIX}${M}`,
+  },
+  {
+    name: "the resource * with another from Code Mode's execute",
+    more: { config: STRICT_OTHER },
+    input: (harness: ServerFixture): Input =>
+      shell(harness, {
+        resources: ["*", RESOURCE],
+        toolInput: { code: CODE },
+        message: M,
+      }),
+    effect: "ask",
+    message: `${INCOMPLETE}${PREFIX}${M}`,
   },
   {
     name: "unchecked policy rules",
@@ -478,6 +515,73 @@ test.each(ORDINARY_CASES)(
     );
     const records = await harness.records();
     expect(records[0]?.resolution).not.toBe("plugin-question");
+  },
+);
+
+const OPEN_QUESTION_CASES: readonly {
+  readonly name: string;
+  readonly input: (harness: ServerFixture) => Input;
+}[] = [
+  {
+    name: "a shell command with a * resource beside its command",
+    input: (harness: ServerFixture): Input =>
+      shell(harness, {
+        resources: ["make release", "*"],
+        command: "make release",
+        message: M,
+      }),
+  },
+  {
+    name: "a shell command that is just *",
+    input: (harness: ServerFixture): Input =>
+      shell(harness, { resources: ["*"], command: "*", message: M }),
+  },
+  {
+    name: "the shell payload with a * resource",
+    input: (harness: ServerFixture): Input =>
+      shell(harness, {
+        resources: ["*"],
+        toolInput: { code: COMMAND_TEXT, language: "shell" },
+        message: M,
+      }),
+  },
+  {
+    name: "a shell automation whose command gives a * resource",
+    input: (harness: ServerFixture): Input =>
+      shell(harness, {
+        resources: ["*"],
+        metadata: {
+          automation: "fixture-shell",
+          trigger: "manual",
+          unattended: true,
+          command: "*",
+        },
+        toolInput: {
+          name: "fixture-shell",
+          trigger: { type: "at", at: "in 10 minutes" },
+          action: { type: "shell", command: "*" },
+        },
+        message: M,
+      }),
+  },
+];
+
+test.each(OPEN_QUESTION_CASES)(
+  "$name opens our own question",
+  async ({ input: makeInput }) => {
+    const { host, harness } = await asking({ config: STRICT_OTHER });
+    const input = makeInput(harness);
+    const work = harness.evaluate(input);
+    const requestID = await host.opened();
+    expect(host.asserted).toHaveLength(1);
+    expect(metadata(host.asserted[0])).toMatchObject({
+      required: true,
+      pluginQuestion: expect.stringMatching(UUID),
+    });
+    expect(host.evaluated[0]).toMatchObject({ effect: "ask", message: SHOWN });
+    await host.reply(answer(requestID, "once"));
+    await work;
+    expect(input.effect).toBe("allow");
   },
 );
 

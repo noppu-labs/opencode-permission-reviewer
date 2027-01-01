@@ -3,11 +3,14 @@
 // that waits for the user. Under `permissive` it stays an ordinary escalation.
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import { mayDenyByPolicy } from "../../../modules/review/services/deterministic-results.ts";
+import { isRecord } from "../../../utils/is-record.ts";
 import { automationRun } from "./server-automation-run.ts";
+import { exactToolInput } from "./server-events.ts";
 import { askOwnQuestion } from "./server-own-question.ts";
 import { PLUGIN_TEXTS } from "./server-question-texts.ts";
 import type { ReviewRun } from "./server-state.ts";
 import type { ServerRuntime } from "./server-status.ts";
+import { shellCodeCommand } from "./shell-code-payload.ts";
 
 /** A result that is already final, or is the brake's question. */
 function keepsResult(result: ReviewExecutionResult): boolean {
@@ -18,6 +21,21 @@ function keepsResult(result: ReviewExecutionResult): boolean {
   );
 }
 
+/** The command a request names, from its exact tool input or its metadata. */
+function knownCommand(
+  server: ServerRuntime,
+  run: ReviewRun,
+): string | undefined {
+  const exact = exactToolInput(server, run.input);
+  if (isRecord(exact)) {
+    if (typeof exact.command === "string") return exact.command;
+    const code = shellCodeCommand(run.input.action, exact);
+    if (code !== undefined) return code;
+  }
+  const command = run.input.metadata?.command;
+  return typeof command === "string" ? command : undefined;
+}
+
 /** A request that stays an ordinary question: another action, a host that
  *  cannot ask, a reviewer session, a code automation's run, or a silent check. */
 function staysOrdinary(server: ServerRuntime, run: ReviewRun): boolean {
@@ -26,10 +44,9 @@ function staysOrdinary(server: ServerRuntime, run: ReviewRun): boolean {
     !server.canAskBrake ||
     server.backend.owns(run.input.sessionID) ||
     automationRun(run) ||
-    // OpenCode also runs the hook for silent checks, for `shell` only when an
-    // agent creates a code automation, and those ask about `*`; a real command
-    // that is just `*` stays an ordinary question too.
-    run.input.resources.includes("*")
+    // Silent checks ask about `*` and name no command.
+    (run.input.resources.includes("*") &&
+      knownCommand(server, run) === undefined)
   );
 }
 

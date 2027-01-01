@@ -134,6 +134,36 @@ def test_autoaccept_keeps_our_question_open(
         assert not open_questions(host, session_id)
 
 
+@pytest.mark.parametrize("host_version", OWN_QUESTION_VERSIONS)
+def test_shell_command_with_a_star_resource_opens_our_own_question(
+    launch_host, activate_host, model_server, host_version
+):
+    model_server["decision"].update(outcome="allow", user_authorization="high")
+    model_server["control"]["command"] = f"{COMMAND} || *"
+    host = launch_other_plugin_host(
+        launch_host,
+        activate_host,
+        host_version,
+        model_server,
+        strictness="strict",
+    )
+    session_id = create_session(host, "fixture/driver")
+    prompt_tool(host, session_id)
+    questions = wait_for_questions(host, session_id)
+    assert len(questions) == 1, questions
+    question = questions[0]
+    metadata = question_metadata(question)
+    assert metadata.get("required") is True, question
+    assert metadata.get("pluginQuestion"), question
+    assert question["message"] == STRICT_TEXT, question
+    assert not shell_ran(host, session_id)
+    answer_question(host, session_id, question["id"], "reject")
+    wait_tool_settled(host, session_id)
+    assert not shell_ran(host, session_id)
+    assert not open_questions(host, session_id)
+    assert_the_agent_reads_our_refusal(host, session_id)
+
+
 @pytest.mark.parametrize("host_version", AUTOMATION_VERSIONS)
 def test_code_automation_creation_opens_no_question_of_ours(launch_host, activate_host, model_server, host_version):
     model_server["decision"].update(outcome="allow", user_authorization="high")
