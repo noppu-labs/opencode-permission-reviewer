@@ -648,13 +648,17 @@ In `~/.config/opencode/permission-reviewer.jsonc`, set `"otherPluginAskStrictnes
 - On OpenCode 2.4.4 and later, under `strict` or `balanced`, a question about a shell command is
   this plugin's own, with "Allow once" and "Reject" and no "Always". The terminal on autoaccept
   leaves it to you, `opencode run` refuses it, with and without `--auto`, and without an answer it
-  is refused after 30 minutes. This also holds when an agent creates an automation that runs a shell
-  command. "Reject" also refuses another open question of the same agent step. Questions of the
-  emergency brake, and about a session change under `strict` or `balanced`, work the same way.
+  is refused after 30 minutes. After "Reject" the command is refused and the agent goes on;
+  "Reject" also refuses another open question of the same agent step. This also holds when an agent
+  creates an automation that runs a shell command. Questions of the emergency brake, and about a
+  session change under `strict` or `balanced`, work the same way, but the brake refuses such an
+  automation instead of asking.
 - In all other cases you are asked with an ordinary OpenCode question: autoaccept and `--auto`
   answer it with yes, and `opencode run` without `--auto` refuses it. This is so for any other
   action, on older OpenCode, under `permissive`, when an agent creates a code automation, and when
-  your policy rules could not be checked and one of them may deny.
+  a Code Mode script runs a shell command of which OpenCode names only `*`, such as `cd dist && *`.
+- An automation created over the HTTP API or by a plugin has nobody to answer, so OpenCode refuses
+  it at once when another plugin asks about it.
 - In the run of a code automation nobody is asked. OpenCode settles the question by what you
   approved when the automation was created, so the command can run, also with `strict`. The
   reviewer's denial still counts. A [session change](#session-changes-opencode-2) is different: when
@@ -939,8 +943,9 @@ reason. This matters most with `opencode run --auto` and with the TUI on autoacc
 permission that is not explicitly denied, also when the reviewer timed out or failed. Questions
 that OpenCode marks as required are not approved this way: an
 [emergency brake question](SAFETY.md#emergency-brake-settings), and a question about a
-[session change](#session-changes-opencode-2) or a shell command another plugin asked about, under
-`strict` or `balanced`. In the run of a code
+[session change](#session-changes-opencode-2) or, on OpenCode 2.4.4 and later, a shell command
+another plugin asked about, under `strict` or `balanced`, with
+[some exceptions](#questions-from-other-plugins-opencode-2). In the run of a code
 automation nobody can answer, so a failed review is denied. `escalationMode: "deny"` denies every
 escalation. `riskPolicy.onReviewerFailure: "deny"` denies only the requests whose reviewer failed,
 and `riskPolicy.onInvalidDecision: "deny"` those whose reviewer gave no valid decision.
@@ -1031,8 +1036,8 @@ before it receives new records. Each record (`schemaVersion: 3`) contains:
   about. It is recorded in the same way, with the decision source of the result that led to the
   question, and stands in place of a System One resolution; `reviewerEscalatedFrom` still names a hand-off.
   A session change that is denied without a question has no `session-question`.
-  `plugin-question` is for a shell command another plugin asked about, which the plugin put to you
-  with its own question; it is recorded in the same way.
+  `plugin-question` is for a shell command another plugin asked about, which the plugin treats as
+  its own question; it is recorded in the same way.
 - Optional `configWarnings`, present only when the resolved config has warnings (see
   [Config warnings](#config-warnings)), bounded and redacted like other free text.
 - A bounded SSH summary.
@@ -1043,7 +1048,7 @@ Remote commands are stored as SHA-256, never in clear text.
 from System One alone shows `resolution` `reviewer` or `budget-exhausted` and no `reviewerEscalatedFrom`,
 or no `resolution` at all when an allow gate stopped System One's approval. For a session change
 that the plugin asked you about it is `session-question` in each of these cases, and for a shell
-command another plugin asked about that the plugin put to you itself, `plugin-question`.
+command another plugin asked about that the plugin treats as its own, `plugin-question`.
 
 ### System One scores
 

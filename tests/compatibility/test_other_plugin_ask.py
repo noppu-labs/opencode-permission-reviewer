@@ -99,6 +99,7 @@ def launch_other_plugin_host(
     guard_message=GUARD_MESSAGE,
     edit_guard=False,
     every_shell=False,
+    later_plugin=None,
     profile=None,
     project_extra=None,
 ):
@@ -108,7 +109,7 @@ def launch_other_plugin_host(
         "v2",
         binary,
         {
-            "plugins": [package],
+            "plugins": [package, *([later_plugin] if later_plugin else [])],
             "permissions": [{"action": "shell", "resource": "*", "effect": "ask"}],
             **(project_extra or {}),
         },
@@ -167,7 +168,6 @@ def shell_ran(host, session_id):
 
 
 def question_metadata(question):
-    """A question's metadata; hosts before 2.4.4 send none."""
     return question.get("metadata") or {}
 
 

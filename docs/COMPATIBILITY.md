@@ -57,13 +57,14 @@ sure that you asked for it.
 An `emergencyBrake` rule set to `"ask"` needs OpenCode V2 2.4.4 or later, where the plugin raises
 its own question with `Allow once` and `Reject`. On V1 and earlier V2 it counts as on and gives a
 config warning. An editor connected over ACP that approves everything by itself also approves the
-plugin's own questions (the brake's, about a session change, and about a shell command another
-plugin asked about), without showing them to you.
+plugin's own questions (the brake's, about a session change and, on OpenCode 2.4.4 and later, about
+a shell command another plugin asked about), without showing them to you.
 
 Questions from other plugins are handled by `otherPluginAskStrictness`; see
 [Questions from other plugins](CONFIGURATION.md#questions-from-other-plugins-opencode-2). OpenCode
 runs plugins in `.opencode/plugins/` before those in `plugins`, and the last one to set the effect
-wins. For plugin authors:
+wins. This also holds for this plugin's own question about a shell command: when a plugin listed
+later allows it, you are not asked and the command runs. For plugin authors:
 
 - Set `effect = "ask"` **and** a `message` that says why. Without the message, this plugin cannot
   tell your question from a rule's `ask`.

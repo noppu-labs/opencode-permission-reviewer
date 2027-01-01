@@ -68,20 +68,20 @@ toast falls back to a fixed sentence.
 | The reviewer escalated without a hand-off | warning | Manual review required | the reviewer's reason |
 | An emergency brake rule set to `ask` | warning | Emergency brake: your decision | the question's reason |
 | A session change under `strict` or `balanced` | warning | Session change: your decision | the question's reason |
-| A question of another plugin about a shell command, under `strict` or `balanced` | warning | Another plugin asks: your decision | the question's reason |
+| A question of another plugin about a shell command, under `strict` or `balanced`, on OpenCode 2.4.4 and later | warning | Another plugin asks: your decision | the question's reason |
 
 Both hosts name the configured reasoning reviewer when no review time was left: V1 from its own
 config, V2 from the reviewer's `status` RPC. When the TUI does not know it, the toast says "the
 reasoning reviewer".
 
-On V2, the emergency brake's question, the one about a session change and the one about a shell
-command another plugin asked about are OpenCode's "Permission required" with "Allow once" and
-"Reject" and no "Always". The reason stands above the prompt while OpenCode shows the question, and
-the warning toast stays for 30 seconds. When another plugin left a message on a question, the toast
-adds it after the reason and stays for 30 seconds, and the reason and the message usually stand
-above the prompt. On autoaccept OpenCode answers an ordinary question at once, and the toast can
-stay after that. While several requests are open, the line can be missing: the plugin leaves it out
-when it cannot tell which request OpenCode shows.
+On V2, the plugin's own questions (the emergency brake's, about a session change and, on OpenCode
+2.4.4 and later, about a shell command another plugin asked about) are OpenCode's "Permission
+required" with "Allow once" and "Reject" and no "Always". The reason stands above the prompt while
+OpenCode shows the question, and the warning toast stays for 30 seconds. When another plugin left a
+message on a question, the toast adds it after the reason and stays for 30 seconds, and the reason
+and the message usually stand above the prompt. On autoaccept OpenCode answers an ordinary question
+at once, and the toast can stay after that. While several requests are open, the line can be
+missing: the plugin leaves it out when it cannot tell which request OpenCode shows.
 
 ![Toast text for four manual outcomes. "Manual review required" (warning): "gpt-6-luna reviewed this after System One; it needs your approval: The force-push would rewrite a shared branch." "Reasoning reviewer unavailable" (error): "gpt-6-luna failed (timeout). This permission needs your approval." followed by the failure reason. "Manual review required" (warning): "No review time left for gpt-6-luna after System One (System One escalated)." followed by the reason. "Manual review required" (warning) with only the reviewer's reason when there was no hand-off.](images/manual-toasts.svg)
 

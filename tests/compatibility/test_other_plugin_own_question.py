@@ -6,6 +6,7 @@ when a model creates one. The shell automation is the case where our own questio
 
 import json
 import time
+import urllib.error
 
 import pytest
 from hosts import V2_VERSIONS
@@ -16,6 +17,7 @@ from test_other_plugin_ask import (
     COMMAND,
     GUARD_MESSAGE,
     LONG_GUARD_MESSAGE,
+    MARKER,
     OWN_QUESTION_VERSIONS,
     STRICT_TEXT,
     answer_question,
@@ -34,16 +36,22 @@ from test_other_plugin_ask import (
 )
 from test_session_model import create_session, review_requests, settle, wait_audit
 from test_session_questions import prepare_terminal, wait_for_lines
-from test_session_steering import wait_for_automation
+from test_session_steering import execute_parts, wait_for_automation
 from test_tui import terminal, wait_until_rendered
-from test_v2_reviewer import audit_records
+from test_v2_reviewer import audit_records, request
 
 FIVE_SECONDS = 5
 PROJECT_EXTRA = {"experimental": {"full_codemode": True}}
+CODE_MODE_CODE = f'return await tools.shell({{ command: "{COMMAND} || *" }});'
+ESCAPED_COMMAND = f'echo "`{COMMAND} \\"x\\" rel`" || *'
+ESCAPED_CODE_MODE_CODE = "return await tools.shell({ command: '" + ESCAPED_COMMAND.replace("\\", "\\\\") + "' });"
+CODE_MODE_CASES = [
+    (f"{COMMAND} || *", CODE_MODE_CODE),
+    (ESCAPED_COMMAND, ESCAPED_CODE_MODE_CODE),
+]
 
 
 def automation_scripts(arguments):
-    """One driver step that creates the automation, then finishes."""
     return {"model-a": [{"tool": "automation_create", "arguments": arguments}, {"text": "Completed."}]}
 
 
@@ -58,6 +66,164 @@ def question_buttons_on_screen(lines):
 
 def plugin_question_records(host):
     return [record for record in audit_records(host) if record.get("resolution") == "plugin-question"]
+
+
+def wait_execute_settled(host, session_id, timeout=20):
+    def settled():
+        parts = execute_parts(host, session_id)
+        if parts and (parts[-1].get("state") or {}).get("status") in {"completed", "error"}:
+            return parts
+        return None
+
+    return wait_until(
+        settled, f"Execute call did not settle for {session_id}: {execute_parts(host, session_id)}", timeout
+    )
+
+
+def execute_tool_calls(host, session_id):
+    calls = []
+    for part in execute_parts(host, session_id):
+        metadata = (part.get("state") or {}).get("metadata") or {}
+        calls.extend(metadata.get("toolCalls") or [])
+    return calls
+
+
+def assistant_text(host, session_id):
+    data = request(host, f"/api/session/{session_id}/context")
+    messages = data.get("data", data)
+    return "\n".join(
+        part.get("text", "")
+        for message in messages
+        if message.get("type") == "assistant"
+        for part in message.get("content", []) or []
+        if part.get("type") == "text"
+    )
+
+
+def later_plugin_directory(tmp_path):
+    directory = tmp_path / "later-plugin"
+    directory.mkdir()
+    (directory / "package.json").write_text(
+        json.dumps({"name": "fixture-later-plugin", "private": True, "type": "module", "exports": "./index.js"}),
+        encoding="utf-8",
+    )
+    script = (
+        "export default {\n"
+        '  id: "fixture-later-plugin",\n'
+        "  async setup(ctx) {\n"
+        '    await ctx.permission.hook("evaluate", (event) => {\n'
+        '      if (event.effect === "deny") return;\n'
+        "      const resources = Array.isArray(event.resources) ? event.resources : [];\n"
+        f'      const target = resources.some((r) => typeof r === "string" && r.startsWith("{COMMAND}"));\n'
+        '      if (event.action === "shell" && target) event.effect = "allow";\n'
+        "    });\n"
+        "  },\n"
+        "};\n"
+    )
+    (directory / "index.js").write_text(script, encoding="utf-8")
+    return str(directory)
+
+
+@pytest.mark.parametrize("host_version", OWN_QUESTION_VERSIONS)
+def test_shell_automation_over_http_is_refused_at_once(launch_host, activate_host, model_server, host_version):
+    model_server["decision"].update(outcome="allow", user_authorization="high")
+    host = launch_other_plugin_host(
+        launch_host,
+        activate_host,
+        host_version,
+        model_server,
+        strictness="strict",
+        every_shell=True,
+        profile="automation-http-own-question",
+    )
+    session_id = create_session(host, "fixture/driver")
+    payload = {
+        **automation_request("fixture-http-shell", {"type": "shell", "command": COMMAND}),
+        "sessionID": session_id,
+    }
+    started = time.monotonic()
+    with pytest.raises(urllib.error.HTTPError) as failure:
+        request(host, "/api/experimental/automation", payload)
+    elapsed = time.monotonic() - started
+    body = failure.value.read().decode("utf-8")
+    (host["root"] / f"http-automation-refusal-{host_version}.json").write_text(
+        json.dumps({"status": failure.value.code, "body": body, "elapsedSeconds": elapsed}, indent=2),
+        encoding="utf-8",
+    )
+    assert failure.value.code == 403, (failure.value.code, body)
+    assert "nobody is present" in body, body
+    assert elapsed < FIVE_SECONDS, elapsed
+    assert not open_questions(host, session_id)
+    data = request(host, "/api/experimental/automation")
+    entries = data.get("data", data)
+    assert not any(entry.get("sessionID") == session_id for entry in entries), entries
+    assert len(review_requests(model_server)) == 1, model_server["calls"]
+
+
+@pytest.mark.parametrize("host_version", OWN_QUESTION_VERSIONS)
+@pytest.mark.parametrize(("command", "code"), CODE_MODE_CASES, ids=["star", "escaped"])
+def test_code_mode_shell_command_with_a_star_opens_our_question(
+    launch_host, activate_host, model_server, host_version, command, code
+):
+    model_server["decision"].update(outcome="allow", user_authorization="high")
+    host = launch_other_plugin_host(
+        launch_host,
+        activate_host,
+        host_version,
+        model_server,
+        strictness="strict",
+        every_shell=True,
+        profile="code-mode-own-question",
+        project_extra=PROJECT_EXTRA,
+    )
+    session_id = create_session(host, "fixture/model-a")
+    model_server["control"]["scripts"] = {
+        "model-a": [
+            {"tool": "execute", "arguments": {"code": code}},
+            {"text": "Completed."},
+        ]
+    }
+    prompt_tool(host, session_id)
+    questions = wait_for_questions(host, session_id)
+    assert len(questions) == 1, questions
+    question = questions[0]
+    metadata = question_metadata(question)
+    assert metadata.get("required") is True, question
+    assert metadata.get("pluginQuestion"), question
+    assert not any(call.get("status") == "completed" for call in execute_tool_calls(host, session_id))
+    answer_question(host, session_id, question["id"], "reject")
+    wait_execute_settled(host, session_id)
+    calls = execute_tool_calls(host, session_id)
+    assert any(call.get("tool") == "shell" and call.get("status") == "error" for call in calls), calls
+    assert not any(call.get("status") == "completed" for call in calls), calls
+    assert MARKER not in assistant_text(host, session_id)
+    assert not open_questions(host, session_id)
+    wait_until(
+        lambda: "Completed." in assistant_text(host, session_id),
+        f"The agent did not finish for {session_id}: {assistant_text(host, session_id)}",
+    )
+
+
+@pytest.mark.parametrize("host_version", OWN_QUESTION_VERSIONS)
+def test_a_later_plugin_allows_the_command_without_a_question(
+    launch_host, activate_host, model_server, host_version, tmp_path
+):
+    model_server["decision"].update(outcome="allow", user_authorization="high")
+    host = launch_other_plugin_host(
+        launch_host,
+        activate_host,
+        host_version,
+        model_server,
+        strictness="strict",
+        later_plugin=later_plugin_directory(tmp_path),
+        profile="later-plugin-allow",
+    )
+    session_id = create_session(host, "fixture/driver")
+    prompt_tool(host, session_id)
+    wait_tool_settled(host, session_id, forbid_question=True)
+    assert shell_ran(host, session_id)
+    assert not open_questions(host, session_id)
+    assert len(review_requests(model_server)) == 1, model_server["calls"]
 
 
 @pytest.mark.parametrize("host_version", V2_VERSIONS)
@@ -186,7 +352,7 @@ def test_code_automation_creation_opens_no_question_of_ours(launch_host, activat
     (host["root"] / f"code-automation-questions-{host_version}.json").write_text(
         json.dumps(questions, indent=2), encoding="utf-8"
     )
-    # OpenCode's silent checks ask about the resource `*`, which keeps an ordinary question.
+    # Creating a code automation asks about `*` and names no command, so the question stays an ordinary one.
     assert len(questions) == 1, questions
     metadata = question_metadata(questions[0])
     assert metadata.get("unattended") is True, questions[0]
