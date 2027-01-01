@@ -150,57 +150,63 @@ describe("the evidence budget follows the pending section and the transcript", (
 });
 
 describe("the prompt stays inside its bounds under default settings", () => {
-  test("300 random cases stay in bound, and a full transcript pays for a long command without growing the prompt", () => {
-    const rng = randomSource(20261230);
-    const cfg = DEFAULT_CONFIG;
-    const baseline = buildEvidenceResult(
-      envelopeFor(request({ metadata: { command: "printf safe" } }), ""),
-      cfg,
-    );
-    const baselinePrompt = buildReviewerPrompt(
-      POLICY,
-      baseline.text,
-      "json_schema",
-      baseline.pendingAction,
-    );
-    const unchanged = baselinePrompt.length - 2 * baseline.pendingAction.length;
-    const bound = cfg.maxContextChars + 2 * 16_000 + unchanged;
-    expect(transcriptChars(cfg, 0)).toBe(cfg.maxContextChars);
-    expect(transcriptChars({ ...cfg, maxContextChars: -15_900 }, 0)).toBe(
-      -15_900,
-    );
-
-    let grew = 0;
-    let comparedFull = 0;
-    for (let index = 0; index < 300; index++) {
-      const req = randomRequest(rng);
-      const full = index % 2 === 0;
-      const messages = randomMessages(rng, full);
-      const section = pendingPermissionSection(req, cfg);
-      const transcript = buildTranscript(messages, cfg, { request: req });
-      const evidence = buildEvidenceResult(envelopeFor(req, transcript), cfg);
-      const prompt = buildReviewerPrompt(
-        POLICY,
-        evidence.text,
-        "json_schema",
-        evidence.pendingAction,
+  // Six tests of 50 cases: 300 in one test come close to the time limit of a
+  // test on a slow machine.
+  test.each([20261230, 20261231, 20261232, 20261233, 20261234, 20261235])(
+    "50 random cases from seed %d stay in bound, and a full transcript pays for a long command without growing the prompt",
+    (seed) => {
+      const rng = randomSource(seed);
+      const cfg = DEFAULT_CONFIG;
+      const baseline = buildEvidenceResult(
+        envelopeFor(request({ metadata: { command: "printf safe" } }), ""),
+        cfg,
       );
-      expect(prompt.length).toBeLessThanOrEqual(bound);
+      const baselinePrompt = buildReviewerPrompt(
+        POLICY,
+        baseline.text,
+        "json_schema",
+        baseline.pendingAction,
+      );
+      const unchanged =
+        baselinePrompt.length - 2 * baseline.pendingAction.length;
+      const bound = cfg.maxContextChars + 2 * 16_000 + unchanged;
+      expect(transcriptChars(cfg, 0)).toBe(cfg.maxContextChars);
+      expect(transcriptChars({ ...cfg, maxContextChars: -15_900 }, 0)).toBe(
+        -15_900,
+      );
 
-      if (full && section.growth > 0) grew++;
-      const oldPrompt =
-        full && section.growth > 0
-          ? oldPromptOf(req, messages, cfg)
-          : undefined;
-      if (
-        oldPrompt !== undefined &&
-        cfg.maxContextChars - 2 * section.growth >= 4_000
-      ) {
-        comparedFull++;
-        expect(prompt.length).toBeLessThanOrEqual(oldPrompt.length);
+      let grew = 0;
+      let comparedFull = 0;
+      for (let index = 0; index < 50; index++) {
+        const req = randomRequest(rng);
+        const full = index % 2 === 0;
+        const messages = randomMessages(rng, full);
+        const section = pendingPermissionSection(req, cfg);
+        const transcript = buildTranscript(messages, cfg, { request: req });
+        const evidence = buildEvidenceResult(envelopeFor(req, transcript), cfg);
+        const prompt = buildReviewerPrompt(
+          POLICY,
+          evidence.text,
+          "json_schema",
+          evidence.pendingAction,
+        );
+        expect(prompt.length).toBeLessThanOrEqual(bound);
+
+        if (full && section.growth > 0) grew++;
+        const oldPrompt =
+          full && section.growth > 0
+            ? oldPromptOf(req, messages, cfg)
+            : undefined;
+        if (
+          oldPrompt !== undefined &&
+          cfg.maxContextChars - 2 * section.growth >= 4_000
+        ) {
+          comparedFull++;
+          expect(prompt.length).toBeLessThanOrEqual(oldPrompt.length);
+        }
       }
-    }
-    expect(grew).toBeGreaterThan(0);
-    expect(comparedFull).toBeGreaterThan(0);
-  });
+      expect(grew).toBeGreaterThan(0);
+      expect(comparedFull).toBeGreaterThan(0);
+    },
+  );
 });

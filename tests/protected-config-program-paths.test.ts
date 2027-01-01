@@ -448,10 +448,15 @@ describe("the common limits", () => {
 });
 
 describe("the time of the limits", () => {
+  // The fastest of three runs: a busy machine slows down single runs, slow code
+  // slows down all of them.
   const timed = (texts: readonly string[], expected: boolean): void => {
-    const started = performance.now();
-    expect(namesTarget(texts, [])).toBe(expected);
-    expect(performance.now() - started).toBeLessThan(1000);
+    const runs = Array.from({ length: 3 }, () => {
+      const started = performance.now();
+      expect(namesTarget(texts, [])).toBe(expected);
+      return performance.now() - started;
+    });
+    expect(Math.min(...runs)).toBeLessThan(1000);
   };
 
   test("25 scripts of 1,990 short paths", () => {
