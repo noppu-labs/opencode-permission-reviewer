@@ -75,9 +75,10 @@ reasoning reviewer".
 
 On V2, the emergency brake's question and the one about a session change are OpenCode's "Permission
 required" with "Allow once" and "Reject" and no "Always". The reason stands above the prompt while
-OpenCode shows the question, and the warning toast stays for 30 seconds. While several requests are
-open, the line can be missing: the plugin leaves it out when it cannot tell which request OpenCode
-shows.
+OpenCode shows the question, and the warning toast stays for 30 seconds. When another plugin left a
+message on a question, the toast adds it after the reason and stays for 30 seconds, and the reason
+and the message stand above the prompt. While several requests are open, the line can be missing:
+the plugin leaves it out when it cannot tell which request OpenCode shows.
 
 ![Toast text for four manual outcomes. "Manual review required" (warning): "gpt-6-luna reviewed this after System One; it needs your approval: The force-push would rewrite a shared branch." "Reasoning reviewer unavailable" (error): "gpt-6-luna failed (timeout). This permission needs your approval." followed by the failure reason. "Manual review required" (warning): "No review time left for gpt-6-luna after System One (System One escalated)." followed by the reason. "Manual review required" (warning) with only the reviewer's reason when there was no hand-off.](images/manual-toasts.svg)
 

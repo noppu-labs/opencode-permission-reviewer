@@ -641,12 +641,19 @@ In `~/.config/opencode/permission-reviewer.jsonc`, set `"otherPluginAskStrictnes
 
 - When you are asked, the other plugin's message follows the reviewer's reason as
   `Message from another plugin: <text>`: one line of at most 300 characters, with secrets redacted.
-  The reviewer never sees it, and OpenCode does not say which plugin wrote it.
-- You are asked with an ordinary OpenCode question. Autoaccept and `--auto` answer it with yes;
-  `opencode run` without `--auto` refuses it.
+  The reviewer never sees it, and OpenCode does not say which plugin wrote it. In OpenCode's terminal,
+  the reason and the message stand above the prompt while the question is open, and the toast with
+  them stays for 30 seconds. While several requests are open, the line can be missing: the plugin
+  leaves it out when it cannot tell which request OpenCode shows.
+- You are asked with an ordinary OpenCode question: autoaccept and `--auto` answer it with yes, and
+  `opencode run` without `--auto` refuses it. A question of the emergency brake, or about a session
+  change under `strict` or `balanced`, stays this plugin's own question, which autoaccept and
+  `--auto` leave to you.
 - In the run of a code automation nobody is asked. OpenCode settles the question by what you
   approved when the automation was created, so the command can run, also with `strict`. The
-  reviewer's denial still counts.
+  reviewer's denial still counts. A [session change](#session-changes-opencode-2) is different: when
+  its approval does not count, it is denied there, because nobody can answer. Only
+  `sessionSteeringStrictness: "permissive"` leaves it to OpenCode.
 - The emergency brake, your policy rules and the other fixed checks come first, as for any request.
   Their denials, and the reviewer's, stay denials and do not carry the message.
 - With `escalationMode: "deny"`, a request that would go to you is denied instead, and the agent

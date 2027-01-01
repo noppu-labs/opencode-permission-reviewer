@@ -17,17 +17,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   your authorization `high`; otherwise you are asked. `strict`: the reviewer still reviews and its
   denial counts, but its approval does not, so you are asked. `permissive`: the reviewer, as for any
   other request. The other plugin's message is shown to you, with secrets redacted and cut to one
-  line of at most 300 characters, and never reaches the reviewer. It is in the
-  `/permission-reviewer` menu under Safety modes as `Other plugins' questions`, applies at the next
-  review, and a project config can only make it stricter. See
+  line of at most 300 characters, and never reaches the reviewer. In OpenCode's terminal it stands
+  above the prompt while the question is open. The setting is in the `/permission-reviewer` menu
+  under Safety modes as `Other plugins' questions`, applies at the next review, and a project config
+  can only make it stricter. See
   [Questions from other plugins](docs/CONFIGURATION.md#questions-from-other-plugins-opencode-2).
 
 ### Changed
 
-- On OpenCode 2, a question on which another plugin left a message now comes to you unless the
-  reviewer finds that you clearly asked for the action (`otherPluginAskStrictness: "balanced"`, the
-  default). Before, the reviewer's approval was enough. `"permissive"` gives the earlier behavior.
-  See [Questions from other plugins](docs/CONFIGURATION.md#questions-from-other-plugins-opencode-2).
+- On OpenCode 2, when another plugin left a message on a question, the reviewer's approval now counts
+  only when it finds that you clearly asked for the action; otherwise you are asked
+  (`otherPluginAskStrictness: "balanced"`, the default). `opencode run` without `--auto` refuses that
+  question, and `escalationMode: "deny"` denies the request. Before, the approval was enough.
+  `"permissive"` gives the earlier behavior. See
+  [Questions from other plugins](docs/CONFIGURATION.md#questions-from-other-plugins-opencode-2).
 
 ### Fixed
 

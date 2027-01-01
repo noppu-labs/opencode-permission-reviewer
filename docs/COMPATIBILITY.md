@@ -64,12 +64,13 @@ Questions from other plugins are handled by `otherPluginAskStrictness`; see
 runs plugins in `.opencode/plugins/` before those in `plugins`, and the last one to set the effect
 wins. For plugin authors:
 
-- Set `effect = "ask"` **and** a `message` that says why. Without the message, the reviewer cannot
+- Set `effect = "ask"` **and** a `message` that says why. Without the message, this plugin cannot
   tell your question from a rule's `ask`.
 - Leave an existing `deny` alone (`if (event.effect === "deny") return;`). A guard listed after this
   plugin can also turn a denial into a question.
-- Use `deny` when nobody may approve the action. If a person must always confirm it, an OpenCode
-  policy is the firmest way; OpenCode marks it as experimental.
+- Use `deny` when nobody may approve the action. If a person must always confirm it, the firmest way
+  is an OpenCode policy with the action `experimental.tool.auto` and the effect `deny` (OpenCode
+  2.4.4 and later, experimental).
 
 ## Platform notes
 
