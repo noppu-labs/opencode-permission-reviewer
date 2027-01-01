@@ -5,6 +5,10 @@ import type { ReviewEnvelope } from "../src/modules/context/models/review-envelo
 import { isRecord } from "../src/utils/is-record.ts";
 import { config, decision, defined, systemOneScores } from "./helpers.ts";
 import { until } from "./poll-until.ts";
+import {
+  expectReviewerRating,
+  REVIEWER_RATING_CASES,
+} from "./reviewer-rating-fixtures.ts";
 import { lifecycle } from "./v2-server-fixture.ts";
 
 const { start, held, release } = lifecycle();
@@ -39,6 +43,8 @@ const AUDIT_KEYS = [
   "userAuthorization",
   "scopeAlignment",
   "confidence",
+  "reviewerEvidence",
+  "reviewerRationale",
   "escalationDisposition",
   "resolution",
   "policyTrace",
@@ -191,6 +197,17 @@ test("v2 audit records keep every field group in their key order", async () => {
   ).toBe(true);
   expect(String(record?.actionFingerprint)).toMatch(/^v2:[0-9a-f]{64}$/);
 });
+
+test.each(REVIEWER_RATING_CASES)(
+  "v2 audit records the reviewer's rating: $title",
+  async ({ result, rating }) => {
+    const harness = await start({ result });
+    await harness.evaluate(harness.input());
+    await harness.dispose();
+    const [record] = await harness.records();
+    expectReviewerRating(defined(record, "audit record"), rating);
+  },
+);
 
 test("v2 audit keeps the 40 newest ask entries from one dialog", async () => {
   const many = Array.from({ length: 41 }, (_, index) => ({

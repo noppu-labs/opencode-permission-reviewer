@@ -289,6 +289,48 @@ describe("audit report", () => {
     }
   }, 15_000);
 
+  test("old and new records with reviewer rating fields count the same", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "reviewer-aud-"));
+    try {
+      const file = join(dir, "audit.jsonl");
+      const oldRecord = {
+        schemaVersion: 3,
+        timestamp: "2026-01-01T00:00:00.000Z",
+        requestID: "r1",
+        sessionID: "s1",
+        permission: "bash",
+        outcome: "allow",
+        reason: "ok",
+        decisionSource: "llm-reviewer",
+        riskLevel: "low",
+      };
+      const newRecord = {
+        ...oldRecord,
+        requestID: "r2",
+        reviewerEvidence: "partial",
+        reviewerRationale: "The command only prints a fixed string.",
+      };
+      writeFileSync(file, toJsonl([oldRecord, newRecord]));
+      const { exitCode, stdout } = await run([
+        "audit",
+        "report",
+        "--path",
+        file,
+        "--json",
+      ]);
+      expect(exitCode).toBe(0);
+      const withNew = JSON.parse(stdout);
+      writeFileSync(file, toJsonl([oldRecord, oldRecord]));
+      const withoutNew = JSON.parse(
+        (await run(["audit", "report", "--path", file, "--json"])).stdout,
+      );
+      expect(withNew.validRecords).toBe(2);
+      expect(withNew).toEqual(withoutNew);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 15_000);
+
   test("exit 1 when the audit file is missing", async () => {
     const { exitCode, stderr } = await run([
       "audit",

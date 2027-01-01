@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The audit log records how the reviewer rated its own evidence (`reviewerEvidence`). When the
+  plugin stops the approval of a reasoning or chat reviewer, the log usually also keeps that
+  reviewer's reasoning (`reviewerRationale`). See [Audit log](docs/CONFIGURATION.md#audit-log).
+
 ## [3.14.0] - 2027-01-01
 
 ### Added

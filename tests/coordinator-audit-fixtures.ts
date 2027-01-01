@@ -230,6 +230,8 @@ export function fullRecord(
     userAuthorization: denied.user_authorization,
     scopeAlignment: denied.scope_alignment,
     confidence: denied.confidence,
+    reviewerEvidence: denied.evidence_completeness,
+    reviewerRationale: denied.rationale,
     reviewerSessionID: "ses_review",
     rootSessionID: "ses_1",
     actor: {

@@ -7,6 +7,7 @@ import { REVIEWER_PROMPT_VERSION } from "../../../modules/context/services/promp
 import {
   configWarningsField,
   reviewerModelField,
+  reviewerRatingFields,
 } from "../../../modules/review/services/audit-record/review-audit-outcome.ts";
 import { withChosenReviewer } from "../../../modules/review/services/review-attempt.ts";
 import { evidenceFields } from "./server-audit-evidence.ts";
@@ -53,6 +54,8 @@ function decisionFields(
   | "userAuthorization"
   | "scopeAlignment"
   | "confidence"
+  | "reviewerEvidence"
+  | "reviewerRationale"
   | "escalationDisposition"
   | "resolution"
 > {
@@ -66,6 +69,7 @@ function decisionFields(
           confidence: result.decision.confidence,
         }
       : {}),
+    ...reviewerRatingFields(result),
     ...(result.escalationDisposition
       ? { escalationDisposition: result.escalationDisposition }
       : {}),

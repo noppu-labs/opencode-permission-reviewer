@@ -5,6 +5,7 @@ import type {
   EvidenceConfidence,
 } from "../../../kernel/actor-context-types.ts";
 import type {
+  ReviewDecision,
   ReviewOutcome,
   RiskLevel,
   ScopeAlignment,
@@ -68,6 +69,10 @@ export interface ReviewAuditRecord {
    *  decision). Absent when no reviewer decision was reached. */
   scopeAlignment?: ScopeAlignment;
   confidence?: number;
+  /** The reviewer's own rating of its evidence; `evidenceCompleteness` is the plugin's. */
+  reviewerEvidence?: ReviewDecision["evidence_completeness"];
+  /** A reasoning or chat reviewer's rationale, only when `reason` does not already start with it. */
+  reviewerRationale?: string;
   /**
    * Structured outcome emitted by the reviewer LLM before gates/disposition.
    * Absent when no valid structured decision was produced (brake, policy,

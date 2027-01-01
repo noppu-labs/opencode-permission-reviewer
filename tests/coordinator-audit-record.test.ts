@@ -13,6 +13,10 @@ import {
 } from "./coordinator-audit-fixtures.ts";
 import { defined, FIXED_REVIEWER, request } from "./helpers.ts";
 import { actor, capability } from "./policy-fixtures.ts";
+import {
+  expectReviewerRating,
+  REVIEWER_RATING_CASES,
+} from "./reviewer-rating-fixtures.ts";
 
 const ALLOW = { kind: "allow", reason: "ok" } as const;
 
@@ -136,6 +140,14 @@ describe("writeReviewAudit", () => {
       "askDecisions",
     ];
     expect(absent.filter((key) => Object.hasOwn(record, key))).toEqual([]);
+  });
+
+  test.each(REVIEWER_RATING_CASES)("$title", async ({ result, rating }) => {
+    const records: ReviewAuditRecord[] = [];
+    await writeAudit(
+      auditCall(sinkContext(records), [attemptWith({})], result),
+    );
+    expectReviewerRating({ ...defined(records[0], "audit record") }, rating);
   });
 
   test.each([

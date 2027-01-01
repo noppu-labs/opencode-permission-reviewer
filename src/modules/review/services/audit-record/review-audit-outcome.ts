@@ -32,6 +32,33 @@ export function escalationFields(
   };
 }
 
+function isDeterministicDenial(result: ReviewExecutionResult): boolean {
+  // deny() builds a decision for its fields, though no reviewer answered.
+  return (
+    result.escalationDisposition === undefined &&
+    (result.decisionSource === "emergency-brake" ||
+      result.decisionSource === "deterministic-policy")
+  );
+}
+
+export function reviewerRatingFields(
+  result: ReviewExecutionResult,
+): Pick<ReviewAuditRecord, "reviewerEvidence" | "reviewerRationale"> {
+  const decision = result.decision;
+  if (decision === undefined) return {};
+  if (isDeterministicDenial(result)) return {};
+  // System One's rationale is a fixed sentence that its scores already carry.
+  const systemOneOwn =
+    result.systemOne !== undefined &&
+    result.reviewerEscalatedFrom === undefined;
+  const keepRationale =
+    !systemOneOwn && !result.reason.startsWith(decision.rationale);
+  return {
+    reviewerEvidence: decision.evidence_completeness,
+    ...(keepRationale ? { reviewerRationale: decision.rationale } : {}),
+  };
+}
+
 export function outcomeFields(
   result: ReviewExecutionResult,
 ): Pick<
@@ -43,6 +70,8 @@ export function outcomeFields(
   | "userAuthorization"
   | "scopeAlignment"
   | "confidence"
+  | "reviewerEvidence"
+  | "reviewerRationale"
   | "reviewerSessionID"
 > {
   const decision = result.decision;
@@ -64,6 +93,7 @@ export function outcomeFields(
           scopeAlignment: decision.scope_alignment,
           confidence: decision.confidence,
         }),
+    ...reviewerRatingFields(result),
     ...(result.reviewSessionID === undefined
       ? {}
       : { reviewerSessionID: result.reviewSessionID }),

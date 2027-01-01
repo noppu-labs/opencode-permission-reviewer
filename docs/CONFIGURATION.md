@@ -931,6 +931,10 @@ before it receives new records. Each record (`schemaVersion: 3`) contains:
 - Reviewer model.
 - Optional `reviewerOutcome` and `escalationDisposition`, which distinguish an explicit deny from a
   fail-closed escalation that became a deny.
+- Optional `reviewerEvidence`, how the reviewer rated its own evidence (`sufficient`, `partial`,
+  `insufficient` or `unknown`). `evidenceCompleteness` is the plugin's view of the same evidence.
+- Optional `reviewerRationale`, the reasoning of a reasoning or chat reviewer when the recorded
+  `reason` is a sentence of the plugin instead. Bounded and redacted like `reason`.
 - Optional System One escalation origin.
 - Optional `reviewerEscalatedFrom.trigger`, naming why a System One result went to the reasoning
   reviewer: `jev-escalate`, `jev-uncertain-allow`, `jev-gate`, `jev-invalid`, `jev-failure`, or
