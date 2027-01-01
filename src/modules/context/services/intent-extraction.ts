@@ -22,6 +22,9 @@ import {
 } from "./session-intent-blocks.ts";
 import { METADATA_TIMEOUT_MS } from "./session-lineage.ts";
 
+/** How many of the parent's newest messages are searched for this session's task. */
+const DELEGATION_MESSAGES = 200;
+
 // --- parent/root message fetch for intent extraction ------------------------
 
 async function fetchMessagesBounded(
@@ -81,7 +84,12 @@ export async function resolveIntent(
   const parent = lineage.nodes[1];
   if (parent) {
     const [parentMessages, parentIntent] = await Promise.all([
-      fetchMessagesBounded(reader, parent.sessionID, directory, limit),
+      fetchMessagesBounded(
+        reader,
+        parent.sessionID,
+        directory,
+        Math.max(DELEGATION_MESSAGES, limit),
+      ),
       fetchMessagesBounded(reader, parent.sessionID, directory, limit, true),
     ]);
     delegatedTask.push(
@@ -89,6 +97,7 @@ export async function resolveIntent(
         parentMessages,
         parent.sessionID,
         request.sessionID,
+        limit,
       ),
     );
     directUserIntent.push(...humanIntentBlocks(parentIntent, parent));

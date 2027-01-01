@@ -4,6 +4,8 @@ import { parseCommand } from "../src/modules/analysis/capability/command-parser.
 import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import type { MessageWithParts } from "../src/modules/context/models/message.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import type { ContextReader } from "../src/modules/context/ports.ts";
+import { evidenceBudget } from "../src/modules/context/services/evidence-layout.ts";
 import { pendingPermissionSection } from "../src/modules/context/services/pending-permission.ts";
 import {
   buildEvidenceResult,
@@ -92,7 +94,7 @@ describe("assembleEvidence", () => {
       `intentMessages ${CURRENT} /repo ${DEFAULT_CONFIG.intentMessages}`,
       `session ${CURRENT} /repo`,
       `session ${PARENT} /repo`,
-      `messages ${PARENT} /repo 8`,
+      `messages ${PARENT} /repo 200`,
       `intentMessages ${PARENT} /repo 8`,
       `collect git per_1 ${SCOPE}`,
       `collect ssh per_1 ${SCOPE}`,
@@ -251,6 +253,65 @@ describe("assembleEvidence", () => {
     });
     expect(client.messageQueries.length).toBeGreaterThan(0);
     expect(envelope.request.id).toBe("per_1");
+  });
+
+  test("a long task leaves the pending action whole", async () => {
+    const command = `echo ${"x".repeat(DEFAULT_CONFIG.maxPartChars + 2_000)}`;
+    const pending = request({ metadata: { command } });
+    const task = "t".repeat(30_000);
+    const parentMessage: MessageWithParts = {
+      info: { id: "pm1", role: "assistant" },
+      parts: [
+        {
+          type: "tool",
+          tool: "subagent",
+          state: {
+            status: "completed",
+            input: { prompt: task },
+            metadata: { sessionID: CURRENT },
+          },
+        },
+      ],
+    };
+    const sessions = delegatedSessions();
+    const contextReader: ContextReader = {
+      messages: async (sessionID: string): Promise<unknown> =>
+        sessionID === PARENT ? [parentMessage] : [USER, TOOL_MESSAGE],
+      session: async (sessionID: string): Promise<unknown> =>
+        sessions[sessionID] ?? null,
+    };
+    const { envelope, config } = await assemble(pending, {
+      sessions,
+      fragments: [
+        [
+          "local",
+          {
+            kind: "local_script",
+            text: "e".repeat(DEFAULT_CONFIG.maxEnrichmentChars),
+          },
+        ],
+      ],
+      context: { reader: contextReader },
+    });
+    const section = pendingPermissionSection(pending, config);
+    expect(section.wide).toBe(true);
+    const result = buildEvidenceResult(
+      {
+        ...envelope,
+        transcript: "T".repeat(config.maxContextChars * 4),
+        transcriptMarks: [],
+      },
+      config,
+    );
+    expect(result.actionEvidenceComplete).toBe(true);
+    expect(
+      result.text.startsWith(`PENDING_PERMISSION\n${section.text}\n\n`),
+    ).toBe(true);
+    expect(result.text).toHaveLength(
+      evidenceBudget(envelope, config, section.growth),
+    );
+    const delegated = result.text.split("DELEGATED_TASK\n")[1] ?? "";
+    expect(delegated).toContain("<elided");
   });
 });
 

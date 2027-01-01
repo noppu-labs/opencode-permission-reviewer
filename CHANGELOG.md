@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plugin stops the approval of a reasoning or chat reviewer, the log usually also keeps that
   reviewer's reasoning (`reviewerRationale`). See [Audit log](docs/CONFIGURATION.md#audit-log).
 
+### Fixed
+
+- The task of a subagent stays visible to the reviewer while the main session goes on working.
+  After about eight more messages it used to disappear, and the subagent's requests came to you
+  more often.
+
 ## [3.14.0] - 2027-01-01
 
 ### Added

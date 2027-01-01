@@ -130,7 +130,7 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
       completeness: "complete",
     });
     expect(calls).toEqual([
-      `messages ${PARENT} /repo 4`,
+      `messages ${PARENT} /repo 200`,
       `intentMessages ${PARENT} /repo 4`,
     ]);
   });
@@ -184,7 +184,7 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
       ],
     });
     expect(calls).toEqual([
-      `messages ${PARENT} /repo 12`,
+      `messages ${PARENT} /repo 200`,
       `intentMessages ${PARENT} /repo 12`,
       "intentMessages ses_root /repo 12",
     ]);
@@ -227,7 +227,7 @@ describe("resolveIntent — delegated tasks in the parent session", () => {
     );
     expect(result.directUserIntent.map((b) => b.messageID)).toEqual(["ru1"]);
     expect(calls).toEqual([
-      `messages ${PARENT} /repo 8`,
+      `messages ${PARENT} /repo 200`,
       `messages ${PARENT} /repo 8`,
       "messages ses_root /repo 8",
     ]);

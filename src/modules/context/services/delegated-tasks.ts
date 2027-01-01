@@ -16,16 +16,25 @@ function promptOrDescription(
       : undefined;
 }
 
-/** Whether a V1 task-tool state records that it spawned a different child session. */
-function spawnedOtherChild(
-  state: Record<string, unknown> | undefined,
+type DelegationKind = "this-child" | "no-child" | "other-child";
+
+/** Whose task a part is; undefined for any other part. A V2 `subagent` part
+ *  without a known child id counts as another child's. */
+function delegationKind(
+  part: Record<string, unknown>,
   childSessionID: string,
-): boolean {
-  const metadata = asObjectLike(state?.metadata);
-  return (
-    typeof metadata?.sessionId === "string" &&
-    metadata.sessionId !== childSessionID
-  );
+): DelegationKind | undefined {
+  if (part.type === "subtask") return "no-child";
+  if (part.type !== "tool") return undefined;
+  if (part.tool === "subagent") {
+    return targetsChild(asObjectLike(part.state), childSessionID)
+      ? "this-child"
+      : "other-child";
+  }
+  if (part.tool !== "task") return undefined;
+  const metadata = asObjectLike(asObjectLike(part.state)?.metadata);
+  if (typeof metadata?.sessionId !== "string") return "no-child";
+  return metadata.sessionId === childSessionID ? "this-child" : "other-child";
 }
 
 function callInput(
@@ -62,18 +71,8 @@ function targetsChild(
   return ids.length > 0 && ids.every((id) => id === childSessionID);
 }
 
-function delegatedTaskText(
-  part: Record<string, unknown>,
-  childSessionID: string,
-): string | undefined {
-  const isSubtask = part.type === "subtask";
-  const tool = part.type === "tool" ? part.tool : undefined;
-  const isTaskTool = tool === "task";
-  const isSubagentTool = tool === "subagent";
-  if (!isSubtask && !isTaskTool && !isSubagentTool) return undefined;
-  const state = isSubtask ? undefined : asObjectLike(part.state);
-  if (isTaskTool && spawnedOtherChild(state, childSessionID)) return undefined;
-  if (isSubagentTool && !targetsChild(state, childSessionID)) return undefined;
+function delegatedTaskText(part: Record<string, unknown>): string | undefined {
+  const state = part.type === "subtask" ? undefined : asObjectLike(part.state);
   const fromInput = promptOrDescription(callInput(state));
   return promptOrDescription(part) ?? fromInput;
 }
@@ -105,20 +104,36 @@ function delegatedTaskBlock(
   };
 }
 
+function countedAt(
+  kind: DelegationKind | undefined,
+  index: number,
+  unnamedFrom: number,
+): boolean {
+  if (kind === undefined || kind === "other-child") return false;
+  return kind === "this-child" || index >= unnamedFrom;
+}
+
 /** A delegation recorded as a subtask, V1 `task` or V2 `subagent` part in a
- *  parent session. V1 `task` records the child id in `state.metadata.sessionId`;
- *  when present, only THIS session's delegation is recorded. V2 `subagent`
- *  requires a matching known child id, so sibling and unattributable calls are
- *  not recorded. */
+ *  parent session, oldest first. A part that names this child counts anywhere
+ *  in the read: a V1 `task` through `state.metadata.sessionId`, a V2
+ *  `subagent` through its known child id. A `subtask`, or a V1 `task` whose
+ *  child id is missing or not a string, counts only in the newest
+ *  `unnamedWithin` messages. Parts that name another child, and V2 `subagent`
+ *  parts without a known child id, are dropped. */
 export function extractDelegatedTasks(
   messages: MessageWithParts[],
   sessionID: string,
   childSessionID: string,
+  /** Parts that name no child count only in this many newest messages. */
+  unnamedWithin: number,
 ): IntentBlock[] {
   const blocks: IntentBlock[] = [];
-  for (const message of messages) {
+  const unnamedFrom = Math.max(0, messages.length - unnamedWithin);
+  for (const [index, message] of messages.entries()) {
     for (const part of message.parts as Array<Record<string, unknown>>) {
-      const text = delegatedTaskText(part, childSessionID);
+      const kind = delegationKind(part, childSessionID);
+      if (!countedAt(kind, index, unnamedFrom)) continue;
+      const text = delegatedTaskText(part);
       if (!text?.trim()) continue;
       blocks.push(delegatedTaskBlock(sessionID, message, part, text));
     }
