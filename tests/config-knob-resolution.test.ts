@@ -171,7 +171,7 @@ describe("resolveConfig flags, modes and text fields", () => {
   test("System One routing keys keep only exact valid values", () => {
     expect(DEFAULT_CONFIG.systemOneEscalation).toBe("standard");
     expect(DEFAULT_CONFIG.reasoningReviewerAllowStrictness).toBe("balanced");
-    expect(DEFAULT_CONFIG.sessionSteeringStrictness).toBe("strict");
+    expect(DEFAULT_CONFIG.sessionSteeringStrictness).toBe("balanced");
     expect(DEFAULT_CONFIG.systemOneDenialReview).toBe(false);
     const escalations = [
       "standard",

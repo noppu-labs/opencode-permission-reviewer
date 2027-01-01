@@ -58,9 +58,9 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/synthetic-parts.ts":
     "d57f10540a5b243a4da49f3dc72deb71d307d322",
   "src/modules/config/services/config.ts":
-    "b31ba9ee8fee9e473d714e2b6a98be52206e9322",
+    "5b1d2e58906002eff01b5147efade41bcef3771c",
   "src/modules/config/models/config-fields.ts":
-    "7f58221ca3a77e47f83a4f470158cec5bf35c87f",
+    "1af5618dc0dc3668c7f4a649237f4c3337fd20a0",
   "src/modules/config/models/config-knobs.ts":
     "79619c06cf6a4a59942ae78a99833eddbdb3ad6a",
   "src/modules/config/models/config-policy-rules.ts":

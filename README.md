@@ -35,7 +35,8 @@ on Noppu Labs' AI Toolkit site.
 - Leaves your existing policy alone: `allow` rules continue and `deny` rules stay blocked without
   reaching the reviewer. On OpenCode 2.7.0 and later there is one exception: the requests that
   [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2) lists, which change or write
-  to a session, or set up or start an automation, go to you, or to the reviewer if you choose that.
+  to a session, or set up or start an automation, go to the reviewer, and to you when it is not
+  sure that you asked for it.
 - Reviews in isolation. Normal models run in a scratch session with every operational tool
   denied. System One models use their typed System One API, which exposes no tools or project runtime.
 - Gives the reviewer bounded, sanitized, read-only evidence about SSH commands, local scripts,
@@ -98,9 +99,8 @@ the details.
   [Reviewer models](docs/REVIEWER-MODELS.md).
 - At least one action in your OpenCode permission policy that resolves to `ask`. On V2, an action
   that matches no rule is `ask` by default. If everything is already `allow` or `deny`, the plugin
-  has nothing to review. On OpenCode 2.7.0 and later it still asks you about the requests that
-  [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2) lists, or has them reviewed if
-  you choose that.
+  has nothing to review, except, on OpenCode 2.7.0 and later, the allowed requests that
+  [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2) lists.
 
 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) has the full support matrix.
 
@@ -196,7 +196,9 @@ the config file, with no restart; the other settings apply after OpenCode restar
 [Live reload](docs/CONFIGURATION.md#live-reload-v2).
 
 Every request that goes to the reviewer costs one call, so model spend grows with how much your
-policy asks. A lower reasoning `variant` or a higher `confidenceThreshold` reduces it.
+policy `ask`s. A reviewed [session change](docs/CONFIGURATION.md#session-changes-opencode-2)
+costs one too, also when a rule allows it. A lower reasoning `variant` or a higher
+`confidenceThreshold` reduces it.
 
 With a System One reviewer, `systemOneSupportingConfidenceThreshold` (default `0.3`),
 `systemOneScopeAlignmentThreshold` (default `0.5`) and

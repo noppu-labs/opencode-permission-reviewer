@@ -55,7 +55,7 @@ describe("explain CLI", () => {
     const result = JSON.parse(await new Response(steering.stdout).text());
     expect(result.sessionSteering).toEqual({
       kind: "model",
-      strictness: "strict",
+      strictness: "balanced",
     });
     expect(result.actionEvidenceComplete).toBe(true);
 

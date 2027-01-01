@@ -209,7 +209,7 @@ const DEFAULTS: PanelSettings = {
   variant: "medium",
   systemOneEscalation: "standard",
   reasoningReviewerAllowStrictness: "balanced",
-  sessionSteeringStrictness: "strict",
+  sessionSteeringStrictness: "balanced",
   systemOneDenialReview: false,
   protectedConfigEscalation: true,
   confidenceThreshold: 0.7,

@@ -17,6 +17,8 @@ import {
   LIVE_REASON,
   MODEL_BODY,
   MODEL_RESOURCE,
+  NOT_APPROVED,
+  NOT_CLEAR,
   questionLifecycle,
   reviewable,
   STRICT,
@@ -141,8 +143,8 @@ test.each(
   }
 });
 
-test("with no setting, a session change OpenCode's rules allow is asked about", async () => {
-  const { host, harness } = await asking({ config: {} });
+test("strict: a session change OpenCode's rules allow is asked about", async () => {
+  const { host, harness } = await asking({ config: STRICT });
   const input = reviewable(harness, { effect: "allow" });
   const work = harness.evaluate(input);
   const requestID = await host.opened();
@@ -158,9 +160,9 @@ test("with no setting, a session change OpenCode's rules allow is asked about", 
   expect(input.message).toBeUndefined();
 });
 
-test("with no setting, escalationMode deny denies a session change", async () => {
+test("strict: escalationMode deny denies a session change", async () => {
   const { host, harness } = await asking({
-    config: { escalationMode: "deny" },
+    config: { ...STRICT, escalationMode: "deny" },
   });
   const input = reviewable(harness, { effect: "allow" });
   await harness.evaluate(input);
@@ -170,6 +172,69 @@ test("with no setting, escalationMode deny denies a session change", async () =>
     effect: "deny",
     message: STEERING_DENY_MESSAGE,
   });
+});
+
+test("with no setting, a session change OpenCode's rules allow is reviewed", async () => {
+  const { host, harness } = await asking({ config: {} });
+  const input = reviewable(harness, { effect: "allow" });
+  await harness.evaluate(input);
+  expect(harness.reviews()).toBe(1);
+  expect(input.effect).toBe("allow");
+  expect(input.message).toBeUndefined();
+  expect(host.asserted).toEqual([]);
+});
+
+test.each(["once", "reject"] as const)(
+  "with no setting, a session change the reviewer allows with medium waits for the user and %s decides",
+  async (reply) => {
+    const { host, harness } = await asking({
+      config: {},
+      result: ALLOW_MEDIUM,
+    });
+    const input = reviewable(harness, { effect: "allow" });
+    const work = harness.evaluate(input);
+    const requestID = await host.opened();
+    expect(harness.reviews()).toBe(1);
+    expect(host.asserted).toHaveLength(1);
+    await host.delivered();
+    expect(host.evaluated[0]).toMatchObject({
+      effect: "ask",
+      message: NOT_CLEAR,
+    });
+    expect(input).toMatchObject({ effect: "deny", message: NOT_CLEAR });
+    await host.reply(answer(requestID, reply));
+    await work;
+    if (reply === "once") {
+      expect(input.effect).toBe("allow");
+      expect(input.message).toBeUndefined();
+    } else {
+      expect(input).toMatchObject({ effect: "deny", message: NOT_APPROVED });
+    }
+  },
+);
+
+test("with no setting, escalationMode deny denies a session change the reviewer allows with medium", async () => {
+  const { host, harness } = await asking({
+    config: { escalationMode: "deny" },
+    result: ALLOW_MEDIUM,
+  });
+  const input = reviewable(harness, { effect: "allow" });
+  await harness.evaluate(input);
+  expect(harness.reviews()).toBe(1);
+  expect(host.asserted).toEqual([]);
+  expect(input).toMatchObject({ effect: "deny", message: NOT_CLEAR });
+});
+
+test("with no setting, escalationMode deny allows a session change the reviewer allows", async () => {
+  const { host, harness } = await asking({
+    config: { escalationMode: "deny" },
+  });
+  const input = reviewable(harness, { effect: "allow" });
+  await harness.evaluate(input);
+  expect(harness.reviews()).toBe(1);
+  expect(host.asserted).toEqual([]);
+  expect(input.effect).toBe("allow");
+  expect(input.message).toBeUndefined();
 });
 
 const STRICTNESSES: readonly Strictness[] = [

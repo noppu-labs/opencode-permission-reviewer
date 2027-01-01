@@ -419,18 +419,26 @@ describe.each(STRICTNESS_KEYS)("%s", (key) => {
   });
 });
 
-test("removing sessionSteeringStrictness returns to strict at the next review", () => {
-  write(files.globalPath, '{ "sessionSteeringStrictness": "balanced" }');
-  const live = source();
-  expect(live.current().sessionSteeringStrictness).toBe("balanced");
-  write(files.globalPath, "{}");
-  expect(live.current().sessionSteeringStrictness).toBe("strict");
-});
+describe.each(["permissive", "strict"] as const)(
+  "removing a %s sessionSteeringStrictness returns to balanced at the next review",
+  (before) => {
+    test("the next review sees the default", () => {
+      write(
+        files.globalPath,
+        JSON.stringify({ sessionSteeringStrictness: before }),
+      );
+      const live = source();
+      expect(live.current().sessionSteeringStrictness).toBe(before);
+      write(files.globalPath, "{}");
+      expect(live.current().sessionSteeringStrictness).toBe("balanced");
+    });
+  },
+);
 
-test("a global file that is broken at startup gives strict session steering", () => {
+test("a global file that is broken at startup gives the default session steering", () => {
   write(files.globalPath, "{ nope");
   const live = source();
-  expect(live.current().sessionSteeringStrictness).toBe("strict");
+  expect(live.current().sessionSteeringStrictness).toBe("balanced");
 });
 
 test("a mistyped global routing value yields to a project value that keeps the hand-off off", () => {

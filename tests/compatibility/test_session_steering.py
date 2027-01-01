@@ -354,7 +354,9 @@ def test_always_answer_asks_again_for_the_next_equal_request(launch_host, activa
 def test_opencode_run_without_a_user_rejects_the_steering_request(
     launch_host, activate_host, model_server, host_version
 ):
-    host = launch_session_host(launch_host, activate_host, host_version, model_server, global_extra=RULES)
+    host = launch_session_host(
+        launch_host, activate_host, host_version, model_server, reviewer=SESSION_STRICT, global_extra=RULES
+    )
     code = (
         'const s = await (await fetch("opencode:///api/session", { method: "POST", '
         'body: JSON.stringify({ title: "Other", model: { providerID: "fixture", id: "model-b" } }) })).json(); '

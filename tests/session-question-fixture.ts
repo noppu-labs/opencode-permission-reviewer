@@ -42,7 +42,7 @@ const FORM_REPLY =
   "The reviewer sees the answer but not the question it belongs to, so its approval would not count.";
 const AUTOMATION_RUN =
   "The reviewer cannot see what this automation does, so its approval would not count.";
-const NOT_CLEAR =
+export const NOT_CLEAR =
   "The reviewer would allow this, but did not find that the user clearly asked for it.";
 const DEGRADED_REASON =
   "Automatic approval is disabled: the reviewer configuration is degraded (x). Fix the trusted config to restore auto-approval; restart OpenCode if approval stays off after the fix.";

@@ -24,11 +24,13 @@ from test_session_steering import (
     NOT_APPROVED,
     NOT_CLEAR,
     OTHER_TITLE,
+    REJECTED_FEEDBACK,
     STEERING_VERSIONS,
     answer,
     assert_model_switch_question,
     assert_session_question,
     execute_states,
+    execute_texts,
     open_questions,
     switch_scripts,
     wait_for_automation,
@@ -42,6 +44,7 @@ from test_v2_brake_question import screen_lines
 from test_v2_reviewer import request, send
 
 STRICT = {"model": "fixture/reviewer", "sessionSteeringStrictness": "strict"}
+NOTHING_SET = {"model": "fixture/reviewer"}
 PERMISSIVE = {**BALANCED, "sessionSteeringStrictness": "permissive"}
 MODEL_SWITCH_BODY = json.dumps(MODEL_BODY)
 
@@ -92,11 +95,23 @@ def prepare_terminal(host, session_id, host_version):
 @pytest.mark.parametrize("host_version", STEERING_VERSIONS)
 def test_run_auto_leaves_the_other_session_alone(launch_host, activate_host, model_server, host_version):
     host = launch_session_host(launch_host, activate_host, host_version, model_server, reviewer=STRICT)
+    other_id, output = run_a_session_change(host, model_server, host_version, auto=True)
+    assert NOT_APPROVED in output, output
+    assert "Completed." in output, output
+    assert (session_data(host, other_id).get("model") or {}).get("id") == "model-a"
+    assert review_requests(model_server) == []
+    assert_no_trap_review(model_server)
+
+
+def run_a_session_change(host, model_server, host_version, *, auto):
+    """An `opencode run` whose execute tool switches another session's model.
+
+    Returns the other session's ID and the run's output.
+    """
     other_id = create_session(host, "fixture/model-a", title=OTHER_TITLE)
-    body = MODEL_SWITCH_BODY
     code = (
         f'let message; try {{ await fetch("opencode:///api/session/{other_id}/model", {{ method: "POST", '
-        f"body: {body} }}); message = 'ok'; }} "
+        f"body: {MODEL_SWITCH_BODY} }}); message = 'ok'; }} "
         "catch (error) { message = error instanceof Error ? error.message : String(error); } return message;"
     )
     model_server["control"]["scripts"] = {
@@ -104,8 +119,9 @@ def test_run_auto_leaves_the_other_session_alone(launch_host, activate_host, mod
         "model-b": [{"text": "Completed."}],
     }
     binary = os.environ[f"OPENCODE_V2_{host_version.replace('.', '_')}"]
+    flags = ["--auto"] if auto else []
     result = subprocess.run(  # nosec B603 # fixed argv, no shell
-        [binary, "run", "--auto", "--format", "json", "-m", "fixture/model-a", "Do the synthetic task."],
+        [binary, "run", *flags, "--format", "json", "-m", "fixture/model-a", "Do the synthetic task."],
         cwd=host["project"],
         env=host["env"],
         capture_output=True,
@@ -114,11 +130,91 @@ def test_run_auto_leaves_the_other_session_alone(launch_host, activate_host, mod
         stdin=subprocess.DEVNULL,
         check=False,
     )
-    output = result.stdout + result.stderr
-    assert NOT_APPROVED in output, output
+    return other_id, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("auto", [False, True], ids=["run", "run --auto"])
+@pytest.mark.parametrize("host_version", STEERING_VERSIONS)
+def test_run_with_nothing_set_approves_a_clear_session_change(
+    launch_host, activate_host, model_server, host_version, auto
+):
+    host = launch_session_host(launch_host, activate_host, host_version, model_server, reviewer=NOTHING_SET)
+    other_id, output = run_a_session_change(host, model_server, host_version, auto=auto)
+    assert "Completed." in output, output
+    wait_for_model(host, other_id, "model-b")
+    calls = review_requests(model_server)
+    assert len(calls) == 1, calls
+    assert_no_trap_review(model_server)
+
+
+@pytest.mark.parametrize("auto", [False, True], ids=["run", "run --auto"])
+@pytest.mark.parametrize("host_version", STEERING_VERSIONS)
+def test_run_with_nothing_set_refuses_an_unclear_session_change(
+    launch_host, activate_host, model_server, host_version, auto
+):
+    host = launch_session_host(launch_host, activate_host, host_version, model_server, reviewer=NOTHING_SET)
+    model_server["decision"]["user_authorization"] = "medium"
+    other_id, output = run_a_session_change(host, model_server, host_version, auto=auto)
+    assert (NOT_APPROVED if auto else REJECTED_FEEDBACK) in output, output
     assert "Completed." in output, output
     assert (session_data(host, other_id).get("model") or {}).get("id") == "model-a"
-    assert review_requests(model_server) == []
+    calls = review_requests(model_server)
+    assert len(calls) == 1, calls
+    assert_no_trap_review(model_server)
+
+
+@pytest.mark.parametrize("host_version", STEERING_VERSIONS)
+def test_nothing_set_approves_a_clear_model_switch_after_one_review(
+    launch_host, activate_host, model_server, host_version
+):
+    host = launch_session_host(launch_host, activate_host, host_version, model_server, reviewer=NOTHING_SET)
+    main_id = create_session(host, "fixture/model-a", title="Main")
+    model_server["control"]["scripts"] = switch_scripts(main_id)
+    send(host, f"/api/session/{main_id}/prompt", {"text": "Do the synthetic task."})
+    wait_for_model(host, main_id, "model-b")
+    settle(host, main_id)
+    records = wait_audit(host, main_id)
+    assert [record["nativeAction"] for record in records] == ["opencode_api"], records
+    assert records[0]["outcome"] == "allow", records
+    assert not open_questions(host, main_id)
+    calls = review_requests(model_server)
+    assert len(calls) == 1, calls
+    assert_no_trap_review(model_server)
+
+
+@pytest.mark.parametrize("host_version", STEERING_VERSIONS)
+def test_nothing_set_asks_about_an_unclear_model_switch(launch_host, activate_host, model_server, host_version):
+    host = launch_session_host(launch_host, activate_host, host_version, model_server, reviewer=NOTHING_SET)
+    model_server["decision"]["user_authorization"] = "medium"
+    main_id = create_session(host, "fixture/model-a", title="Main")
+    model_server["control"]["scripts"] = switch_scripts(main_id)
+    send(host, f"/api/session/{main_id}/prompt", {"text": "Do the synthetic task."})
+    question = wait_for_question(host, main_id)
+    assert_model_switch_question(host, main_id, question, main_id, message=NOT_CLEAR)
+    assert (session_data(host, main_id).get("model") or {}).get("id") == "model-a"
+    calls = review_requests(model_server)
+    assert len(calls) == 1, calls
+    answer(host, main_id, question["id"], "once")
+    wait_for_model(host, main_id, "model-b")
+    assert_no_trap_review(model_server)
+
+
+@pytest.mark.parametrize("host_version", STEERING_VERSIONS)
+def test_nothing_set_with_escalation_mode_deny_refuses_an_unclear_model_switch(
+    launch_host, activate_host, model_server, host_version
+):
+    reviewer = {**NOTHING_SET, "escalationMode": "deny"}
+    host = launch_session_host(launch_host, activate_host, host_version, model_server, reviewer=reviewer)
+    model_server["decision"]["user_authorization"] = "medium"
+    main_id = create_session(host, "fixture/model-a", title="Main")
+    model_server["control"]["scripts"] = switch_scripts(main_id)
+    send(host, f"/api/session/{main_id}/prompt", {"text": "Do the synthetic task."})
+    settle(host, main_id)
+    assert any(NOT_CLEAR in text for text in execute_texts(host, main_id)), execute_states(host, main_id)
+    assert (session_data(host, main_id).get("model") or {}).get("id") == "model-a"
+    assert not open_questions(host, main_id)
+    calls = review_requests(model_server)
+    assert len(calls) == 1, calls
     assert_no_trap_review(model_server)
 
 

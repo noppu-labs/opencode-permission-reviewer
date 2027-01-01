@@ -61,7 +61,7 @@ export function userDecisionFields(
     escalationMode: source.escalationMode === "deny" ? "deny" : "manual",
     sessionSteeringStrictness: resolveStrictness(
       source.sessionSteeringStrictness,
-      "strict",
+      "balanced",
     ),
   };
 }

@@ -311,7 +311,7 @@ describe("monotonic fields", () => {
 
   describe.each([
     ["reasoningReviewerAllowStrictness", "balanced"],
-    ["sessionSteeringStrictness", "strict"],
+    ["sessionSteeringStrictness", "balanced"],
   ] as const)("%s", (key, absent) => {
     const warning = `${key} is not "strict", "balanced" or "permissive"; using "strict"`;
     test.each<
@@ -420,13 +420,20 @@ describe("monotonic fields", () => {
   });
 
   test("a project strictness is held to the default of its own key when no trusted value is there", () => {
-    const project = {
-      reasoningReviewerAllowStrictness: "balanced",
-      sessionSteeringStrictness: "balanced",
-    };
-    const merged = mergeWithTrustBoundary({}, project);
+    const merged = mergeWithTrustBoundary(
+      {},
+      {
+        reasoningReviewerAllowStrictness: "balanced",
+        sessionSteeringStrictness: "balanced",
+      },
+    );
     expect(merged.reasoningReviewerAllowStrictness).toBe("balanced");
-    expect(merged.sessionSteeringStrictness).toBeUndefined();
+    expect(merged.sessionSteeringStrictness).toBe("balanced");
+    const looser = mergeWithTrustBoundary(
+      {},
+      { sessionSteeringStrictness: "permissive" },
+    );
+    expect(looser.sessionSteeringStrictness).toBeUndefined();
     const stricter = mergeWithTrustBoundary(
       {},
       { sessionSteeringStrictness: "strict" },
