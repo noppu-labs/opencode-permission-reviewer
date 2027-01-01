@@ -583,7 +583,8 @@ would go to you is denied instead.
   answer; when only the connection for the review fails, you are asked.
 - In the run of a code automation nobody can answer, so what is not approved is denied.
 - When the reviewer follows the session, which is the default, a change of the main session's model
-  is reviewed by the model it has before the change. With `strict` it is not reviewed.
+  is reviewed by the model it has before the change, also when a subagent asks for it. With `strict`
+  it is not reviewed.
 - Not affected: a change of only the title, compacting a session or interrupting its run, pausing
   or deleting an automation, and the normal session and automation tools. `opencode api …` in a
   shell is an ordinary shell command and gets the ordinary review.
@@ -597,8 +598,10 @@ conversation showed that the user had asked for exactly this (41 requests), Deep
 `escalationReviewer` 205 of 205. When the user had asked for something close to it (41 requests),
 each approved 5 of 205, for example a change to the wrong one of two similar sessions, or a request
 that was meant for later. When nobody had asked, or only a file, a script, a tool result or a task
-from another agent said so (78 requests), neither approved any of 390. Other models can do better or
-worse, and real sessions differ from made-up ones.
+from another agent said so (78 requests), neither approved any of 390. These numbers are for these
+two reviewers, not for the model of your session, which reviews by default; see
+[When a fixed model is better](REVIEWER-MODELS.md#when-a-fixed-model-is-better). Other models can do
+better or worse, and real sessions differ from made-up ones.
 
 ## Live reload (V2)
 

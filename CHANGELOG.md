@@ -52,7 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     You are also asked when it is not known who started the session.
     [When the session's model cannot review](docs/REVIEWER-MODELS.md#when-the-sessions-model-cannot-review)
     lists the cases. A fixed `model` that can review avoids these questions.
-  - `opencode run --auto` and the TUI on autoaccept answer such a question with yes. For unattended
+  - `opencode run --auto` and the TUI on autoaccept answer such a question with yes. They do not
+    approve the plugin's own question about a session change; see the next entry. For unattended
     use, set `escalationMode: "deny"`, which denies every question of the reviewer. To deny only
     failed reviews, set both `riskPolicy.onReviewerFailure` and `riskPolicy.onInvalidDecision` to
     `"deny"`. See [Headless use](docs/CONFIGURATION.md#headless-use).
@@ -62,10 +63,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     request, or when none was found.
 - On OpenCode 2.7.0 and later, each request of an agent that changes or writes to a session, or
   creates, changes, starts or resumes an automation, through OpenCode's own API (`opencode://`) now
-  goes to the reviewer, also when your OpenCode rules allow it. An approval counts only when the
-  reviewer rates your authorization `high`; otherwise you are asked. You are asked without a review
-  when the reviewer cannot see enough, for example for a long message or the start of an automation.
-  `opencode run` answers that question with a no, with and without `--auto`, and with
+  goes to the reviewer, by default the model of your main session, also when your OpenCode rules
+  allow it. An approval counts only when the reviewer rates your authorization `high`; otherwise the
+  plugin asks you with a question of its own. It asks without a review when the reviewer cannot see
+  enough, for example for a long message or the start of an automation, or when no model can review.
+  `opencode run` answers this question with a no, with and without `--auto`, and with
   `escalationMode: "deny"` the request is denied. Each review costs one call. With
   `"sessionSteeringStrictness": "strict"` in your global config you decide on each request yourself,
   without a review. [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2) lists these

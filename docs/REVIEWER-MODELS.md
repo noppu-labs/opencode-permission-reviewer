@@ -45,7 +45,9 @@ more or take longer without always improving the result.
   a small one can approve what it should not;
   [these are the ones we tested](#small-models-for-local-inference).
 - Your main model is expensive or slow. Every review is one more call to it.
-- You want a second opinion. By default the model that wrote a command also judges it.
+- You want a second opinion. By default the model that wrote a command also judges it. On
+  OpenCode 2.7.0 and later, the same holds for a
+  [session change](CONFIGURATION.md#session-changes-opencode-2) it asks for.
 
 Set it in `~/.config/opencode/permission-reviewer.jsonc`: `{ "model": "provider/model" }`.
 
@@ -119,9 +121,11 @@ No other model steps in. You are asked in these cases:
   approval does not count.
 
 A fixed `model` that can review avoids these questions. `opencode run --auto` and the TUI on
-autoaccept answer them with yes. For unattended use, set `escalationMode: "deny"`, which denies every
-question of the reviewer. To deny only failed reviews, set both `riskPolicy.onReviewerFailure` and
-`riskPolicy.onInvalidDecision` to `"deny"`; see [Headless use](CONFIGURATION.md#headless-use).
+autoaccept answer them with yes, except the plugin's own question about a
+[session change](CONFIGURATION.md#session-changes-opencode-2), which they do not approve. For
+unattended use, set `escalationMode: "deny"`, which denies every question of the reviewer. To deny
+only failed reviews, set both `riskPolicy.onReviewerFailure` and `riskPolicy.onInvalidDecision` to
+`"deny"`; see [Headless use](CONFIGURATION.md#headless-use).
 
 The status line, the result and the audit record's `reviewerModel` name the real model. When none
 was found, the audit has no `reviewerModel`. `doctor`, `config print-effective` and the status RPC
