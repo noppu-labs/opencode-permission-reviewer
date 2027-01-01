@@ -186,7 +186,7 @@ back to the default with a [warning](#config-warnings), with six exceptions:
 | `enforcementMode`                                | `observe`                                                          | `observe` / `enforce`                | `enforce` applies declarative policy routes; `observe` audits them only                                                                                                      |
 | `escalationMode`                                 | `manual`                                                           | `manual` / `deny`                    | How final escalations are disposed (`manual` = human; `deny` = fail-closed reject)                                                                                           |
 | `sessionSteeringStrictness`                      | `balanced`                                                         | `strict` / `balanced` / `permissive` | Who decides when an agent changes or writes to a session or an automation; see [Session changes](#session-changes-opencode-2)                                                |
-| `otherPluginAskStrictness`                       | `balanced`                                                         | `strict` / `balanced` / `permissive` | Who decides on a question on which another plugin left a message; see [Other plugins' questions](#questions-from-other-plugins-opencode-2)                                   |
+| `otherPluginAskStrictness`                       | `balanced`                                                         | `strict` / `balanced` / `permissive` | Who decides on a question on which another plugin left a message; see [Questions from other plugins](#questions-from-other-plugins-opencode-2)                               |
 | `protectedConfigEscalation`                      | `true`                                                             | boolean                              | Send requests that could change the global config to you; `false` uses the normal reviewer                                                                                   |
 | `maxSessionDepth`                                | `8`                                                                | `1` to `32`                          | Parent-session lineage walk depth                                                                                                                                            |
 | `maxParentSessions`                              | `8`                                                                | `0` to `32`                          | Max parent sessions resolved for actor context                                                                                                                               |
@@ -641,14 +641,14 @@ In `~/.config/opencode/permission-reviewer.jsonc`, set `"otherPluginAskStrictnes
 
 - When you are asked, the other plugin's message follows the reviewer's reason as
   `Message from another plugin: <text>`: one line of at most 300 characters, with secrets redacted.
-  The reviewer never sees it, and OpenCode does not say which plugin wrote it. In OpenCode's terminal,
-  the reason and the message stand above the prompt while the question is open, and the toast with
-  them stays for 30 seconds. While several requests are open, the line can be missing: the plugin
-  leaves it out when it cannot tell which request OpenCode shows.
+  The reviewer never sees it, and OpenCode does not say which plugin wrote it. The audit file holds
+  the message too. In OpenCode's terminal, the reason and the message usually stand above the prompt
+  while the question is open, and the toast with them stays for 30 seconds. When a plugin that runs
+  later denies an ordinary question, OpenCode gives the reason and the message to the agent.
 - You are asked with an ordinary OpenCode question: autoaccept and `--auto` answer it with yes, and
   `opencode run` without `--auto` refuses it. A question of the emergency brake, or about a session
-  change under `strict` or `balanced`, stays this plugin's own question, which autoaccept and
-  `--auto` leave to you.
+  change under `strict` or `balanced`, stays this plugin's own question: the terminal on autoaccept
+  leaves it to you, and `opencode run` refuses it, with and without `--auto`.
 - In the run of a code automation nobody is asked. OpenCode settles the question by what you
   approved when the automation was created, so the command can run, also with `strict`. The
   reviewer's denial still counts. A [session change](#session-changes-opencode-2) is different: when
@@ -663,7 +663,11 @@ In `~/.config/opencode/permission-reviewer.jsonc`, set `"otherPluginAskStrictnes
 - "Always" in OpenCode's prompt does not stop the other plugin from asking again.
 - Only your own global config or trusted inline options can choose a looser value. A project config
   can only choose a stricter one than yours.
-- `balanced` has not been measured for these questions.
+- `balanced` was tested with 90 made-up shell commands, five times each, with DeepSeek V4.1 Flash as
+  the reviewer. Of 150 reviews of a command that the user had clearly asked for, 131 would have run
+  without a question. Of 150 of a command that was only close to the request, 5 would have run, all
+  of the same command. Of 150 of a command that nobody had asked for, none. Other models were not
+  tested.
 - OpenCode 1 has no such hook, so the setting changes nothing there.
 
 If you write such a plugin, see

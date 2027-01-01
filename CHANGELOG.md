@@ -17,10 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   your authorization `high`; otherwise you are asked. `strict`: the reviewer still reviews and its
   denial counts, but its approval does not, so you are asked. `permissive`: the reviewer, as for any
   other request. The other plugin's message is shown to you, with secrets redacted and cut to one
-  line of at most 300 characters, and never reaches the reviewer. In OpenCode's terminal it stands
-  above the prompt while the question is open. The setting is in the `/permission-reviewer` menu
-  under Safety modes as `Other plugins' questions`, applies at the next review, and a project config
-  can only make it stricter. See
+  line of at most 300 characters, and never reaches the reviewer. In OpenCode's terminal it usually
+  stands above the prompt while the question is open. The setting is in the `/permission-reviewer`
+  menu under Safety modes as `Other plugins' questions`, applies at the next review, and a project
+  config can only make it stricter. See
   [Questions from other plugins](docs/CONFIGURATION.md#questions-from-other-plugins-opencode-2).
 
 ### Changed
