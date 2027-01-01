@@ -43,7 +43,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   another one. No other model steps in when the session's model is not found, is set up only by the
   project or is a System One model, or when it is not known who started a session without a parent:
   you are asked. `opencode run --auto` and the TUI on autoaccept answer that question with yes,
-  except the plugin's own question about a session change, described below. For unattended use, set
+  except the plugin's own questions, described below. For unattended use, set
   `escalationMode: "deny"`, which denies every question of the reviewer. To deny only failed
   reviews, set both `riskPolicy.onReviewerFailure` and `riskPolicy.onInvalidDecision` to `"deny"`;
   see [Headless use](CONFIGURATION.md#headless-use). When a session that another session started
@@ -84,10 +84,12 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 - On OpenCode 2, when another plugin left a message on a question, `otherPluginAskStrictness` says
   whether the reviewer's approval is enough. By default (`balanced`) it counts only when the reviewer
   rates your authorization `high`; the plugin checks this in code, and the reviewer can still be
-  wrong about what you asked for. With `strict` it never counts, but OpenCode can still settle the
-  question without you: with yes on autoaccept or `opencode run --auto`, and in the run of a code
-  automation by what you approved when you created it. The reviewer's denial counts with every
-  value. See [Questions from other plugins](CONFIGURATION.md#questions-from-other-plugins-opencode-2).
+  wrong about what you asked for. With `strict` it never counts, but OpenCode can still settle an
+  ordinary question without you: with yes on autoaccept or `opencode run --auto`, and in the run of
+  a code automation by what you approved when you created it. On OpenCode 2.4.4 and later, under
+  `strict` or `balanced`, a question about a shell command is this plugin's own and waits for you on
+  autoaccept. The reviewer's denial counts with every value. See
+  [Questions from other plugins](CONFIGURATION.md#questions-from-other-plugins-opencode-2).
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and
   medium-risk actions with unknown authorization are deterministically escalated. The model
   cannot get them auto-approved by labeling a contradictory combination. Only trusted global

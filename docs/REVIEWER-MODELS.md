@@ -121,9 +121,9 @@ No other model steps in. You are asked in these cases:
   approval does not count.
 
 A fixed `model` that can review avoids these questions. `opencode run --auto` and the TUI on
-autoaccept answer them with yes, except the plugin's own question about a
-[session change](CONFIGURATION.md#session-changes-opencode-2), which they do not approve. For
-unattended use, set `escalationMode: "deny"`, which denies every question of the reviewer. To deny
+autoaccept answer them with yes, except [the plugin's own
+questions](CONFIGURATION.md#headless-use), which they do not approve. For unattended use, set
+`escalationMode: "deny"`, which denies every question of the reviewer. To deny
 only failed reviews, set both `riskPolicy.onReviewerFailure` and `riskPolicy.onInvalidDecision` to
 `"deny"`; see [Headless use](CONFIGURATION.md#headless-use).
 
