@@ -45,8 +45,9 @@ function staysOrdinary(server: ServerRuntime, run: ReviewRun): boolean {
     // OpenCode refuses its question at once.
     (run.input.metadata?.unattended === true &&
       run.input.source === undefined) ||
-    // A code automation being created, and OpenCode's silent checks for it,
-    // ask about "*" and name no command.
+    // A code automation being created, OpenCode's silent checks for it, and a
+    // Code Mode shell call of which OpenCode names only "*" ask about "*" and
+    // name no command.
     (run.input.resources.includes("*") &&
       knownCommand(server, run) === undefined)
   );

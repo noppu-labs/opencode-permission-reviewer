@@ -117,8 +117,9 @@ async function settle(
             endQuestion(
               server,
               question,
-              // A plugin that runs later allowed the question, so it decides on
-              // the request too.
+              // No `permission.asked` was seen: a later plugin allowed the
+              // question, or its events are late. The request goes back as an
+              // ordinary question.
               texts.key === "pluginQuestion" && question.requestID === undefined
                 ? { approved: false, ordinary: true }
                 : { approved: false, message: texts.notApproved },

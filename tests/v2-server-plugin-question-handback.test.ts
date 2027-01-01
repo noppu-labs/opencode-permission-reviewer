@@ -187,3 +187,40 @@ test("without permission.asked, a no is still refused", async () => {
     message: COMMAND_NOT_APPROVED,
   });
 });
+
+type End = (harness: ServerFixture) => Promise<void> | void;
+const interrupt: End = (harness: ServerFixture): void => {
+  harness.event(SESSION);
+};
+const loseEvents: End = (harness: ServerFixture): void => {
+  harness.endEvents();
+};
+const shutDown: End = (harness: ServerFixture): Promise<void> =>
+  harness.dispose();
+
+test.each([
+  ["interrupted", interrupt],
+  ["cut off from the event stream", loseEvents],
+  ["shut down", shutDown],
+] as const)(
+  "a later plugin's allow of our question that is then %s is denied with the closed text and leaves no timer",
+  async (_name, end) => {
+    const { host, harness } = await asking({ config: STRICT_OTHER });
+    host.laterPlugin = (evaluation: Input): void => {
+      evaluation.effect = "allow";
+    };
+    const input = shell(harness, M);
+    const work = harness.evaluate(input);
+    await until(
+      () => host.clock.held().includes(REPLY_WAIT_MS),
+      "the reply timer",
+    );
+    await end(harness);
+    await work;
+    expect(input).toMatchObject({
+      effect: "deny",
+      message: BRAKE_TEXTS.closed,
+    });
+    expect(host.clock.held()).toEqual([]);
+  },
+);

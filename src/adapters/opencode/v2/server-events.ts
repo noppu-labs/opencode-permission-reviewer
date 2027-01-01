@@ -46,13 +46,20 @@ function shellCommandForCall(
   if (call.tool !== "shell" || !isRecord(call.input)) return undefined;
   const { command } = call.input;
   if (typeof command !== "string") return undefined;
-  if (!resources.every((resource) => command.includes(resource)))
+  if (!command.includes("*")) return undefined;
+  if (
+    !resources.some(
+      (resource) => resource !== "*" && command.includes(resource),
+    )
+  )
     return undefined;
   return command;
 }
 
-/** The command of an open shell call of a Code Mode script that holds every
- *  resource of the request. */
+/** The command of an open shell call of a Code Mode script that holds `*` and
+ *  at least one other resource of the request. Not every resource: OpenCode can
+ *  write a resource differently from the command text, for example inside
+ *  backticks. */
 export function nestedShellCommand(
   state: Pick<ServerState, "tools">,
   input: PermissionEvaluation,

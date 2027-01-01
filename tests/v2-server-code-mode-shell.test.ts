@@ -19,6 +19,8 @@ const COMMAND_TEXT = "printf safe";
 const RESOURCE = "printf *";
 const CODE = 'const marker = "x";';
 const NESTED_COMMAND = "make release || *";
+const ESCAPED_COMMAND = 'echo "`make \\"x\\" rel`" || *';
+const ESCAPED_RESOURCES = ['echo "`make \\"x\\" rel`"', 'make "x" rel', "*"];
 const M = "Local guard: confirm.";
 const PREFIX = " Message from another plugin: ";
 const SHOWN = `${ALLOW_NOT_ENOUGH}${PREFIX}${M}`;
@@ -135,6 +137,12 @@ const OPEN_QUESTION_CASES: readonly {
       codeMode(harness, ["*", "make release"]),
     shown: `${INCOMPLETE}${PREFIX}${M}`,
   },
+  {
+    name: "Code Mode's execute with escaped quotes inside backticks",
+    input: (harness: ServerFixture): Input =>
+      codeMode(harness, ESCAPED_RESOURCES, { command: ESCAPED_COMMAND }),
+    shown: `${INCOMPLETE}${PREFIX}${M}`,
+  },
 ];
 
 test.each(OPEN_QUESTION_CASES)(
@@ -190,9 +198,14 @@ const ORDINARY_CASES: readonly {
       codeMode(harness, ["make release", "*"], { tool: "grep" }),
   },
   {
-    name: "a nested command that does not hold one of the resources",
+    name: "a nested command that holds another resource but no *",
     input: (harness: ServerFixture): Input =>
       codeMode(harness, ["make release", "*"], { command: "make release" }),
+  },
+  {
+    name: "a nested command that holds * but no other resource",
+    input: (harness: ServerFixture): Input =>
+      codeMode(harness, ["make release", "*"], { command: "*" }),
   },
   {
     name: "the single resource * with a nested shell command",

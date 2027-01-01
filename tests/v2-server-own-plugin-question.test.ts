@@ -91,9 +91,9 @@ interface ShellOptions {
   source?: boolean;
 }
 
-/** A shell call as OpenCode sends it: no metadata, the exact command in the
- *  tool input the plugin retained for the call, and the resource as its
- *  matching constraint. */
+/** A shell call without metadata, as OpenCode sends it; the command is in
+ *  the tool input retained for the call. The default resource is the pattern
+ *  OpenCode saves for "Always"; a real request has the command text. */
 function shell(harness: ServerFixture, options: ShellOptions = {}): Input {
   const {
     effect = "ask",
