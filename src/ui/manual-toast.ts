@@ -3,7 +3,7 @@
 import { SESSION_MODEL } from "../kernel/reviewer-config.ts";
 import { failureKind } from "../modules/status/models/failure-kind.ts";
 import type { ReviewUiStatus } from "../modules/status/models/ui-protocol.ts";
-import { PLUGIN_MESSAGE_PREFIX } from "../modules/status/services/ui-status-extras.ts";
+import { PLUGIN_MESSAGE_PREFIX } from "../modules/status/services/plugin-message.ts";
 import {
   handoffCause,
   modelLabel,

@@ -1,5 +1,3 @@
-"""The last screen a terminal recording draws, row by row."""
-
 import re
 
 _SCREEN_TOKEN = re.compile(r"\x1b\[([0-?]*)[ -/]*([@-~])|\x1b.|([\s\S])")

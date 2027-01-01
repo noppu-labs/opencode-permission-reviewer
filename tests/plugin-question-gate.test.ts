@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PermissionRequest } from "../src/kernel/permission-request.ts";
@@ -30,7 +30,8 @@ import { NOT_CLEAR } from "../src/modules/review/services/steering-gate.ts";
 import {
   joinPluginMessage,
   PLUGIN_MESSAGE_PREFIX,
-} from "../src/modules/status/services/ui-status-extras.ts";
+} from "../src/modules/status/services/plugin-message.ts";
+import * as redaction from "../src/utils/redact.ts";
 import { KEY_BEGIN, KEY_BODY, KEY_END } from "./evidence-redaction-fixtures.ts";
 import { GITHUB_PAT } from "./fixtures/synthetic-secrets.ts";
 import { decision, request } from "./helpers.ts";
@@ -416,6 +417,50 @@ describe("plugin question gate", () => {
   });
 
   describe("pluginMessageText", () => {
+    test("a very long message reaches redaction shortened to at most 4,001 characters", () => {
+      const spy = spyOn(redaction, "redactSecrets").mockImplementation(
+        (value: string): string => value,
+      );
+      try {
+        const text = pluginMessageText("word ".repeat(40_000));
+        expect(text).toBeDefined();
+        const received = String(spy.mock.calls[0]?.[0] ?? "");
+        expect(received.length).toBeLessThanOrEqual(4_001);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("a single word longer than 4,000 characters becomes an ellipsis and stays a message", async () => {
+      expect(pluginMessageText("x".repeat(5_000))).toBe("…");
+      const { result } = await evaluate("strict", {
+        pluginQuestion: "x".repeat(5_000),
+        review: allowResult("high"),
+      });
+      expect(result).toMatchObject({
+        kind: "escalate",
+        reason: ALLOW_NOT_ENOUGH,
+      });
+    });
+
+    test("a token across the 4,000-character cut leaves nothing of itself", () => {
+      const text = pluginMessageText(
+        `${"word ".repeat(799)}${GITHUB_PAT} tail`,
+      );
+      expect(text).toBeDefined();
+      expect(text?.endsWith("…")).toBe(true);
+      expect(text).not.toContain("ghp_");
+      for (let index = 0; index <= GITHUB_PAT.length - 4; index += 1)
+        expect(text).not.toContain(GITHUB_PAT.slice(index, index + 4));
+    });
+
+    test("a private key across the 4,000-character cut is redacted", () => {
+      const message = `${KEY_BEGIN}\n${KEY_BODY}\n${"A".repeat(5_000)}`;
+      const text = pluginMessageText(message);
+      expect(text).toBe("[REDACTED:pem]");
+      expect(text).not.toContain("PRIVATE KEY");
+    });
+
     test("a long message with a secret is stored redacted", () => {
       const message = `${"x".repeat(280)} ${GITHUB_PAT}`;
       const start = message.indexOf(GITHUB_PAT);
@@ -438,7 +483,14 @@ describe("plugin question gate", () => {
     });
 
     test("a message with invisible characters is cleaned and redacted", () => {
-      for (const invisible of ["\u200b", "\u0007"]) {
+      for (const invisible of [
+        "\u200b",
+        "\u0007",
+        "\u3164",
+        "\u2800",
+        "\u{E0100}",
+        "\u{E01EF}",
+      ]) {
         const message = `${GITHUB_PAT.slice(0, 10)}${invisible}${GITHUB_PAT.slice(10)}`;
         const text = pluginMessageText(message);
         expect(text).toBeDefined();
@@ -459,11 +511,28 @@ describe("plugin question gate", () => {
       expect(pluginMessageText("a\tb\nc\r\nd")).toBe("a b c d");
     });
 
+    test("vertical tab, form feed and U+0085 become one space", () => {
+      expect(pluginMessageText("a\vb\fc\u0085d")).toBe("a b c d");
+    });
+
     test("shortens the message to one line of at most 300 characters", () => {
       const text = pluginMessageText(`a\n\u001b[31m${"x".repeat(400)}`);
       expect(text).toBeDefined();
       expect(text?.length).toBeLessThanOrEqual(300);
       expect(text).not.toContain("\n");
+    });
+
+    test("an emoji at the cut leaves no half character", () => {
+      const before = "a".repeat(298);
+      expect(pluginMessageText(`${before}😀`)).toBe(`${before}😀`);
+      expect(pluginMessageText(`${before}😀b`)).toBe(`${before}…`);
+      expect(pluginMessageText(`${"a".repeat(299)}😀`)).toBe(
+        `${"a".repeat(299)}…`,
+      );
+    });
+
+    test("a joined emoji loses its invisible joiners and keeps its people", () => {
+      expect(pluginMessageText("👨\u200d👩\u200d👧")).toBe("👨👩👧");
     });
 
     test("a blank message is undefined", () => {

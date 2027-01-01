@@ -5,6 +5,7 @@
 // event stream, allows the request. One stays registered after its answer,
 // until 256 newer ones have closed, and a raise the host rejects refuses it.
 import { randomUUID } from "node:crypto";
+import { joinPluginMessage } from "../../../modules/status/services/plugin-message.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 import { closeBrakeQuestion, startTimer } from "./server-brake-events.ts";
 import {
@@ -29,6 +30,7 @@ export function openQuestion(
   server: ServerRuntime,
   run: ReviewRun,
   reason: string,
+  pluginMessage: string | undefined,
   about: {
     readonly texts: QuestionTexts;
     readonly resources: readonly string[];
@@ -44,6 +46,7 @@ export function openQuestion(
     id: randomUUID(),
     sessionID: input.sessionID,
     reason,
+    pluginMessage,
     subject: questionSubject({ ...input, resources: about.resources }),
     seen: false,
     state: "open",
@@ -124,5 +127,7 @@ function rejectionMessage(question: BrakeQuestion, error: unknown): string {
     isRecord(error) && typeof error.message === "string"
       ? error.message.trim()
       : "";
-  return text === "" ? texts.notApproved : `${texts.notApproved} ${text}`;
+  const own = joinPluginMessage(question.reason, question.pluginMessage).trim();
+  const reason = text !== "" && text === own ? question.reason : text;
+  return reason === "" ? texts.notApproved : `${texts.notApproved} ${reason}`;
 }

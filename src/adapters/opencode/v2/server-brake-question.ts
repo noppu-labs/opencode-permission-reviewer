@@ -2,7 +2,6 @@
 // the parts of the request when the host refuses the whole.
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import { reviewedCommand } from "../../../modules/analysis/reviewed-command.ts";
-import { joinPluginMessage } from "../../../modules/status/services/ui-status-extras.ts";
 import {
   type BrakeQuestion,
   questionSubject,
@@ -42,7 +41,8 @@ export function askBrakeQuestion(
   return openQuestion(
     server,
     run,
-    joinPluginMessage(reason, pluginMessage),
+    reason,
+    pluginMessage,
     { texts: BRAKE_TEXTS, resources: [command] },
     (question) => raiseQuestion(server, run, question, command),
   );

@@ -5,7 +5,7 @@ import {
   createUiStatus,
   type ReviewUiStatus,
 } from "../src/modules/status/models/ui-protocol.ts";
-import { PLUGIN_MESSAGE_PREFIX } from "../src/modules/status/services/ui-status-extras.ts";
+import { PLUGIN_MESSAGE_PREFIX } from "../src/modules/status/services/plugin-message.ts";
 import { manualToast } from "../src/ui/manual-toast.ts";
 import { config, request } from "./helpers.ts";
 

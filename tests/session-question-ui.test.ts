@@ -3,7 +3,7 @@ import {
   createUiStatus,
   type ReviewUiStatus,
 } from "../src/modules/status/models/ui-protocol.ts";
-import { joinPluginMessage } from "../src/modules/status/services/ui-status-extras.ts";
+import { joinPluginMessage } from "../src/modules/status/services/plugin-message.ts";
 import { parseUiStatus } from "../src/modules/status/services/ui-status-parse.ts";
 import { manualToast } from "../src/ui/manual-toast.ts";
 import { request } from "./helpers.ts";
@@ -11,7 +11,7 @@ import "./tui-loader.ts";
 
 const { brakeQuestionReason }: typeof import("../src/ui/brake-question.tsx") =
   await import("../src/ui/brake-question.tsx");
-type OpenRequest = import("../src/ui/brake-question.tsx").OpenPermission;
+type OpenRequest = import("../src/ui/open-requests.ts").OpenPermission;
 
 const REASON =
   "This request changes a session or an automation, so the user decides.";
@@ -157,5 +157,61 @@ describe("the session question in the UI", () => {
         [status],
       ),
     ).toBe(joinPluginMessage(OUR_REASON, MESSAGE));
+  });
+});
+
+describe("where an ordinary question's line counts", () => {
+  const LINE_A = joinPluginMessage("Reason A.", "Guard A.");
+  const LINE_B = joinPluginMessage("Reason B.", "Guard B.");
+  const statusA = manual({
+    sessionID: "ses_a",
+    reason: "Reason A.",
+    pluginMessage: "Guard A.",
+  });
+  const statusB = manual({
+    sessionID: "ses_b",
+    reason: "Reason B.",
+    pluginMessage: "Guard B.",
+  });
+  const statuses = [statusA, statusB];
+  const questionA = ordinaryQuestion(LINE_A, "ses_a", "per_a");
+  const questionB = ordinaryQuestion(LINE_B, "ses_b", "per_b");
+  const plain: OpenRequest = {
+    id: "per_plain",
+    sessionID: "ses_plain",
+    metadata: { command: "printf harmless" },
+    message: "A plain request",
+  };
+
+  test("an ordinary question needs the first open request to give the same line", () => {
+    expect(brakeQuestionReason([questionA], statuses, [questionA])).toBe(
+      LINE_A,
+    );
+    expect(
+      brakeQuestionReason([questionA], statuses, [questionB]),
+    ).toBeUndefined();
+    expect(brakeQuestionReason([questionB], statuses, [questionB])).toBe(
+      LINE_B,
+    );
+    expect(
+      brakeQuestionReason([questionA], statuses, [
+        { ...plain, id: "per_plain_first" },
+      ]),
+    ).toBeUndefined();
+    expect(
+      brakeQuestionReason([questionA], statuses, [
+        { ...questionA, id: "per_dup" },
+      ]),
+    ).toBe(LINE_A);
+  });
+
+  test("an own question keeps its line beside an ordinary one", () => {
+    const own = sessionQuestion("Own reason.");
+    expect(
+      brakeQuestionReason([own], [ordinaryStatus()], [ordinaryQuestion()]),
+    ).toBe("Own reason.");
+    expect(
+      brakeQuestionReason([ordinaryQuestion()], [ordinaryStatus()], [own]),
+    ).toBeUndefined();
   });
 });

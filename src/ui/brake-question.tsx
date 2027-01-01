@@ -4,8 +4,14 @@ import type { Plugin } from "@opencode/plugin/tui";
 import type { JSX } from "solid-js";
 import { createMemo, createRoot, Show, untrack } from "solid-js";
 import type { ReviewUiStatus } from "../modules/status/models/ui-protocol.ts";
-import { joinPluginMessage } from "../modules/status/services/ui-status-extras.ts";
+import { joinPluginMessage } from "../modules/status/services/plugin-message.ts";
 import type { ReviewTheme } from "./components.tsx";
+import {
+  type OpenPermission,
+  openRequests,
+  ordinaryLineShown,
+  promptedRequests,
+} from "./open-requests.ts";
 
 type Context = Parameters<Plugin.Definition["setup"]>[0];
 type HostSession = Context["data"]["session"];
@@ -15,77 +21,41 @@ type SessionData = Partial<Pick<HostSession, "get" | "family">> & {
   readonly permission?: Partial<Pick<HostSession["permission"], "list">>;
 };
 
-type HostPermission = NonNullable<
-  ReturnType<HostSession["permission"]["list"]>
->[number];
-
-export type OpenPermission = Pick<
-  HostPermission,
-  "id" | "sessionID" | "metadata" | "message"
->;
-
-/** The open requests the host's prompt chooses from, in the host's order: those
- *  of `sessionID`, then those of the sessions below it. */
-export function openRequests(
-  sessionID: string,
-  parentID: string | undefined,
-  family: readonly string[],
-  list: (sessionID: string) => readonly OpenPermission[] | undefined,
-): readonly OpenPermission[] {
-  const ids = parentID
-    ? [sessionID]
-    : [sessionID, ...family.filter((id) => id !== sessionID)];
-  return ids.flatMap((id) => list(id) ?? []);
-}
-
-/** The requests the host's prompt may show now, given those it may have shown
- *  before. The host keeps the shown request while it is open, else it takes the
- *  first one. In auto-accept mode it looks only at `required` requests. A plugin
- *  cannot read that mode, so both choices stay candidates. */
-export function promptedRequests(
-  before: readonly OpenPermission[],
-  open: readonly OpenPermission[],
-): readonly OpenPermission[] {
-  const required = open.filter(
-    (request) => request.metadata?.required === true,
-  );
-  const shownIDs =
-    before.length === 0 ? [undefined] : before.map((request) => request.id);
-  const candidates = shownIDs.flatMap((shownID) =>
-    [open, required].flatMap(
-      (requests) =>
-        requests.find((request) => request.id === shownID) ??
-        requests.slice(0, 1),
-    ),
-  );
-  return [...new Set(candidates)];
-}
-
-/** The reason of the plugin's own question, or nothing when the host's prompt
- *  may show a request without that reason: a missing reason is better than one
+/** The line above the host's prompt: the reason of the plugin's own question, or
+ *  our reason and another plugin's message on an ordinary one. Nothing when the
+ *  prompt may show a request without that line: a missing line is better than one
  *  above another request. */
 export function brakeQuestionReason(
   prompted: readonly OpenPermission[],
   statuses: readonly ReviewUiStatus[] = [],
+  open: readonly OpenPermission[] = prompted,
 ): string | undefined {
+  const ownQuestion = (request: OpenPermission): boolean =>
+    typeof request.metadata?.brakeQuestion === "string" ||
+    typeof request.metadata?.sessionQuestion === "string";
+  const line = (request: OpenPermission): string | undefined => {
+    const { metadata, message } = request;
+    if (ownQuestion(request) && metadata?.required === true && message !== "")
+      return message;
+    const status = statuses.find(
+      (status) =>
+        status.phase === "manual" &&
+        status.sessionID === request.sessionID &&
+        status.pluginMessage !== undefined &&
+        joinPluginMessage(status.reason ?? "", status.pluginMessage) ===
+          message,
+    );
+    return status?.pluginMessage === undefined
+      ? undefined
+      : joinPluginMessage(status.reason ?? "", status.pluginMessage, 300);
+  };
+  const firstOpen = open[0];
+  const first = firstOpen === undefined ? undefined : line(firstOpen);
   const [reason, ...others] = new Set(
     prompted.map((request) => {
-      const { metadata, message } = request;
-      const own =
-        typeof metadata?.brakeQuestion === "string" ||
-        typeof metadata?.sessionQuestion === "string";
-      if (own && metadata.required === true && message !== "") return message;
-      const status = statuses.find(
-        (status) =>
-          status.phase === "manual" &&
-          status.sessionID === request.sessionID &&
-          status.pluginMessage !== undefined &&
-          joinPluginMessage(status.reason ?? "", status.pluginMessage) ===
-            message,
-      );
-      return status?.pluginMessage === undefined
-        ? undefined
-        : joinPluginMessage(status.reason ?? "", status.pluginMessage, 300);
+      const value = line(request);
+      // OpenCode before 2.4.3 always shows the first open request.
+      return ownQuestion(request) || value === first ? value : undefined;
     }),
   );
   return others.length === 0 ? reason : undefined;
@@ -173,17 +143,33 @@ export function registerBrakeQuestionReason(
           lastDrawn = session;
           // A memo of the slot, as the host's choice is one of the session view:
           // both run once per change of the lists, and both end with the view.
-          const prompted = createMemo<readonly OpenPermission[] | undefined>(
+          const view = createMemo<
+            | {
+                readonly open: readonly OpenPermission[];
+                readonly prompted: readonly OpenPermission[];
+              }
+            | undefined
+          >(
             (before) => {
               const open = hostOpenRequests(ctx, input.sessionID);
-              return open && promptedRequests(before ?? open, open);
+              if (open === undefined) return undefined;
+              return {
+                open,
+                prompted: promptedRequests(before?.prompted ?? open, open),
+              };
             },
-            sameStart ? [] : undefined,
+            sameStart ? { open: [], prompted: [] } : undefined,
           );
           return (
             <BrakeQuestionReason
               theme={theme}
-              reason={brakeQuestionReason(prompted() ?? [], statuses())}
+              reason={brakeQuestionReason(
+                view()?.prompted ?? [],
+                statuses(),
+                ordinaryLineShown(ctx, input.sessionID)
+                  ? (view()?.open ?? [])
+                  : [],
+              )}
             />
           );
         },

@@ -8,7 +8,6 @@ import {
   shortened,
 } from "../../../modules/review/services/deterministic-results.ts";
 import { REVIEWER_SESSION_REFUSAL } from "../../../modules/review/services/review-engine.ts";
-import { joinPluginMessage } from "../../../modules/status/services/ui-status-extras.ts";
 import {
   automationRun,
   denyForAutomationRun,
@@ -52,7 +51,8 @@ export function askSessionQuestion(
   return openQuestion(
     server,
     run,
-    joinPluginMessage(shortened(reason), pluginMessage),
+    shortened(reason),
+    pluginMessage,
     { texts: SESSION_TEXTS, resources: input.resources },
     async (question) => {
       await server.ctx.permission.assert({

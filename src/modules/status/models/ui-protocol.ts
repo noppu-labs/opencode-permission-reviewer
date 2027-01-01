@@ -54,8 +54,7 @@ export interface ReviewUiStatus {
   emittedAt: number;
   timeoutMs: number;
   reason?: string;
-  /** The message another plugin left on the question, cleaned, at most 300
-   *  characters; `reason` is then our own. */
+  /** The message another plugin left on the question; `reason` does not include it. */
   pluginMessage?: string;
   decision?: ReviewDecision;
   /**

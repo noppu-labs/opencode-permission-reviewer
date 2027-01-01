@@ -14,8 +14,8 @@ import {
   NO_REVIEWER,
   type ReviewUiStatus,
 } from "../../../modules/status/models/ui-protocol.ts";
+import { joinPluginMessage } from "../../../modules/status/services/plugin-message.ts";
 import { createServerUiStatus } from "../../../modules/status/services/ui-action-segments.ts";
-import { joinPluginMessage } from "../../../modules/status/services/ui-status-extras.ts";
 import {
   decidedByField,
   statusRouting,
@@ -184,7 +184,7 @@ export function finishReview(
       result.decision,
     );
   if (run.input.effect === "allow") {
-    // The message is cleaned on every path.
+    // OpenCode or a later plugin can still ask after our approval and show this message.
     const cleaned = pluginMessageText(run.input.message);
     delete run.input.message;
     if (cleaned !== undefined) run.input.message = cleaned;

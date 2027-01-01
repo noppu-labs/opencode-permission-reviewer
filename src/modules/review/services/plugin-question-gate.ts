@@ -13,15 +13,22 @@ export const ALLOW_NOT_ENOUGH =
 export const ALLOW_NOT_ENOUGH_DENIED =
   'The reviewer would allow this, but only the user may, and escalationMode is "deny", so it is denied.';
 
-/** One line of at most 300 characters: control and invisible characters are
- *  removed, secrets are redacted, and runs of whitespace are collapsed.
- *  Undefined when it is not a string or is blank. */
+const REMOVED = /[\p{Cf}\p{Cc}\u3164\u2800]|[\u{E0100}-\u{E01EF}]/gu;
+const SPACES = new Set(["\t", "\n", "\r", "\v", "\f", "\u0085"]);
+
+/** One line of at most 300 characters with secrets redacted; undefined when it
+ *  is not a string or is blank. */
 export function pluginMessageText(message: unknown): string | undefined {
   if (typeof message !== "string") return undefined;
+  // The message is shortened before it is cleaned.
+  const raw =
+    message.length > 4_000
+      ? `${message.slice(0, 4_000).replace(/\S*$/, "")}…`
+      : message;
   const text = shortened(
     redactSecrets(
-      stripVTControlCharacters(message).replace(/[\p{Cf}\p{Cc}]/gu, (char) =>
-        char === "\t" || char === "\n" || char === "\r" ? char : "",
+      stripVTControlCharacters(raw).replace(REMOVED, (char) =>
+        SPACES.has(char) ? " " : "",
       ),
     ),
   );
