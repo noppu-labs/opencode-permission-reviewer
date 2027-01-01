@@ -10,6 +10,8 @@ import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import { UNKNOWN_PROFILE, UNKNOWN_STRING } from "../services/actor-identity.ts";
 import { prov } from "../services/provenance.ts";
 
+export const RESOLUTION_FAILED_REASON = "actor resolution failed: ";
+
 /**
  * Result of actor/lineage resolution. All fields are populated
  * even when the SDK is unavailable: the resolver degrades honestly to
@@ -69,7 +71,7 @@ export function unknownResolution(
       capability: false,
       repositoryState: false,
       referencedCode: false,
-      reasons: [`actor resolution failed: ${message}`],
+      reasons: [`${RESOLUTION_FAILED_REASON}${message}`],
       overall: "insufficient",
     },
   };

@@ -22,7 +22,7 @@
 // intended reminder rather than a flake.
 export const PINNED_BLOBS = {
   "src/modules/context/services/prompt/policy.ts":
-    "62552cacb43e62b2ef7b69fa0180cd191c37a6b5",
+    "efbf63ac22881504b7cf1762eb3bb22ed6d00db2",
   "src/modules/context/services/prompt/tenant-policy.ts":
     "200896d60c7b5cd5d5d6c04c8f3ecf6eea71497e",
   "src/modules/context/services/session-request-section.ts":
@@ -32,11 +32,11 @@ export const PINNED_BLOBS = {
   "src/modules/context/services/prompt/context.ts":
     "dcf08c5eaece017646345cfd768f1a2aa643ccb3",
   "src/modules/context/services/evidence-sections.ts":
-    "d603456c48b1e684536ec85dadb47ca9a8c79b1b",
+    "f3994f20d0b09866de9ce6b63ae8a47d851bb20d",
   "src/modules/context/services/prompt-budget.ts":
     "bf5ebe50ef9e19ac8ecfd4908013e03f895fbda0",
   "src/modules/context/services/actor-sections.ts":
-    "eceb157103b5861dab0381b18914caa5c73f9e43",
+    "fa0c5b422f7879635d36c05dc838864946bd2986",
   "src/modules/context/services/capability-section.ts":
     "c8e4bee049460fa0130424e76ff1cf8653824bf0",
   "src/modules/context/services/evidence-layout.ts":

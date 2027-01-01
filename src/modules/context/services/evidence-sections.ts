@@ -11,13 +11,13 @@ import type {
 import type { ReviewEnvelope } from "../models/review-envelope.ts";
 import {
   renderActor,
-  renderCompleteness,
   renderIntentBlocks,
   renderLineage,
 } from "./actor-sections.ts";
 import { askDialogs } from "./ask-decisions.ts";
 import { QUESTION_MAX_CHARS } from "./ask-events.ts";
 import { renderCapability } from "./capability-section.ts";
+import { evidenceGaps } from "./evidence-completeness.ts";
 import { elideRedacted, stableJson } from "./prompt-budget.ts";
 
 export function renderActionPurpose(
@@ -167,9 +167,12 @@ export function actorEvidenceSections(
     );
   }
   if (completeness !== undefined) {
-    sections.push(
-      `EVIDENCE_COMPLETENESS\n${renderCompleteness(completeness, cap)}`,
-    );
+    const gaps = evidenceGaps(completeness.reasons);
+    if (gaps.length > 0) {
+      sections.push(
+        `EVIDENCE_GAPS\n${gaps.map((gap) => `- ${gap}`).join("\n")}`,
+      );
+    }
   }
   return sections;
 }

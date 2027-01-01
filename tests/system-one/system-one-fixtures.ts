@@ -226,15 +226,17 @@ export const REASONING_UNAVAILABLE: ReviewExecutionResult = {
 export function routedBackend(
   config: ReviewerConfig,
   jev: JevScript,
-  reasoning: () => Promise<ReviewExecutionResult> = async (): Promise<ReviewExecutionResult> =>
+  reasoning: (
+    envelope: ReviewEnvelope,
+  ) => Promise<ReviewExecutionResult> = async (): Promise<ReviewExecutionResult> =>
     REASONING_DENY,
 ): { backend: SystemOneReviewerBackend; calls: () => number } {
   let calls = 0;
   const backend = new SystemOneReviewerBackend(
     config,
-    (): Promise<ReviewExecutionResult> => {
+    (value: ReviewEnvelope): Promise<ReviewExecutionResult> => {
       calls++;
-      return reasoning();
+      return reasoning(value);
     },
     REASONING_MODEL,
     jevInvoke(jev),

@@ -133,7 +133,7 @@ describe("so much evidence that the action cannot be shown in full", () => {
     expect(result.pendingAction).toBe(usual);
   });
 
-  test("the completeness section of the same evidence names the cut action", async () => {
+  test("the gaps section of the same evidence names the cut action", async () => {
     const run = (count: number): ReturnType<typeof assemble> =>
       assemble(longRequest(), {
         sessions: { [CURRENT]: { id: CURRENT } },
@@ -155,9 +155,9 @@ describe("so much evidence that the action cannot be shown in full", () => {
     const shown = buildEvidenceResult(cut.envelope, cut.config);
     expect(shown.actionEvidenceComplete).toBe(false);
     expect(shown.text).toContain("CAPABILITY_ASSESSMENT\n");
-    expect(
-      shown.text.slice(shown.text.indexOf("EVIDENCE_COMPLETENESS\n")),
-    ).toContain(CUT_ACTION);
+    const heading = shown.text.indexOf("EVIDENCE_GAPS\n");
+    expect(heading).toBeGreaterThanOrEqual(0);
+    expect(shown.text.slice(heading)).toContain(CUT_ACTION);
 
     const whole = await run(1);
     const complete = buildEvidenceResult(whole.envelope, whole.config);

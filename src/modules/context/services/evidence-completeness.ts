@@ -4,7 +4,10 @@ import type { ActionPurpose } from "../../../kernel/actor-context-types.ts";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import type { VerifiedScriptEvidence } from "../../evidence/ssh/verified-ssh-script.ts";
-import type { ActorResolution } from "../models/unknown-resolution.ts";
+import {
+  type ActorResolution,
+  RESOLUTION_FAILED_REASON,
+} from "../models/unknown-resolution.ts";
 import {
   type PendingSectionResult,
   pendingPermissionSection,
@@ -17,18 +20,43 @@ interface ActionCompleteness {
   reasons: string[];
 }
 
+const ACTION_CUT_REASON =
+  "pending action was elided or truncated in the evidence";
+const ACTION_HIDDEN_REASON =
+  "secret redaction hid part of the pending action from the reviewer";
+const SCRIPT_UNAVAILABLE_REASON =
+  "verified script content was unavailable or did not match its hash";
+export const TRANSCRIPT_SHORTENED_REASON =
+  "older messages were left out to fit the model's context window";
+
+const GAP_REASONS = new Set([
+  ACTION_CUT_REASON,
+  ACTION_HIDDEN_REASON,
+  SCRIPT_UNAVAILABLE_REASON,
+  TRANSCRIPT_SHORTENED_REASON,
+]);
+
+const UNREADABLE_SESSION_GAP =
+  "the session could not be read: its agent, its parents and which messages are the user's are unknown";
+
+/** What the reviewer could not see, one line each, for the prompt. The error of a
+ *  failed resolution stays in the audit. */
+export function evidenceGaps(reasons: readonly string[]): string[] {
+  return reasons.flatMap((reason) => {
+    if (reason.startsWith(RESOLUTION_FAILED_REASON))
+      return [UNREADABLE_SESSION_GAP];
+    return GAP_REASONS.has(reason) ? [reason] : [];
+  });
+}
+
 /** Why the pending section does not show the action in full. */
 export function pendingReasons({
   elidedOrTruncated,
   redactionHidesAction,
 }: PendingSectionResult): string[] {
   return [
-    ...(elidedOrTruncated
-      ? ["pending action was elided or truncated in the evidence"]
-      : []),
-    ...(redactionHidesAction
-      ? ["secret redaction hid part of the pending action from the reviewer"]
-      : []),
+    ...(elidedOrTruncated ? [ACTION_CUT_REASON] : []),
+    ...(redactionHidesAction ? [ACTION_HIDDEN_REASON] : []),
   ];
 }
 
@@ -50,10 +78,7 @@ export function actionCompleteness(
   const pending = pendingPermissionSection(request, config);
   reasons.push(...pendingReasons(pending));
   const scriptUnavailable = verifiedScript?.status === "unavailable";
-  if (scriptUnavailable)
-    reasons.push(
-      "verified script content was unavailable or did not match its hash",
-    );
+  if (scriptUnavailable) reasons.push(SCRIPT_UNAVAILABLE_REASON);
   return {
     purposeOk,
     actionEvidenceComplete:
