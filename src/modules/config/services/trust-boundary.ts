@@ -128,10 +128,8 @@ function clampSystemOneRouting(clamped: Record<string, unknown>): void {
   }
 }
 
-/** reasoningReviewerAllowStrictness, sessionSteeringStrictness and
- *  otherPluginAskStrictness: a project may tighten any strictness but not
- *  loosen it. Invalid values, including null, are dropped so the trusted value
- *  stays. */
+/** A project may tighten a strictness but not loosen it. Invalid values,
+ *  including null, are dropped so the trusted value stays. */
 function clampStrictness(
   key:
     | "reasoningReviewerAllowStrictness"

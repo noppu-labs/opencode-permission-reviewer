@@ -3,6 +3,7 @@
 import { SESSION_MODEL } from "../kernel/reviewer-config.ts";
 import { failureKind } from "../modules/status/models/failure-kind.ts";
 import type { ReviewUiStatus } from "../modules/status/models/ui-protocol.ts";
+import { PLUGIN_MESSAGE_PREFIX } from "../modules/status/services/ui-status-extras.ts";
 import {
   handoffCause,
   modelLabel,
@@ -82,30 +83,42 @@ export function manualToast(
   fallback: string,
   reasoningReviewer?: string,
 ): ManualToast {
+  let toast: ManualToast;
   switch (status.resolution) {
     case "reasoning-escalated":
-      return warning(
+      toast = warning(
         `${reasoningModel(status)} reviewed this after System One; it needs your approval: ${status.reason ?? fallback}`,
       );
+      break;
     case "reasoning-unavailable":
-      return unavailable(status);
+      toast = unavailable(status);
+      break;
     case "budget-exhausted":
-      return warning(noTimeLeft(status, reasoningReviewer));
+      toast = warning(noTimeLeft(status, reasoningReviewer));
+      break;
     case "brake-question":
-      return {
+      toast = {
         variant: "warning",
         title: "Emergency brake: your decision",
         message: status.reason ?? fallback,
         duration: 30_000,
       };
+      break;
     case "session-question":
-      return {
+      toast = {
         variant: "warning",
         title: "Session change: your decision",
         message: status.reason ?? fallback,
         duration: 30_000,
       };
+      break;
     default:
-      return warning(status.reason ?? fallback);
+      toast = warning(status.reason ?? fallback);
   }
+  if (status.pluginMessage === undefined) return toast;
+  return {
+    ...toast,
+    message: `${toast.message}${PLUGIN_MESSAGE_PREFIX}${status.pluginMessage}`,
+    duration: 30_000,
+  };
 }

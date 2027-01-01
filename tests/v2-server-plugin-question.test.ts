@@ -1,6 +1,3 @@
-// The V2 hook hands another plugin's message on an `ask` to the review, which
-// keeps it out of the prompt, cleans it once, and adds it to the reason of a
-// question only.
 import { expect, test } from "bun:test";
 import type {
   ReviewerConfig,
@@ -19,6 +16,7 @@ import {
   NOT_CLEAR,
   STEERING_ASK_MESSAGE,
 } from "../src/modules/review/services/steering-gate.ts";
+import type { ReviewUiStatus } from "../src/modules/status/models/ui-protocol.ts";
 import { GITHUB_PAT } from "./fixtures/synthetic-secrets.ts";
 import { config, decision } from "./helpers.ts";
 import { until } from "./poll-until.ts";
@@ -41,7 +39,6 @@ import type {
 
 const { asking, quietErrors } = questionLifecycle();
 
-/** A harness on the host the questions are answered on. */
 async function reviewed(options: FixtureOptions = {}): Promise<ServerFixture> {
   const { harness } = await asking(options);
   return harness;
@@ -60,16 +57,15 @@ const DENY_REASON = "The action has unsafe unrequested effects.";
 
 interface ShellOptions {
   effect?: Input["effect"];
-  /** The message another plugin left; unset for a request without one. */
   message?: unknown;
   resource?: string;
   command?: string;
   messageID?: string;
 }
 
-/** A shell call as OpenCode sends it: no metadata, the exact command in the
- *  tool input the plugin retained for the call, and the resource as its
- *  matching constraint. */
+/** A shell call without metadata, as OpenCode sends it; the command is in the
+ *  tool input retained for the call. The resource here is the pattern OpenCode
+ *  saves for "Always"; a real request has the command text. */
 function shell(harness: ServerFixture, options: ShellOptions = {}): Input {
   const {
     effect = "ask",
@@ -90,8 +86,6 @@ function shell(harness: ServerFixture, options: ShellOptions = {}): Input {
     source: { type: "tool", messageID, id: CALL_ID },
     effect,
   };
-  // A real shell call carries no metadata; the command comes from the tool
-  // input retained above.
   if (options.message !== undefined)
     Object.assign(input, { message: options.message });
   return input;
@@ -176,11 +170,40 @@ test("balanced: a clear reviewer allow is enough", async () => {
   const harness = await reviewed({
     config: { otherPluginAskStrictness: "balanced" },
   });
-  const input = shell(harness, { message: M });
+  const input = shell(harness, { message: `\u200b${M}\n` });
   await harness.evaluate(input);
   expect(input.effect).toBe("allow");
-  // Nothing replaced the message the plugin left on its approval.
+  // The message is cleaned on every path.
   expect(input.message).toBe(M);
+  expect(harness.reviews()).toBe(1);
+});
+
+test.each([
+  ["a blank message", "  "],
+  ["a number", 7],
+  ["an object", {}],
+] as const)(
+  "balanced: an allow removes %s from its message",
+  async (_name, message) => {
+    const harness = await reviewed({
+      config: { otherPluginAskStrictness: "balanced" },
+    });
+    const input = shell(harness, { message });
+    await harness.evaluate(input);
+    expect(input.effect).toBe("allow");
+    expect(input).not.toHaveProperty("message");
+    expect(harness.reviews()).toBe(1);
+  },
+);
+
+test("balanced: an allow of ours without a message leaves none", async () => {
+  const harness = await reviewed({
+    config: { otherPluginAskStrictness: "balanced" },
+  });
+  const input = shell(harness);
+  await harness.evaluate(input);
+  expect(input.effect).toBe("allow");
+  expect(input).not.toHaveProperty("message");
   expect(harness.reviews()).toBe(1);
 });
 
@@ -229,13 +252,35 @@ test("strict steering: the session question's audit reason holds the message", a
   );
   const records = await harness.records();
   expect(records).toHaveLength(1);
-  // The question shows the reason cut at 300 characters; the record keeps it.
+  // Read from the audit record: the question cuts our reason at 300 characters.
   expect(records[0]?.reason).toBe(`${STEERING_ASK_MESSAGE}${PREFIX}${M}`);
   expect(records[0]).toMatchObject({ resolution: "session-question" });
   expect(harness.reviews()).toBe(0);
   await host.reply(answer(requestID, "once"));
   await work;
   expect(input.effect).toBe("allow");
+});
+
+test("a session question with a 400-character reason keeps the whole message", async () => {
+  const reason = "r".repeat(400);
+  const { host, harness } = await asking({
+    config: {
+      sessionSteeringStrictness: "balanced",
+      otherPluginAskStrictness: "strict",
+    },
+    result: { kind: "escalate", reason, decisionSource: "llm-reviewer" },
+  });
+  const input = reviewable(harness, { effect: "ask" });
+  Object.assign(input, { message: M });
+  const work = harness.evaluate(input);
+  const requestID = await host.opened();
+  const shown = host.evaluated[0]?.message ?? "";
+  expect(shown).toContain(`${PREFIX}${M}`);
+  expect(shown.endsWith(M)).toBe(true);
+  expect(shown).toContain("…");
+  expect(shown.length).toBeLessThanOrEqual(300 + PREFIX.length + M.length);
+  await host.reply(answer(requestID, "once"));
+  await work;
 });
 
 test.each(OTHER_ACTIONS)(
@@ -277,6 +322,66 @@ test("strict: a code automation's run asks with the message", async () => {
   await harness.evaluate(input);
   expect(input).toMatchObject({ effect: "ask", message: SHOWN });
   expect(harness.reviews()).toBe(1);
+});
+
+test("a session change in a code automation's run is denied without the message", async () => {
+  const harness = await reviewed({
+    config: {
+      sessionSteeringStrictness: "balanced",
+      otherPluginAskStrictness: "strict",
+    },
+  });
+  const input = reviewable(harness, {
+    effect: "ask",
+    messageID: AUTOMATION_MESSAGE_ID,
+  });
+  Object.assign(input, { message: M });
+  await harness.evaluate(input);
+  const expected = `${ALLOW_NOT_ENOUGH}${AUTOMATION_REFUSAL}`;
+  expect(input).toMatchObject({ effect: "deny", message: expected });
+  await until(
+    async () => (await harness.records().catch(() => [])).length > 0,
+    "the audit record",
+  );
+  const records = await harness.records();
+  expect(records).toHaveLength(1);
+  expect(records[0]?.reason).toBe(expected);
+  await until(async () => {
+    const [status] = (await harness.rpc.snapshot()).reviews as ReviewUiStatus[];
+    return status?.phase === "denied";
+  }, "the denied status");
+  const [status] = (await harness.rpc.snapshot()).reviews as ReviewUiStatus[];
+  expect(status).toMatchObject({
+    phase: "denied",
+    reason: expected,
+  });
+  expect(status?.pluginMessage).toBeUndefined();
+  for (const text of [
+    input.message,
+    records[0]?.reason,
+    JSON.stringify(status),
+  ]) {
+    expect(text).not.toContain(M);
+    expect(text).not.toContain("another plugin");
+  }
+});
+
+test("the status of a strict escalation carries the plugin message apart from our reason", async () => {
+  const harness = await reviewed({
+    config: { otherPluginAskStrictness: "strict" },
+  });
+  const input = shell(harness, { message: M });
+  await harness.evaluate(input);
+  await until(async () => {
+    const [status] = (await harness.rpc.snapshot()).reviews as ReviewUiStatus[];
+    return status?.phase === "manual";
+  }, "the manual status");
+  const [status] = (await harness.rpc.snapshot()).reviews as ReviewUiStatus[];
+  expect(status).toMatchObject({
+    phase: "manual",
+    reason: ALLOW_NOT_ENOUGH,
+    pluginMessage: M,
+  });
 });
 
 test("strict: a code automation's run that cannot be reviewed is denied", async () => {

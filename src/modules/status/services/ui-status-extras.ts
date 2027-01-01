@@ -19,6 +19,21 @@ export function boundedText(value: string, max: number): string {
   return `${compact.slice(0, Math.max(0, max - 1))}…`;
 }
 
+/** The prefix before another plugin's message wherever the text is shown. */
+export const PLUGIN_MESSAGE_PREFIX = " Message from another plugin: ";
+
+/** Our reason with another plugin's message behind the prefix, the reason
+ *  bounded to `maxReason` characters; our reason alone without a message. */
+export function joinPluginMessage(
+  reason: string,
+  message: string | undefined,
+  maxReason = 1_600,
+): string {
+  return message === undefined
+    ? reason
+    : `${boundedText(reason, maxReason)}${PLUGIN_MESSAGE_PREFIX}${message}`;
+}
+
 export interface StatusExtrasOptions {
   handoff?: HandoffInfo;
   resolution?: ManualResolution;

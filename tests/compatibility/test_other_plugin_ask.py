@@ -104,7 +104,7 @@ def launch_other_plugin_host(
         project_files={".opencode/plugins/guard.js": guard_source(message=guard_message, edit=edit_guard)},
     )
     activate_host(host, "v2")
-    return {**host, "binary": binary, "package": package}
+    return host
 
 
 def open_questions(host, session_id):

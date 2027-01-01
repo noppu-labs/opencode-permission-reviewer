@@ -20,13 +20,18 @@ import {
   ALLOW_NOT_ENOUGH,
   ALLOW_NOT_ENOUGH_DENIED,
   pluginMessageText,
-  withPluginMessage,
+  shownPluginMessage,
 } from "../src/modules/review/services/plugin-question-gate.ts";
 import {
   evaluateReview,
   type ReviewEnginePorts,
 } from "../src/modules/review/services/review-engine.ts";
 import { NOT_CLEAR } from "../src/modules/review/services/steering-gate.ts";
+import {
+  joinPluginMessage,
+  PLUGIN_MESSAGE_PREFIX,
+} from "../src/modules/status/services/ui-status-extras.ts";
+import { KEY_BEGIN, KEY_BODY, KEY_END } from "./evidence-redaction-fixtures.ts";
 import { GITHUB_PAT } from "./fixtures/synthetic-secrets.ts";
 import { decision, request } from "./helpers.ts";
 
@@ -40,13 +45,12 @@ const STRICTNESSES: readonly Strictness[] = [
   "permissive",
 ];
 
-type ReviewPort = (envelope: ReviewEnvelope) => Promise<ReviewExecutionResult>;
-
 interface PortOptions {
   pluginQuestion?: string;
   steering?: SessionSteering;
-  review?: ReviewExecutionResult | ReviewPort;
+  review?: ReviewExecutionResult | ReviewEnginePorts["review"];
   request?: PermissionRequest;
+  actionEvidenceComplete?: boolean;
 }
 
 function configFor(
@@ -89,7 +93,7 @@ function makePorts(options: PortOptions = {}): {
         intentHistory: "",
         enrichment: "",
         sshAudit: [],
-        actionEvidenceComplete: true,
+        actionEvidenceComplete: options.actionEvidenceComplete ?? true,
         ...(options.pluginQuestion === undefined
           ? {}
           : { pluginQuestion: options.pluginQuestion }),
@@ -311,6 +315,48 @@ describe("plugin question gate", () => {
       expect(reviewCalls).toBe(0);
     });
 
+    const ORDER_ROWS: ReadonlyArray<
+      [string, PortOptions, Partial<ReviewerConfig>, string]
+    > = [
+      [
+        "degraded config",
+        { pluginQuestion: M },
+        { configDegraded: ["the global config is broken"] },
+        "Automatic approval is disabled:",
+      ],
+      [
+        "incomplete evidence",
+        { pluginQuestion: M, actionEvidenceComplete: false },
+        {},
+        "Automatic approval is blocked:",
+      ],
+      [
+        "a session change",
+        {
+          pluginQuestion: M,
+          steering: { kind: "prompt", ownSession: true, shownInFull: true },
+          review: allowResult("medium"),
+        },
+        { sessionSteeringStrictness: "balanced" },
+        NOT_CLEAR,
+      ],
+      ["this setting", { pluginQuestion: M }, {}, ALLOW_NOT_ENOUGH],
+    ];
+
+    test.each(ORDER_ROWS)(
+      "with a plugin message and strict, %s comes first",
+      async (_name, options, overrides, expected) => {
+        const { result, reviewCalls } = await evaluate(
+          "strict",
+          options,
+          overrides,
+        );
+        expect(result.kind).toBe("escalate");
+        expect(result.reason).toStartWith(expected);
+        expect(reviewCalls).toBe(1);
+      },
+    );
+
     test.each(NEVER_LOOSER_ROWS)(
       "never looser: %s",
       async (_name, strictness, review, escalationMode) => {
@@ -391,6 +437,28 @@ describe("plugin question gate", () => {
       expect(text).not.toContain("\u001b[31m");
     });
 
+    test("a message with invisible characters is cleaned and redacted", () => {
+      for (const invisible of ["\u200b", "\u0007"]) {
+        const message = `${GITHUB_PAT.slice(0, 10)}${invisible}${GITHUB_PAT.slice(10)}`;
+        const text = pluginMessageText(message);
+        expect(text).toBeDefined();
+        expect(text).toContain("[REDACTED:github]");
+        expect(text).not.toContain(GITHUB_PAT);
+        expect(text).not.toContain(invisible);
+      }
+    });
+
+    test("a multi-line private key is redacted", () => {
+      const text = pluginMessageText(
+        `key:\n${KEY_BEGIN}\n${KEY_BODY}\n${KEY_END}\nend`,
+      );
+      expect(text).toBe("key: [REDACTED:pem] end");
+    });
+
+    test("tabs and line breaks become one space", () => {
+      expect(pluginMessageText("a\tb\nc\r\nd")).toBe("a b c d");
+    });
+
     test("shortens the message to one line of at most 300 characters", () => {
       const text = pluginMessageText(`a\n\u001b[31m${"x".repeat(400)}`);
       expect(text).toBeDefined();
@@ -409,21 +477,30 @@ describe("plugin question gate", () => {
     });
   });
 
-  describe("withPluginMessage", () => {
+  describe("joinPluginMessage", () => {
+    test("puts the message behind our reason, bounded to 1,600 characters", () => {
+      const joined = joinPluginMessage("r".repeat(2_000), M);
+      expect(joined).toBe(`${"r".repeat(1_599)}…${PLUGIN_MESSAGE_PREFIX}${M}`);
+    });
+
+    test("leaves our reason unchanged without a message", () => {
+      expect(joinPluginMessage("R.", undefined)).toBe("R.");
+    });
+  });
+
+  describe("shownPluginMessage", () => {
     const asked: ReviewExecutionResult = {
       kind: "escalate",
       reason: "R.",
       escalationDisposition: "manual",
     };
 
-    test("adds the message to an escalation's reason", () => {
-      expect(withPluginMessage(asked, M).reason).toBe(
-        "R. Message from another plugin: Local guard: confirm.",
-      );
+    test("returns the message for a question", () => {
+      expect(shownPluginMessage(asked, M)).toBe(M);
     });
 
-    test("returns the same object when nothing is added", () => {
-      expect(withPluginMessage(asked, undefined)).toBe(asked);
+    test("returns nothing without a message or for another kind of result", () => {
+      expect(shownPluginMessage(asked, undefined)).toBeUndefined();
       const allow: ReviewExecutionResult = { kind: "allow", reason: "R." };
       const deny: ReviewExecutionResult = { kind: "deny", reason: "R." };
       const superseded: ReviewExecutionResult = {
@@ -432,27 +509,18 @@ describe("plugin question gate", () => {
           "Request already answered manually; automatic review superseded.",
         decisionSource: "manual-superseded",
       };
-      expect(withPluginMessage(allow, M)).toBe(allow);
-      expect(withPluginMessage(deny, M)).toBe(deny);
-      expect(withPluginMessage(superseded, M)).toBe(superseded);
+      expect(shownPluginMessage(allow, M)).toBeUndefined();
+      expect(shownPluginMessage(deny, M)).toBeUndefined();
+      expect(shownPluginMessage(superseded, M)).toBeUndefined();
     });
 
-    test("a deny by escalationMode is returned as the same object", () => {
+    test("a deny by escalationMode gets no message", () => {
       const denied: ReviewExecutionResult = {
         ...asked,
         kind: "deny",
         escalationDisposition: "deny",
       };
-      expect(withPluginMessage(denied, M)).toBe(denied);
-    });
-
-    test("a long reason leaves room for the message", () => {
-      const long = withPluginMessage(
-        { ...asked, reason: "r".repeat(2_000) },
-        M,
-      ).reason;
-      expect(long.length).toBeLessThanOrEqual(2_000);
-      expect(long).toContain(M);
+      expect(shownPluginMessage(denied, M)).toBeUndefined();
     });
   });
 });

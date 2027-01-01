@@ -1,11 +1,10 @@
 // The check on an approval when another plugin left a message on a question,
-// and how that message is added to a question.
+// and which results may show that message.
 import { stripVTControlCharacters } from "node:util";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import { redactSecrets } from "../../../utils/redact.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
-import { boundedText } from "../../status/services/ui-status-extras.ts";
 import { shortened } from "./deterministic-results.ts";
 import { NOT_CLEAR } from "./steering-gate.ts";
 
@@ -14,21 +13,23 @@ export const ALLOW_NOT_ENOUGH =
 export const ALLOW_NOT_ENOUGH_DENIED =
   'The reviewer would allow this, but only the user may, and escalationMode is "deny", so it is denied.';
 
-const MESSAGE_PREFIX = " Message from another plugin: ";
-const REASON_ROOM = 1_600;
-
-/** The message as shown to the user: one line without control characters,
- *  redacted, at most 300 characters. Undefined when it is not a string or is
- *  blank. */
+/** One line of at most 300 characters: control and invisible characters are
+ *  removed, secrets are redacted, and runs of whitespace are collapsed.
+ *  Undefined when it is not a string or is blank. */
 export function pluginMessageText(message: unknown): string | undefined {
   if (typeof message !== "string") return undefined;
-  const text = shortened(redactSecrets(stripVTControlCharacters(message)));
+  const text = shortened(
+    redactSecrets(
+      stripVTControlCharacters(message).replace(/[\p{Cf}\p{Cc}]/gu, (char) =>
+        char === "\t" || char === "\n" || char === "\r" ? char : "",
+      ),
+    ),
+  );
   return text === "" ? undefined : text;
 }
 
-/** Why an allow does not count when another plugin left a message on the
- *  question. `strict` still reviews: OpenCode may answer the question with yes
- *  by itself, so the reviewer's no must count. */
+/** `strict` still reviews: OpenCode may answer the question with yes by
+ *  itself, so the reviewer's no must count. */
 export function pluginQuestionAllowBlocked(
   result: ReviewExecutionResult,
   envelope: ReviewEnvelope,
@@ -43,21 +44,17 @@ export function pluginQuestionAllowBlocked(
   return result.decision?.user_authorization === "high" ? undefined : NOT_CLEAR;
 }
 
-/** The result with the other plugin's message added to its reason, for a
- *  question only. Any other result is returned as the same object: a denial's
- *  text stays in the session, where the next review would read it. */
-export function withPluginMessage(
+/** Only a question gets the message: a denial's text stays in the session, where
+ *  the next review would read it. */
+export function shownPluginMessage(
   result: ReviewExecutionResult,
-  text: string | undefined,
-): ReviewExecutionResult {
+  message: string | undefined,
+): string | undefined {
   if (
-    text === undefined ||
-    result.decisionSource === "manual-superseded" ||
-    result.kind !== "escalate"
+    message === undefined ||
+    result.kind !== "escalate" ||
+    result.decisionSource === "manual-superseded"
   )
-    return result;
-  return {
-    ...result,
-    reason: `${boundedText(result.reason, REASON_ROOM)}${MESSAGE_PREFIX}${text}`,
-  };
+    return undefined;
+  return message;
 }

@@ -100,6 +100,8 @@ export const PINNED_BLOBS = {
     "4ab0207d45883f57158de66f0d354775d71f52e6",
   "src/modules/review/services/review-result-gates.ts":
     "b79dd3d4ee17e1bf25321d2e8d0c1226f6f38a60",
+  "src/modules/review/services/plugin-question-gate.ts":
+    "9eb07b2b63e20483323d1c6fce189d7baa7b8577",
   "src/modules/review/services/protected-config.ts":
     "f9810135b2a3de7bf0c4f78814b01d1ec1f801b2",
   "src/modules/review/services/protected-config-reach.ts":

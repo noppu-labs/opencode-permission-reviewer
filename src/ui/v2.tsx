@@ -125,7 +125,10 @@ export async function setupTuiV2(ctx: Context): Promise<() => void> {
       return <ConfigNoticeSlot theme={theme} line={line()} />;
     },
   });
-  const reasonSlot = registerBrakeQuestionReason(ctx, theme);
+  const reasonSlot = registerBrakeQuestionReason(ctx, theme, () => {
+    revision();
+    return feed.state.all();
+  });
   // Refreshes on a session switch, and follows the routed session's directory.
   const followRoute = (): void => {
     const route = ctx.ui.router.current();

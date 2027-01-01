@@ -3,6 +3,8 @@
 import type { Plugin } from "@opencode/plugin/tui";
 import type { JSX } from "solid-js";
 import { createMemo, createRoot, Show, untrack } from "solid-js";
+import type { ReviewUiStatus } from "../modules/status/models/ui-protocol.ts";
+import { joinPluginMessage } from "../modules/status/services/ui-status-extras.ts";
 import type { ReviewTheme } from "./components.tsx";
 
 type Context = Parameters<Plugin.Definition["setup"]>[0];
@@ -19,7 +21,7 @@ type HostPermission = NonNullable<
 
 export type OpenPermission = Pick<
   HostPermission,
-  "id" | "metadata" | "message"
+  "id" | "sessionID" | "metadata" | "message"
 >;
 
 /** The open requests the host's prompt chooses from, in the host's order: those
@@ -59,23 +61,33 @@ export function promptedRequests(
   return [...new Set(candidates)];
 }
 
-function ownReason(request: OpenPermission): string | undefined {
-  const { metadata, message } = request;
-  const own =
-    typeof metadata?.brakeQuestion === "string" ||
-    typeof metadata?.sessionQuestion === "string";
-  return own && metadata.required === true && message !== ""
-    ? message
-    : undefined;
-}
-
 /** The reason of the plugin's own question, or nothing when the host's prompt
  *  may show a request without that reason: a missing reason is better than one
  *  above another request. */
 export function brakeQuestionReason(
   prompted: readonly OpenPermission[],
+  statuses: readonly ReviewUiStatus[] = [],
 ): string | undefined {
-  const [reason, ...others] = new Set(prompted.map(ownReason));
+  const [reason, ...others] = new Set(
+    prompted.map((request) => {
+      const { metadata, message } = request;
+      const own =
+        typeof metadata?.brakeQuestion === "string" ||
+        typeof metadata?.sessionQuestion === "string";
+      if (own && metadata.required === true && message !== "") return message;
+      const status = statuses.find(
+        (status) =>
+          status.phase === "manual" &&
+          status.sessionID === request.sessionID &&
+          status.pluginMessage !== undefined &&
+          joinPluginMessage(status.reason ?? "", status.pluginMessage) ===
+            message,
+      );
+      return status?.pluginMessage === undefined
+        ? undefined
+        : joinPluginMessage(status.reason ?? "", status.pluginMessage, 300);
+    }),
+  );
   return others.length === 0 ? reason : undefined;
 }
 
@@ -142,6 +154,7 @@ function BrakeQuestionReason(props: {
 export function registerBrakeQuestionReason(
   ctx: Context,
   theme: () => ReviewTheme,
+  statuses: () => readonly ReviewUiStatus[] = () => [],
 ): () => void {
   return createRoot((dispose) => {
     const opened = createMemo<OpenedSession>((before) =>
@@ -170,7 +183,7 @@ export function registerBrakeQuestionReason(
           return (
             <BrakeQuestionReason
               theme={theme}
-              reason={brakeQuestionReason(prompted() ?? [])}
+              reason={brakeQuestionReason(prompted() ?? [], statuses())}
             />
           );
         },

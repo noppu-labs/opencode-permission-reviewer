@@ -107,9 +107,7 @@ function buildReviewConfig(server: ServerRuntime): {
   }
 }
 
-/** The message another plugin left on this question, read once before anything
- *  here can replace it, cleaned for display. A message that arrives on an
- *  `allow` belongs to that approval, so it is none. */
+/** A message that arrives on an `allow` belongs to that approval, so it is not a question. */
 function otherPluginQuestion(input: PermissionEvaluation): string | undefined {
   return input.effect === "ask" ? pluginMessageText(input.message) : undefined;
 }
@@ -148,8 +146,7 @@ async function evaluatePermission(
 ): Promise<void> {
   // Before the effect check: the plugin's own question can arrive as allow.
   if (settleOwnQuestion(server, input)) return;
-  // Before the allow-to-ask below, so that a message an approval carries is not
-  // taken for another plugin's question.
+  // Must be read before the steering rewrite below turns an `allow` into `ask`.
   const pluginQuestion = otherPluginQuestion(input);
   if (steeringOf(input) !== undefined && input.effect === "allow")
     input.effect = "ask";

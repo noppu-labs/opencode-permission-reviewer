@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { defined } from "./helpers.ts";
+import { createUiStatus } from "../src/modules/status/models/ui-protocol.ts";
+import { joinPluginMessage } from "../src/modules/status/services/ui-status-extras.ts";
+import { defined, request } from "./helpers.ts";
+import { until } from "./poll-until.ts";
 import { setupTuiV2, testRender } from "./tui-loader.ts";
+import {
+  type Channel,
+  event,
+  push,
+  snapshot,
+  update,
+} from "./tui-v2-feed-data.ts";
 import { subscription } from "./tui-v2-feed-rpc.ts";
 
 const { createMemo, createSignal, untrack }: typeof import("solid-js") =
@@ -19,11 +29,13 @@ type Requests = Record<string, OpenRequest[]>;
 const REASON = "Emergency brake: the command carries a key.";
 const own = (message = REASON, id = "per_brake"): OpenRequest => ({
   id,
+  sessionID: "root",
   metadata: { required: true, brakeQuestion: "question-id" },
   message,
 });
 const plain: OpenRequest = {
   id: "per_plain",
+  sessionID: "root",
   metadata: { command: "printf harmless" },
   message: "A plain request",
 };
@@ -140,6 +152,10 @@ interface QuestionHostOptions {
   home?: boolean;
   /** The host has not loaded any session yet. */
   unloaded?: boolean;
+  /** Channels of the review feed's event subscription; created when given. */
+  channels?: Channel[];
+  /** The snapshot reviews of the review feed; a pending snapshot when unset. */
+  reviews?: unknown[];
 }
 
 interface QuestionSession {
@@ -212,13 +228,17 @@ async function questionHost(
     },
     client: {
       rpc: (): object => ({
-        snapshot: (): Promise<never> => new Promise(() => {}),
+        snapshot: (): Promise<unknown> =>
+          options.reviews === undefined
+            ? new Promise(() => {})
+            : Promise.resolve(snapshot(options.reviews)),
         status: async (): Promise<object> => ({}),
         events: {
           subscribe: (
             _name: string,
             { signal }: { signal: AbortSignal },
-          ): AsyncGenerator<unknown, void, unknown> => subscription([], signal),
+          ): AsyncGenerator<unknown, void, unknown> =>
+            subscription(options.channels ?? [], signal),
         },
       }),
     },
@@ -522,6 +542,43 @@ describe("the brake question reason above the prompt", () => {
       await waitFor(REASON, true);
       running.setRequests({ root: [] });
       expect(await waitFor(REASON, false)).not.toContain(REASON);
+    } finally {
+      running.dispose();
+      view.renderer.destroy();
+    }
+  });
+
+  test("shows the line for an ordinary question when its status arrives later", async () => {
+    const channels: Channel[] = [];
+    const ourReason = "Our reason.";
+    const message = "Local guard: confirm.";
+    const line = joinPluginMessage(ourReason, message);
+    const ordinary: OpenRequest = {
+      id: "per_ordinary",
+      sessionID: "root",
+      metadata: { command: "printf safe" },
+      message: line,
+    };
+    const { running, view, waitFor } = await mount({
+      requests: { root: [ordinary] },
+      channels,
+      reviews: [],
+    });
+    try {
+      await view.flush();
+      await Bun.sleep(50);
+      await view.flush();
+      expect(view.captureCharFrame()).not.toContain(ourReason);
+      await until(() => channels.length > 0, "the feed subscription");
+      const status = createUiStatus(request({ sessionID: "root" }), "manual", {
+        model: "fixture/reviewer",
+        variant: "medium",
+        timeoutMs: 10_000,
+        reason: ourReason,
+        pluginMessage: message,
+      });
+      push(defined(channels[0]), event(update(2, status)));
+      expect(await waitFor(line, true)).toContain(line);
     } finally {
       running.dispose();
       view.renderer.destroy();

@@ -30,9 +30,8 @@ export interface LiveSettingsSource {
 }
 
 const RELOAD_FAILED = "config could not be reloaded";
-// An invalid reasoningReviewerAllowStrictness, sessionSteeringStrictness or
-// otherPluginAskStrictness keeps the loader's own result, strict, rather than
-// the last good value.
+// An invalid strictness setting keeps the loader's own result, strict, rather
+// than the last good value.
 const FILE_LIVE_KEYS: readonly FileLiveKey[] = LIVE_KEYS.filter(
   (key): key is FileLiveKey =>
     key !== "configDegraded" &&
@@ -52,8 +51,7 @@ const FILE_LIVE_KEYS: readonly FileLiveKey[] = LIVE_KEYS.filter(
  *  now missing, keeps the last good values and adds a degraded entry until a
  *  readable file returns; and a value of the global file that the loader would
  *  replace with a default keeps its last good value, except an invalid
- *  reasoningReviewerAllowStrictness, sessionSteeringStrictness or
- *  otherPluginAskStrictness, which takes the loader's result. An invalid value
+ *  strictness setting, which takes the loader's result. An invalid value
  *  that is read at startup only stays reported until a load that reads the
  *  global file gives a valid one. One that was invalid at startup, or a global
  *  file that was unusable then, keeps the settings degraded until OpenCode

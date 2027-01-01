@@ -54,6 +54,9 @@ export interface ReviewUiStatus {
   emittedAt: number;
   timeoutMs: number;
   reason?: string;
+  /** The message another plugin left on the question, cleaned, at most 300
+   *  characters; `reason` is then our own. */
+  pluginMessage?: string;
   decision?: ReviewDecision;
   /**
    * When phase is `denied` and this is `"deny"`, the block came from fail-closed
@@ -124,6 +127,7 @@ export type UiStatusOptions = {
   variant: string;
   timeoutMs: number;
   reason?: string;
+  pluginMessage?: string | undefined;
   decision?: ReviewDecision;
   escalationDisposition?: EscalationDisposition;
   emittedAt?: number;
@@ -151,6 +155,9 @@ export function createUiStatus(
     ...(options.reason === undefined
       ? {}
       : { reason: boundedText(options.reason, 2_000) }),
+    ...(options.pluginMessage === undefined
+      ? {}
+      : { pluginMessage: boundedText(options.pluginMessage, 300) }),
     ...(options.decision === undefined ? {} : { decision: options.decision }),
     ...(options.escalationDisposition === undefined
       ? {}
