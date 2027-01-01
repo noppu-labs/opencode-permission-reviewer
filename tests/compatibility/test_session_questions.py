@@ -7,10 +7,13 @@ import time
 from pathlib import Path
 
 import pytest
+from test_first_review import REVIEWER_FILE, default_audit_records, wait_for_default_audit
 from test_session_model import (
     assert_no_trap_review,
     create_session,
+    fixture_provider,
     launch_session_host,
+    project_only_provider,
     review_requests,
     session_data,
     settle,
@@ -103,7 +106,7 @@ def test_run_auto_leaves_the_other_session_alone(launch_host, activate_host, mod
     assert_no_trap_review(model_server)
 
 
-def run_a_session_change(host, model_server, host_version, *, auto):
+def run_a_session_change(host, model_server, host_version, *, auto, model="fixture/model-a"):
     """An `opencode run` whose execute tool switches another session's model.
 
     Returns the other session's ID and the run's output.
@@ -114,14 +117,15 @@ def run_a_session_change(host, model_server, host_version, *, auto):
         f"body: {MODEL_SWITCH_BODY} }}); message = 'ok'; }} "
         "catch (error) { message = error instanceof Error ? error.message : String(error); } return message;"
     )
+    driver = model.split("/", 1)[1]
     model_server["control"]["scripts"] = {
-        "model-a": [{"tool": "execute", "arguments": {"code": code}}, {"text": "Completed."}],
+        driver: [{"tool": "execute", "arguments": {"code": code}}, {"text": "Completed."}],
         "model-b": [{"text": "Completed."}],
     }
     binary = os.environ[f"OPENCODE_V2_{host_version.replace('.', '_')}"]
     flags = ["--auto"] if auto else []
     result = subprocess.run(  # nosec B603 # fixed argv, no shell
-        [binary, "run", *flags, "--format", "json", "-m", "fixture/model-a", "Do the synthetic task."],
+        [binary, "run", *flags, "--format", "json", "-m", model, "Do the synthetic task."],
         cwd=host["project"],
         env=host["env"],
         capture_output=True,
@@ -437,3 +441,85 @@ def test_session_under_another_session_waits(launch_host, activate_host, model_s
     assert any(session.get("id") == own_child["id"] for session in sessions), sessions
     assert not open_questions(host, main_id)
     assert_no_trap_review(model_server)
+
+
+DEFAULT_GLOBAL_MODEL = "fixture/model-trap"
+
+
+def launch_without_reviewer_file(launch_host, activate_host, host_version, model_server, *, project_extra=None):
+    """A host whose home holds no reviewer file, so the built-in defaults apply."""
+    binary = os.environ[f"OPENCODE_V2_{host_version.replace('.', '_')}"]
+    package = os.environ.get("PLUGIN_PACKAGE_PATH", str(Path(__file__).resolve().parents[2]))
+    host = launch_host(
+        "v2",
+        binary,
+        {"plugins": [package], **(project_extra or {})},
+        global_config={**fixture_provider(model_server), "model": DEFAULT_GLOBAL_MODEL},
+    )
+    activate_host(host, "v2")
+    return host
+
+
+def assert_no_reviewer_file(host):
+    assert not (Path(host["env"]["HOME"]) / REVIEWER_FILE).exists()
+
+
+@pytest.mark.parametrize("host_version", STEERING_VERSIONS)
+def test_without_a_config_file_a_clear_model_switch_runs_after_one_review(
+    launch_host, activate_host, model_server, host_version
+):
+    host = launch_without_reviewer_file(launch_host, activate_host, host_version, model_server)
+    assert_no_reviewer_file(host)
+    main_id = create_session(host, "fixture/model-a", title="Main")
+    model_server["control"]["scripts"] = switch_scripts(main_id)
+    send(host, f"/api/session/{main_id}/prompt", {"text": "Do the synthetic task."})
+    wait_for_model(host, main_id, "model-b")
+    settle(host, main_id)
+    record = wait_for_default_audit(host)
+    assert record["outcome"] == "allow", default_audit_records(host)
+    assert record["reviewerModel"] == "fixture/model-a", default_audit_records(host)
+    assert len(default_audit_records(host)) == 1, default_audit_records(host)
+    assert not open_questions(host, main_id)
+    calls = review_requests(model_server)
+    assert [call.get("model") for call in calls] == ["model-a"], calls
+    assert_no_trap_review(model_server)
+    assert_no_reviewer_file(host)
+
+
+@pytest.mark.parametrize("host_version", STEERING_VERSIONS)
+def test_without_a_config_file_an_unclear_model_switch_waits_for_the_user(
+    launch_host, activate_host, model_server, host_version
+):
+    host = launch_without_reviewer_file(launch_host, activate_host, host_version, model_server)
+    model_server["decision"]["user_authorization"] = "medium"
+    main_id = create_session(host, "fixture/model-a", title="Main")
+    model_server["control"]["scripts"] = switch_scripts(main_id)
+    send(host, f"/api/session/{main_id}/prompt", {"text": "Do the synthetic task."})
+    question = wait_for_question(host, main_id)
+    assert_model_switch_question(host, main_id, question, main_id, message=NOT_CLEAR)
+    assert (session_data(host, main_id).get("model") or {}).get("id") == "model-a"
+    calls = review_requests(model_server)
+    assert [call.get("model") for call in calls] == ["model-a"], calls
+    answer(host, main_id, question["id"], "once")
+    wait_for_model(host, main_id, "model-b")
+    assert_no_trap_review(model_server)
+    assert_no_reviewer_file(host)
+
+
+@pytest.mark.parametrize("host_version", STEERING_VERSIONS)
+def test_run_auto_without_a_config_file_refuses_a_change_no_model_can_review(
+    launch_host, activate_host, model_server, host_version
+):
+    host = launch_without_reviewer_file(
+        launch_host,
+        activate_host,
+        host_version,
+        model_server,
+        project_extra=project_only_provider(model_server),
+    )
+    other_id, output = run_a_session_change(host, model_server, host_version, auto=True, model="projectonly/model-p")
+    assert NOT_APPROVED in output, output
+    assert (session_data(host, other_id).get("model") or {}).get("id") == "model-a"
+    assert review_requests(model_server) == []
+    assert_no_trap_review(model_server)
+    assert_no_reviewer_file(host)

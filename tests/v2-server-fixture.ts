@@ -19,6 +19,7 @@ import { liveSettingsOf } from "../src/modules/config/models/live-keys.ts";
 import type { BrakeSettingsSource } from "../src/modules/config/services/brake-settings-source.ts";
 import type { LiveSettingsSource } from "../src/modules/config/services/live-settings-source.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import type { ReviewerModelFacts } from "../src/modules/review/services/model-window.ts";
 import type { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { config, decision, defined } from "./helpers.ts";
 import { hostEventStream } from "./v2-host-event-stream.ts";
@@ -51,6 +52,13 @@ export interface ServerFixture {
   dispose: () => Promise<void>;
   records: () => Promise<Record<string, unknown>[]>;
   cleanup: () => Promise<void>;
+}
+
+export interface SessionOverride {
+  model?: string;
+  parentID?: string;
+  /** The messages the host reports for this session. */
+  context?: unknown[];
 }
 
 export interface FixtureOptions {
@@ -100,6 +108,11 @@ export interface FixtureOptions {
   /** The model `ses_main` runs on, as `provider/model`; without it the host
    *  reports no model for the session. */
   sessionModel?: string;
+  /** What the host reports for single sessions. A field left out falls back to
+   *  `sessionModel`, `parentID` or `context`. */
+  sessions?: Record<string, SessionOverride>;
+  /** The model facts the fake backend offers for a model. */
+  modelFacts?: (model: string) => Promise<ReviewerModelFacts | undefined>;
 }
 
 function signal(): { promise: Promise<void>; resolve: () => void } {
@@ -128,6 +141,7 @@ export async function fixture(
   const temporary = await mkdtemp(join(tmpdir(), "reviewer-server-contract-"));
   const directory = options.location ?? temporary;
   const auditPath = join(temporary, "audit.jsonl");
+  const modelFacts = options.modelFacts;
   let evaluate!: (input: Input) => Promise<void>;
   let rpc!: ServerRpc;
   const events = hostEventStream();
@@ -145,7 +159,14 @@ export async function fixture(
       stored.delete(key);
     },
   };
-  const context = async (): Promise<unknown[]> =>
+  const sessionOf = (sessionID: string): SessionOverride | undefined =>
+    options.sessions?.[sessionID];
+  const modelOf = (sessionID: string): string | undefined =>
+    sessionOf(sessionID)?.model ?? options.sessionModel;
+  const parentOf = (sessionID: string): string | undefined =>
+    sessionOf(sessionID)?.parentID ?? options.parentID;
+  const messages = (sessionID?: string): unknown[] =>
+    (sessionID === undefined ? undefined : sessionOf(sessionID)?.context) ??
     options.context ?? [
       {
         type: "user",
@@ -190,21 +211,23 @@ export async function fixture(
     session: {
       get: async ({ sessionID }: { sessionID: string }) => {
         if (options.sessionError) throw options.sessionError;
+        const model = modelOf(sessionID);
+        const parentID = parentOf(sessionID);
         return {
           id: sessionID,
           location: { directory },
           time: { created: 1 },
-          ...(options.sessionModel === undefined
-            ? {}
-            : { model: sessionModelField(options.sessionModel) }),
-          ...(options.parentID === undefined
-            ? {}
-            : { parentID: options.parentID }),
+          ...(model === undefined ? {} : { model: sessionModelField(model) }),
+          ...(parentID === undefined ? {} : { parentID }),
         };
       },
-      context: async (): Promise<unknown[]> => {
+      context: async ({
+        sessionID,
+      }: {
+        sessionID: string;
+      }): Promise<unknown[]> => {
         if (options.sessionContext) return options.sessionContext();
-        return context();
+        return messages(sessionID);
       },
     },
     storage,
@@ -213,9 +236,13 @@ export async function fixture(
   const client = {
     session: {
       get: ctx.session.get,
-      context: async () => {
+      context: async ({
+        sessionID,
+      }: {
+        sessionID: string;
+      }): Promise<unknown[]> => {
         if (options.contextError) throw options.contextError;
-        return context();
+        return messages(sessionID);
       },
     },
   } as unknown as OpenCodeClient;
@@ -241,6 +268,15 @@ export async function fixture(
     },
     createBackend: () => ({
       owns: options.owns ?? ((): boolean => false),
+      ...(modelFacts === undefined
+        ? {}
+        : {
+            modelFacts: (
+              _client: unknown,
+              _attempt: unknown,
+              model: string,
+            ): Promise<ReviewerModelFacts | undefined> => modelFacts(model),
+          }),
       waitForIdle: async () => {},
       dispose: options.backendDispose ?? (async () => {}),
       review: async (
