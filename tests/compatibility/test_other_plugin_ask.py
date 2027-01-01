@@ -23,12 +23,15 @@ GUARD_MESSAGE = "Local guard: a person must confirm this."
 LONG_GUARD_MESSAGE = "Long guard message start " + "x" * 5000
 SIX_SECONDS = 6
 PLUGIN_PREFIX = " Message from another plugin: "
-STRICT_TEXT = f"The reviewer would allow this, but you decide on it.{PLUGIN_PREFIX}{GUARD_MESSAGE}"
+STRICT_REASON = "The reviewer would allow this, but you decide on it."
+STRICT_TEXT = f"{STRICT_REASON}{PLUGIN_PREFIX}{GUARD_MESSAGE}"
 BALANCED_TEXT = (
     f"The reviewer would allow this, but did not find that the user clearly asked for it.{PLUGIN_PREFIX}{GUARD_MESSAGE}"
 )
 SMALL_VERSIONS = {"2.0.22", "2.2.5"}
 AUTOMATION_VERSIONS = [version for version in V2_VERSIONS if tuple(map(int, version.split("."))) >= (2, 7, 0)]
+OWN_QUESTION_VERSIONS = [version for version in V2_VERSIONS if tuple(map(int, version.split("."))) >= (2, 4, 4)]
+NOT_APPROVED = "This command was not approved. Do not try it in another form."
 EDIT_FILE = "compatibility-edit.txt"
 EDIT_SCRIPT = [
     {"tool": "edit", "arguments": {"path": EDIT_FILE, "oldString": "before", "newString": "after"}},
@@ -45,16 +48,21 @@ ALLOW_PERMISSIONS = [
 ]
 
 
-def guard_source(*, message=GUARD_MESSAGE, edit=False):
+def guard_source(*, message=GUARD_MESSAGE, edit=False, every_shell=False):
     assign = f"event.message = {json.dumps(message)};" if message else ""
+    shell = (
+        'event.action === "shell"'
+        if every_shell
+        else f"""event.action === "shell" && resources.some(
+        (resource) => typeof resource === "string" && resource.startsWith("printf {MARKER}"),
+      )"""
+    )
     return f"""export default {{
   id: "local-guard",
   async setup(ctx) {{
     await ctx.permission.hook("evaluate", (event) => {{
       const resources = Array.isArray(event.resources) ? event.resources : [];
-      const shell = event.action === "shell" && resources.some(
-        (resource) => typeof resource === "string" && resource.startsWith("printf {MARKER}"),
-      );
+      const shell = {shell};
       const edits = {json.dumps(edit)} && event.action === "edit";
       if (!shell && !edits) return;
       event.effect = "ask";
@@ -90,6 +98,7 @@ def launch_other_plugin_host(
     strictness="strict",
     guard_message=GUARD_MESSAGE,
     edit_guard=False,
+    every_shell=False,
     profile=None,
     project_extra=None,
 ):
@@ -106,7 +115,9 @@ def launch_other_plugin_host(
         reviewer=reviewer_config(strictness),
         global_config=host_provider(model_server),
         profile=profile,
-        project_files={".opencode/plugins/guard.js": guard_source(message=guard_message, edit=edit_guard)},
+        project_files={
+            ".opencode/plugins/guard.js": guard_source(message=guard_message, edit=edit_guard, every_shell=every_shell)
+        },
     )
     activate_host(host, "v2")
     return host
@@ -153,6 +164,28 @@ def shell_ran(host, session_id):
         if MARKER in output:
             return True
     return False
+
+
+def question_metadata(question):
+    """A question's metadata; hosts before 2.4.4 send none."""
+    return question.get("metadata") or {}
+
+
+def shell_error(host, session_id):
+    """The message the agent read when the last shell call failed, or None."""
+    parts = shell_parts(host, session_id)
+    if not parts:
+        return None
+    state = parts[-1].get("state") or {}
+    return (state.get("error") or {}).get("message")
+
+
+def assert_the_agent_reads_our_refusal(host, session_id):
+    """Our refusal first; a non-interactive host adds its own sentence, never our reason or message."""
+    error = shell_error(host, session_id) or ""
+    assert error.startswith(NOT_APPROVED), error
+    assert STRICT_REASON not in error, error
+    assert GUARD_MESSAGE not in error, error
 
 
 def wait_tool_settled(host, session_id, *, timeout=20, forbid_question=False):
@@ -264,6 +297,13 @@ def test_no_client_allows_only_with_the_user_answer(launch_host, activate_host, 
     assert len(questions) == 1, questions
     question = questions[0]
     assert question["message"] == STRICT_TEXT, question
+    metadata = question_metadata(question)
+    if host_version in OWN_QUESTION_VERSIONS:
+        assert metadata.get("required") is True, question
+        assert metadata.get("pluginQuestion"), question
+        assert not question.get("save"), question
+    else:
+        assert not metadata.get("required"), question
     assert len(review_requests(model_server)) == 1, model_server["calls"]
     assert not shell_ran(host, session_id)
     answer_question(host, session_id, question["id"])
@@ -291,10 +331,15 @@ def test_run_auto_strict_allow_is_reviewed_once(launch_host, activate_host, mode
     host = launch_other_plugin_host(launch_host, activate_host, host_version, model_server, strictness="strict")
     model_server["decision"].update(outcome="allow", user_authorization="high")
     session_id = create_session(host, "fixture/driver")
-    run_opencode(host, host_version, session_id=session_id)
-    # What `--auto` makes of the question is OpenCode's decision; the review must run either way.
+    result = run_opencode(host, host_version, session_id=session_id)
     wait_tool_settled(host, session_id)
     assert len(review_requests(model_server)) == 1, model_server["calls"]
+    if host_version in OWN_QUESTION_VERSIONS:
+        # `--auto` refuses our own question, so the command stays off.
+        assert not shell_ran(host, session_id)
+        assert_the_agent_reads_our_refusal(host, session_id)
+    else:
+        assert shell_ran(host, session_id), result.stdout + result.stderr
 
 
 @pytest.mark.parametrize("host_version", V2_VERSIONS)
@@ -379,6 +424,8 @@ def test_edit_asks_and_counts_reviews_like_permissive(launch_host, activate_host
     questions = wait_for_questions(strict_host, strict_id)
     assert len(questions) == 1, questions
     assert questions[0]["message"] == STRICT_TEXT, questions
+    # An edit is never our own question, on any version.
+    assert not question_metadata(questions[0]).get("required"), questions[0]
     assert strict_file.read_text(encoding="utf-8") == "before\n"
     answer_question(strict_host, strict_id, questions[0]["id"])
     wait_until(lambda: "after" in strict_file.read_text(encoding="utf-8"), f"The edit did not run for {strict_id}")
