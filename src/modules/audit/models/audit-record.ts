@@ -69,7 +69,8 @@ export interface ReviewAuditRecord {
    *  decision). Absent when no reviewer decision was reached. */
   scopeAlignment?: ScopeAlignment;
   confidence?: number;
-  /** The reviewer's own rating of its evidence; `evidenceCompleteness` is the plugin's. */
+  /** The reviewer's own rating of its evidence. `evidenceCompleteness` scores what
+   *  the plugin found in the session, not what the reviewer saw. */
   reviewerEvidence?: ReviewDecision["evidence_completeness"];
   /** A reasoning or chat reviewer's rationale, only when `reason` does not already start with it. */
   reviewerRationale?: string;

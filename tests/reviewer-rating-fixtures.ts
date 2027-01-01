@@ -60,6 +60,25 @@ export const REVIEWER_RATING_CASES: ReviewerRatingCase[] = [
   },
   {
     title:
+      "an allow that a gate turned into a denial keeps the reviewer's rationale",
+    result: {
+      kind: "deny",
+      reason:
+        "Automatic approval is blocked: the evidence covers only part of the action, so the command is refused.",
+      decision: decision("allow", {
+        evidence_completeness: "partial",
+        rationale: "The command only prints a fixed string.",
+      }),
+      decisionSource: "deterministic-policy",
+      escalationDisposition: "deny",
+    },
+    rating: {
+      reviewerEvidence: "partial",
+      reviewerRationale: "The command only prints a fixed string.",
+    },
+  },
+  {
+    title:
       "a reasoning reviewer's answer after a hand-over keeps its rationale",
     result: {
       kind: "escalate",
@@ -134,6 +153,5 @@ export function expectReviewerRating(
     picked.reviewerEvidence = record.reviewerEvidence;
   if (Object.hasOwn(record, "reviewerRationale"))
     picked.reviewerRationale = record.reviewerRationale;
-  expect(picked).toEqual(rating);
-  expect(Object.keys(picked).sort()).toEqual(Object.keys(rating).sort());
+  expect(picked).toStrictEqual(rating);
 }

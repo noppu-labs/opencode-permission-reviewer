@@ -932,9 +932,14 @@ before it receives new records. Each record (`schemaVersion: 3`) contains:
 - Optional `reviewerOutcome` and `escalationDisposition`, which distinguish an explicit deny from a
   fail-closed escalation that became a deny.
 - Optional `reviewerEvidence`, how the reviewer rated its own evidence (`sufficient`, `partial`,
-  `insufficient` or `unknown`). `evidenceCompleteness` is the plugin's view of the same evidence.
+  `insufficient` or `unknown`). `evidenceCompleteness` is a different thing: it scores how much of
+  the session's context the plugin found, such as the agent and your request, and does not say
+  whether the reviewer saw the whole command.
 - Optional `reviewerRationale`, the reasoning of a reasoning or chat reviewer when the recorded
-  `reason` is a sentence of the plugin instead. Bounded and redacted like `reason`.
+  `reason` is a sentence of the plugin instead. Bounded and redacted like `reason`. Both fields are
+  absent when no model reviewed the request, and when the plugin threw the answer away, for example
+  because the model read only part of the prompt, the action changed or the review was cancelled.
+  `reviewerRationale` is the model's own text, so it can quote parts of the command.
 - Optional System One escalation origin.
 - Optional `reviewerEscalatedFrom.trigger`, naming why a System One result went to the reasoning
   reviewer: `jev-escalate`, `jev-uncertain-allow`, `jev-gate`, `jev-invalid`, `jev-failure`, or

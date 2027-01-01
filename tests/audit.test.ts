@@ -686,4 +686,18 @@ describe("audit writer nested redaction", () => {
     expect(rationale.length).toBeLessThanOrEqual(2_001);
     expect(rationale.endsWith("…")).toBe(true);
   });
+
+  test("a long reviewerRationale with a credential is stored redacted", async () => {
+    const file = join(directory, "audit.jsonl");
+    const writer = auditWriter({ ...DEFAULT_CONFIG, auditPath: file });
+    const token = GITHUB_PAT_ALPHANUMERIC;
+    const rationale = `${"a".repeat(1_980)} ${token} ${"b".repeat(1_000)}`;
+    await writer(record({ reviewerRationale: rationale }));
+    const written = readFileSync(file, "utf8");
+    for (let index = 0; index + 8 <= token.length; index += 1)
+      expect(written).not.toContain(token.slice(index, index + 8));
+    const parsed = JSON.parse(written.trim()) as ReviewAuditRecord;
+    const bounded = defined(parsed.reviewerRationale, "reviewerRationale");
+    expect(bounded.length).toBeLessThanOrEqual(2_001);
+  });
 });

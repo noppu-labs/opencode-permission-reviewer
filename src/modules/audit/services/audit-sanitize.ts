@@ -103,8 +103,8 @@ export function sanitizeAuditRecord(
     ...(record.reviewerRationale === undefined
       ? {}
       : {
-          reviewerRationale: redactSecrets(
-            boundedReason(record.reviewerRationale),
+          reviewerRationale: boundedReason(
+            redactSecrets(record.reviewerRationale),
           ),
         }),
     ...(record.warnings === undefined
