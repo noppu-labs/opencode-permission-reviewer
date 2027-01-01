@@ -7,7 +7,7 @@ import { Show } from "solid-js";
 import type { ReviewUiStatus } from "../modules/status/models/ui-protocol.ts";
 import { type ActionFitPart, fitAction, singleLine } from "./action-fit.ts";
 import { ActionSpans, stripActionColumns } from "./action-spans.tsx";
-import { reviewerLabel } from "./attribution.ts";
+import { reviewerWithVariant } from "./attribution.ts";
 import type { SidebarLine } from "./config-notices.ts";
 
 export interface ReviewTheme {
@@ -84,8 +84,7 @@ export function ReviewProgress(props: {
           permission
           <span style={{ fg: props.theme().textMuted }}>
             {" "}
-            · {singleLine(reviewerLabel(props.status))} ·{" "}
-            {singleLine(props.status.variant)}
+            · {singleLine(reviewerWithVariant(props.status))}
           </span>
         </text>
         <text fg={props.theme().textMuted} flexShrink={0} wrapMode="none">

@@ -8,6 +8,7 @@ import {
   configWarningsField,
   reviewerModelField,
 } from "../../../modules/review/services/audit-record/review-audit-outcome.ts";
+import { withChosenReviewer } from "../../../modules/review/services/review-attempt.ts";
 import { evidenceFields } from "./server-audit-evidence.ts";
 import type { ReviewRun, ServerState } from "./server-state.ts";
 
@@ -87,12 +88,13 @@ export function reviewAuditRecord(
   active: boolean,
 ): ReviewAuditRecord {
   const { input, attempt, normalized, envelope } = run;
+  const reviewConfig = withChosenReviewer(run.config, attempt);
   return {
     schemaVersion: 3,
     decisionSchemaVersion: 2,
     pluginVersion: packageInfo.version,
     promptVersion: REVIEWER_PROMPT_VERSION,
-    ...reviewerModelField(result, run.config),
+    ...reviewerModelField(result, reviewConfig),
     ...reviewerFields(result),
     effectiveConfigHash: run.configHash,
     ...configWarningsField(run.config),

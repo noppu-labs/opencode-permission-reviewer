@@ -10,10 +10,20 @@ import {
   AskDecisionRegistry,
   DISMISSED_ANSWER,
 } from "../src/modules/context/services/ask-decisions.ts";
-import { renderAskDecisions } from "../src/modules/context/services/evidence-sections.ts";
+import { NO_QUESTION_TEXT } from "../src/modules/context/services/ask-events.ts";
+import {
+  ASK_DECISIONS_CHARS,
+  renderAskDecisions,
+} from "../src/modules/context/services/evidence-sections.ts";
 import { buildEvidence } from "../src/modules/context/services/prompt/context.ts";
+import { askDecisionsField } from "../src/modules/review/services/audit-record/review-audit-facts.ts";
 import { SK_CREDENTIAL_LONG } from "./fixtures/synthetic-secrets.ts";
-import { runtime as buildRuntime, defined, request } from "./helpers.ts";
+import {
+  runtime as buildRuntime,
+  config,
+  defined,
+  request,
+} from "./helpers.ts";
 
 function asked(
   id: string,
@@ -28,7 +38,6 @@ function asked(
       sessionID,
       questions: questions.map((question) => ({
         question,
-        header: "Header",
         options: [{ label: "Yes" }, { label: "No" }],
       })),
     },
@@ -110,12 +119,14 @@ describe("AskDecisionRegistry", () => {
     const registry = new AskDecisionRegistry();
     registry.observe(asked("que_1", "ses_main", ["Branch?", "Force push?"]));
     registry.observe(replied("que_1", [["main"], []]));
-    const first = defined(
-      registry.recentFor(["ses_main"])[0],
-      "first decision",
-    );
-    expect(first.question).toBe("Branch? | Force push?");
-    expect(first.answer).toBe("main | Unanswered");
+    expect(
+      registry
+        .recentFor(["ses_main"])
+        .map(({ question, answer }) => ({ question, answer })),
+    ).toEqual([
+      { question: "Branch?", answer: "main" },
+      { question: "Force push?", answer: "Unanswered" },
+    ]);
   });
 
   test("malformed events never throw and leave no state", () => {
@@ -167,18 +178,6 @@ describe("AskDecisionRegistry", () => {
     expect(first.answer).not.toContain(SK_CREDENTIAL_LONG);
   });
 
-  test("question and answer text is truncated at capture time", () => {
-    const registry = new AskDecisionRegistry();
-    registry.observe(asked("que_1", "ses_main", ["x".repeat(500)]));
-    registry.observe(replied("que_1", [["y".repeat(500)]]));
-    const first = defined(
-      registry.recentFor(["ses_main"])[0],
-      "first decision",
-    );
-    expect(first.question.length).toBeLessThanOrEqual(160);
-    expect(first.answer.length).toBeLessThanOrEqual(120);
-  });
-
   test("embedded newlines cannot forge extra decision lines", () => {
     const registry = new AskDecisionRegistry();
     registry.observe(
@@ -228,14 +227,23 @@ describe("AskDecisionRegistry", () => {
     registry.observe(asked("que_short", "ses_main", ["A?", "B?", "C?"]));
     registry.observe(replied("que_short", [["yes"]]));
     expect(
-      defined(registry.recentFor(["ses_main"])[0], "first decision").answer,
-    ).toBe("yes | Unanswered | Unanswered");
+      registry
+        .recentFor(["ses_main"])
+        .map(({ question, answer }) => ({ question, answer })),
+    ).toEqual([
+      { question: "A?", answer: "yes" },
+      { question: "B?", answer: "Unanswered" },
+      { question: "C?", answer: "Unanswered" },
+    ]);
 
     registry.observe(asked("que_long", "ses_main", ["Only?"]));
     registry.observe(replied("que_long", [["yes"], ["orphan"], ["orphan"]]));
-    expect(
-      defined(registry.recentFor(["ses_main"]).at(-1), "last decision").answer,
-    ).toBe("yes");
+    const last = defined(
+      registry.recentFor(["ses_main"]).at(-1),
+      "last decision",
+    );
+    expect(last.question).toBe("Only?");
+    expect(last.answer).toBe("yes");
   });
 
   test("rejections work in the v2 spelling", () => {
@@ -263,12 +271,21 @@ describe("AskDecisionRegistry", () => {
     ]);
   });
 
-  test("recentFor tolerates empty scopes and zero limits", () => {
+  test("recentFor tolerates empty scopes and limits dialogs", () => {
     const registry = new AskDecisionRegistry();
-    registry.observe(asked("que_1", "ses_main", ["Deploy?"]));
-    registry.observe(replied("que_1", [["Yes"]]));
+    registry.observe(asked("que_1", "ses_main", ["First?", "Second?"]));
+    registry.observe(replied("que_1", [["A"], ["B"]]));
+    registry.observe(asked("que_2", "ses_main", ["Third?", "Fourth?"]));
+    registry.observe(replied("que_2", [["C"], ["D"]]));
     expect(registry.recentFor([])).toEqual([]);
     expect(registry.recentFor(["ses_main"], 0)).toEqual([]);
+    expect(registry.recentFor(["ses_main"], -1)).toEqual([]);
+    expect(
+      registry.recentFor(["ses_main"], 1).map((item) => item.question),
+    ).toEqual(["Third?", "Fourth?"]);
+    expect(
+      registry.recentFor(["ses_main"]).map((item) => item.question),
+    ).toEqual(["First?", "Second?", "Third?", "Fourth?"]);
   });
 
   test("pending capacity is bounded; overflowed asks are forgotten", () => {
@@ -293,7 +310,7 @@ describe("AskDecisionRegistry", () => {
       registry.observe(replied(id, [["Yes"]]));
     }
     expect(registry.resolvedCount()).toBe(500);
-    const decisions = registry.recentFor(["ses_main"], 500);
+    const decisions = registry.recentFor(["ses_main"]);
     const decision = defined(decisions[0], "decisions[0]");
     expect(decision.question).toBe("Q1?");
     expect(defined(decisions.at(-1), "last decision").question).toBe("Q500?");
@@ -313,13 +330,12 @@ describe("AskDecisionRegistry", () => {
     }
     const visible = registry.recentFor(["ses_main", "ses_parent"]);
     expect(visible.map((d) => d.question)).toEqual(["que_1?", "que_2?"]);
-    const limited = registry.recentFor(["ses_main", "ses_parent"], 1);
-    expect(limited.map((d) => d.question)).toEqual(["que_2?"]);
+    expect(visible.map((d) => d.dialogID)).toEqual(["que_1", "que_2"]);
   });
 });
 
 describe("renderAskDecisions", () => {
-  test("renders one compact line per decision", () => {
+  test("renders one compact line per question", () => {
     const decisions: AskDecision[] = [
       {
         at: Date.UTC(2026, 8, 1, 12, 1, 3),
@@ -330,8 +346,10 @@ describe("renderAskDecisions", () => {
     ];
     const text = defined(renderAskDecisions(decisions), "rendered decisions");
     expect(text.split("\n")).toHaveLength(2);
-    expect(text).toContain("[2026-09-01T12:01:03Z] Q: Run tests? A: Yes");
-    expect(text).toContain("[2026-09-01T12:02:41Z] Q: Push? A: No");
+    expect(text).toContain(
+      "[2026-09-01T12:01:03Z] Q: ⟦ Run tests? ⟧ A: ⟦ Yes ⟧",
+    );
+    expect(text).toContain("[2026-09-01T12:02:41Z] Q: ⟦ Push? ⟧ A: ⟦ No ⟧");
   });
 
   test("keeps answers given on different days apart", () => {
@@ -351,8 +369,8 @@ describe("renderAskDecisions", () => {
       "rendered decisions",
     );
     expect(text.split("\n")).toEqual([
-      "[2026-09-01T09:00:00Z] Q: Deploy? A: No",
-      "[2026-09-02T09:00:00Z] Q: Deploy? A: Yes",
+      "[2026-09-01T09:00:00Z] Q: ⟦ Deploy? ⟧ A: ⟦ No ⟧",
+      "[2026-09-02T09:00:00Z] Q: ⟦ Deploy? ⟧ A: ⟦ Yes ⟧",
     ]);
   });
 
@@ -361,16 +379,57 @@ describe("renderAskDecisions", () => {
     expect(renderAskDecisions([])).toBeUndefined();
   });
 
-  test("drops oldest lines when the block exceeds the budget", () => {
+  test("drops oldest dialogs when the block exceeds the budget", () => {
     const decisions = Array.from({ length: 40 }, (_, i) => ({
       at: Date.UTC(2026, 8, 1, 12, 0, i),
       question: `q${i} `.repeat(20).trim(),
       answer: "Yes",
     }));
     const text = defined(renderAskDecisions(decisions), "rendered decisions");
-    expect(text.length).toBeLessThanOrEqual(1_500);
+    expect(text.length).toBeLessThanOrEqual(ASK_DECISIONS_CHARS);
+    expect(text.split("\n")[0]).toMatch(/^<omitted older dialogs="\d+" \/>$/);
     expect(text).not.toContain("q0 ");
     expect(text).toContain("q39");
+  });
+});
+
+describe("askDecisionsField", () => {
+  function dialog(dialogID: string, count: number, start = 0): AskDecision[] {
+    return Array.from({ length: count }, (_, index) => ({
+      at: start + index,
+      dialogID,
+      question: `${dialogID}-${start + index}?`,
+      answer: "Yes",
+    }));
+  }
+
+  test("two dialogs of 32 keep only the newest 32", () => {
+    const entries = askDecisionsField([
+      ...dialog("old", 32),
+      ...dialog("new", 32, 100),
+    ]).askDecisions;
+    expect(entries).toHaveLength(32);
+    expect(entries?.every((entry) => entry.question.startsWith("new-"))).toBe(
+      true,
+    );
+  });
+
+  test("five dialogs of 8 keep all 40 entries", () => {
+    const entries = askDecisionsField(
+      Array.from({ length: 5 }, (_, index) =>
+        dialog(`d${index}`, 8, index * 10),
+      ).flat(),
+    ).askDecisions;
+    expect(entries).toHaveLength(40);
+    expect(entries?.[0]?.question).toBe("d0-0?");
+    expect(entries?.at(-1)?.question).toBe("d4-47?");
+  });
+
+  test("one dialog of 41 keeps its last 40 entries", () => {
+    const entries = askDecisionsField(dialog("d", 41)).askDecisions;
+    expect(entries).toHaveLength(40);
+    expect(entries?.[0]?.question).toBe("d-1?");
+    expect(entries?.at(-1)?.question).toBe("d-40?");
   });
 });
 
@@ -397,7 +456,7 @@ describe("ask decisions in the reviewer evidence", () => {
           },
         ],
       },
-      { ...DEFAULT_CONFIG },
+      config(),
     );
     expect(withDecisions).toContain("USER_ASK_DECISIONS");
     const intent = withDecisions.indexOf("USER_INTENT_HISTORY");
@@ -407,7 +466,7 @@ describe("ask decisions in the reviewer evidence", () => {
     expect(ask).toBeGreaterThan(intent);
     expect(transcript).toBeGreaterThan(ask);
 
-    const without = buildEvidence(baseEnvelope, { ...DEFAULT_CONFIG });
+    const without = buildEvidence(baseEnvelope, config());
     expect(without).not.toContain("USER_ASK_DECISIONS");
   });
 });
@@ -420,7 +479,7 @@ describe("ask decisions in the coordinator lifecycle", () => {
     const { ctx } = buildRuntime();
     const runtime = new ApprovalReviewerRuntime(
       ctx,
-      { ...DEFAULT_CONFIG },
+      config(),
       undefined,
       undefined,
       registry,
@@ -450,7 +509,7 @@ describe("ask decisions in the coordinator lifecycle", () => {
     const { ctx } = buildRuntime();
     const runtime = new ApprovalReviewerRuntime(
       ctx,
-      { ...DEFAULT_CONFIG },
+      config(),
       undefined,
       undefined,
       registry,
@@ -464,6 +523,117 @@ describe("ask decisions in the coordinator lifecycle", () => {
     ).toBe("Q7?");
   });
 
+  test("the audit field keeps seven entries from two dialogs and drops internal fields", async () => {
+    const registry = new AskDecisionRegistry();
+    registry.observe({
+      type: "question.asked",
+      properties: {
+        id: "que_one",
+        sessionID: "ses_main",
+        questions: [{ question: "One?", header: "First" }],
+      },
+    });
+    registry.observe(replied("que_one", [["Yes"]]));
+    registry.observe({
+      type: "question.asked",
+      properties: {
+        id: "que_six",
+        sessionID: "ses_main",
+        questions: Array.from({ length: 6 }, (_, index) => ({
+          question: `Q${index}?`,
+          header: `Label ${index}`,
+        })),
+      },
+    });
+    registry.observe(
+      replied(
+        "que_six",
+        Array.from({ length: 6 }, (_, index) =>
+          index === 0 ? [] : [`A${index}`],
+        ),
+      ),
+    );
+    const { ctx } = buildRuntime();
+    const runtime = new ApprovalReviewerRuntime(
+      ctx,
+      config(),
+      undefined,
+      undefined,
+      registry,
+    );
+    await runtime.process(request());
+    const record = defined(ctx.auditRecords[0], "audit record");
+    const entries = defined(record.askDecisions, "ask decisions");
+    expect(entries).toHaveLength(7);
+    expect(entries[0]).toEqual({
+      at: expect.any(Number),
+      label: "First",
+      question: "One?",
+      answer: "Yes",
+    });
+    expect(entries[1]).toMatchObject({
+      label: "Label 0",
+      question: "Q0?",
+      answer: "Unanswered",
+    });
+    expect(entries.at(-1)).toMatchObject({
+      label: "Label 5",
+      question: "Q5?",
+      answer: "A5",
+    });
+    expect(Object.keys(entries[0] ?? {})).toEqual([
+      "at",
+      "label",
+      "question",
+      "answer",
+    ]);
+    expect(
+      entries.every(
+        (entry) => !("dialogID" in entry) && !("noAnswer" in entry),
+      ),
+    ).toBe(true);
+  });
+
+  test("the audit field keeps the 40 newest entries from one dialog", async () => {
+    const registry = new AskDecisionRegistry();
+    registry.observe({
+      type: "question.asked",
+      properties: {
+        id: "que_many",
+        sessionID: "ses_main",
+        questions: Array.from({ length: 41 }, (_, index) => ({
+          question: `Q${index}?`,
+        })),
+      },
+    });
+    registry.observe(
+      replied(
+        "que_many",
+        Array.from({ length: 41 }, (_, index) => [`A${index}`]),
+      ),
+    );
+    const { ctx } = buildRuntime();
+    const runtime = new ApprovalReviewerRuntime(
+      ctx,
+      config(),
+      undefined,
+      undefined,
+      registry,
+    );
+    await runtime.process(request());
+    const record = defined(ctx.auditRecords[0], "audit record");
+    const entries = defined(record.askDecisions, "ask decisions");
+    expect(entries).toHaveLength(40);
+    expect(entries[0]?.question).toBe("Q1?");
+    expect(entries.at(-1)?.question).toBe("Q40?");
+    expect(Object.keys(entries[0] ?? {})).toEqual(["at", "question", "answer"]);
+    expect(
+      entries.every(
+        (entry) => !("dialogID" in entry) && !("noAnswer" in entry),
+      ),
+    ).toBe(true);
+  });
+
   test("registry present but config disabled keeps the feature off", async () => {
     const registry = new AskDecisionRegistry();
     registry.observe(asked("que_1", "ses_main", ["Run the marker command?"]));
@@ -471,7 +641,7 @@ describe("ask decisions in the coordinator lifecycle", () => {
     const { ctx } = buildRuntime(undefined, { askDecisions: false });
     const runtime = new ApprovalReviewerRuntime(
       ctx,
-      { ...DEFAULT_CONFIG, askDecisions: false },
+      config({ askDecisions: false }),
       undefined,
       undefined,
       registry,
@@ -510,7 +680,7 @@ describe("host hardening batch 13", () => {
     expect(registry.recentFor(["ses_main"])).toEqual([]);
   });
 
-  test("ignores an array question entry and keeps the others", () => {
+  test("turns an array question entry into the placeholder and keeps the others", () => {
     const registry = new AskDecisionRegistry();
     registry.observe({
       type: "question.asked",
@@ -523,7 +693,7 @@ describe("host hardening batch 13", () => {
     registry.observe(replied("que_1", [["Yes"]]));
     expect(
       registry.recentFor(["ses_main"]).map(({ question }) => question),
-    ).toEqual(["Kept?"]);
+    ).toEqual([NO_QUESTION_TEXT, "Kept?"]);
   });
 
   test.each(["replied", "rejected"])(

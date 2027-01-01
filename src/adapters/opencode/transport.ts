@@ -14,6 +14,35 @@ export function extractStructured(response: Record<string, unknown>): unknown {
   return (info as Record<string, unknown>).structured;
 }
 
+const UNREADABLE_ANSWER_ERRORS = new Set([
+  "StructuredOutputError",
+  "MessageOutputLengthError",
+]);
+
+function nonEmptyText(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+/**
+ * The provider's error text on a V1 reply, or undefined when the model did
+ * answer and only its output was unreadable.
+ */
+export function v1ModelError(
+  response: Record<string, unknown>,
+): string | undefined {
+  const info = response.info;
+  if (!isRecord(info)) return;
+  const error = info.error;
+  if (typeof error === "string") return nonEmptyText(error);
+  if (!isRecord(error)) return;
+  const name = nonEmptyText(error.name);
+  if (name !== undefined && UNREADABLE_ANSWER_ERRORS.has(name)) return;
+  const dataMessage = isRecord(error.data)
+    ? nonEmptyText(error.data.message)
+    : undefined;
+  return dataMessage ?? nonEmptyText(error.message) ?? name;
+}
+
 /** An aborted call without arguments; V1 stores them only once the call is complete. */
 function isEmptyAbortedCall(state: unknown): boolean {
   if (!isRecord(state) || state.status !== "error") return false;

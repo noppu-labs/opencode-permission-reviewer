@@ -2,11 +2,9 @@ import { z } from "zod";
 import type { ReviewDecision } from "../../../kernel/review-decision.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
-import { buildEvidenceResult } from "../../../modules/context/services/prompt/context.ts";
-import {
-  buildReviewerPrompt,
-  DEFAULT_TENANT_POLICY,
-} from "../../../modules/context/services/prompt/policy.ts";
+import { reviewerEvidence } from "../../../modules/context/services/prompt/context.ts";
+import { buildReviewerPrompt } from "../../../modules/context/services/prompt/policy.ts";
+import { tenantPolicy } from "../../../modules/context/services/prompt/tenant-policy.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
 
 /** The tool a structured reviewer session returns its decision with. */
@@ -71,6 +69,7 @@ export interface PendingGeneration {
   prompt: string;
   structured: boolean;
   results: ReviewDecision[];
+  countedChars: number;
   closing?: boolean;
   rejection?: string;
 }
@@ -81,18 +80,17 @@ export function pendingGeneration(
   attempt: ReviewAttempt,
   config: ReviewerConfig,
 ): PendingGeneration {
-  const evidence = buildEvidenceResult(envelope, config);
-  envelope.actionEvidenceComplete =
-    envelope.actionEvidenceComplete !== false &&
-    evidence.actionEvidenceComplete;
+  const evidence = reviewerEvidence(envelope, config);
   return {
     attempt,
     prompt: buildReviewerPrompt(
-      config.policy ?? DEFAULT_TENANT_POLICY,
+      tenantPolicy(config, envelope),
       evidence.text,
       config.outputFormat,
+      evidence.pendingAction,
     ),
     structured: config.outputFormat === "json_schema",
     results: [],
+    countedChars: 0,
   };
 }

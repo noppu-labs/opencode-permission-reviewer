@@ -207,7 +207,7 @@ test("V1 asks, and opens no reviewer session, when the model is invalid", async 
     expect(client.prompts).toEqual([]);
     expect(record).toMatchObject({
       outcome: "escalate",
-      decisionSource: "deterministic-policy",
+      decisionSource: "failure-safe",
     });
     expect(record.reason).toContain("No model reviewed this request");
     expect(record).not.toHaveProperty("reviewerModel");

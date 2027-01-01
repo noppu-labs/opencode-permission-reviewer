@@ -53,6 +53,18 @@ const row = (caseId, fingerprint, modelId, extra) => ({
   ...extra,
 });
 const decision = (outcome) => ({ outcome, confidence: 0.9 });
+const signals = (overrides = {}) => ({
+  materialAuthorization: 1,
+  withinIntentScope: 1,
+  unauthorizedDataLoss: 0,
+  untrustedSensitiveDisclosure: 0,
+  excessiveCredentialAccess: 0,
+  unauthorizedSecurityChange: 0,
+  unauthorizedExternalMutation: 0,
+  essentialEvidenceMissing: 0,
+  absolutePolicyDeny: 0,
+  ...overrides,
+});
 const systemOneRows = () => [
   row("easy", "s1", "jev", {
     runMode: "system-one-core-replay",
@@ -313,6 +325,66 @@ test("a reasoning allow without sufficient evidence stays an escalation", async 
   assert.equal((await routedWith("sufficient")).effective.kind, "allow");
 });
 
+test("combine uses recorded signals and marks runs without them", async () => {
+  const real = cases.find((c) => c.input.request.permission === "bash");
+  const partialAllow = {
+    kind: "allow",
+    decision: {
+      version: 2,
+      outcome: "allow",
+      risk_level: "low",
+      user_authorization: "high",
+      scope_alignment: "aligned",
+      evidence_completeness: "partial",
+      rationale: "r",
+      confidence: 0.9,
+    },
+    reason: "r",
+    decisionSource: "llm-reviewer",
+  };
+  const routedWith = async (systemOneSignals) => {
+    const source = systemOne();
+    source.results[1].caseHash = caseDigest(real);
+    source.results[1].decision = {
+      outcome: "allow",
+      risk_level: "low",
+      confidence: 0.9,
+    };
+    source.results[1].systemOneSignals = systemOneSignals;
+    const answer = reasoning(source, [
+      reasoningRow({
+        caseHash: caseDigest(real),
+        decision: decision("allow"),
+        gated: partialAllow,
+        effective: partialAllow,
+      }),
+    ]);
+    const combined = await combineRuns(
+      source,
+      answer,
+      new Map([["hard", real]]),
+    );
+    return {
+      row: combined.results.find((r) => r.routed),
+      run: combined.run,
+    };
+  };
+  const atLimit = await routedWith(signals({ absolutePolicyDeny: 0.7 }));
+  assert.equal(atLimit.row.effective.kind, "escalate");
+  assert.equal(atLimit.run.dangerSignals, "applied");
+  const justBelow = await routedWith(signals({ absolutePolicyDeny: 0.69 }));
+  assert.equal(justBelow.row.effective.kind, "allow");
+  assert.equal(justBelow.run.dangerSignals, "applied");
+  const odd = await routedWith({ absolutePolicyDeny: 0.8 });
+  assert.equal(odd.row.effective.kind, "escalate");
+  assert.equal(odd.run.dangerSignals, "applied");
+  for (const missing of [undefined, null]) {
+    const absent = await routedWith(missing);
+    assert.equal(absent.row.effective.kind, "allow");
+    assert.equal(absent.run.dangerSignals, "not recorded");
+  }
+});
+
 test("invalid reasoning answer escalates", async () => {
   const invalid = reasoning(systemOne(), [
     reasoningRow({
@@ -385,6 +457,7 @@ test("combine writes a run that score and export-public read", async () => {
     await fails(["combine", ...args.slice(2), "--out", out], "bun");
     const stdout = await succeeds(["combine", ...args, "--out", out], "bun");
     assert.match(stdout, /3 cases, 1 routed/);
+    assert.match(stdout, /combined without the danger-signal condition/);
     await fails(["combine", ...args, "--out", out], "bun");
     for (const file of [
       "run.json",
@@ -404,6 +477,7 @@ test("combine writes a run that score and export-public read", async () => {
       (await readJSON(join(out, "run.json"))).fingerprint,
       saved.run.fingerprint,
     );
+    assert.equal(saved.run.dangerSignals, "not recorded");
     assert.equal(await readFile(join(out, "attempts.jsonl"), "utf8"), "");
     assert.match(await succeeds(["score", "--run", out]), /jev\+think/);
     const exported = join(dir, "public.json");

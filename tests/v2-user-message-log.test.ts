@@ -22,6 +22,22 @@ test("a review sees the user's messages from before a compaction", async () => {
   expect(await plugin.shown()).toEqual([GOAL, "go on"]);
 });
 
+test("a review keeps requests before a compaction and repeated notices after it", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", "Fix the parser");
+  await host.send("m2", "Run the tests");
+  await host.send("m3", "Stop before pushing");
+  await host.compact();
+  for (let i = 1; i <= 10; i++) await host.send(`n${i}`, "Automatic notice");
+  expect(await plugin.shown(8)).toEqual([
+    "Fix the parser",
+    "Run the tests",
+    "Stop before pushing",
+    "Automatic notice",
+  ]);
+});
+
 test("a background summary that ends as it starts keeps the earlier messages", async () => {
   const host = new FakeHost();
   const plugin = host.start();
@@ -172,18 +188,26 @@ test("stored text is redacted and cut to 16,000 characters", async () => {
 });
 
 test.each<[string, SessionMessageUser["metadata"]]>([
-  ["another session", { sessionOrigin: "ses_other" }],
+  ["another session", { sessionOrigin: { sessionID: "ses_other" } }],
   ["a schedule", { schedule: { id: "sch_1" } }],
   ["an automation", { automation: { id: "aut_1", name: "nightly" } }],
+  ["a wrongly typed mark", { sessionOrigin: 7 }],
 ])("only messages the user sent are kept: %s", async (_name, metadata) => {
   const host = new FakeHost();
   const plugin = host.start();
   await host.send("m1", GOAL);
   await host.send("m2", APPROVAL, metadata);
   expect(host.stored).toEqual(["m1"]);
-  await plugin.shown();
+  expect(await plugin.shown()).toEqual([GOAL]);
   expect(host.stored).toEqual(["m1"]);
   await host.compact();
+  expect(await plugin.shown()).toEqual([GOAL]);
+});
+
+test("old-host messages without metadata are kept", async () => {
+  const host = new FakeHost();
+  const plugin = host.start();
+  await host.send("m1", GOAL);
   expect(await plugin.shown()).toEqual([GOAL]);
 });
 

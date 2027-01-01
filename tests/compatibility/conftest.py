@@ -289,7 +289,7 @@ def _redacted_log(log: IO[str]) -> str:
 def model_server():
     calls = []
     answered = []
-    control = {"delay": 0}
+    control: dict[str, Any] = {"delay": 0}
     decision = {
         "version": 2,
         "outcome": "allow",
@@ -310,6 +310,20 @@ def model_server():
             assert isinstance(body, dict), "chat completion body is a JSON object"
             calls.append(body)
             time.sleep(control["delay"])
+            refuse = control.get("refuse")
+            if body.get("model") == "reviewer" and refuse:
+                status, message = refuse.pop(0)
+                encoded = json.dumps({"error": {"message": message}}).encode()
+                try:
+                    self.send_response(status)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(encoded)))
+                    self.end_headers()
+                    self.wfile.write(encoded)
+                    answered.append(body)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
             encoded = _model_reply(body, calls, control, decision)
             try:
                 self.send_response(200)
@@ -350,20 +364,75 @@ COMPACTION_SUMMARY = (
 )
 
 
+def _message_text(message: dict[str, Any]) -> str:
+    content = message.get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return ""
+
+
+def _request_texts(body: dict[str, Any]) -> tuple[str, str]:
+    """The system text and all message texts of one chat request."""
+    messages = [message for message in body.get("messages", []) if isinstance(message, dict)]
+    texts = [_message_text(message) for message in messages]
+    system = "\n".join(
+        text for message, text in zip(messages, texts, strict=True) if message.get("role") in {"system", "developer"}
+    )
+    return system, "\n".join(texts)
+
+
+def is_review_request(body: dict[str, Any]) -> bool:
+    """Whether a request asks the reviewer, whatever its model is named."""
+    names = {(tool.get("function") or {}).get("name") for tool in body.get("tools", []) if isinstance(tool, dict)}
+    if names & {"permission_reviewer_result", "StructuredOutput"}:
+        return True
+    system, text = _request_texts(body)
+    return "automatic approval reviewer" in system and "Return exactly one JSON object" in text
+
+
+def _request_prompt_tokens(body: dict[str, Any]) -> int:
+    """The characters of the messages and tool schemas, at four characters per token."""
+    _, text = _request_texts(body)
+    chars = len(text) + len(json.dumps(body.get("tools", [])))
+    return (chars + 3) // 4
+
+
+def _reviewer_usage(body: dict[str, Any], control: dict[str, Any]) -> dict[str, Any]:
+    tokens = control.get("reviewer_tokens")
+    if isinstance(tokens, list):
+        tokens = tokens.pop(0) if tokens else None
+    if tokens is None:
+        tokens = _request_prompt_tokens(body)
+    usage: dict[str, Any] = {
+        "prompt_tokens": tokens,
+        "completion_tokens": 10,
+        "total_tokens": tokens + 10,
+    }
+    share = control.get("cached_share")
+    if share:
+        usage["prompt_tokens_details"] = {"cached_tokens": int(tokens * share)}
+    return usage
+
+
 def _model_reply(
     body: dict[str, Any], calls: list[dict[str, Any]], control: dict[str, Any], decision: dict[str, Any]
 ) -> bytes:
-    """The streamed chat completion for one request: the driver runs a tool or the next
-    scripted step, a compaction request gets a summary, and the reviewer decides."""
+    """The streamed chat completion for one request: a compaction summary, a review
+    decision, or a driver tool call or scripted step. A request for the model named
+    `reviewer` always takes the reviewer path."""
     if "Do not continue the task or call tools" in json.dumps(body.get("messages", [])[-1:]):
         delta = {"role": "assistant", "content": COMPACTION_SUMMARY}
         return _event_stream(body.get("model", "driver"), delta, False)
-    if body.get("model") == "driver":
-        delta, structured, usage = _driver_delta(body, control)
-    else:
+    if is_review_request(body) or body.get("model") == "reviewer":
         delta, structured = _reviewer_delta(body, calls, control, decision)
-        usage = None
-    return _event_stream(body.get("model", "reviewer"), delta, structured, usage)
+        return _event_stream(body.get("model", "reviewer"), delta, structured, _reviewer_usage(body, control))
+    delta, structured, usage = _driver_delta(body, control)
+    if body.get("model") != "driver" and usage is None:
+        tokens = _request_prompt_tokens(body)
+        usage = {"prompt_tokens": tokens, "completion_tokens": 10, "total_tokens": tokens + 10}
+    return _event_stream(body.get("model", "driver"), delta, structured, usage)
 
 
 def _reviewer_delta(
@@ -406,7 +475,8 @@ def _driver_delta(body: dict[str, Any], control: dict[str, Any]) -> tuple[dict[s
     then finish after the tool result comes back. With `control["script"]`, take the next scripted step
     instead.
     """
-    script = control.get("script")
+    scripts = control.get("scripts")
+    script = scripts.get(body.get("model")) if isinstance(scripts, dict) else control.get("script")
     if script is not None:
         step = script.pop(0) if script else {"text": "Completed."}
         return _script_delta(body, step)

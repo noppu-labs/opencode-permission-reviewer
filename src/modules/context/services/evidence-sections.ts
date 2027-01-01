@@ -15,8 +15,10 @@ import {
   renderIntentBlocks,
   renderLineage,
 } from "./actor-sections.ts";
+import { askDialogs } from "./ask-decisions.ts";
+import { QUESTION_MAX_CHARS } from "./ask-events.ts";
 import { renderCapability } from "./capability-section.ts";
-import { stableJson } from "./prompt-budget.ts";
+import { elideRedacted, stableJson } from "./prompt-budget.ts";
 
 export function renderActionPurpose(
   purpose: ActionPurpose | undefined,
@@ -43,24 +45,74 @@ export function renderActionPurpose(
   )}`;
 }
 
-/** Compact rendering of ask decisions, one line each (full UTC timestamp,
- *  question, answer). The date keeps answers apart in sessions that span
- *  several days. `undefined` when there is nothing to show so the whole
- *  section is omitted rather than padded with a placeholder. */
+const DIALOGS_SHOWN = 6;
+export const ASK_DECISIONS_CHARS = 3_000;
+const SHORT_QUESTION_CHARS = 160;
+
+/** Raw text between delimiters, so quotes and backslashes stay as the user saw them. The space before `⟧`
+ *  ends any value the second redaction of the finished evidence finds. */
+function delimited(text: string): string {
+  return `⟦ ${text.replaceAll("⟦", "[").replaceAll("⟧", "]")} ⟧`;
+}
+
+function decisionLine(decision: AskDecision, max: number): string {
+  const time = new Date(decision.at).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const label =
+    decision.label === undefined
+      ? ""
+      : `Agent label: ${delimited(decision.label)} `;
+  const question = elideRedacted(decision.question, max);
+  const answer = decision.noAnswer
+    ? decision.answer
+    : delimited(decision.answer);
+  return `[${time}] ${label}Q: ${delimited(question)} A: ${answer}`;
+}
+
 export function renderAskDecisions(
   decisions: AskDecision[] | undefined,
 ): string | undefined {
   if (decisions === undefined || decisions.length === 0) return;
-  const lines = [];
-  for (const decision of decisions) {
-    const time = new Date(decision.at).toISOString().replace(/\.\d{3}Z$/, "Z");
-    lines.push(`[${time}] Q: ${decision.question} A: ${decision.answer}`);
+  const dialogs = askDialogs(decisions);
+  let older = Math.max(0, dialogs.length - DIALOGS_SHOWN);
+  let max = QUESTION_MAX_CHARS;
+  const linesFor = (): string[] =>
+    dialogs
+      .slice(older)
+      .flat()
+      .map((decision) => decisionLine(decision, max));
+  const join = (lines: string[], skipped = 0, marker = ""): string =>
+    [
+      ...(older > 0 ? [`<omitted older dialogs="${older}" />`] : []),
+      ...(skipped > 0 ? [marker] : []),
+      ...lines.slice(skipped),
+    ].join("\n");
+  let lines = linesFor();
+  let text = join(lines);
+  while (text.length > ASK_DECISIONS_CHARS && older < dialogs.length - 1) {
+    older++;
+    lines = linesFor();
+    text = join(lines);
   }
-  // Keep the most recent lines when the block would exceed the budget.
-  const maxChars = 1_500;
-  while (lines.length > 1 && lines.join("\n").length > maxChars) lines.shift();
-  const joined = lines.join("\n");
-  return joined.length <= maxChars ? joined : joined.slice(0, maxChars);
+  while (text.length > ASK_DECISIONS_CHARS && max > SHORT_QUESTION_CHARS) {
+    max = Math.max(SHORT_QUESTION_CHARS, max - 20);
+    lines = linesFor();
+    text = join(lines);
+  }
+  if (text.length <= ASK_DECISIONS_CHARS) return text;
+  const prefix =
+    older > 0 ? `<omitted older dialogs="${older}" />\n`.length : 0;
+  let rest = lines.join("\n").length;
+  let total = prefix + rest;
+  let skipped = 0;
+  let marker = "";
+  // The last line always fits: a line is at most 1,416 characters long.
+  while (total > ASK_DECISIONS_CHARS && skipped < lines.length - 1) {
+    rest -= (lines[skipped]?.length ?? 0) + 1;
+    skipped++;
+    marker = `<omitted answers="${skipped}" from="the dialog below" />`;
+    total = prefix + marker.length + 1 + rest;
+  }
+  return join(lines, skipped, marker);
 }
 
 // --- policy summary section -------------------------------------------------

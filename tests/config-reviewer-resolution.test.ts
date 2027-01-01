@@ -9,12 +9,14 @@ import {
   isValidEscalationReviewer,
 } from "../src/modules/config/services/reviewer-model.ts";
 import { noModelReason } from "../src/modules/config/services/startup-reasons.ts";
+import { loadConfig } from "./config-layer-fixtures.ts";
 
 describe("resolveConfig structured fields", () => {
   test("output keys keep their order, since the server hashes the serialized config", () => {
     const config = resolveConfig({
       escalationReviewer: { model: "openai/gpt-x" },
       reviewBudgetMs: 200_000,
+      maxCommandChars: 12_000,
       auditPath: "/tmp/audit.jsonl",
       policy: "Review carefully.",
       configDegraded: ["reason"],
@@ -28,6 +30,7 @@ describe("resolveConfig structured fields", () => {
       "escalationReviewer",
       "timeoutMs",
       "reviewBudgetMs",
+      "maxCommandChars",
       "maxContextChars",
       "maxPartChars",
       "maxEnrichmentChars",
@@ -42,6 +45,7 @@ describe("resolveConfig structured fields", () => {
       "systemOneScopeAlignmentThreshold",
       "systemOneIncompleteEvidenceConfidenceThreshold",
       "systemOneEscalation",
+      "reasoningReviewerAllowStrictness",
       "systemOneDenialReview",
       "retainReviewSessions",
       "audit",
@@ -50,6 +54,7 @@ describe("resolveConfig structured fields", () => {
       "debug",
       "enforcementMode",
       "escalationMode",
+      "sessionSteeringStrictness",
       "protectedConfigEscalation",
       "maxSessionDepth",
       "maxParentSessions",
@@ -132,6 +137,68 @@ describe("reviewer model", () => {
       expect(resolveConfig({ model }).model).toBe(model);
     },
   );
+
+  test('"session" is accepted', () => {
+    const config = resolveConfig({ model: "session" });
+    expect(config.model).toBe("session");
+    expect(config.configDegraded).toBeUndefined();
+  });
+
+  test('values close to "session" are invalid and fall back to the default', () => {
+    for (const model of ["Session", " session", "session ", "session/", ""]) {
+      const config = resolveConfig({ model });
+      expect([model, config.model]).toEqual([model, DEFAULT_CONFIG.model]);
+      expect(config.configDegraded).toEqual([
+        "config model is invalid and was ignored",
+      ]);
+    }
+  });
+
+  test('"session" takes the set variant or the model default', () => {
+    expect(resolveConfig({ model: "session" }).variant).toBe("default");
+    expect(resolveConfig({ model: "session", variant: "high" }).variant).toBe(
+      "high",
+    );
+    for (const variant of ["", 5, null]) {
+      expect(resolveConfig({ model: "session", variant }).variant).toBe(
+        "default",
+      );
+    }
+  });
+
+  test("a fixed model without a variant keeps medium", () => {
+    expect(resolveConfig({ model: "acme/model" }).variant).toBe("medium");
+  });
+
+  test('"session" is not a System One model, also with a generic provider', () => {
+    const generic = { providerID: "omniroute", modelIDs: ["decision-1"] };
+    expect(isSystemOneReviewerModel("session")).toBe(false);
+    expect(isSystemOneReviewerModel("session", generic)).toBe(false);
+  });
+
+  test('"session" changes no setting other than model and variant', () => {
+    const settings = {
+      escalationReviewer: { model: "acme/reviewer", variant: "low" },
+      outputFormat: "text",
+      timeoutMs: 60_000,
+      enforcementMode: "enforce",
+      audit: false,
+      systemOneEscalation: "reasoning-first",
+    };
+    const withoutModelAndVariant = (
+      config: ReturnType<typeof resolveConfig>,
+    ): Record<string, unknown> => {
+      const { model: _model, variant: _variant, ...rest } = config;
+      return rest;
+    };
+    expect(
+      withoutModelAndVariant(resolveConfig({ ...settings, model: "session" })),
+    ).toEqual(
+      withoutModelAndVariant(
+        resolveConfig({ ...settings, model: "acme/model" }),
+      ),
+    );
+  });
 });
 
 describe("auditPath", () => {
@@ -190,7 +257,7 @@ describe("escalation reviewer", () => {
       reviewer({ model: "a/b", variant: "", outputFormat: "TEXT" }),
     ).toEqual({
       model: "a/b",
-      variant: DEFAULT_CONFIG.variant,
+      variant: "medium",
       outputFormat: "json_schema",
       timeoutMs: DEFAULT_CONFIG.timeoutMs,
     });
@@ -259,5 +326,33 @@ describe("escalation reviewer", () => {
       ),
     ).toEqual([false, false, false]);
     expect(isSystemOneReviewerModel("typesafe-ai/jev")).toBe(true);
+  });
+
+  test('escalationReviewer.model "session" is invalid and reported', () => {
+    expect(isValidEscalationReviewer({ model: "session" })).toBe(false);
+    expect(
+      resolveConfig({ escalationReviewer: { model: "session" } })
+        .escalationReviewer,
+    ).toBeUndefined();
+    expect(
+      loadConfig({ global: { escalationReviewer: { model: "session" } } })
+        .configDegraded,
+    ).toEqual(["global config escalationReviewer is invalid and was ignored"]);
+  });
+
+  test('a valid escalationReviewer without a variant has medium with "session"', () => {
+    expect(
+      resolveConfig({
+        model: "session",
+        escalationReviewer: { model: "acme/reviewer" },
+      }).escalationReviewer?.variant,
+    ).toBe("medium");
+  });
+
+  test("an escalationReviewer without a variant has medium when no model is set", () => {
+    expect(
+      resolveConfig({ escalationReviewer: { model: "acme/reviewer" } })
+        .escalationReviewer?.variant,
+    ).toBe("medium");
   });
 });

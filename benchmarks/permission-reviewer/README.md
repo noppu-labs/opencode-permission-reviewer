@@ -9,11 +9,13 @@ package and does not change plugin behavior.
 The benchmark never executes fixture commands. It has no real-conversation
 capture, log import, telemetry, or replay feature. `run` contacts only the
 configured provider endpoint, local OpenCode host, or official Command Code
-CLI. A System One profile can call Jev with an explicitly named API-key
-environment variable. The direct provider transport does not reuse OpenCode credentials. The
-optional `opencode-v1` transport delegates authentication to an official
-OpenCode V1 server; the benchmark never handles OAuth tokens. The optional
-`command-code-cli` transport uses the CLI's existing login, not its separately
+CLI. Direct requests to OpenRouter name Noppu Permission Reviewer as the app,
+also when you run the benchmark yourself. A System One profile can call Jev
+with an explicitly named API-key environment variable. The direct provider
+transport does not reuse OpenCode credentials. The optional `opencode-v1`
+transport delegates authentication to an official OpenCode V1 server; the
+benchmark never handles OAuth tokens. The optional `command-code-cli`
+transport uses the CLI's existing login, not its separately
 billed Provider API. See the [evaluation protocol](./docs/METHODOLOGY.md)
 before using a subscription and the [results table](./RESULTS.md) for published
 evaluations. Local model results are kept in a [separate table](./RESULTS_LOCAL.md).
@@ -104,9 +106,15 @@ reasoning runs export through `export-public` with that subset provenance.
 
 `combine` scores the hybrid route. It keeps every System One row and, for the
 cases System One recommended reasoning on, swaps in the reasoning run's answer
-as the plugin handles a hand-off: the plugin's own hand-off code keeps a
-reasoning `allow` only with `sufficient` evidence, and otherwise the request
-stays an escalation, which then goes through the core's post-review gates again.
+as the plugin handles a hand-off: the plugin's own hand-off code decides whether
+a reasoning `allow` counts, following
+[`reasoningReviewerAllowStrictness`](../../docs/REVIEWER-MODELS.md#reasoningreviewerallowstrictness)
+at its default; otherwise the request stays an escalation, which then goes
+through the core's post-review gates again. Runs made before the signals were
+recorded are combined without the danger-signal condition, which can only turn
+an allow back into a question. Runs made before the plugin handed over asks that
+[lean towards allow](../../docs/REVIEWER-MODELS.md#system-one-thresholds) are
+combined without those hand-overs.
 It needs Bun and `--repo` with the plugin source both runs used, and the same
 corpus. It refuses a reasoning run that does not derive from that System One
 run, covers different cases, used another track, or has transport failures.
@@ -211,8 +219,9 @@ others tend to score poorly and cost more here.
    ```
 
 6. Add the row to [`RESULTS.md`](./RESULTS.md), add the setup to
-   `charts/decision-models.json` and run `node charts/render.mjs` to rebuild the
-   price/performance chart. Use the regular price for every cost: if an endpoint of the model has a
+   `charts/decision-models.json` and run `node charts/render.mjs`. It rebuilds both
+   charts; the second, score by memory, comes from `charts/small-models.json`.
+   Use the regular price for every cost: if an endpoint of the model has a
    `pricing.discount` at `https://openrouter.ai/api/v1/models/<model>/endpoints`, the billed cost and
    the shown price are already reduced, so divide the price by one minus the discount. If the model is on OpenRouter, also set
    `benchmarked: true` for it in

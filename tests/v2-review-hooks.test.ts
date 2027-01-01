@@ -115,11 +115,271 @@ function duringPrompt(
   };
 }
 
+const retryCases = [
+  {
+    name: "a refused connection (ECONNREFUSED)",
+    error: {
+      type: "provider.transport",
+      message: "ECONNREFUSED: Unable to connect.",
+    },
+    stopped: true,
+  },
+  {
+    name: "a refused connection (ConnectionRefused)",
+    error: {
+      type: "provider.transport",
+      message: "ConnectionRefused: Unable to connect.",
+    },
+    stopped: true,
+  },
+  {
+    name: "a reset connection",
+    error: {
+      type: "provider.transport",
+      message: "ECONNRESET: socket hang up",
+    },
+    stopped: false,
+  },
+  {
+    name: "a timeout",
+    error: { type: "provider.transport", message: "The operation timed out." },
+    stopped: false,
+  },
+  {
+    name: "an unknown host",
+    error: {
+      type: "provider.transport",
+      message: "ENOTFOUND: getaddrinfo failed",
+    },
+    stopped: false,
+  },
+  {
+    name: "a rate limit with 429",
+    error: {
+      type: "provider.rate-limit",
+      status: 429,
+      message: "429 Too Many Requests",
+    },
+    stopped: false,
+  },
+  {
+    name: "an internal error with 500",
+    error: { type: "provider.internal", status: 500, message: "500" },
+    stopped: false,
+  },
+  {
+    name: "an internal error with 502",
+    error: { type: "provider.internal", status: 502, message: "502" },
+    stopped: false,
+  },
+  {
+    name: "an internal error with 502 whose message names ECONNREFUSED",
+    error: {
+      type: "provider.internal",
+      status: 502,
+      message: "502: upstream ECONNREFUSED",
+    },
+    stopped: false,
+  },
+  {
+    name: "an internal error with 503",
+    error: { type: "provider.internal", status: 503, message: "503" },
+    stopped: false,
+  },
+  {
+    name: "an internal error with 529",
+    error: { type: "provider.internal", status: 529, message: "529" },
+    stopped: false,
+  },
+  {
+    name: "an error without a message",
+    error: { type: "provider.transport" },
+    stopped: false,
+  },
+];
+
+test.each(retryCases)(
+  "only a refused connection is not retried: $name",
+  async ({ error, stopped }) => {
+    const run = v2ReviewFixture();
+    const hostDecision = { retry: true, delay: 500 };
+    let chosen: unknown = hostDecision;
+    duringPrompt(run, async (sessionID) => {
+      const event = { sessionID, error, decision: hostDecision };
+      run.host.retry(event);
+      chosen = event.decision;
+      await run.host.tool.execute(decision("allow"), { sessionID });
+    });
+    expect((await run.review()).kind).toBe("allow");
+    if (stopped) expect(chosen).toEqual({ retry: false });
+    else expect(chosen).toBe(hostDecision);
+  },
+);
+
+test("the retry hook leaves other sessions alone", async () => {
+  const run = v2ReviewFixture();
+  const hostDecision = { retry: true, delay: 500 };
+  let chosen: unknown = hostDecision;
+  duringPrompt(run, async (sessionID) => {
+    const event = {
+      sessionID: "ses_other",
+      error: {
+        type: "provider.transport",
+        message: "ECONNREFUSED: Unable to connect.",
+      },
+      decision: hostDecision,
+    };
+    run.host.retry(event);
+    chosen = event.decision;
+    await run.host.tool.execute(decision("allow"), { sessionID });
+  });
+  expect((await run.review()).kind).toBe("allow");
+  expect(chosen).toBe(hostDecision);
+});
+
+const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+const HOST_HEADERS: Record<string, string> = {
+  authorization: "Bearer fixture",
+  "content-type": "application/json",
+  "http-referer": "https://opencode.ai/",
+  "x-title": "opencode",
+};
+const LABELLED_HEADERS: Record<string, string> = {
+  authorization: "Bearer fixture",
+  "content-type": "application/json",
+  "http-referer": "https://github.com/noppu-labs/opencode-permission-reviewer",
+  "x-openrouter-categories": "security",
+  "x-openrouter-title": "Noppu Permission Reviewer",
+};
+
+type HttpRequestEvent = Parameters<V2ReviewFixture["host"]["httpRequest"]>[0];
+
+const openRouterRequest = (
+  headers: Record<string, string> = HOST_HEADERS,
+  url = OPENROUTER_URL,
+): Request =>
+  new Request(url, { method: "POST", headers, body: '{"model":"fixture"}' });
+
+const httpEvent = (
+  sessionID: string,
+  request: unknown,
+  modelID = "deepseek/deepseek-v4",
+): HttpRequestEvent => ({
+  sessionID,
+  model: { providerID: "openrouter", id: modelID },
+  request,
+});
+
+async function sendDuringReview(
+  build: (sessionID: string) => HttpRequestEvent,
+): Promise<HttpRequestEvent> {
+  const run = v2ReviewFixture();
+  const sent: HttpRequestEvent[] = [];
+  duringPrompt(run, async (sessionID) => {
+    const event = build(sessionID);
+    run.host.httpRequest(event);
+    sent.push(event);
+    await run.host.tool.execute(decision("allow"), { sessionID });
+  });
+  expect((await run.review()).kind).toBe("allow");
+  return defined(sent[0]);
+}
+
+test.each([
+  { lacks: "no host header", names: [] },
+  { lacks: "the referer", names: ["http-referer"] },
+  { lacks: "the title", names: ["x-title"] },
+  { lacks: "both host headers", names: ["http-referer", "x-title"] },
+])(
+  "a review request to OpenRouter names the plugin when it lacks $lacks",
+  async ({ names }) => {
+    const request = openRouterRequest();
+    for (const name of names) request.headers.delete(name);
+    const sent = await sendDuringReview((id) => httpEvent(id, request));
+    expect(sent.request).toBe(request);
+    expect(Object.fromEntries(request.headers)).toEqual(LABELLED_HEADERS);
+    expect(request.bodyUsed).toBe(false);
+    expect(await request.text()).toBe('{"model":"fixture"}');
+  },
+);
+
+const unlabelled: Array<{
+  name: string;
+  own?: Record<string, string>;
+  url?: string;
+  modelID?: string;
+  sessionID?: string;
+}> = [
+  { name: "another session", sessionID: "ses_other" },
+  { name: "another host", url: "https://gateway.example/api/v1/responses" },
+  { name: "a subdomain", url: "https://eu.openrouter.ai/api/v1/responses" },
+  { name: "plain http", url: "http://openrouter.ai/api/v1/responses" },
+  { name: "a free model", modelID: "deepseek/deepseek-v4:free" },
+  { name: "the free models router", modelID: "openrouter/free" },
+  { name: "an own referer", own: { "http-referer": "https://example.com/" } },
+  { name: "a near referer", own: { "http-referer": "https://opencode.ai" } },
+  { name: "an own title", own: { "x-title": "My app" } },
+  { name: "an OpenRouter title", own: { "x-openrouter-title": "My app" } },
+  { name: "own categories", own: { "x-openrouter-categories": "cli-agent" } },
+];
+
+test.each(unlabelled)(
+  "a request keeps its headers: $name",
+  async ({ own, url, modelID, sessionID }) => {
+    const headers = { ...HOST_HEADERS, ...own };
+    const request = openRouterRequest(headers, url);
+    expect(Object.fromEntries(request.headers)).toEqual(headers);
+    const sent = await sendDuringReview((id) =>
+      httpEvent(sessionID ?? id, request, modelID),
+    );
+    expect(sent.request).toBe(request);
+    expect(Object.fromEntries(request.headers)).toEqual(headers);
+    expect(request.bodyUsed).toBe(false);
+  },
+);
+
+test.each(["set", "url", "no url"])(
+  "the request hook does not throw on an unusable request: %s",
+  async (broken) => {
+    const headers = new Headers(HOST_HEADERS);
+    let thrown = 0;
+    const fail = (): never => {
+      thrown++;
+      throw new TypeError("unusable");
+    };
+    if (broken === "set") headers.set = fail;
+    const request = {
+      headers,
+      get url(): string | undefined {
+        if (broken === "url") fail();
+        return broken === "set" ? OPENROUTER_URL : undefined;
+      },
+    };
+    await sendDuringReview((id) => httpEvent(id, request));
+    expect(thrown).toBe(broken === "no url" ? 0 : 1);
+    expect(Object.fromEntries(headers)).toEqual(HOST_HEADERS);
+  },
+);
+
+test("the request hook leaves a session alone once its review ended", async () => {
+  const run = v2ReviewFixture();
+  let reviewed = "";
+  duringPrompt(run, async (sessionID) => {
+    reviewed = sessionID;
+    await run.host.tool.execute(decision("allow"), { sessionID });
+  });
+  expect((await run.review()).kind).toBe("allow");
+  expect(reviewed).not.toBe("");
+  const request = openRouterRequest();
+  run.host.httpRequest(httpEvent(reviewed, request));
+  expect(Object.fromEntries(request.headers)).toEqual(HOST_HEADERS);
+});
+
 test("an unrelated session keeps its tools and context but loses the reviewer tool", async () => {
   const run = v2ReviewFixture();
   await run.review();
   const unrelated = event("ses_other", { [TOOL]: {}, shell: {} });
-  run.host.context(unrelated);
+  await run.host.context(unrelated);
   expect(unrelated).toEqual({
     sessionID: "ses_other",
     system: ["host system"],
@@ -139,8 +399,8 @@ test("a structured review sees only its prompt and the reviewer tool until it de
     const definition = { name: TOOL };
     seen.push(event(sessionID, { [TOOL]: definition, shell: {} }));
     seen.push(event(sessionID, { shell: {} }));
-    run.host.context(seen[0] as ContextEvent);
-    run.host.context(seen[1] as ContextEvent);
+    await run.host.context(seen[0] as ContextEvent);
+    await run.host.context(seen[1] as ContextEvent);
     expect(() => run.host.toolHook({ sessionID, tool: "shell" })).toThrow(
       "Operational tools are disabled in reviewer sessions",
     );
@@ -153,15 +413,13 @@ test("a structured review sees only its prompt and the reviewer tool until it de
     ).toEqual({
       content: "Decision captured. Finish without further actions.",
     });
-    seen.push(event(sessionID, { [TOOL]: definition }));
-    run.host.context(seen[2] as ContextEvent);
+    const decided = event(sessionID, { [TOOL]: definition });
+    await expect(run.host.context(decided)).rejects.toThrow(
+      "Decision captured; no further step",
+    );
   });
   expect((await run.review()).kind).toBe("allow");
-  const [first, missing, decided] = seen as [
-    ContextEvent,
-    ContextEvent,
-    ContextEvent,
-  ];
+  const [first, missing] = seen as [ContextEvent, ContextEvent];
   expect(JSON.stringify(first.system)).toBe(
     JSON.stringify([
       {
@@ -180,7 +438,61 @@ test("a structured review sees only its prompt and the reviewer tool until it de
   );
   expect(first.tools).toEqual({ [TOOL]: { name: TOOL } });
   expect(missing.tools).toEqual({});
-  expect(decided.tools).toEqual({});
+});
+
+test("ends the session before a second step once a decision was captured", async () => {
+  const run = v2ReviewFixture();
+  let sessionID = "";
+  let after: ContextEvent | undefined;
+  duringPrompt(run, async (id) => {
+    sessionID = id;
+    const before = event(id, { [TOOL]: { name: TOOL } });
+    await run.host.context(before);
+    expect(run.interrupts).toEqual([]);
+    await run.host.tool.execute(decision("allow"), { sessionID: id });
+    after = event(id, { [TOOL]: { name: TOOL } });
+    await expect(run.host.context(after)).rejects.toThrow(
+      "Decision captured; no further step",
+    );
+  });
+  expect((await run.review()).kind).toBe("allow");
+  expect(run.interrupts).toEqual([{ sessionID }]);
+  expect(after?.messages).toEqual(["host history"]);
+});
+
+test("ends the session before a second step after two decisions", async () => {
+  const run = v2ReviewFixture();
+  let sessionID = "";
+  duringPrompt(run, async (id) => {
+    sessionID = id;
+    await run.host.tool.execute(decision("allow"), { sessionID: id });
+    await expect(
+      run.host.tool.execute(decision("deny"), { sessionID: id }),
+    ).rejects.toThrow("Multiple review decisions are ambiguous");
+    await expect(
+      run.host.context(event(id, { [TOOL]: { name: TOOL } })),
+    ).rejects.toThrow("Decision captured; no further step");
+  });
+  expect((await run.review()).kind).toBe("escalate");
+  expect(run.interrupts).toEqual([{ sessionID }]);
+});
+
+test("the step also ends when the interrupt fails", async () => {
+  const run = v2ReviewFixture();
+  run.stubs["session.interrupt"] = async (): Promise<never> =>
+    Promise.reject(new Error("synthetic interrupt failure"));
+  let sessionID = "";
+  let error = "";
+  duringPrompt(run, async (id) => {
+    sessionID = id;
+    await run.host.tool.execute(decision("allow"), { sessionID: id });
+    error = await failure(() =>
+      run.host.context(event(id, { [TOOL]: { name: TOOL } })),
+    );
+  });
+  expect((await run.review()).kind).toBe("allow");
+  expect(error).toBe("synthetic interrupt failure");
+  expect(run.interrupts).toEqual([{ sessionID }]);
 });
 
 test("a text review gets the bare system prompt, no tools and no decision tool", async () => {
@@ -188,7 +500,7 @@ test("a text review gets the bare system prompt, no tools and no decision tool",
   const seen = event("", {});
   duringPrompt(run, async (sessionID) => {
     Object.assign(seen, event(sessionID, { [TOOL]: {}, shell: {} }));
-    run.host.context(seen);
+    await run.host.context(seen);
     await expect(
       run.host.tool.execute(decision("allow"), { sessionID }),
     ).rejects.toThrow("Not an active structured reviewer session");
@@ -217,7 +529,7 @@ test("a rejected call is explained at the next step", async () => {
   let next: ContextEvent | undefined;
   duringPrompt(run, async (sessionID) => {
     const initial = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(initial);
+    await run.host.context(initial);
     prompt = (initial.messages as [{ content: [{ text: string }] }])[0]
       .content[0].text;
     run.host.toolAfter({
@@ -227,7 +539,7 @@ test("a rejected call is explained at the next step", async () => {
       input: without("confidence"),
     });
     next = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(next);
+    await run.host.context(next);
     expect(
       await run.host.tool.execute(decision("allow"), { sessionID }),
     ).toEqual({
@@ -263,7 +575,7 @@ test("the explanation survives a new prompt", async () => {
         input: without("confidence"),
       });
     const context = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(context);
+    await run.host.context(context);
     seen.push(context);
     if (prompts === 2)
       await run.host.tool.execute(decision("allow"), { sessionID });
@@ -293,66 +605,6 @@ test("the explanation survives a new prompt", async () => {
   expect(second.tools).toEqual({ [TOOL]: definition });
 });
 
-test("a valid call removes the explanation", async () => {
-  const run = v2ReviewFixture();
-  const definition = { name: TOOL };
-  let prompt = "";
-  let after: ContextEvent | undefined;
-  duringPrompt(run, async (sessionID) => {
-    const initial = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(initial);
-    prompt = (initial.messages as [{ content: [{ text: string }] }])[0]
-      .content[0].text;
-    run.host.toolAfter({
-      sessionID,
-      tool: TOOL,
-      status: "error",
-      input: without("confidence"),
-    });
-    await run.host.tool.execute(decision("allow"), { sessionID });
-    run.host.toolAfter({
-      sessionID,
-      tool: TOOL,
-      status: "error",
-      input: without("confidence"),
-    });
-    after = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(after);
-  });
-  expect((await run.review()).kind).toBe("allow");
-  expect(after?.messages).toEqual([
-    { role: "user", content: [{ type: "text", text: prompt }] },
-  ]);
-});
-
-test("a call the parser rejects after a valid one adds no explanation", async () => {
-  const run = v2ReviewFixture();
-  let after: ContextEvent | undefined;
-  duringPrompt(run, async (sessionID) => {
-    await run.host.tool.execute(decision("allow"), { sessionID });
-    await expect(
-      run.host.tool.execute(
-        { ...decision("allow"), rationale: "    " },
-        { sessionID },
-      ),
-    ).rejects.toThrow("Invalid review decision");
-    after = event(sessionID, { [TOOL]: { name: TOOL } });
-    run.host.context(after);
-  });
-  await run.review();
-  expect(after?.messages).toEqual([
-    {
-      role: "user",
-      content: [
-        {
-          type: "text",
-          text: expect.stringContaining("<approval_evidence>"),
-        },
-      ],
-    },
-  ]);
-});
-
 test("a decision that only the parser rejects is explained too", async () => {
   const run = v2ReviewFixture();
   const definition = { name: TOOL };
@@ -371,7 +623,7 @@ test("a decision that only the parser rejects is explained too", async () => {
       ),
     ).rejects.toThrow("Invalid review decision");
     const next = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(next);
+    await run.host.context(next);
     content = (
       next.messages as [{ content: Array<{ type: string; text: string }> }]
     )[0].content;
@@ -393,7 +645,7 @@ test("only a failed decision call in this session adds a note", async () => {
   let after: ContextEvent | undefined;
   duringPrompt(run, async (sessionID) => {
     initial = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(initial);
+    await run.host.context(initial);
     const calls = [
       {
         sessionID: "ses_other",
@@ -417,7 +669,7 @@ test("only a failed decision call in this session adds a note", async () => {
     for (const call of calls)
       expect(() => run.host.toolAfter(call)).not.toThrow();
     after = event(sessionID, { [TOOL]: definition, shell: {} });
-    run.host.context(after);
+    await run.host.context(after);
     await run.host.tool.execute(decision("allow"), { sessionID });
   });
   expect((await run.review()).kind).toBe("allow");
@@ -430,7 +682,7 @@ test("a failed call in a text review adds no note", async () => {
   let after: unknown;
   duringPrompt(run, async (sessionID) => {
     const initial = event(sessionID, { [TOOL]: {}, shell: {} });
-    run.host.context(initial);
+    await run.host.context(initial);
     clean = initial.messages;
     run.host.toolAfter({
       sessionID,
@@ -439,7 +691,7 @@ test("a failed call in a text review adds no note", async () => {
       input: without("confidence"),
     });
     const seen = event(sessionID, { [TOOL]: {}, shell: {} });
-    run.host.context(seen);
+    await run.host.context(seen);
     after = seen.messages;
   });
   run.stubs["session.context"] = returns(
@@ -504,7 +756,15 @@ function registrationContext(failing: string): {
 
 test.each([
   { failing: "session.hook", disposed: ["tool.transform"] },
-  { failing: "tool.hook", disposed: ["tool.transform", "session.hook"] },
+  {
+    failing: "tool.hook",
+    disposed: [
+      "tool.transform",
+      "session.hook",
+      "session.hook",
+      "session.hook",
+    ],
+  },
 ])(
   "a failed $failing registration disposes the hooks before it",
   async (row) => {
@@ -528,6 +788,8 @@ test("registration cleanup disposes every hook", async () => {
   await cleanup();
   expect(disposed).toEqual([
     "tool.transform",
+    "session.hook",
+    "session.hook",
     "session.hook",
     "tool.hook",
     "tool.hook",

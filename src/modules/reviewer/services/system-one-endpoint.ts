@@ -4,6 +4,7 @@
 import type { TypeSafeClient } from "@typesafe-ai/sdk";
 import packageInfo from "../../../../package.json";
 import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
+import { openRouterHeaders } from "../../config/models/openrouter-attribution.ts";
 import { normalizeSystemOneBaseURL } from "../../config/models/system-one-provider-config.ts";
 import { shownKeyVariable } from "../../config/services/provider-loosening.ts";
 import type { ProviderCredentials } from "../ports.ts";
@@ -87,13 +88,16 @@ export type Fetch = TypeSafeClient["fetch"];
 
 const USER_AGENT = `noppu-permission-reviewer/${packageInfo.version}`;
 
-/** Sends the plugin's own user agent. The SDK overwrites a `User-Agent` set
- *  through its `defaultHeaders`, so it is replaced on the way out. */
-export const withUserAgent =
+/** Sends the plugin's own user agent and, to OpenRouter, its attribution
+ *  headers. The SDK overwrites a `User-Agent` set through its `defaultHeaders`,
+ *  so it is replaced on the way out. */
+export const withRequestHeaders =
   (fetchImpl: Fetch | undefined): Fetch =>
   (input: string, init?: RequestInit): Promise<Response> => {
     const headers = new Headers(init?.headers);
     headers.set("User-Agent", USER_AGENT);
+    for (const [name, value] of Object.entries(openRouterHeaders(input)))
+      headers.set(name, value);
     return (fetchImpl ?? globalThis.fetch)(input, { ...init, headers });
   };
 

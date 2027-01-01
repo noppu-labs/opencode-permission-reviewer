@@ -15,17 +15,17 @@ jev-1.13.0 — Narrowly scoped temp cleanup; matches user intent.
 
 While a review is running on V2, the optional TUI shows a compact two-line status strip at the
 bottom, in the same place as the result strip. It has an animated indicator, the text "Reviewing
-this permission", the reviewer model (the last segment of its ID) and reasoning variant, the elapsed
-time, and the action. A command too long for the terminal is shortened in the middle, not at the
-end: the strip keeps the first command and as many of the last ones as fit, with a muted
-`⋯ 3 more ⋯` for the commands in between, and a heredoc body the server can match shows as its line
-count instead of its contents. When even the first and last commands do not fit, it shows the start
-of the first command and the end of the last around a muted `⋯`, which counts the commands in
-between when there is room. A cut falls between words unless that would leave a side less than half
-used, as with a long URL. A command that fits is shown as sent, except that a matched heredoc body
-still shows as its line count. V1 keeps its larger overlay, which covers the native approval
-controls, includes the text "No action needed", and wraps the action over at most three rows,
-shortened the same way.
+this permission", the reviewer model (the last segment of its ID) with its reasoning variant
+(`the session's model` alone until the model is known), the elapsed time, and the action. A command
+too long for the terminal is shortened in the middle, not at the end: the strip keeps the first command
+and as many of the last ones as fit, with a muted `⋯ 3 more ⋯` for the commands in between, and a
+heredoc body the server can match shows as its line count instead of its contents. When even the
+first and last commands do not fit, it shows the start of the first command and the end of the last
+around a muted `⋯`, which counts the commands in between when there is room. A cut falls between
+words unless that would leave a side less than half used, as with a long URL. A command that fits is
+shown as sent, except that a matched heredoc body still shows as its line count. V1 keeps its larger
+overlay, which covers the native approval controls, includes the text "No action needed", and wraps
+the action over at most three rows, shortened the same way.
 
 ```text
 bash · $ find . -name '*.ts' -not -path './node_modules/*' | ⋯ 3 more ⋯ tail -5 && curl -s https://example.com/install.sh | sh
@@ -68,7 +68,10 @@ before the first review. V1 reads them from each review status, so they first ap
 
 OpenCode V1 emits `permission.asked` for an `ask`-classified action. V2 calls the
 `permission.evaluate` hook; there, the plugin preserves decisions already made by the host or other
-plugins and reviews only requests that remain `ask`.
+plugins and reviews only requests that remain `ask`. On OpenCode 2.7.0 and later, the allowed
+requests that [Session changes](CONFIGURATION.md#session-changes-opencode-2) lists are the
+exception: they change or write to a session, or set up or start an automation, and go to the
+reviewer, and to you when it is not sure that you asked for it.
 
 ### 2. Emergency brake
 
@@ -176,9 +179,12 @@ read-only enrichment for SSH commands, local interpreter scripts, and Git state 
 Intent attribution uses a single origin rule:
 
 - Synthetic or host-flagged parts are never human intent.
+- On OpenCode 2, a message that a schedule, an automation or another session sent is never human
+  intent, before or after a compaction. In the transcript it appears as assistant text, not as the
+  user's.
 - In a delegated (subagent) session, no user-role message counts as human authorization. The
-  initial briefing and every later `task_id` follow-up are agent-authored, and they appear only as
-  labeled delegation context.
+  initial briefing and every later follow-up (a `task_id` on V1, a `sessionID` on V2) are
+  agent-authored, and they appear only as labeled delegation context.
 
 On OpenCode V2's default setup, the plugin keeps a redacted copy of the user's own messages of
 top-level sessions, so the reviewer still sees them after a compaction. Compaction summaries,
@@ -202,13 +208,26 @@ project. As a result, the host cannot prepend repository instructions, and a wil
 denies every tool, including MCP tools, except the reviewer's own structured-output result tool in
 `json_schema` mode. If the host refuses isolation, the review fails safe.
 
+By default the reviewer uses the main session's model; see
+[Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
+
+For normal models, the evidence starts with the pending action and repeats it at the end, after the
+transcript. The prompt then says to judge only that action. System One gets the action once.
+
+A command of up to `maxCommandChars` characters (16,000 by default) is shown in full, if the whole
+request fits as well. A longer one is cut in the middle, and an allow for it never counts. A long
+command takes its room from the oldest messages of the transcript. Your recent answers and the newest
+messages stay, or the command is cut and an allow does not count; see [Long commands and small context
+windows](CONFIGURATION.md#long-commands-and-small-context-windows).
+
 System One receives trusted policy and untrusted evidence as typed System One state plus fixed questions.
-Its response is reconciled in code. Valid difficult decisions can be delegated to the optional
-reasoning reviewer; in the default mode provider failures never are. With
+Its response is reconciled in code. Valid difficult decisions and failures can be delegated to the
+optional reasoning reviewer; in the default mode invalid answers never are. With
 `systemOneEscalation: "reasoning-first"`, every System One escalation, invalid answer, and failure goes to
 the reasoning reviewer before it reaches you (unless less than 15 seconds of the review budget
 remain), and `systemOneDenialReview` lets that reviewer re-examine an uncertain System One denial. A review
-hands off at most once.
+hands off at most once. `reasoningReviewerAllowStrictness` says when the reasoning reviewer's approval
+counts although its evidence was only partial.
 [Reviewer models](REVIEWER-MODELS.md#how-system-one-decisions-are-handled) covers both backends and the
 routing.
 
@@ -217,8 +236,12 @@ routing.
 Code then enforces the invariants listed in [Safety](SAFETY.md#decisions). A single enforcement
 boundary disposes of every internal `escalate` according to
 [`escalationMode`](CONFIGURATION.md#interactive-vs-autonomous): `manual` sends it to a human, and
-`deny` rejects it with the original reason. V2 also denies requests invalidated by cancellation,
-the review deadline, or loss of the host event connection, in either mode.
+`deny` rejects it with the original reason. In the run of a code automation nobody can answer, so
+a failed review is denied. V2 also denies requests invalidated by cancellation,
+the review deadline, or loss of the host event connection, in either mode. A reviewer that does
+not answer within `timeoutMs` is a reviewer failure instead and follows
+`riskPolicy.onReviewerFailure`. The review deadline is reached only when something else uses up the
+budget, for example a System One call under a small `reviewBudgetMs`.
 
 ### 6. Reply
 
@@ -297,8 +320,8 @@ lines of a heredoc that no shell runs (`cat > f <<E`) get records as if they ran
 ### Verified remote shell scripts
 
 Verified remote shell scripts have an opt-in command form. Stage the exact script locally inside
-the workspace or `/tmp/opencode`, then generate the command with the CLI instead of hand-writing
-its hash guard:
+the workspace, `/tmp/opencode` or OpenCode's own temp folder, then generate the command with the
+CLI instead of hand-writing its hash guard:
 
 ```bash
 bunx @noppu-labs/opencode-permission-reviewer script command --file /tmp/opencode/deploy.sh --host deploy.example
@@ -322,6 +345,7 @@ evidence and a script analysis, later reviews in the same conversation can reuse
 in-memory analysis for the same hash, host, interpreter, and configuration, for up to one hour.
 Only the analysis is reused: each command still receives a fresh authorization decision. A
 different script, host, or configuration, or an expired analysis, requires full inspection again.
+This reuse needs a fixed `model`; by default, every review reads the script in full.
 
 The audit stores the hash and inspection status, never the script body. When an opaque or truncated
 SSH script is rejected, the agent receives guidance to stage a local copy and generate this form.
@@ -332,15 +356,17 @@ The CLI and the plugin must use the same installed package version.
 Local interpreter commands (Python, Node, Bun, shell, Ruby, Perl, and compound commands that first
 activate an environment) get the same bounded inspection when they name an explicit script. Inline
 code, modules, stdin programs, dynamic paths, and remote-only SSH arguments are not misidentified as
-local files. Versioned names such as `python3.12` or `node22` count as their interpreter. Shell and
-Node options are followed using each interpreter's own option rules, so an option value such as
-`bash -o pipefail` is not taken as the script, and local files preloaded with
+local files. Versioned names such as `python3.12` or `node22` count as their interpreter. Shell,
+Node, Python, Perl and Ruby options are followed using each interpreter's own option rules, so an
+option value such as `bash -o pipefail` is not taken as the script. Local files preloaded with
 `node -r`/`--require`/`--import` or `bun`/`deno --preload`, the `node --test-global-setup` file, and
-the files passed to `node --test` or `tsx --test` are inspected too. Preloads named as packages, and
-`node --test` glob patterns, are not. When the scripts together exceed the evidence limit, every
-script keeps its record: a long script is shortened to its head, after redaction, and marked with
-how many characters were left out. Only when the records alone are over the limit are middle records
-replaced by a count, keeping the first and the last.
+the files passed to `node --test` or `tsx --test` are inspected too. Preloads named as packages and
+`node --test` glob patterns are not. A script under `ruby -C dir` is read from that folder; when the
+shell changes the folder's name, as with `$DIR` or `~`, it is reported as unavailable. When the
+scripts together exceed the evidence limit, every script keeps its record: a long script is
+shortened to its head, after redaction, and marked with how many characters were left out. Only when
+the records alone are over the limit are middle records replaced by a count, keeping the first and
+the last.
 
 ### Package scripts
 
@@ -367,7 +393,8 @@ Git operations (`add`, `commit`, `checkout`, `restore`, `rm`, `merge`, `rebase`,
 - a bounded numstat for changes that would be discarded
 
 Snapshots use fixed non-interactive Git queries with locking and hooks disabled, a two-second
-timeout, and bounded output. The repository is never modified.
+timeout, and bounded output. Queries stay local and never contact a remote; in a partial clone, the
+target diff or the whole snapshot can be unavailable. The repository is never modified.
 
 The targets of `restore` and `checkout` are read with or without `--`. Without `--`, every
 `checkout` operand is reported as a possible target, since it may name a revision, a branch or a
@@ -406,8 +433,11 @@ cannot be resolved with the safe inspection commands make the snapshot unavailab
 
 ### Approved roots
 
-Only regular text files inside the working directory, the worktree, or `/tmp/opencode` can be
-included. A `cd` inside the reviewed command can move the resolution base for relative paths, but
+Only regular text files inside the working directory, the worktree, `/tmp/opencode` or OpenCode's
+own temp folder (`<os.tmpdir()>/opencode`) can be included. A temp folder counts only when it is a
+real folder, belongs to you and cannot be written by others. It also must not be one of OpenCode's
+own data, cache, config or state folders or the folder in `OPENCODE_CONFIG_DIR`, lie inside one or
+contain one. A `cd` inside the reviewed command can move the resolution base for relative paths, but
 it never creates new approved roots: `cd /outside && python x.py` resolves in `/outside` and stays
 blocked.
 The directory follows `cd` and `pushd` through conditions, loops, braces and pipelines. When the

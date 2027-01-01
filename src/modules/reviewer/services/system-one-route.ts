@@ -59,6 +59,7 @@ export async function route<Attempt extends ReviewAttemptView>(
   const handoff: ReasoningHandoff = {
     model,
     jevCritical: jevCriticalHolds(jev, trigger, routing),
+    allowStrictness: config.reasoningReviewerAllowStrictness,
     escalatedFrom: {
       model: config.model,
       reason: handoffReason(jev, own),

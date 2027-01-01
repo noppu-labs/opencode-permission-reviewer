@@ -3,6 +3,7 @@ import { createV2ReviewerBackend } from "../src/adapters/opencode/v2/backend-fac
 import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
+import { DEFAULT_RISK_POLICY } from "../src/modules/config/models/config-risk-policy.ts";
 import { ESCALATION_BACKEND_KEYS } from "../src/modules/config/models/live-keys.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { SystemOneReviewerBackend } from "../src/modules/reviewer/services/backend.ts";
@@ -130,13 +131,56 @@ describe("the V2 reviewer backend reads its live keys from the review's config",
     const seen = (): unknown[] =>
       timeouts.mock.calls.map((call: unknown[]) => call[0]);
 
+    type Fixture = ReturnType<typeof v2ReviewFixture>;
+
+    const never = (): Promise<never> => new Promise<never>(() => {});
+
+    const reviewAt = async (
+      fixture: Fixture,
+      remainingMs = 60_000,
+      options?: { config?: ReviewerConfig },
+    ): Promise<ReviewExecutionResult> => {
+      const attempt = attemptWithRemaining(remainingMs);
+      try {
+        return await fixture.review(attempt, options);
+      } finally {
+        attempt.close("finished");
+      }
+    };
+
+    const HANGING_CALLS = [
+      "session.create",
+      "session.prompt",
+      "session.wait",
+      "session.context",
+      "mcp.list",
+      "model.list",
+    ] as const;
+
+    const hang = (fixture: Fixture, name: string): void => {
+      if (name === "mcp.list") {
+        const answer = fixture.stubs["mcp.list"];
+        if (!answer) throw new Error("fixture has no mcp.list stub");
+        let calls = 0;
+        fixture.stubs["mcp.list"] = async (
+          input: StubInput,
+        ): Promise<unknown> => {
+          calls += 1;
+          if (calls === 1) return answer(input);
+          return never();
+        };
+        return;
+      }
+      fixture.stubs[name] = never;
+    };
+
     test("is the live value on the primary backend", async () => {
       const fixture = v2ReviewFixture({ timeoutMs: 30_000 });
       timeouts = spyOn(AbortSignal, "timeout");
-      await fixture.review();
+      await reviewAt(fixture, 300_000);
       expect(seen()).toContain(30_000);
       timeouts.mockClear();
-      await fixture.review(undefined, {
+      await reviewAt(fixture, 300_000, {
         config: startup({ timeoutMs: 90_000 }),
       });
       expect(seen()).toContain(90_000);
@@ -149,12 +193,194 @@ describe("the V2 reviewer backend reads its live keys from the review's config",
         ESCALATION_BACKEND_KEYS,
       );
       timeouts = spyOn(AbortSignal, "timeout");
-      await fixture.review(undefined, {
+      await reviewAt(fixture, 300_000, {
         config: startup({ timeoutMs: 90_000 }),
       });
       expect(seen()).toContain(30_000);
       expect(seen()).not.toContain(90_000);
     });
+
+    test.each(HANGING_CALLS)(
+      "a %s that never answers ends the review at timeoutMs",
+      async (name) => {
+        const fixture = v2ReviewFixture({ timeoutMs: 50 }, undefined, {
+          inProcess: true,
+        });
+        hang(fixture, name);
+        const result = await reviewAt(fixture);
+        expect(result).toMatchObject({
+          kind: "escalate",
+          escalationDisposition: "manual",
+        });
+        expect(result.reason).toContain("timed out after 50 ms");
+      },
+    );
+
+    test("a reviewer that never answers is denied with onReviewerFailure deny", async () => {
+      const fixture = v2ReviewFixture(
+        {
+          timeoutMs: 50,
+          riskPolicy: { ...DEFAULT_RISK_POLICY, onReviewerFailure: "deny" },
+        },
+        undefined,
+        { inProcess: true },
+      );
+      fixture.stubs["session.wait"] = never;
+      const result = await reviewAt(fixture);
+      expect(result.kind).toBe("deny");
+    });
+
+    test("a review budget below timeoutMs ends as a reviewer failure", async () => {
+      const fixture = v2ReviewFixture({ timeoutMs: 30_000 }, undefined, {
+        inProcess: true,
+      });
+      fixture.stubs["session.wait"] = never;
+      const result = await reviewAt(fixture, 1_100);
+      expect(result).toMatchObject({
+        kind: "escalate",
+        escalationDisposition: "manual",
+      });
+      expect(result.reason).toContain("all that reviewBudgetMs left");
+    });
+
+    const promptDecisions = async (
+      fixture: Fixture,
+      ...outcomes: Array<"allow" | "deny">
+    ): Promise<void> => {
+      fixture.stubs["session.prompt"] = async (
+        input: StubInput,
+      ): Promise<unknown> => {
+        const event = { sessionID: `${input.sessionID}` };
+        for (const outcome of outcomes)
+          await fixture.host.tool
+            .execute(decision(outcome), event)
+            .catch(() => {});
+        return { id: "inbox_review" };
+      };
+      fixture.stubs["session.wait"] = never;
+    };
+
+    test("a captured denial stands when the turn then times out", async () => {
+      const fixture = v2ReviewFixture({ timeoutMs: 50 }, undefined, {
+        inProcess: true,
+      });
+      await promptDecisions(fixture, "deny");
+      const result = await reviewAt(fixture);
+      expect(result).toMatchObject({
+        kind: "deny",
+        reason: decision("deny").rationale,
+        reviewerOutcome: "deny",
+        decisionSource: "llm-reviewer",
+      });
+      expect(result.reviewSessionID).toMatch(/^ses_/);
+    });
+
+    test("a captured denial stands when the host then fails", async () => {
+      const fixture = v2ReviewFixture();
+      await promptDecisions(fixture, "deny");
+      fixture.stubs["session.wait"] = (): Promise<never> =>
+        Promise.reject(new Error("synthetic host failure"));
+      expect(await reviewAt(fixture)).toMatchObject({
+        kind: "deny",
+        decisionSource: "llm-reviewer",
+      });
+    });
+
+    test.each(["session.wait", "session.prompt"] as const)(
+      "a captured allow does not stand when the host then fails (%s)",
+      async (failing) => {
+        const fixture = v2ReviewFixture();
+        if (failing === "session.wait") {
+          await promptDecisions(fixture, "allow");
+          fixture.stubs["session.wait"] = (): Promise<never> =>
+            Promise.reject(new Error("synthetic host failure"));
+        } else {
+          fixture.stubs["session.prompt"] = async (
+            input: StubInput,
+          ): Promise<never> => {
+            await fixture.host.tool.execute(decision("allow"), {
+              sessionID: `${input.sessionID}`,
+            });
+            throw new Error("synthetic host failure");
+          };
+        }
+        const result = await reviewAt(fixture);
+        expect(result.kind).toBe("escalate");
+        expect(result.reason).toBe(
+          "reviewer session call failed (Error): synthetic host failure",
+        );
+      },
+    );
+
+    test("a captured allow does not stand when the review is then cancelled", async () => {
+      const fixture = v2ReviewFixture();
+      const attempt = new ReviewAttempt("generation_fixture", 5000);
+      fixture.stubs["session.wait"] = async (): Promise<unknown> => {
+        attempt.close("cancelled");
+        return undefined;
+      };
+      const result = await fixture.review(attempt);
+      expect(result.kind).toBe("escalate");
+      expect(result.reason).toBe(
+        "reviewer session call failed (Error): Review cancelled",
+      );
+    });
+
+    test.each([
+      ["allow", "deny"],
+      ["deny", "allow"],
+    ] as const)(
+      "%s then %s in one answer stays ambiguous",
+      async (first, second) => {
+        const fixture = v2ReviewFixture();
+        await promptDecisions(fixture, first, second);
+        fixture.stubs["session.wait"] = async (): Promise<unknown> => undefined;
+        const result = await reviewAt(fixture);
+        expect(result.kind).toBe("escalate");
+        expect(result.reason).toBe(
+          "Reviewer returned missing, invalid, or ambiguous output.",
+        );
+      },
+    );
+
+    test("a captured allow does not stand when the turn then times out", async () => {
+      const fixture = v2ReviewFixture({ timeoutMs: 50 }, undefined, {
+        inProcess: true,
+      });
+      await promptDecisions(fixture, "allow");
+      const result = await reviewAt(fixture);
+      expect(result.kind).toBe("escalate");
+      expect(result.reason).toContain("timed out after 50 ms");
+    });
+
+    test("two captured denials stay ambiguous when the turn then times out", async () => {
+      const fixture = v2ReviewFixture({ timeoutMs: 50 }, undefined, {
+        inProcess: true,
+      });
+      await promptDecisions(fixture, "deny", "deny");
+      const result = await reviewAt(fixture);
+      expect(result.kind).toBe("escalate");
+      expect(result.reason).toContain("timed out after 50 ms");
+    });
+
+    test("a second try is not cut short by the time the first one took", async () => {
+      const fixture = v2ReviewFixture({ timeoutMs: 500 }, undefined, {
+        inProcess: true,
+      });
+      let prompts = 0;
+      fixture.stubs["session.prompt"] = async (
+        input: StubInput,
+      ): Promise<unknown> => {
+        prompts += 1;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        if (prompts === 2)
+          await fixture.host.tool.execute(decision("allow"), {
+            sessionID: `${input.sessionID}`,
+          });
+        return { id: "inbox_review" };
+      };
+      expect((await reviewAt(fixture)).kind).toBe("allow");
+    }, 5000);
   });
 
   test("a restart key in options.config is ignored", async () => {
@@ -280,6 +506,39 @@ describe("the System One backend reads its live keys from the review's config", 
     );
     await oneReview(backend, routingConfig("standard"));
     expect(calls()).toBe(0);
+  });
+
+  test("reasoningReviewerAllowStrictness follows the review's config for an uncertain allow", async () => {
+    const strict = routingConfig("standard", false, {
+      reasoningReviewerAllowStrictness: "strict",
+    });
+    const permissive = routingConfig("standard", false, {
+      reasoningReviewerAllowStrictness: "permissive",
+    });
+    const allows = async (): Promise<ReviewExecutionResult> => ({
+      kind: "allow",
+      reason: "The action appears safe.",
+      decisionSource: "llm-reviewer",
+      reviewerOutcome: "allow",
+      decision: {
+        version: 2,
+        outcome: "allow",
+        risk_level: "low",
+        user_authorization: "high",
+        scope_alignment: "aligned",
+        evidence_completeness: "partial",
+        rationale: "The action appears safe.",
+        confidence: 0.95,
+      },
+    });
+    const backend = new SystemOneReviewerBackend(
+      strict,
+      allows,
+      REASONING_MODEL,
+      () => Promise.resolve(response(JEV_ANSWERS.uncertainAllow)),
+    );
+    expect((await oneReview(backend)).kind).toBe("escalate");
+    expect((await oneReview(backend, permissive)).kind).toBe("allow");
   });
 
   test("systemOneDenialReview sends an uncertain denial to the reasoning reviewer", async () => {

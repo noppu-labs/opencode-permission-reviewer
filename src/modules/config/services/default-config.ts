@@ -1,0 +1,46 @@
+import { DEFAULT_EMERGENCY_BRAKE } from "../../../kernel/emergency-brake-settings.ts";
+import {
+  MODEL_DEFAULT_VARIANT,
+  type ReviewerConfig,
+  SESSION_MODEL,
+} from "../../../kernel/reviewer-config.ts";
+import { DEFAULT_RISK_POLICY } from "../models/config-risk-policy.ts";
+
+/** The config a source that sets nothing resolves to. */
+export const DEFAULT_CONFIG: ReviewerConfig = {
+  model: SESSION_MODEL,
+  variant: MODEL_DEFAULT_VARIANT,
+  outputFormat: "json_schema",
+  timeoutMs: 120_000,
+  maxContextChars: 32_000,
+  maxPartChars: 8_000,
+  maxEnrichmentChars: 24_000,
+  maxIntentChars: 8_000,
+  transcriptMessages: 12,
+  intentMessages: 8,
+  historyMessages: 200,
+  confidenceThreshold: 0.7,
+  systemOneConfidenceThreshold: 0.4,
+  systemOneReasoningThreshold: 0.38,
+  systemOneSupportingConfidenceThreshold: 0.3,
+  systemOneScopeAlignmentThreshold: 0.5,
+  systemOneIncompleteEvidenceConfidenceThreshold: 0.7,
+  systemOneEscalation: "standard",
+  reasoningReviewerAllowStrictness: "balanced",
+  systemOneDenialReview: false,
+  retainReviewSessions: false,
+  audit: true,
+  debug: false,
+  enforcementMode: "observe",
+  escalationMode: "manual",
+  sessionSteeringStrictness: "balanced",
+  protectedConfigEscalation: true,
+  maxSessionDepth: 8,
+  maxParentSessions: 8,
+  actorProfiles: {},
+  riskPolicy: DEFAULT_RISK_POLICY,
+  repositoryTrust: "unknown",
+  policyRules: [],
+  askDecisions: true,
+  emergencyBrake: DEFAULT_EMERGENCY_BRAKE,
+};

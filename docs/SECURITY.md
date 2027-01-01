@@ -27,7 +27,8 @@ where it approves something it should not. In scope:
 
 - An automatic approval that breaks one of the deterministic invariants in
   [docs/SAFETY.md](SAFETY.md), such as approving an action the reviewer classified as
-  critical, or approving after a reviewer failure.
+  critical, or approving after a reviewer failure. An approval by the `escalationReviewer` you
+  configured, which reviews the request when System One fails, is not such a case.
 - Project or inline configuration that weakens trusted global settings (see the trust rules in
   [docs/CONFIGURATION.md](CONFIGURATION.md)).
 - The reviewer session gaining tools, MCP servers, or repository instructions.

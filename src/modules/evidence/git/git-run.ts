@@ -13,6 +13,10 @@ export function gitInspectionEnv(): NodeJS.ProcessEnv {
     // Skip the system gitconfig too: it can define filters just like the
     // repository-local config can.
     GIT_CONFIG_NOSYSTEM: "1",
+    // Queries stay local: a partial clone would otherwise download missing
+    // objects. Older Git versions know only the second setting.
+    GIT_NO_LAZY_FETCH: "1",
+    GIT_ALLOW_PROTOCOL: "",
   };
 }
 

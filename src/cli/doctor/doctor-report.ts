@@ -3,7 +3,10 @@ import {
   askedBrakeRules,
   BRAKE_RULES,
 } from "../../kernel/emergency-brake-settings.ts";
-import type { ReviewerConfig } from "../../kernel/reviewer-config.ts";
+import {
+  type ReviewerConfig,
+  SESSION_MODEL,
+} from "../../kernel/reviewer-config.ts";
 import type { SourceInfo } from "../../modules/config/controllers/config-sources.ts";
 import { resolveSystemOneProvider } from "../../modules/config/models/system-one-provider-config.ts";
 import { shownKeyVariable } from "../../modules/config/services/provider-loosening.ts";
@@ -85,6 +88,12 @@ export interface DoctorReport {
   audit: { path: string; writable: boolean; error?: string };
 }
 
+function doctorModel(model: string): string {
+  return model === SESSION_MODEL
+    ? `${model} (each review uses the main session's model)`
+    : model;
+}
+
 export function printDoctorHuman(report: DoctorReport): void {
   const { config, audit } = report;
   console.error(
@@ -104,7 +113,7 @@ export function printDoctorHuman(report: DoctorReport): void {
   console.error(
     "  options:    inline plugin options are not read here; warnings about them are on OpenCode's stderr, and on V2 in doctor --endpoint <url> --json",
   );
-  console.error(`  model:      ${config.model}`);
+  console.error(`  model:      ${doctorModel(config.model)}`);
   // The mode gates declarative rules only; the reviewer still auto-allows or denies.
   const modeNote =
     config.enforcementMode === "observe"

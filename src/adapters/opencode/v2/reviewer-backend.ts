@@ -7,17 +7,30 @@ import {
   MODEL_BACKEND_KEYS,
   overlayLive,
 } from "../../../modules/config/models/live-keys.ts";
+import { splitModel } from "../../../modules/config/services/reviewer-model.ts";
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
-import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
+import type { ReviewerModelFacts } from "../../../modules/review/services/model-window.ts";
+import {
+  type ReviewAttempt,
+  withChosenReviewer,
+} from "../../../modules/review/services/review-attempt.ts";
 import type { ReviewOptions } from "../../../modules/reviewer/ports.ts";
 import type { V2HostApi } from "./host-api.ts";
+import {
+  findCatalogModel,
+  type ModelCatalog,
+  modelListRequest,
+  modelLookupSignal,
+} from "./v2-model-catalog.ts";
 import { registerReviewerHooks } from "./v2-review-hooks.ts";
 import {
   openReviewerLocation,
   type ReviewerLocation,
 } from "./v2-review-location.ts";
 import type { PendingGeneration } from "./v2-review-pending.ts";
+import { catalogModelFacts } from "./v2-review-preflight.ts";
 import { runV2Review, type V2ReviewRun } from "./v2-review-run.ts";
+import { withAbort } from "./with-abort.ts";
 
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
 
@@ -33,6 +46,10 @@ export class V2ReviewerBackend {
   private readonly jobs = new Set<Promise<ReviewExecutionResult>>();
   private readonly locationAbort = new AbortController();
   private readonly run: V2ReviewRun;
+  private readonly modelCatalogs = new WeakMap<
+    ReviewAttempt,
+    Promise<ModelCatalog>
+  >();
   private locationPromise: Promise<ReviewerLocation> | undefined;
   private disposal?: Promise<void>;
   private closing = false;
@@ -55,6 +72,40 @@ export class V2ReviewerBackend {
     return this.sessions.has(sessionID);
   }
 
+  /** The model list request is stopped only with the attempt, not at the
+   *  lookup's time limit, because `review` then uses the same request for its
+   *  own check. */
+  async modelFacts(
+    client: V2HostApi,
+    attempt: ReviewAttempt,
+    model: string,
+  ): Promise<ReviewerModelFacts | undefined> {
+    const { providerID, modelID } = splitModel(model);
+    const signal = modelLookupSignal(attempt);
+    try {
+      const location = await withAbort(this.ensureLocation(client), signal);
+      const request = modelListRequest(
+        client,
+        location.directory,
+        attempt.signal,
+      );
+      this.modelCatalogs.set(attempt, request);
+      void request.then(
+        () => {},
+        () => {
+          if (this.modelCatalogs.get(attempt) === request)
+            this.modelCatalogs.delete(attempt);
+        },
+      );
+      const catalog = await withAbort(request, signal);
+      const found = findCatalogModel(catalog, providerID, modelID);
+      if (found === undefined) return undefined;
+      return found.listed ? catalogModelFacts(found.model) : found;
+    } catch {
+      return undefined;
+    }
+  }
+
   register(ctx: Context = this.ctx): Promise<() => Promise<void>> {
     return registerReviewerHooks(ctx, this.sessions);
   }
@@ -69,9 +120,13 @@ export class V2ReviewerBackend {
     if (this.closing) throw new Error("Reviewer backend is shutting down");
     if (this.sessions.size >= 64)
       throw new Error("Reviewer session cleanup capacity exhausted");
+    const modelCatalog = this.modelCatalogs.get(attempt);
+    this.modelCatalogs.delete(attempt);
+    const base = overlayLive(this.run.config, options.config, this.liveKeys);
     const run = {
       ...this.run,
-      config: overlayLive(this.run.config, options.config, this.liveKeys),
+      config: withChosenReviewer(base, attempt),
+      ...(modelCatalog === undefined ? {} : { modelCatalog }),
     };
     const job = runV2Review(run, envelope, attempt, client).finally(() =>
       this.jobs.delete(job),

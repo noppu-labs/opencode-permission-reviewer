@@ -9,8 +9,11 @@ import type { Plugin } from "@opencode/plugin";
 import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
 import { selectVariant } from "../src/adapters/opencode/v2/v2-review-preflight.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
-import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
-import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
+import {
+  FIXED_MODEL_VARIANT,
+  MODEL_DEFAULT_VARIANT,
+  type ReviewerConfig,
+} from "../src/kernel/reviewer-config.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import { config, decision, request } from "./helpers.ts";
@@ -115,7 +118,7 @@ type FixtureOptions = {
 
 function fixture(options: FixtureOptions = {}): V2Fixture {
   let tool!: Tool;
-  let contextHook!: (event: ContextEvent) => void;
+  const sessionHooks = new Map<string, (event: ContextEvent) => void>();
   let toolHook!: (event: { sessionID: string; tool: string }) => void;
   let directory = "";
   const directories: string[] = [];
@@ -167,8 +170,8 @@ function fixture(options: FixtureOptions = {}): V2Fixture {
       },
     },
     session: {
-      hook: async (_name: string, callback: typeof contextHook) => {
-        contextHook = callback;
+      hook: async (name: string, callback: (event: ContextEvent) => void) => {
+        sessionHooks.set(name, callback);
         return registration();
       },
     },
@@ -282,6 +285,8 @@ function fixture(options: FixtureOptions = {}): V2Fixture {
           messages: ["UNTRUSTED_HISTORY"],
           tools: { permission_reviewer_result: tool, shell: {} },
         };
+        const contextHook = sessionHooks.get("context");
+        if (!contextHook) throw new Error("fixture has no context hook");
         contextHook(event);
         messagesBySession.set(current, JSON.stringify(event.messages));
         expect(JSON.stringify(event.system)).not.toContain("UNTRUSTED_SYSTEM");
@@ -401,6 +406,8 @@ function fixture(options: FixtureOptions = {}): V2Fixture {
         messages: [],
         tools: { permission_reviewer_result: tool, shell: {} },
       };
+      const contextHook = sessionHooks.get("context");
+      if (!contextHook) throw new Error("fixture has no context hook");
       contextHook(event);
       expect(event.tools.permission_reviewer_result).toBeUndefined();
       expect(event.tools.shell).toBeDefined();
@@ -487,13 +494,13 @@ test("a failed isolation bootstrap is retried in a new location", () =>
     expect(first.kind).toBe("escalate");
     expect(first.reason).toContain("failed to activate");
     expect(harness.state().directories).toHaveLength(1);
-    expect(harness.state().disposed).toBe(4);
+    expect(harness.state().disposed).toBe(6);
     const failedDirectory = harness.state().directory;
 
     expect((await harness.run()).kind).toBe("allow");
     const recovered = harness.state();
     expect(recovered.setups).toBe(2);
-    expect(recovered.disposed).toBe(4);
+    expect(recovered.disposed).toBe(6);
     expect(recovered.directories).toHaveLength(2);
     expect(recovered.directory).not.toBe(failedDirectory);
     expect(existsSync(`${failedDirectory}/opencode.json`)).toBe(true);
@@ -503,10 +510,10 @@ test("backend disposal releases hooks registered by a later location activation"
   withFixture({}, async (harness) => {
     expect((await harness.run()).kind).toBe("allow");
     await harness.reload();
-    expect(harness.state().disposed).toBe(4);
+    expect(harness.state().disposed).toBe(6);
     expect((await harness.run()).kind).toBe("allow");
     await harness.backend.dispose();
-    expect(harness.state().disposed).toBe(8);
+    expect(harness.state().disposed).toBe(12);
     expect(existsSync(`${harness.state().directory}/opencode.json`)).toBe(true);
   }));
 
@@ -566,7 +573,7 @@ test("review sessions share one MCP-free location without mixing concurrent evid
     expect(harness.state().directory).toBe(state.directory);
     expect(harness.state().setups).toBe(1);
     await harness.backend.dispose();
-    expect(harness.state().disposed).toBe(4);
+    expect(harness.state().disposed).toBe(6);
     expect(existsSync(`${state.directory}/opencode.json`)).toBe(true);
     expect(() => harness.run()).toThrow("shutting down");
   }));
@@ -607,10 +614,10 @@ test("an inert bootstrap reload keeps stripping MCP after the backend releases i
     expect(await harness.mcp()).toEqual([]);
   }));
 
-test("the default variant falls back to the model default when the model lacks it", async () => {
+test("the variant of a fixed model falls back when the model lacks it", async () => {
   for (const modelVariants of [[], ["low", "high"]])
     await withFixture(
-      { variant: DEFAULT_CONFIG.variant, modelVariants },
+      { variant: FIXED_MODEL_VARIANT, modelVariants },
       async (harness) => {
         expect((await harness.run()).kind).toBe("allow");
         expect(harness.state().prompts).toBe(1);
@@ -627,11 +634,21 @@ test("an available variant is sent as configured", () =>
 
 test("selectVariant names the offered variants", () => {
   expect(selectVariant("", ["max"])).toBeUndefined();
-  expect(selectVariant(DEFAULT_CONFIG.variant, ["low", "max"])).toBeUndefined();
+  expect(selectVariant(FIXED_MODEL_VARIANT, ["low", "max"])).toBeUndefined();
   expect(() => selectVariant("high", ["low", "max"])).toThrow(
     'Reviewer variant "high" is unavailable (model offers: low, max)',
   );
   expect(() => selectVariant("high", [])).toThrow(
     'Reviewer variant "high" is unavailable (model has no variants)',
+  );
+});
+
+test("selectVariant never sends default, even when the model lists it", () => {
+  expect(
+    selectVariant(MODEL_DEFAULT_VARIANT, ["default", "max"]),
+  ).toBeUndefined();
+  expect(selectVariant(MODEL_DEFAULT_VARIANT, [])).toBeUndefined();
+  expect(() => selectVariant("high", ["default", "max"])).toThrow(
+    'Reviewer variant "high" is unavailable (model offers: default, max)',
   );
 });

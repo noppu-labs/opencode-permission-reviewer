@@ -69,3 +69,16 @@ export function releaseAll<V>(
 ): void {
   for (const resolve of resolvers) resolve(value);
 }
+
+export function longMessages(newest = "NEWEST_MESSAGE"): unknown[] {
+  return [
+    ...Array.from({ length: 8 }, (_, index) => ({
+      info: { id: `a${index}`, role: "assistant" },
+      parts: [{ type: "text", text: `old ${index} ${"x".repeat(5000)}` }],
+    })),
+    {
+      info: { id: "newest", role: "assistant" },
+      parts: [{ type: "text", text: newest }],
+    },
+  ];
+}

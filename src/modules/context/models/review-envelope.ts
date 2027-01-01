@@ -8,17 +8,26 @@ import type {
 } from "../../../kernel/actor-context-types.ts";
 import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { PolicyTrace } from "../../../kernel/reviewer-config.ts";
+import type { SessionSteering } from "../../../kernel/session-steering.ts";
 import type {
   CapabilityAssessment,
   ParsedCommand,
 } from "../../analysis/capability/models/capability-types.ts";
 import type { SshAuditSummary } from "../../evidence/ssh/ssh-evidence.ts";
 
+/** Where a message starts in the transcript, and its first line. An empty
+ *  label means that the author of the text from here on is not certain. */
+export interface TranscriptMark {
+  at: number;
+  label: string;
+}
+
 export interface ReviewEnvelope {
   request: PermissionRequest;
   directory: string;
   worktree: string;
   transcript: string;
+  transcriptMarks?: readonly TranscriptMark[];
   intentHistory: string;
   enrichment: string;
   verifiedScript?: import("../../evidence/ssh/verified-ssh-script.ts").VerifiedScriptEvidence;
@@ -55,6 +64,8 @@ export interface ReviewEnvelope {
   requestingTool?: string;
   /** The parsed command reused across evidence providers. */
   parsedCommand?: ParsedCommand;
+  /** The session-changing request this review is for, when recognised. */
+  steering?: SessionSteering;
   /** Operational purpose of the pending action (evidence, never authorization). */
   actionPurpose?: ActionPurpose;
   /** User answers to agent ask dialogs in this session or its ancestors,

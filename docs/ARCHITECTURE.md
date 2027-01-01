@@ -11,7 +11,7 @@ the invariants, [Safety](SAFETY.md).
 | --- | --- | --- |
 | User | The person running OpenCode | Writes the OpenCode permission policy and the reviewer configuration, answers the reviews that escalate, and runs the CLI |
 | OpenCode V1 host | OpenCode `>=1.18.29 <2` | Loads the `server` plugin function, emits `permission.asked` events, and takes the plugin's reply (`once` or `reject`) through its SDK transport ([V1 reply transport](COMPATIBILITY.md#v1-reply-transport)) |
-| OpenCode V2 host | OpenCode `>=2.0.22 <3` | Calls the plugin's `setup`, then its `permission.evaluate` hook for each request still at `ask`, and serves the plugin's read-only [RPC protocol](#rpc-protocol) |
+| OpenCode V2 host | OpenCode `>=2.0.22 <3` | Calls the plugin's `setup`, then its `permission.evaluate` hook for each request its rules do not deny, and serves the plugin's read-only [RPC protocol](#rpc-protocol) |
 | Primary agent | The agent whose tool call needs permission | Never talks to the plugin. It gets the host's normal tool result on approval and a short reason on denial ([Reply](HOW-IT-WORKS.md#6-reply)) |
 | Plugin server part | `dist/index.js`, loaded into the OpenCode server process | Runs the brake, gathers evidence, calls the reviewer, enforces the invariants, replies, writes the audit log |
 | Reviewer: OpenCode model | A model configured in OpenCode, in an auxiliary session | Runs in an isolated location with every operational tool denied ([Reviewer backend](HOW-IT-WORKS.md#4-reviewer-backend)). Provider credentials stay inside OpenCode. |
@@ -121,8 +121,10 @@ a reviewer.
   other permission fields).
 - Output: JSON on stdout with `permission`, `command`, `configuration` (`defaults` or
   `effective`), `model`, `capability` (the command analysis for `bash`, otherwise `null`) and
-  `policyTrace`; a native request adds `resources`, `actionEvidenceComplete` and `nativeAction`.
-  Exit 2 when the input is not JSON or has neither shape. It writes nothing.
+  `policyTrace`; a native request adds `resources`, `actionEvidenceComplete` and `nativeAction`, and
+  a request that [Session changes](CONFIGURATION.md#session-changes-opencode-2) lists also adds
+  `sessionSteering`, with its `kind` and the `strictness` in force. Exit 2 when the input is not
+  JSON or has neither shape. It writes nothing.
 
 #### `doctor`
 
@@ -174,9 +176,10 @@ what was inspected ([Verified remote shell scripts](HOW-IT-WORKS.md#verified-rem
 - Options: `--file <path>` (letters, digits, `_`, `.`, `/` and `-` only), `--host <host>`
   (letters, digits, `_`, `.`, `@` and `-`, not starting with `-`), `--port <1-65535>`,
   `--shell bash|sh` (default `bash`).
-- Checks: the file must be readable as evidence from the current directory, inside it or
-  `/tmp/opencode` ([Approved roots](HOW-IT-WORKS.md#approved-roots)), text, at most 64 KiB, and
-  free of anything the credential redactor would change.
+- Checks: the file must be readable as evidence from the current directory, inside it,
+  `/tmp/opencode` or OpenCode's own temp folder
+  ([Approved roots](HOW-IT-WORKS.md#approved-roots)), text, at most 64 KiB, and free of anything
+  the credential redactor would change.
 - Output: one line on stdout:
   `cat -- <file> | ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=5 [-p <port>] <host> '<remote>'`.
   The remote part writes stdin to a `mktemp` file, compares its SHA-256 with the inspected file's,
@@ -198,10 +201,12 @@ symlinks, must be a regular file, and is read up to 1 MiB. A file that is unread
 or malformed is ignored with a warning; an unusable trusted layer also counts as degraded
 ([Degraded config](CONFIGURATION.md#degraded-config)).
 
-`XDG_CONFIG_HOME` is honored only by `init`, for OpenCode's config files. The reviewer's own
-global file is always under `~/.config/opencode`, and the audit log and the V1 and V2 isolated
-locations are under `~/.local/share/opencode`, whatever `XDG_CONFIG_HOME` or `XDG_DATA_HOME` say.
-Both reviewer parts therefore need a home directory the user owns and can write.
+`XDG_CONFIG_HOME` is read by `init` for OpenCode's config files. `temporary-folders.ts` also reads
+`XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and
+`OPENCODE_CONFIG_DIR` to exclude OpenCode's own folders from the temp evidence roots. The
+reviewer's own global file is always under `~/.config/opencode`, and the audit log and the V1 and V2
+isolated locations are under `~/.local/share/opencode`, whatever those variables say. Both reviewer
+parts therefore need a home directory the user owns and can write.
 
 ### Environment variables
 
@@ -213,13 +218,14 @@ The server part reads these from the OpenCode server's environment.
 | `OPENCODE_PASSWORD`, else `OPENCODE_SERVER_PASSWORD` | Basic authentication (`opencode:<password>`) to that server, and for `doctor --endpoint` | Required in both cases |
 | `OPENCODE_API_KEY`, `TYPESAFE_API_KEY`, `CMD_API_KEY`, `LIQUID_API_KEY`, `BASETEN_API_KEY`, `SUBQ_API_KEY`, `OPENROUTER_API_KEY` | The API key of the selected System One provider ([System One reviewers](REVIEWER-MODELS.md#system-one-reviewers)) | Read only for the provider of the configured model. The Liquid AI key must start with `liquid_` and the OpenRouter key with `sk-or-v1-`, or the request is not sent; the other keys are not shape-checked. |
 | `TYPESAFE_BASE_URL` | Read by the TypeSafe SDK as the endpoint for the `typesafe-ai` provider only, the one provider the plugin gives no fixed URL | Default `https://api.typesafe.ai`. Must be the final address, because redirects are refused. The plugin does not check this value, so whoever sets it decides where that provider's key and request go, over HTTP or HTTPS. |
-| `XDG_CONFIG_HOME` | `init`'s OpenCode config directory | See [Configuration files](#configuration-files) |
+| `XDG_CONFIG_HOME` | `init`'s OpenCode config directory, and with the other XDG variables OpenCode's own folders for temp evidence roots | See [Configuration files](#configuration-files) |
+| `OPENCODE_CONFIG_DIR` | OpenCode's config directory, excluded from temp evidence roots | |
 | `HOME` | Where `~` paths and the V2 isolated location land | |
 | `OPENCODE_CONFIG_PROJECT_DISABLE`, else `OPENCODE_DISABLE_PROJECT_CONFIG` | V2: naming the cause when the reviewer's isolation plugin does not load | OpenCode's own switch. Reviews by OpenCode models need it off ([Reviewer sessions and host connection](CONFIGURATION.md#reviewer-sessions-and-host-connection)) |
 
 `git` runs with the server's whole environment plus `GIT_OPTIONAL_LOCKS=0`,
-`GIT_TERMINAL_PROMPT=0` and `GIT_CONFIG_NOSYSTEM=1`, and with fsmonitor and hooks turned off on
-its command line.
+`GIT_TERMINAL_PROMPT=0`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_NO_LAZY_FETCH=1` and
+`GIT_ALLOW_PROTOCOL=""`, and with fsmonitor and hooks turned off on its command line.
 
 ### Files the plugin writes
 
@@ -246,12 +252,14 @@ The plugin's code names these endpoints and no others:
 | Endpoint | When | What goes in and out |
 | --- | --- | --- |
 | The OpenCode V1 server the plugin runs in, through the SDK client the host passes it | Every review on V1 | The reply (`POST /permission/{requestID}/reply` with `once` or `reject` and an optional message), each review status as a `tui.command.execute` event on `/tui/publish`, and the reviewer session calls |
-| The System One provider of the configured model: `https://opencode.ai/zen` (`opencode/…`), `https://opencode.ai/inference/go/systemone` (`opencode-go/…`), `TYPESAFE_BASE_URL` or `https://api.typesafe.ai` (`typesafe-ai/…`), `https://api.commandcode.ai/provider` (`commandcode/…`), `https://api.liquid.ai/decisions` (`liquid-ai/…`), `https://inference.baseten.co` (`baseten/…`), `https://api.subq.ai` (`subq/…`), `https://openrouter.ai/api` (`openrouter/…`) | Each review with a System One model | A `POST /v1/systemone` through the TypeSafe SDK with the API key, the reviewer policy and the tenant `policy` (redacted), the rendered evidence (redacted as described in [Evidence](HOW-IT-WORKS.md#3-evidence)) and fixed questions; a decision comes back. The headers name the plugin and its version (`User-Agent: noppu-permission-reviewer/<version>`), the SDK version, and the runtime version, operating system and CPU architecture. Bounded by `timeoutMs`, retries included. Sent again up to three times after a connection failure or HTTP 408, 429, 500, 502, 503, 504 or 529, with growing pauses or the provider's `Retry-After`. A `Retry-After` above 10 seconds ends the call, and so does any pause that does not fit the time left: no further try starts later than 30 seconds after the call began, or in the last second of `timeoutMs` or of the review budget. With an `escalationReviewer`, no further try starts in the 15 seconds before that last second of the budget either. Other HTTP errors, redirects and requests that run out of time are not sent again. |
+| The System One provider of the configured model: `https://opencode.ai/zen` (`opencode/…`), `https://opencode.ai/inference/go/systemone` (`opencode-go/…`), `TYPESAFE_BASE_URL` or `https://api.typesafe.ai` (`typesafe-ai/…`), `https://api.commandcode.ai/provider` (`commandcode/…`), `https://api.liquid.ai/decisions` (`liquid-ai/…`), `https://inference.baseten.co` (`baseten/…`), `https://api.subq.ai` (`subq/…`), `https://openrouter.ai/api` (`openrouter/…`) | Each review with a System One model | A `POST /v1/systemone` through the TypeSafe SDK with the API key, the reviewer policy and the tenant `policy` (redacted), the rendered evidence (redacted as described in [Evidence](HOW-IT-WORKS.md#3-evidence)) and fixed questions; a decision comes back. The headers name the plugin and its version (`User-Agent: noppu-permission-reviewer/<version>`), the SDK version, and the runtime version, operating system and CPU architecture. Requests to `https://openrouter.ai` also carry `HTTP-Referer` (this repository's URL), `X-OpenRouter-Title` and `X-OpenRouter-Categories`. Bounded by `timeoutMs`, retries included. Sent again up to three times after a connection failure or HTTP 408, 429, 500, 502, 503, 504 or 529, with growing pauses or the provider's `Retry-After`. A `Retry-After` above 10 seconds ends the call, and so does any pause that does not fit the time left: no further try starts later than 30 seconds after the call began, or in the last second of `timeoutMs` or of the review budget. With an `escalationReviewer`, no further try starts in the 15 seconds before that last second of the budget either. Other HTTP errors, redirects and requests that run out of time are not sent again. |
 | The OpenCode server named by `OPENCODE_PERMISSION_REVIEWER_HOST_URL` | V2, when the variable is set | The `identity` RPC call, then the reviewer sessions |
 | The OpenCode server given to `doctor --endpoint` | That command | One `status` RPC call |
 
-An OpenCode-model reviewer makes no request of its own: its model calls go through the host,
-with the host's provider settings.
+An OpenCode-model reviewer makes no request of its own: its model calls go through the host, with
+the host's provider settings. On V2 the plugin sets the same three headers on the review sessions'
+requests of the provider `openrouter` to `https://openrouter.ai`, except for free models and when
+you set such headers yourself.
 
 ### RPC protocol
 

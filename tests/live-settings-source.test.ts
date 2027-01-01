@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import {
   applyLive,
@@ -24,7 +24,7 @@ import {
 
 useLiveSettingsFiles();
 
-test("LIVE_KEYS lists the fourteen keys that apply at the next review", () => {
+test("LIVE_KEYS lists the sixteen keys that apply at the next review", () => {
   expect([...LIVE_KEYS]).toEqual([
     "enforcementMode",
     "reviewBudgetMs",
@@ -37,9 +37,11 @@ test("LIVE_KEYS lists the fourteen keys that apply at the next review", () => {
     "systemOneScopeAlignmentThreshold",
     "systemOneIncompleteEvidenceConfidenceThreshold",
     "systemOneEscalation",
+    "reasoningReviewerAllowStrictness",
     "systemOneDenialReview",
     "timeoutMs",
     "escalationMode",
+    "sessionSteeringStrictness",
   ]);
 });
 
@@ -347,6 +349,98 @@ test("a mistyped global threshold keeps a last good value below the default", ()
   expect(live.current().confidenceThreshold).toBe(0.6);
 });
 
+const STRICTNESS_KEYS = [
+  "reasoningReviewerAllowStrictness",
+  "sessionSteeringStrictness",
+] as const;
+const INVALID_STRICTNESS_VALUES = ["Strict", null, 3] as const;
+
+describe.each(STRICTNESS_KEYS)("%s", (key) => {
+  test("a changed strictness applies at the next review", () => {
+    write(files.globalPath, JSON.stringify({ [key]: "balanced" }));
+    const live = source();
+    expect(live.current()[key]).toBe("balanced");
+    write(files.globalPath, JSON.stringify({ [key]: "strict" }));
+    expect(live.current()[key]).toBe("strict");
+  });
+
+  const STARTUPS: readonly (readonly [string, Record<string, unknown>])[] = [
+    ["permissive", { [key]: "permissive" }],
+    ["balanced", { [key]: "balanced" }],
+    ["without the key", {}],
+  ];
+  const PROJECTS: readonly (readonly [Record<string, unknown>, string])[] = [
+    [{ [key]: "permissive" }, "permissive"],
+    [{ [key]: "permissive" }, "balanced"],
+  ];
+  interface StrictnessCase {
+    readonly startup: string;
+    readonly raw: Record<string, unknown>;
+    readonly invalid: unknown;
+    readonly project?: string;
+  }
+  const CASES: readonly StrictnessCase[] = [
+    ...STARTUPS.flatMap(([startup, raw]) =>
+      INVALID_STRICTNESS_VALUES.map((invalid) => ({ startup, raw, invalid })),
+    ),
+    ...PROJECTS.flatMap(([raw, project]) =>
+      INVALID_STRICTNESS_VALUES.map((invalid) => ({
+        startup: "permissive",
+        raw,
+        invalid,
+        project,
+      })),
+    ),
+  ];
+
+  test.each(
+    CASES.map(
+      (row) => [row.startup, row.invalid, row.project ?? "none", row] as const,
+    ),
+  )(
+    "an invalid live strictness after %s with %j and project %s becomes strict",
+    (_startup, _invalid, _project, row) => {
+      write(files.globalPath, JSON.stringify(row.raw));
+      const live = source();
+      if (row.project !== undefined)
+        write(files.projectPath, JSON.stringify({ [key]: row.project }));
+      write(files.globalPath, JSON.stringify({ [key]: row.invalid }));
+      const next = live.current();
+      expect(next[key]).toBe("strict");
+      expect(next[key]).toBe(loadStartup()[key]);
+    },
+  );
+
+  test("an unparsable global file after permissive keeps the last good strictness", () => {
+    write(files.globalPath, JSON.stringify({ [key]: "permissive" }));
+    const live = source();
+    write(files.globalPath, `{ "${key}": `);
+    expect(live.current()[key]).toBe("permissive");
+  });
+});
+
+describe.each(["permissive", "strict"] as const)(
+  "removing a %s sessionSteeringStrictness returns to balanced at the next review",
+  (before) => {
+    test("the next review sees the default", () => {
+      write(
+        files.globalPath,
+        JSON.stringify({ sessionSteeringStrictness: before }),
+      );
+      const live = source();
+      expect(live.current().sessionSteeringStrictness).toBe(before);
+      write(files.globalPath, "{}");
+      expect(live.current().sessionSteeringStrictness).toBe("balanced");
+    });
+  },
+);
+
+test("a global file that is broken at startup gives the default session steering", () => {
+  write(files.globalPath, "{ nope");
+  const live = source();
+  expect(live.current().sessionSteeringStrictness).toBe("balanced");
+});
+
 test("a mistyped global routing value yields to a project value that keeps the hand-off off", () => {
   write(
     files.globalPath,
@@ -381,9 +475,11 @@ test("every LIVE_KEYS entry reaches the review copy", () => {
     systemOneScopeAlignmentThreshold: 0.51,
     systemOneIncompleteEvidenceConfidenceThreshold: 0.92,
     systemOneEscalation: "reasoning-first",
+    reasoningReviewerAllowStrictness: "strict",
     systemOneDenialReview: true,
     timeoutMs: 77000,
     escalationMode: "deny",
+    sessionSteeringStrictness: "permissive",
   };
   expect(Object.keys(distinct).sort()).toEqual([...LIVE_KEYS].sort());
   const live = { ...liveSettingsOf(base), ...distinct } as LiveSettings;

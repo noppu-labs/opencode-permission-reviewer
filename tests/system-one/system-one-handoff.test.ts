@@ -120,7 +120,7 @@ const TRIGGER_TABLE: { title: string; jev: JevOutcome; expected: Triggers }[] =
     {
       title: "a failure",
       jev: { kind: "failure", error: new Error("synthetic transport failure") },
-      expected: withReasoningFirst("jev-failure"),
+      expected: everywhere("jev-failure"),
     },
     {
       title: "an uncertain deny",

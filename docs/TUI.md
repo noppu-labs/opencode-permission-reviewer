@@ -7,8 +7,8 @@ variant the plugin sends, without the host's frame.
 
 The examples use System One (`typesafe-ai/jev-1.13.0`) as the reviewer and `openai/gpt-6-luna` as the
 `escalationReviewer`. The TUI names a model by the last segment of its ID, so they show as
-`jev-1.13.0` and `gpt-6-luna`. Captions starting with `#` label the examples and are not part of
-the TUI.
+`jev-1.13.0` and `gpt-6-luna`. By default it says `the session's model` until the model is
+known. Captions starting with `#` label the examples and are not part of the TUI.
 
 ## While a review runs
 
@@ -67,15 +67,17 @@ toast falls back to a fixed sentence.
 | No review time was left for the hand-off | warning | Manual review required | `No review time left for gpt-6-luna after System One (<cause>). <reason>` |
 | The reviewer escalated without a hand-off | warning | Manual review required | the reviewer's reason |
 | An emergency brake rule set to `ask` | warning | Emergency brake: your decision | the question's reason |
+| A session change under `strict` or `balanced` | warning | Session change: your decision | the question's reason |
 
 Both hosts name the configured reasoning reviewer when no review time was left: V1 from its own
 config, V2 from the reviewer's `status` RPC. When the TUI does not know it, the toast says "the
 reasoning reviewer".
 
-On V2, the emergency brake's question is OpenCode's "Permission required" with "Allow once" and
-"Reject" and no "Always". The reason stands above the prompt while OpenCode shows the question, and
-the warning toast stays for 30 seconds. While several requests are open, the line can be missing: the
-plugin leaves it out when it cannot tell which request OpenCode shows.
+On V2, the emergency brake's question and the one about a session change are OpenCode's "Permission
+required" with "Allow once" and "Reject" and no "Always". The reason stands above the prompt while
+OpenCode shows the question, and the warning toast stays for 30 seconds. While several requests are
+open, the line can be missing: the plugin leaves it out when it cannot tell which request OpenCode
+shows.
 
 ![Toast text for four manual outcomes. "Manual review required" (warning): "gpt-6-luna reviewed this after System One; it needs your approval: The force-push would rewrite a shared branch." "Reasoning reviewer unavailable" (error): "gpt-6-luna failed (timeout). This permission needs your approval." followed by the failure reason. "Manual review required" (warning): "No review time left for gpt-6-luna after System One (System One escalated)." followed by the reason. "Manual review required" (warning) with only the reviewer's reason when there was no hand-off.](images/manual-toasts.svg)
 
@@ -144,26 +146,36 @@ Permission reviewer
   same `· file: <value>` and `· running value unknown` markers as the Settings rows.
 - After each change the menu reopens with the new values, until you dismiss it. Each write ends
   with a toast, such as "Credential export check off" or "Credential export check: ask".
-- **Settings › Safety modes** lists `Enforcement mode` and `Escalation mode`. Each row shows the
-  value the server is running. When the global file holds a different value, for example because
-  a project config tightens it or the file changed after OpenCode started, the row ends with
-  `· file: <value>`. If the server does not answer, the rows show the file's values and end with
-  `· running value unknown`, since what is running is not known.
-- Choosing a row opens a select with the file's value marked. Moving to `observe` or from `deny` to
-  `manual` loosens a safeguard, so it asks you to confirm first, checked against the file as it is
-  when you confirm, and the write is refused if the file changed between that read and the write.
+- **Settings › Safety modes** lists `Enforcement mode`, `Escalation mode` and `Session changes`. Each
+  row shows the value the server is running. When the global file holds a different value, for
+  example because a project config tightens it or the file changed after OpenCode started, the row
+  ends with `· file: <value>`. If the server does not answer, the rows show the file's values and end
+  with `· running value unknown`, since what is running is not known.
+- Choosing a row opens a select with the file's value marked. Moving to `observe`, from `deny` to
+  `manual`, or `Session changes` to a looser value loosens a safeguard, so it asks you to confirm
+  first, checked against the file as it is when you confirm, and the write is refused if the file
+  changed between that read and the write.
   Anything else writes at once. Choosing the value already stored changes nothing and says so. A
   value the loader would not keep is refused with a message and nothing is written. A stored model,
   variant or audit path that is invalid shows as `file: "…" (invalid)`, and choosing the default
-  replaces it.
+  replaces it. While the stored model is invalid, its row shows `no model`, because none reviews. A
+  setting with named choices shows an invalid stored value the same way, and choosing
+  a valid choice replaces it; on/off settings are not covered. For a setting with named choices
+  whose stored value is invalid, the menu asks first if the choice is looser than the value the file
+  resolves to or the value the server is running; when the server does not answer, it asks before
+  any choice other than the strictest. OpenCode shortens a long row, so `(invalid)` at its end may be
+  cut off.
 - **Settings › Reviewer** edits the reviewer model and variant, the optional escalation reviewer
   model (change it, or remove the whole `escalationReviewer` entry, which also drops its variant
-  and timeout; the menu says so first), System One escalation and System One denial review.
+  and timeout; the menu says so first), System One escalation, System One denial review and
+  reasoning reviewer allow strictness.
   **Settings › Thresholds** edits `confidenceThreshold` and the five System One thresholds. Text
   and numbers are typed in a prompt: a number must be a plain decimal such as `0.85`, and a value
-  outside the bounds is refused with the bounds. Lowering a threshold, turning denial review on or moving System One escalation to
-  `reasoning-first` asks first, naming the old and new value. If the saved change makes a setting inactive, such as
-  denial review with a reviewer model that is not a System One model, a warning toast says why.
+  outside the bounds is refused with the bounds. Lowering a threshold, turning denial review on,
+  moving System One escalation to `reasoning-first` or moving reasoning reviewer allow strictness to
+  a looser value asks first, naming the old and new value. If the saved change makes a setting
+  inactive, such as denial review with a reviewer model that is not a System One model, a warning
+  toast says why.
 - **Settings › Timing** edits `timeoutMs` and the optional `reviewBudgetMs` (5000 to 600000 and
   5000 to 900000 ms, typed as whole numbers; an empty entry is refused, and `Use the default`
   removes the budget). When the saved value would leave a System One hand-off under 15000 ms, the
@@ -199,6 +211,11 @@ Permission reviewer
   the global file. Applies when OpenCode restarts, unless a project or inline setting decides it."
   A project config or an
   inline option can decide the value, and the menu cannot always tell.
+
+Each settings row has a short hint beside its value. The full text, with the accepted range
+where there is one, stands where you change the value. On a terminal narrower than 90 columns
+the end of a hint can be cut. On a wider one, a long value such as a long model ID, a file value that
+differs from the running one, or a note such as `running value unknown` can still push it out.
 
 The menu edits `~/.config/opencode/permission-reviewer.jsonc` in place. It changes only
 `emergencyBrake`, keeps the rest of the file as it was, and replaces the file atomically. Comments

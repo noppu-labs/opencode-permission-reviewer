@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { CapabilityActionClass } from "../src/kernel/reviewer-config.ts";
 import { analyzeCapability } from "../src/modules/analysis/capability/bash-analyzer.ts";
 import { parseCommand } from "../src/modules/analysis/capability/command-parser.ts";
+import { givesInlineProgram } from "../src/modules/analysis/capability/inline-program-options.ts";
 import type { CapabilityAssessment } from "../src/modules/analysis/capability/models/capability-types.ts";
 import { executableFamily } from "../src/modules/analysis/walk/executable-family.ts";
 
@@ -236,6 +237,8 @@ describe("code execution forms", () => {
     "node -e x",
     "node --eval x",
     "python3 -ic x",
+    "python3 -I -c code",
+    "python3 -Ic code",
     "python3.12 -ic x",
     "perl -Mstrict -e x",
     "perl -ne x",
@@ -250,6 +253,24 @@ describe("code execution forms", () => {
     expect(adHoc(assess("node x.js -p"))).toBe("unknown");
     expect(adHoc(assess("ruby x.rb -ne"))).toBe("unknown");
     expect(adHoc(assess("php x.php -r"))).toBe("unknown");
+  });
+
+  test.each([
+    ["python3 -I -c code", true],
+    ["python3 -Ic code", true],
+    ["python3 -I x.py -c foo", false],
+    ["python3 -m mod args", false],
+    ["python3 -Im mod args", false],
+    ["python3 -m mod -c code", true],
+    ["python3 -Im mod -c code", true],
+    ["ruby -r json -e code", true],
+    ["ruby -C sub -e code", true],
+    ["perl -I lib -e code", true],
+    ["perl -Ilib -e code", true],
+  ])("inline program reading of %s is %s", (command, expected) => {
+    const tokens = command.split(" ").map((value) => ({ raw: value, value }));
+    const family = executableFamily(tokens[0]?.value ?? "");
+    expect(givesInlineProgram(tokens, family)).toBe(expected);
   });
 
   test.each([

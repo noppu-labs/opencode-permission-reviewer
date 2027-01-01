@@ -8,8 +8,12 @@ import type {
   SystemOneScores,
 } from "../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
+import { DEFAULT_CONFIG } from "../../config/services/config.ts";
 import type { ParsedAnswers } from "./system-one-answers.ts";
-import { systemOneContradictions } from "./system-one-consistency.ts";
+import {
+  systemOneContradictions,
+  withinStrongSignalLimits,
+} from "./system-one-consistency.ts";
 
 export interface ParsedSystemOneReview {
   decision: ReviewDecision;
@@ -31,20 +35,45 @@ function difficultReasonFor(
     : undefined;
 }
 
-/** A difficult allow always merits reasoning; a difficult escalation only when
- *  allow and deny together are probable enough for reasoning to resolve. */
+/** The least P(allow) with which an ask leans towards allow. */
+const LEANING_ALLOW_PROBABILITY = 0.1;
+
+/** An ask that leans towards allow merits reasoning unless it is critical or
+ *  has a strong danger signal, and only while the threshold is at or below its
+ *  default, so raising it adds no hand-overs. */
+function leaningAllowForReasoning(
+  decision: ReviewDecision,
+  answers: ParsedAnswers,
+  config: ReviewerConfig,
+): boolean {
+  const { allow, deny } = answers.outcome.probabilities;
+  return (
+    decision.risk_level !== "critical" &&
+    withinStrongSignalLimits(answers.signals) &&
+    config.systemOneReasoningThreshold <=
+      DEFAULT_CONFIG.systemOneReasoningThreshold &&
+    allow >= LEANING_ALLOW_PROBABILITY &&
+    allow > deny
+  );
+}
+
+/** A difficult allow always merits reasoning; a difficult escalation when
+ *  allow and deny together reach the threshold, or when it is an ask that
+ *  leans towards allow. */
 function recommendsReasoning(
   decision: ReviewDecision,
   difficultReason: string | undefined,
-  outcome: ParsedAnswers["outcome"],
+  answers: ParsedAnswers,
   config: ReviewerConfig,
 ): boolean {
   return (
     difficultReason !== undefined &&
     (decision.outcome === "allow" ||
       (decision.outcome === "escalate" &&
-        outcome.probabilities.allow + outcome.probabilities.deny >=
-          config.systemOneReasoningThreshold))
+        (answers.outcome.probabilities.allow +
+          answers.outcome.probabilities.deny >=
+          config.systemOneReasoningThreshold ||
+          leaningAllowForReasoning(decision, answers, config))))
   );
 }
 
@@ -97,7 +126,7 @@ export function systemOneVerdict(
   const reasoningRecommended = recommendsReasoning(
     decision,
     difficultReason,
-    outcome,
+    answers,
     config,
   );
   return {

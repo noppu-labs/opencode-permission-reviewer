@@ -67,6 +67,7 @@ describe("the safety modes section", () => {
     expect(options(section)).toEqual([
       "Enforcement mode  observe",
       "Escalation mode  manual",
+      "Session changes  balanced",
     ]);
     expect(section?.options[0]).toMatchObject({
       description: expect.stringContaining("enforce"),
@@ -470,12 +471,16 @@ describe("the reviewer section", () => {
       selects: ["section:reviewer", undefined],
     });
     await t.run();
-    expect(options(t.selectCalls[1])).toEqual([
-      "Reviewer model  openai/gpt-6-luna",
-      "Reasoning variant  medium",
+    const rows = options(t.selectCalls[1]);
+    expect(rows.slice(0, -1)).toEqual([
+      "Reviewer model  session (follows your session)",
+      "Reasoning variant  default",
       "Escalation reviewer model  not set",
       "System One escalation  standard",
       "System One denial review  off",
+    ]);
+    expect(rows.slice(-1)).toEqual([
+      "Reasoning reviewer allow strictness  balanced",
     ]);
   });
 
@@ -484,7 +489,7 @@ describe("the reviewer section", () => {
     await t.run();
     expect(t.promptCalls[0]).toMatchObject({
       title: "Reviewer model",
-      value: "openai/gpt-6-luna",
+      value: "session",
     });
     expect(t.panelWrites).toEqual([
       { kind: "set", key: "model", value: "acme/m-1" },
@@ -614,8 +619,16 @@ describe("the thresholds section", () => {
       "System One intent scope  0.5",
       "System One incomplete evidence  0.7",
     ]);
-    const scope = t.selectCalls[1]?.options[4] as { description?: string };
-    expect(scope.description).toContain("withinIntentScope");
+    const scope = prompted(
+      "thresholds",
+      "systemOneScopeAlignmentThreshold",
+      undefined,
+      withDefaults(),
+    );
+    await scope.run();
+    expect(scope.promptCalls[0]).toMatchObject({
+      description: expect.stringContaining("withinIntentScope"),
+    });
   });
 
   test("a number that does not parse writes nothing and toasts the bounds", async () => {
@@ -755,4 +768,30 @@ describe("review fixes", () => {
       });
     }
   }
+});
+
+describe("the session reviewer model row", () => {
+  test("spells out that session follows the session for running and stored values", async () => {
+    const row = async (file: string, running: string): Promise<string> => {
+      const t = harness({
+        panelFile: {
+          status: "ok",
+          settings: resolvePanelSettings({ model: file }),
+        },
+        panel: [resolvePanelSettings({ model: running })],
+        selects: ["section:reviewer", undefined],
+      });
+      await t.run();
+      return options(t.selectCalls[1])[0] ?? "";
+    };
+    expect(await row("session", "session")).toBe(
+      "Reviewer model  session (follows your session)",
+    );
+    expect(await row("a/b", "session")).toBe(
+      "Reviewer model  session (follows your session) · file: a/b",
+    );
+    expect(await row("session", "a/b")).toBe(
+      "Reviewer model  a/b · file: session (follows your session)",
+    );
+  });
 });

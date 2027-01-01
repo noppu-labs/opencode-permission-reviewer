@@ -114,7 +114,7 @@ interface Instance {
   /** Hears what it missed, or only the first `count` events of it. */
   catchUp(count?: number): Promise<void>;
   /** The user messages a review sees. */
-  shown(): Promise<string[]>;
+  shown(limit?: number): Promise<string[]>;
 }
 
 export class FakeHost {
@@ -206,12 +206,12 @@ export class FakeHost {
           log.observe(missed);
         await settled();
       },
-      async shown(): Promise<string[]> {
+      async shown(limit = 50): Promise<string[]> {
         const messages = (await read.call(
           reader,
           "s",
           directory,
-          50,
+          limit,
         )) as MessageWithParts[];
         return messages.map((message) => String(message.parts[0]?.text));
       },

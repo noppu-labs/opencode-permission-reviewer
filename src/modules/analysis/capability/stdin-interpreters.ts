@@ -11,16 +11,14 @@ import { suReadsStdin } from "./login-shells.ts";
 
 /** Per interpreter, options after which stdin is not run as code although
  *  `interpreterReadsStdin` may say it is: ones that print and exit, inline
- *  code in a cluster (`-ne`), and node's `--check` and `--test`. */
+ *  code in a cluster that the reader does not follow, ruby's syntax check
+ *  `-c`, and node's `--check` and `--test`. */
 const NOT_FROM_STDIN: ReadonlyMap<string, RegExp> = new Map([
   ["python", /^-(?:[?hV]|[bBdEiIOPqsSuvx]+[cmhV])|^--help/],
   ["node", /^-h$|^--(?:check|completion-bash|test|v8-options)$/],
-  ["ruby", /^-(?:[hv]|[acdlnpsSwW\d]*e)|^--copyright$/],
+  ["ruby", /^-(?:[hv]|[acdlnpsSwW\d]*[ce])|^--copyright$/],
   ["perl", /^-(?:[?hvV]|[acflnpsStTuUwWX\d]*[eE])/],
 ]);
-/** Python's options without a value. `interpreterReadsStdin` takes `-I` for
- *  one with a value and `-s` for inline code. */
-const PYTHON_FLAGS = /^-[bBdEiIOPqsSuvx]+$/;
 
 /** `words` are one command without its wrappers. */
 export function runsStdinAsCode(words: readonly ShellToken[]): boolean {
@@ -38,12 +36,8 @@ export function runsStdinAsCode(words: readonly ShellToken[]): boolean {
     return shellReadsStdin([first, ...operands]);
   const excluded = NOT_FROM_STDIN.get(family);
   if (excluded === undefined || hasOption(operands, excluded)) return false;
-  const read =
-    family === "python"
-      ? operands.filter(({ value }) => !PYTHON_FLAGS.test(value))
-      : operands;
   // The reader looks the interpreter up by name: give it the family's.
-  return interpreterReadsStdin([{ ...first, value: family }, ...read]);
+  return interpreterReadsStdin([{ ...first, value: family }, ...operands]);
 }
 
 /** `bash /dev/stdin a` runs what `bash` does: without that path and what

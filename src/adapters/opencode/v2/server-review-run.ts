@@ -12,27 +12,28 @@ import {
   type BrakeFinding,
   brakeFinding,
 } from "../../../modules/analysis/brake/brake-finding.ts";
-import { applyEscalationDisposition } from "../../../modules/decision/escalation.ts";
-import { formatFailureReason } from "../../../modules/decision/failure-reason.ts";
 import type { NormalizedReviewRequest } from "../../../modules/review/models/contracts.ts";
-import {
-  deny,
-  uncheckedAsk,
-} from "../../../modules/review/services/deterministic-results.ts";
-import {
-  evaluateReview,
-  REVIEWER_SESSION_REFUSAL,
-} from "../../../modules/review/services/review-engine.ts";
+import { evaluateReview } from "../../../modules/review/services/review-engine.ts";
 import { createServerUiStatus } from "../../../modules/status/services/ui-action-segments.ts";
 import { normalizeV2Permission } from "./permission-codec.ts";
+import {
+  denyFailedAutomationReview,
+  isUnattended,
+} from "./server-automation-run.ts";
 import { askBrakeQuestion, PARTIAL_COMMAND } from "./server-brake-question.ts";
 import { exactToolInput, snapshotAction } from "./server-events.ts";
+import { brakeRefusal, settleFailedReview } from "./server-review-failure.ts";
 import {
   finishReview,
   isBrakeQuestion,
+  isSessionQuestion,
   shownReviewer,
 } from "./server-review-outcome.ts";
 import { reviewPorts } from "./server-review-ports.ts";
+import {
+  askSessionQuestion,
+  withSessionQuestion,
+} from "./server-session-question.ts";
 import type { ReviewRun } from "./server-state.ts";
 import { publishStatus, type ServerRuntime } from "./server-status.ts";
 
@@ -60,74 +61,10 @@ function beginReview(
   return permission;
 }
 
-function failureSafeEscalation(
-  run: ReviewRun,
-  error: unknown,
-): ReviewExecutionResult {
-  return applyEscalationDisposition(
-    {
-      kind: "escalate",
-      reason: formatFailureReason("permission review hook", error),
-      decisionSource: "failure-safe",
-    },
-    run.config,
-    "general",
-  );
-}
-
-/** The tool calls of a code automation's run belong to no message. OpenCode
- *  gives them the ID `msg_<automation ID>_<run>`; in the ID of a model's
- *  message a hexadecimal time follows the `msg_`. */
-const AUTOMATION_MESSAGE = /^msg_aut_/;
-
-/** Whether nobody watches: the request creates an automation and stands for
- *  its later runs, or it comes from the run of a code automation. */
-function isUnattended({ input }: ReviewRun): boolean {
-  return (
-    input.metadata?.unattended === true ||
-    AUTOMATION_MESSAGE.test(input.source?.messageID ?? "")
-  );
-}
-
 /** One yes must not cover runs nobody sees, so "ask" counts as on for them. */
 function brakeSettings(run: ReviewRun): EmergencyBrakeSettings {
   const { emergencyBrake } = run.config;
   return isUnattended(run) ? withoutAsk(emergencyBrake) : emergencyBrake;
-}
-
-function brakeRefusal(
-  server: ServerRuntime,
-  finding: BrakeFinding,
-  sessionID: string,
-): ReviewExecutionResult {
-  return deny(
-    server.backend.owns(sessionID) ? REVIEWER_SESSION_REFUSAL : finding.reason,
-    true,
-  );
-}
-
-/** The result of a review that failed. A refused finding stays refused; an
- *  "ask" finding is still asked about, except from a reviewer session or when
- *  a check that may refuse it is missing. */
-function settleFailedReview(
-  server: ServerRuntime,
-  run: ReviewRun,
-  finding: BrakeFinding | undefined,
-  error: unknown,
-): ReviewExecutionResult {
-  if (finding !== undefined) {
-    const { sessionID } = run.input;
-    const request = run.normalized?.request;
-    return finding.action === "deny" ||
-      request === undefined ||
-      server.backend.owns(sessionID)
-      ? brakeRefusal(server, finding, sessionID)
-      : uncheckedAsk(finding, request, run.config);
-  }
-  // Nothing was judged without the live settings: no status is published, and
-  // the audit record has no fingerprint.
-  if (run.setupError !== undefined) delete run.normalized;
-  return failureSafeEscalation(run, error);
 }
 
 async function reviewPermission(
@@ -193,10 +130,14 @@ export async function runReview(
   } catch (error) {
     result = settleFailedReview(server, run, finding, run.setupError ?? error);
   }
+  result = denyFailedAutomationReview(run, result);
+  result = withSessionQuestion(server, run, result);
   const partial = run.normalized?.actionEvidenceComplete !== true;
   if (isBrakeQuestion(result) && partial)
     result = { ...result, reason: `${PARTIAL_COMMAND} ${result.reason}` };
   const applied = finishReview(server, run, result);
   if (isBrakeQuestion(applied))
     run.question = askBrakeQuestion(server, run, applied.reason);
+  else if (isSessionQuestion(applied))
+    run.question = askSessionQuestion(server, run, applied.reason);
 }

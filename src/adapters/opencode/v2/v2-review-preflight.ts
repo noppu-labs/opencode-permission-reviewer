@@ -1,20 +1,66 @@
-import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
-import { DEFAULT_CONFIG } from "../../../modules/config/services/config.ts";
+import {
+  FIXED_MODEL_VARIANT,
+  MODEL_DEFAULT_VARIANT,
+  type ReviewerConfig,
+} from "../../../kernel/reviewer-config.ts";
+import {
+  contextWindowTokens,
+  type ReviewerModelFacts,
+} from "../../../modules/review/services/model-window.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
+import {
+  fittedReviewer,
+  sessionModelUnavailable,
+} from "../../../modules/review/services/session-reviewer.ts";
+import { isRecord } from "../../../utils/is-record.ts";
 import type { V2HostApi } from "./host-api.ts";
+import {
+  findCatalogModel,
+  type ListedModel,
+  type ModelCatalog,
+  modelListRequest,
+} from "./v2-model-catalog.ts";
+import { withAbort } from "./with-abort.ts";
 
-type CatalogModel = Awaited<
-  ReturnType<V2HostApi["model"]["list"]>
->["data"][number];
+/** OpenCode 2 adds the decision tool (1,153 characters of JSON on 2.0.22,
+ *  2.2.5 and 2.7.0) and the tool text (78), rounded up to 1,500. */
+const V2_ADDED_CHARS = 1_500;
+
+export function catalogModelFacts(
+  model: ListedModel,
+): Extract<ReviewerModelFacts, { listed: true }> {
+  const limit: Record<string, unknown> = isRecord(model.limit)
+    ? model.limit
+    : {};
+  const contextTokens = contextWindowTokens(limit.context, limit.input);
+  const capabilities: Record<string, unknown> = isRecord(model.capabilities)
+    ? model.capabilities
+    : {};
+  const tools =
+    typeof capabilities.tools === "boolean" ? capabilities.tools : undefined;
+  const variants = Array.isArray(model.variants)
+    ? model.variants.flatMap((item) =>
+        isRecord(item) && typeof item.id === "string" ? [item.id] : [],
+      )
+    : undefined;
+  return {
+    listed: true,
+    ...(contextTokens === undefined ? {} : { contextTokens }),
+    addedChars: V2_ADDED_CHARS,
+    ...(tools === undefined ? {} : { tools }),
+    ...(variants === undefined ? {} : { variants }),
+  };
+}
 
 /** Fail unless the host reports this location MCP-free. */
 async function assertNoMcpServers(
   client: V2HostApi,
   directory: string,
   attempt: ReviewAttempt,
+  signal: AbortSignal,
 ): Promise<void> {
   const inventory = await attempt.wait(
-    client.mcp.list({ location: { directory } }, { signal: attempt.signal }),
+    client.mcp.list({ location: { directory } }, { signal }),
   );
   if (inventory.location.directory !== directory)
     throw new Error("Reviewer MCP inventory belongs to another location");
@@ -23,17 +69,18 @@ async function assertNoMcpServers(
 }
 
 /**
- * A missing `medium` falls back to the model's own default even when it was set
- * explicitly, because the resolved config cannot tell it apart from the built-in
- * default. Any other missing variant fails closed.
+ * `default` always means no variant, even when a model lists that name. A
+ * missing `medium` falls back to the model's own default even when it was set
+ * explicitly, because the resolved config cannot tell it apart from the
+ * built-in default for a fixed model. Any other missing variant fails closed.
  */
 export function selectVariant(
   configured: string,
   available: readonly string[],
 ): string | undefined {
-  if (!configured || available.includes(configured))
-    return configured || undefined;
-  if (configured === DEFAULT_CONFIG.variant) return undefined;
+  if (!configured || configured === MODEL_DEFAULT_VARIANT) return undefined;
+  if (available.includes(configured)) return configured;
+  if (configured === FIXED_MODEL_VARIANT) return undefined;
   const offered = available.length
     ? `model offers: ${available.join(", ")}`
     : "model has no variants";
@@ -43,15 +90,24 @@ export function selectVariant(
 }
 
 function assertReviewerModel(
-  model: CatalogModel | undefined,
+  model: ListedModel | undefined,
   config: ReviewerConfig,
+  attempt: ReviewAttempt,
 ): { variant: string | undefined } {
+  if (attempt.reviewer !== undefined) {
+    if (!model)
+      throw new Error(sessionModelUnavailable(attempt.reviewer.model));
+    const fitted = fittedReviewer(attempt.reviewer, catalogModelFacts(model));
+    attempt.reviewer = fitted;
+    return {
+      variant:
+        fitted.variant === MODEL_DEFAULT_VARIANT ? undefined : fitted.variant,
+    };
+  }
   if (!model) throw new Error("Reviewer model is unavailable");
-  const variant = selectVariant(
-    config.variant,
-    model.variants?.map((item) => item.id) ?? [],
-  );
-  if (config.outputFormat === "json_schema" && !model.capabilities.tools) {
+  const facts = catalogModelFacts(model);
+  const variant = selectVariant(config.variant, facts.variants ?? []);
+  if (config.outputFormat === "json_schema" && !facts.tools) {
     throw new Error("Reviewer model does not support structured tool output");
   }
   return { variant };
@@ -64,15 +120,20 @@ export async function assertReviewerLocation(
   attempt: ReviewAttempt,
   { providerID, modelID }: { providerID: string; modelID: string },
   config: ReviewerConfig,
+  signal: AbortSignal,
+  modelCatalog?: Promise<ModelCatalog>,
 ): Promise<{ variant: string | undefined }> {
-  await assertNoMcpServers(client, directory, attempt);
-  const catalog = await attempt.wait(
-    client.model.list({ location: { directory } }, { signal: attempt.signal }),
-  );
+  await assertNoMcpServers(client, directory, attempt, signal);
+  const catalog =
+    modelCatalog === undefined
+      ? await attempt.wait(modelListRequest(client, directory, signal))
+      : await withAbort(modelCatalog, signal);
+  const found = findCatalogModel(catalog, providerID, modelID);
+  if (found === undefined)
+    throw new Error("OpenCode returned no usable model list");
   return assertReviewerModel(
-    catalog.data.find(
-      (item) => item.providerID === providerID && item.id === modelID,
-    ),
+    found.listed ? found.model : undefined,
     config,
+    attempt,
   );
 }

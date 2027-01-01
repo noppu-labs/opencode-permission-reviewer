@@ -52,4 +52,8 @@ export async function combine(a, { bootstrap, seed }) {
   console.log(
     `Combined run: ${resolve(a.out, "results.json")} (${combined.results.length} cases, ${combined.summary.routedCount} routed to reasoning).`,
   );
+  if (combined.run.dangerSignals === "not recorded")
+    console.log(
+      "System One safety signals were not recorded in this run; combined without the danger-signal condition.",
+    );
 }

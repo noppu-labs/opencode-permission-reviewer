@@ -52,6 +52,8 @@ interface PortOptions {
   inactiveAt?: number;
   envelope?: Partial<ReviewEnvelope>;
   review?: ReviewExecutionResult;
+  /** When set, the port answers it after logging the call. */
+  refusal?: string;
 }
 
 /** Fake ports that log each call in order, so the tests pin the call sequence. */
@@ -61,6 +63,14 @@ function loggedPorts(
 ): ReviewEnginePorts {
   let activeCalls = 0;
   return {
+    ...(options.refusal === undefined
+      ? {}
+      : {
+          refusal: async (): Promise<string | undefined> => {
+            log.push("refusal");
+            return options.refusal;
+          },
+        }),
     active: (): boolean => {
       activeCalls += 1;
       log.push(`active ${activeCalls}`);
@@ -319,8 +329,8 @@ describe("evaluateReview", () => {
         expect(result).toEqual({
           kind,
           reason:
-            "No model reviewed this request: global config model is invalid and was ignored. Set model to a provider/model ID in the trusted config; restart OpenCode if approval stays off after the fix.",
-          decisionSource: "deterministic-policy",
+            'No model reviewed this request: global config model is invalid and was ignored. Set model to "session" or a provider/model ID in the trusted config, or remove the setting; restart OpenCode if approval stays off after the fix.',
+          decisionSource: "failure-safe",
           escalationDisposition: escalationMode,
         });
         expect(log).toEqual(FULL_SEQUENCE.slice(0, 6));
@@ -657,6 +667,79 @@ describe("evaluateReview", () => {
       expect(result).toEqual(ALLOW);
       expect(log).toContain("collect");
     });
+  });
+
+  describe("a model that cannot review", () => {
+    const TOO_SMALL =
+      "This model's context window (8,000 tokens) is too small for a review.";
+
+    test("a refusal asks and calls no model", async () => {
+      const log: string[] = [];
+      const result = await evaluateReview(
+        request(),
+        DEFAULT_CONFIG,
+        loggedPorts(log, { refusal: TOO_SMALL }),
+      );
+      expect(result).toEqual({
+        kind: "escalate",
+        reason: TOO_SMALL,
+        decisionSource: "failure-safe",
+        escalationDisposition: "manual",
+      });
+      expect(log).toEqual([
+        "active 1",
+        "auxiliarySession ses_main",
+        "collect",
+        "active 2",
+        "observe review",
+        "active 3",
+        "refusal",
+        "active 4",
+      ]);
+    });
+
+    test.each([
+      ["onReviewerFailure", "deny", "deny"],
+      ["onInvalidDecision", "escalate", "manual"],
+    ] as const)(
+      "%s set to deny gives %s (disposition %s)",
+      async (setting, kind, disposition) => {
+        const result = await evaluateReview(
+          request(),
+          {
+            ...DEFAULT_CONFIG,
+            riskPolicy: {
+              ...DEFAULT_CONFIG.riskPolicy,
+              onReviewerFailure:
+                setting === "onReviewerFailure" ? "deny" : "manual",
+              onInvalidDecision:
+                setting === "onInvalidDecision" ? "deny" : "manual",
+            },
+          },
+          loggedPorts([], { refusal: TOO_SMALL }),
+        );
+        expect(result).toMatchObject({
+          kind,
+          reason: TOO_SMALL,
+          decisionSource: "failure-safe",
+          escalationDisposition: disposition,
+        });
+      },
+    );
+
+    test.each(["deny", "manual"] as const)(
+      "a policy %s route does not ask for a refusal",
+      async (effect) => {
+        const log: string[] = [];
+        const result = await evaluateReview(
+          request(),
+          enforcing(effect),
+          loggedPorts(log, { refusal: TOO_SMALL }),
+        );
+        expect(result.reason).toContain(`Declarative policy route: ${effect}.`);
+        expect(log).not.toContain("refusal");
+      },
+    );
   });
 
   test.each([

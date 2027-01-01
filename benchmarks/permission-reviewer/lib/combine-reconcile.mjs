@@ -13,6 +13,8 @@ export const STANDARD_ROUTING = Object.freeze({
   reasoningFirst: false,
   denialReview: false,
 });
+/** The plugin's default reasoning reviewer allow strictness (reasoningReviewerAllowStrictness "balanced"). */
+export const DEFAULT_ALLOW_STRICTNESS = "balanced";
 
 const handoffTrigger = (systemOneRow) =>
   systemOneRow.decision?.outcome === "escalate"
@@ -24,7 +26,11 @@ const jevOutcome = (systemOneRow) =>
     : { kind: "invalid" };
 
 /** The reasoning reviewer's result as the plugin's System One backend returns it after a hand-off, then through the core's post-review gates. */
-export function reasoningReconciler(adapter, cases) {
+export function reasoningReconciler(
+  adapter,
+  cases,
+  { allowStrictness = DEFAULT_ALLOW_STRICTNESS } = {},
+) {
   async function reviewedAgain(row, gated, model) {
     const c = cases.get(row.caseId);
     assert(c, `Case ${row.caseId} is not in the corpus.`);
@@ -44,6 +50,7 @@ export function reasoningReconciler(adapter, cases) {
         trigger,
         STANDARD_ROUTING,
       ),
+      allowStrictness,
       escalatedFrom: {
         model: models.systemOne.model,
         reason: systemOneRow.gated?.reason ?? "",
@@ -53,6 +60,8 @@ export function reasoningReconciler(adapter, cases) {
     const gated = adapter.reasoningResult(
       structuredClone(reasoningRow.gated),
       handoff,
+      systemOneRow.decision?.risk_level,
+      systemOneRow.systemOneSignals,
     );
     const effective =
       gated.kind === reasoningRow.gated.kind

@@ -49,7 +49,11 @@ highlights:
       title: Your policy runs first
       body: >-
         `allow` rules continue and `deny` rules stay blocked without reaching the reviewer. Only
-        prompts that resolve to `ask` are reviewed.
+        prompts that resolve to `ask` are reviewed. One exception: on OpenCode 2.7.0 and later, the
+        requests that change or write to a session through OpenCode's own API, and those that set
+        up, change, start or resume an automation, go to the reviewer, and to you when it is not
+        sure that you asked for it, even if a rule allows it. Changing only a title, compacting a
+        session, interrupting its run, and pausing or deleting an automation are not among them.
     - label: isolation
       title: A reviewer with no tools
       body: >-
@@ -58,8 +62,9 @@ highlights:
     - label: safety
       title: Critical actions need you
       body: >-
-        An action the reviewer rates as critical is never approved automatically. A reviewer
-        failure leads to asking you or denying, never to an approval.
+        An action the reviewer rates as critical is never approved automatically. A failed review is
+        never itself an approval: your second reviewer takes over if you have set one, otherwise the
+        action comes to you or is denied.
     - label: evidence
       title: Read-only evidence
       body: >-
@@ -100,7 +105,9 @@ requirements:
     - Bun 1.3.14 or later
     - OpenCode V1 1.18.29 or later, or OpenCode V2 2.0.22 or later
     - "`git` on `PATH`, for read-only Git details"
-    - A reviewer model that follows JSON schemas reliably, or a System One API key
+    - >-
+      A model in OpenCode, which also reviews by default. A fixed reviewer either follows JSON
+      schemas reliably or needs a System One API key
     - >-
       At least one permission rule that resolves to `ask`. On V2, an action that no rule matches
       is `ask` by default.
@@ -125,7 +132,7 @@ security:
       A model review sends the reviewer the pending request, transcript excerpts, your messages and
       Git, SSH and script facts, script contents included. Common credential formats are redacted.
     - >-
-      The default reviewer, `openai/gpt-6-luna`, runs through OpenCode in a scratch session, which
+      By default the model of your session reviews, through OpenCode in a scratch session, which
       the plugin then has OpenCode delete unless `retainReviewSessions` is on.
     - >-
       A System One reviewer is a request the plugin sends straight to that provider's API, with your
@@ -143,12 +150,15 @@ faq:
   - q: Does it replace my permission rules?
     a: >-
       No. Your `allow` and `deny` rules apply first. The reviewer only answers prompts your policy
-      sends to `ask`.
+      sends to `ask` and, on OpenCode 2.7.0 and later, requests of an agent to change or write to a
+      session, or to set up or start an automation, through OpenCode's own API. There too the
+      reviewer decides, and you decide when it is not sure that you asked for it.
   - q: What does a review cost?
     a: >-
-      Usually one reviewer call per `ask`. A hand-off from System One to a reasoning reviewer adds
-      a second, and an invalid answer is retried. Spend grows with how many actions your policy
-      sends to `ask`, and a lower reasoning `variant` makes each call cheaper.
+      Usually one reviewer call per `ask`, and one for a reviewed session change. A hand-off from
+      System One to a reasoning reviewer adds a second, and an invalid answer is retried. Spend
+      grows with how many actions your policy sends to `ask`, and a lower reasoning `variant` makes
+      each call cheaper.
   - q: Can it run without anyone watching?
     a: >-
       Yes. With `escalationMode: "deny"`, anything the reviewer is unsure about is rejected with a

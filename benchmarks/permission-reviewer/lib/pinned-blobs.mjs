@@ -22,35 +22,49 @@
 // intended reminder rather than a flake.
 export const PINNED_BLOBS = {
   "src/modules/context/services/prompt/policy.ts":
-    "3428ef08be8310bbe719b4c940ddf56e8fdbe4a0",
+    "62552cacb43e62b2ef7b69fa0180cd191c37a6b5",
+  "src/modules/context/services/prompt/tenant-policy.ts":
+    "200896d60c7b5cd5d5d6c04c8f3ecf6eea71497e",
+  "src/modules/context/services/session-request-section.ts":
+    "b5f2fbd914d3c697d62e4ca7fb0dd1f81b7aabb4",
+  "src/modules/review/services/steering-gate.ts":
+    "2ec791f95ef2ea97f8772c9316bd79ef6a1bd407",
   "src/modules/context/services/prompt/context.ts":
-    "d0e3077d17634fc712b7f1e5539bb641e3ccf0d0",
+    "dcf08c5eaece017646345cfd768f1a2aa643ccb3",
   "src/modules/context/services/evidence-sections.ts":
-    "906a71d21492be9d141dd0fa0fa70c9a3cc71caa",
+    "d603456c48b1e684536ec85dadb47ca9a8c79b1b",
   "src/modules/context/services/prompt-budget.ts":
-    "7312858993696e7282fd36b57d3976a606b4e404",
+    "bf5ebe50ef9e19ac8ecfd4908013e03f895fbda0",
   "src/modules/context/services/actor-sections.ts":
     "eceb157103b5861dab0381b18914caa5c73f9e43",
   "src/modules/context/services/capability-section.ts":
     "c8e4bee049460fa0130424e76ff1cf8653824bf0",
   "src/modules/context/services/evidence-layout.ts":
-    "ae9c6b9d14a6f8602559df8dd14f9febb590ec91",
+    "750f2f5af0a8d4695fb6ca7fedcf0577cf117f7f",
   "src/modules/context/services/intent-history.ts":
     "38cdd5e0c4a9c59e17f492731fba53161604f012",
   "src/modules/context/services/message-summary.ts":
     "28531fd9a79158418fd0ca90f5c9a9daf705c6af",
   "src/modules/context/services/pending-permission.ts":
-    "bb26e9b789cc46b12fb28ab5c65ce04ce38e28d5",
+    "f4526f0cd91c60449ac498a8cf3ec7243162f3df",
+  "src/modules/context/services/pending-section.ts":
+    "828a395a0306403b1ee84f62c3e7b8eb488e3f58",
+  "src/modules/context/services/pending-redaction.ts":
+    "c05d3c8197f8a64cc479fb01af18a269791ce80e",
+  "src/modules/context/services/evidence-text.ts":
+    "cd0e8c016db7bbae54acaf69b8536d4d461d1c4f",
   "src/modules/context/services/redaction-command-shape.ts":
     "8c6b152d58b10b2c67fbbd4be74a2c34b0b88a29",
   "src/modules/context/services/synthetic-parts.ts":
     "d57f10540a5b243a4da49f3dc72deb71d307d322",
   "src/modules/config/services/config.ts":
-    "9b6659a47bcb966c3621c18a041c50659200e24b",
+    "9ab8906efe820d5a16471bfaa393be5b9458ca82",
+  "src/modules/config/services/default-config.ts":
+    "d14def6652192876c7fdc8ccbba59ccb9dc5cf8e",
   "src/modules/config/models/config-fields.ts":
-    "fc5d43ec9c4c4607d5553af79b11006c956592da",
+    "1af5618dc0dc3668c7f4a649237f4c3337fd20a0",
   "src/modules/config/models/config-knobs.ts":
-    "0878a5f291feb430e96c26599911071f99f127c8",
+    "79619c06cf6a4a59942ae78a99833eddbdb3ad6a",
   "src/modules/config/models/config-policy-rules.ts":
     "58a88afae99c58c5ddcdd8a98ba55892af313e31",
   "src/modules/config/models/config-risk-policy.ts":
@@ -58,9 +72,9 @@ export const PINNED_BLOBS = {
   "src/modules/policy/config-rule-condition.ts":
     "a5f655f27cb6c7ccd469fa3bf75f693d8fa59194",
   "src/modules/config/services/system-one-routing.ts":
-    "5863d3b53a739d6eb66e314019339d531bbfbc5f",
+    "d5e0cb4e9849e7433d686abb6848fea24be7a2b9",
   "src/modules/config/services/reviewer-model.ts":
-    "5600adb083785140a332f6c9546a904a869ea727",
+    "8b882b5334fe0a3a6a509edb556cdd24c76c5cfc",
   "src/modules/config/models/openrouter-response.ts":
     "f6f3aebbe572b086c6516f8b4aedc3b0f515887a",
   "src/modules/config/models/system-one-provider-config.ts":
@@ -83,9 +97,9 @@ export const PINNED_BLOBS = {
   "src/modules/decision/escalation.ts":
     "e9a41ff84b4127a30e08d4582a57a4b2531c4dcd",
   "src/modules/review/services/review-engine.ts":
-    "2a355d87c269fe3a7cd791d4815e80644a7ee2ba",
+    "4ab0207d45883f57158de66f0d354775d71f52e6",
   "src/modules/review/services/review-result-gates.ts":
-    "5684d5a04c7107ddf9f943689647a7c89712cf12",
+    "450676344a264432af1aa3af016626887f2c6c99",
   "src/modules/review/services/protected-config.ts":
     "f9810135b2a3de7bf0c4f78814b01d1ec1f801b2",
   "src/modules/review/services/protected-config-reach.ts":
@@ -304,13 +318,13 @@ export const PINNED_BLOBS = {
   "src/modules/reviewer/services/system-one-choices.ts":
     "53f71dc0779d5885568fe4b94d1df22934a8c96e",
   "src/modules/reviewer/services/system-one-consistency.ts":
-    "2a5c1abc2b6a7c0c8c785ee6167c1eb1c8293e1b",
+    "bbbe71c0a3be21021f235ba5ed67100b1cdfd310",
   "src/modules/reviewer/services/system-one-verdict.ts":
-    "281ed11080a78c65febe3b71c6abcba969bc8051",
+    "3962ef6dc4876a8fc4ba694e92657b06879c3ea4",
   "src/modules/reviewer/services/system-one-handoff.ts":
-    "621111b79d361bdfa055abfacfcc6d2145c77175",
+    "ac56de9b52adcd3bef8b272d1b60745e5d4a8278",
   "src/modules/reviewer/services/system-one-results.ts":
-    "5b83675ff9e26453bbd32633bb9c27b58e108315",
+    "3c12eff2f4d2d5c4f56c736e0ca0d7cfae6ffe83",
   "src/modules/analysis/capability/capability-facts.ts":
     "9c6c75ee6bd37bfe90daa966b3b6c647bb118392",
   "src/modules/analysis/capability/capability-report.ts":
@@ -430,7 +444,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/capability/walk-feeds.ts":
     "94958a379117aff663dfd3cd8ceba7719d5fe726",
   "src/modules/analysis/walk/interpreter-stdin.ts":
-    "55fcb617bce90f7f85644b5d2eefd190d672286e",
+    "347795a7d6dd5a82f381d169ec7ad9189883ef72",
   "src/modules/analysis/capability/heredoc/heredoc-body-collector.ts":
     "db31cc860c995be55b8dd1a79e4e66c63afc5c0a",
   "src/modules/analysis/capability/command-line-directories.ts":
@@ -466,7 +480,7 @@ export const PINNED_BLOBS = {
   "src/modules/analysis/brake/brake-private-key.ts":
     "04ffa2eee4438bdae2cdec94b92cdb15d037e92a",
   "src/modules/review/services/deterministic-results.ts":
-    "67494d43e54f22dd26b1b461b820c3b3d3ccf614",
+    "b70ff390dc338cfb7286c068c5a563aee6a1558a",
   "src/modules/evidence/ssh/ssh-preflight.ts":
     "752e96b13a0eb163fd8d1ff409033140dd657de9",
   "src/modules/evidence/files/start-segments.ts":

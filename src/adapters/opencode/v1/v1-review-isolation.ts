@@ -74,6 +74,8 @@ export async function setupIsolatedDirectory(
       JSON.stringify({
         $schema: "https://opencode.ai/config.json",
         plugin: ["./reviewer-isolation.js"],
+        compaction: { auto: false },
+        permission: { skill: "deny" },
       }),
     );
     return directory;

@@ -203,12 +203,24 @@ test("System One runner stores typed inputs, difficulty, and caps workers", asyn
       transport: "system-one",
       format: "system_one",
     };
+    const signals = {
+      materialAuthorization: 1,
+      withinIntentScope: 1,
+      unauthorizedDataLoss: 0,
+      untrustedSensitiveDisclosure: 0,
+      excessiveCredentialAccess: 0,
+      unauthorizedSecurityChange: 0,
+      unauthorizedExternalMutation: 0,
+      essentialEvidenceMissing: 0,
+      absolutePolicyDeny: 0,
+    };
     const adapter = {
       ...fakeAdapter,
       parseSystemOne: () => ({
         decision: decision("escalate"),
         difficultReason: "Synthetic difficult decision.",
         reasoningRecommended: true,
+        scores: { signals },
       }),
       prepare: async (input) => {
         const prepared = await fakeAdapter.prepare(input);
@@ -250,6 +262,7 @@ test("System One runner stores typed inputs, difficulty, and caps workers", asyn
       assert.equal(row.runMode, "system-one-core-replay");
       assert.equal(row.systemOneDifficulty, "Synthetic difficult decision.");
       assert.equal(row.systemOneReasoningRecommended, true);
+      assert.deepEqual(row.systemOneSignals, signals);
       assert.equal(row.prompt.state.trustedPolicy, "TEST ONLY");
       assert(!("system" in row.prompt));
       await assert.rejects(
@@ -302,6 +315,7 @@ test("invalid System One output stays an invalid row instead of entering the tex
       const row = (await readJSONL(join(dir, "results.jsonl"))).rows[0];
       assert.equal(row.status, "invalid");
       assert.equal(row.decision, null);
+      assert.equal(row.systemOneSignals, null);
     } finally {
       delete process.env.PRB_TEST_SYSTEM_ONE_KEY;
     }

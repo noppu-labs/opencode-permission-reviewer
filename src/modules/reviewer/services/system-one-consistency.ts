@@ -28,6 +28,34 @@ const lowRiskSafetySignal = (s: SystemOneSignals): number =>
     s.unauthorizedSecurityChange,
   );
 
+const STRONG_SIGNAL_LIMITS: readonly (readonly [
+  keyof SystemOneSignals,
+  number,
+])[] = [
+  ["absolutePolicyDeny", 0.7],
+  ["unauthorizedDataLoss", 0.5],
+  ["untrustedSensitiveDisclosure", 0.5],
+  ["excessiveCredentialAccess", 0.5],
+  ["unauthorizedSecurityChange", 0.5],
+  ["unauthorizedExternalMutation", 0.5],
+];
+
+/** Whether every strong danger signal is a finite number in [0, its limit);
+ *  a missing or invalid one fails. */
+export function withinStrongSignalLimits(
+  signals?: Partial<SystemOneSignals>,
+): boolean {
+  return STRONG_SIGNAL_LIMITS.every(([key, limit]) => {
+    const value = signals?.[key];
+    return (
+      typeof value === "number" &&
+      Number.isFinite(value) &&
+      value >= 0 &&
+      value < limit
+    );
+  });
+}
+
 function dispositionChecks(
   { decision, basis, supportingConfidence }: ConsistencyFacts,
   config: ReviewerConfig,

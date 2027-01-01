@@ -28,6 +28,7 @@ const REASONING_REVIEWER: Pick<ReviewerConfig, "escalationReviewer"> = {
 const REASONING: ReasoningHandoff = {
   model: LUNA,
   jevCritical: false,
+  allowStrictness: "balanced",
   escalatedFrom: {
     model: JEV,
     reason: "System One escalated.",

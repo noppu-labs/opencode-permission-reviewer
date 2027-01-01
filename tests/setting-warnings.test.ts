@@ -217,6 +217,8 @@ describe("settings that give no new warning", () => {
     { policyRules: [{ ...RULE, when: {} }] },
     { policyRules: [{ ...RULE, when: {}, whn: {} }] },
     { systemOneEscalation: "x" },
+    { reasoningReviewerAllowStrictness: "x" },
+    { sessionSteeringStrictness: "x" },
     { systemOneDenialReview: "x" },
     { auditPath: "relative.jsonl" },
     { emergencyBrake: { trustedHosts: [3] } },
@@ -489,6 +491,8 @@ describe("a name a project file or inline options cannot set", () => {
   test.each([
     [{ repositoryTrust: "yes" }, '"untrusted"'],
     [{ systemOneEscalation: "x" }, '"standard"'],
+    [{ reasoningReviewerAllowStrictness: "x" }, '"strict"'],
+    [{ sessionSteeringStrictness: "x" }, '"strict"'],
     [{ systemOneDenialReview: "x" }, "false"],
   ])("%j is not told a value they cannot set", (layer, value) => {
     const text = `${Object.keys(layer)[0]} is not valid; expected ${value}`;
@@ -615,7 +619,10 @@ const REVIEWER_BLOCKS = [
     ),
   ]
     .map((match) => parseJsoncStrict(match[1] ?? ""))
-    .filter((block) => !("plugin" in block || "plugins" in block))
+    .filter(
+      (block) =>
+        !["plugin", "plugins", "providers"].some((key) => key in block),
+    )
     .map((block): [string, Record<string, unknown>] => [file, block]),
 );
 
@@ -644,6 +651,7 @@ const VALID: Record<string, unknown> = {
     trustedHosts: ["*.example.com"],
   },
   reviewBudgetMs: 300_000,
+  maxCommandChars: 12_000,
   actorProfiles: { build: "workspace" },
   policyRules: [
     {

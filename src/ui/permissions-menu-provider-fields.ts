@@ -99,8 +99,16 @@ export async function editPlainHttp(
     title: "Allow plain HTTP",
     current: stored?.allowInsecureHTTP === true ? "on" : "off",
     options: [
-      { title: "on", value: "on" },
-      { title: "off", value: "off" },
+      {
+        title: "on",
+        value: "on",
+        description: "plain http to a remote host",
+      },
+      {
+        title: "off",
+        value: "off",
+        description: "https or localhost only",
+      },
     ],
   });
   if (chosen === undefined) return;

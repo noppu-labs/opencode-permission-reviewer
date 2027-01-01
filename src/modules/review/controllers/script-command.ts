@@ -53,7 +53,7 @@ export async function runScript(argv: string[]): Promise<number> {
     redactSecrets(evidence.content) !== evidence.content
   ) {
     console.error(
-      `Script cannot be fully inspected (${evidence.status}). Use a text file of at most 64 KiB inside the workspace or /tmp/opencode, without secrets.`,
+      `Script cannot be fully inspected (${evidence.status}). Use a text file of at most 64 KiB inside the workspace, /tmp/opencode or OpenCode's own temp folder, without secrets.`,
     );
     return 1;
   }

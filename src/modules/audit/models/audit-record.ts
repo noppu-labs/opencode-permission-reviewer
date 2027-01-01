@@ -1,6 +1,9 @@
 // The audit record schema.
 
-import type { EvidenceConfidence } from "../../../kernel/actor-context-types.ts";
+import type {
+  AskDecision,
+  EvidenceConfidence,
+} from "../../../kernel/actor-context-types.ts";
 import type {
   ReviewOutcome,
   RiskLevel,
@@ -82,8 +85,8 @@ export interface ReviewAuditRecord {
   /** Present when a System One result was handed to a reasoning reviewer;
    *  `trigger` says why. */
   reviewerEscalatedFrom?: EscalatedFrom;
-  /** How an escalation from the System One backend, or a brake rule set to ask,
-   *  was reached. */
+  /** How an escalation from the System One backend, a brake rule set to ask, or
+   *  a session change question was reached. */
   resolution?: ManualResolution;
   /** Warnings on the resolved config (inert or invalid settings); present
    *  only when there are any. Not the evidence `warnings` below. */
@@ -172,7 +175,9 @@ export interface ReviewAuditRecord {
     finalRoute: string;
     mode: string;
   };
-  /** Additive snapshot of the ask decisions surfaced to the reviewer prompt
-   *  (observe-only; capped to the most recent few). */
-  askDecisions?: Array<{ at: number; question: string; answer: string }>;
+  /** Ask decisions in scope for the review, one entry per question, from the last few dialogs (observe-only).
+   *  The prompt section has its own limits, so the two can differ. */
+  askDecisions?: Array<
+    Pick<AskDecision, "at" | "label" | "question" | "answer">
+  >;
 }

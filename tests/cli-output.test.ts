@@ -340,7 +340,7 @@ config
   global:     <TMP>/home/.config/opencode/permission-reviewer.jsonc  exists=no  sha256=-
   project:    <TMP>/proj/.opencode/permission-reviewer.jsonc  exists=no  sha256=-
   options:    inline plugin options are not read here; warnings about them are on OpenCode's stderr, and on V2 in doctor --endpoint <url> --json
-  model:      openai/gpt-6-luna
+  model:      session (each review uses the main session's model)
   mode:       observe (declarative rules audited only; reviewer auto-allow/deny remains active)
   trust:      unknown
   rules:      0 (effectivePolicyHash: <HASH>)
@@ -411,6 +411,23 @@ audit
       writable: false,
       error: "ENOTDIR: not a directory, mkdir '/dev/null/sub'",
     });
+  }, 15_000);
+
+  test("the human report explains the session model and json keeps its value", async () => {
+    fresh();
+    const global = join(home, ".config", "opencode");
+    mkdirSync(global, { recursive: true });
+    writeFileSync(
+      join(global, "permission-reviewer.jsonc"),
+      JSON.stringify({ model: "session" }),
+    );
+    const human = await cli(["doctor"]);
+    expect(human.code).toBe(0);
+    expect(human.stderr).toContain(
+      "  model:      session (each review uses the main session's model)\n",
+    );
+    const json = await cli(["doctor", "--json"]);
+    expect(JSON.parse(json.stdout).config.model).toBe("session");
   }, 15_000);
 
   test("the human report states the emergency brake settings", async () => {

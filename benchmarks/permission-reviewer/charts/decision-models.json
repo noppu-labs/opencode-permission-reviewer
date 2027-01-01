@@ -1,5 +1,5 @@
 {
-  "title": "Decision models: score vs cost (PRB-600)",
+  "title": "Reviewer models: score vs cost (PRB-600)",
   "setups": [
     {
       "name": "guardian-1",
@@ -354,6 +354,20 @@
       "status": "passes",
       "score": 98.27,
       "costPer1000": 0.19
+    },
+    {
+      "name": "d1.3 + Inkling",
+      "kind": "inkling",
+      "status": "recommended",
+      "score": 98.87,
+      "costPer1000": 0.39
+    },
+    {
+      "name": "Inkling 2 Small",
+      "kind": "reasoning",
+      "status": "passes",
+      "score": 97.66,
+      "costPer1000": 2.34
     }
   ]
 }

@@ -18,10 +18,12 @@ import {
   ACTOR_PROFILES,
   CONDITION_FLAG_KEYS,
 } from "../../policy/config-rule-condition.ts";
+import { STRICTNESS_ORDER } from "./config-fields.ts";
 import {
   CONFIDENCE_FLOORS,
   CONTEXT_BUDGETS,
   LINEAGE_LIMITS,
+  MAX_COMMAND_CHARS_BOUNDS,
   REVIEW_BUDGET_BOUNDS,
   REVIEW_TIMEOUT,
 } from "./config-knobs.ts";
@@ -125,17 +127,33 @@ const EMERGENCY_BRAKE: ShapeOf<EmergencyBrakeSettings> = {
 const SETTINGS: ShapeOf<
   Omit<ReviewerConfig, "configDegraded" | "configWarnings">
 > = {
-  model: z.string().optional().describe("Reviewer model, as provider/model"),
-  variant: text().optional().describe("Reasoning variant passed to OpenCode"),
+  model: z
+    .string()
+    .optional()
+    .describe(
+      'Reviewer model, as provider/model, or "session" for the model of the main session',
+    ),
+  variant: text()
+    .optional()
+    .describe(
+      'Reasoning variant passed to OpenCode. Without one, a fixed model gets "medium" and the session\'s model gets none',
+    ),
   outputFormat: outputFormat.describe("How the reviewer returns its decision"),
   escalationReviewer: z
     .strictObject(ESCALATION_REVIEWER)
     .optional()
-    .describe("Reasoning reviewer for difficult System One decisions"),
+    .describe(
+      "Reasoning reviewer for difficult System One decisions and failures",
+    ),
   ...knobs(z.int, REVIEW_TIMEOUT, { timeoutMs: "Review timeout in ms" }),
   reviewBudgetMs: bounded(z.int(), REVIEW_BUDGET_BOUNDS)
     .optional()
     .describe("Total budget in ms for one review, retries included"),
+  maxCommandChars: bounded(z.int(), MAX_COMMAND_CHARS_BOUNDS)
+    .optional()
+    .describe(
+      "Longest pending command shown in full, never below maxPartChars; default twice maxPartChars, at most 50000",
+    ),
   ...knobs(z.int, CONTEXT_BUDGETS, {
     maxContextChars: "Total transcript evidence budget",
     maxPartChars: "Budget per message part",
@@ -149,7 +167,7 @@ const SETTINGS: ShapeOf<
     confidenceThreshold: "Minimum confidence to act without asking",
     systemOneConfidenceThreshold: "System One outcome-confidence floor",
     systemOneReasoningThreshold:
-      "Combined allow and deny probability that sends a System One escalation to reasoning",
+      "Combined allow and deny probability that sends a System One escalation to reasoning; up to the default, one that leans towards allow can go there too",
     systemOneSupportingConfidenceThreshold:
       "Weakest supporting confidence with which System One can allow",
     systemOneScopeAlignmentThreshold:
@@ -159,6 +177,9 @@ const SETTINGS: ShapeOf<
   }),
   systemOneEscalation: oneOf(["standard", "reasoning-first"]).describe(
     "Where an escalation that starts at System One goes first",
+  ),
+  reasoningReviewerAllowStrictness: oneOf(STRICTNESS_ORDER).describe(
+    "When the reasoning reviewer's allow counts although it rated its evidence partial",
   ),
   systemOneDenialReview: flag(
     "Send uncertain System One denials to escalationReviewer",
@@ -180,6 +201,9 @@ const SETTINGS: ShapeOf<
   ),
   escalationMode: oneOf(["manual", "deny"]).describe(
     "Whether a final escalation goes to you or is denied",
+  ),
+  sessionSteeringStrictness: oneOf(STRICTNESS_ORDER).describe(
+    "Who decides when an agent changes or writes to a session, or sets up or starts an automation, through OpenCode's API",
   ),
   protectedConfigEscalation: flag(
     "Send requests that could change the global config to you without a review",

@@ -59,6 +59,7 @@ const NUMBERS = [
   "reviewBudgetMs",
   "maxContextChars",
   "maxPartChars",
+  "maxCommandChars",
   "maxEnrichmentChars",
   "maxIntentChars",
   "transcriptMessages",
@@ -83,6 +84,7 @@ const OTHER_VALUES = [
   "escalationReviewer.variant",
   "escalationReviewer.outputFormat",
   "systemOneEscalation",
+  "reasoningReviewerAllowStrictness",
   "systemOneDenialReview",
   "retainReviewSessions",
   "audit",
@@ -91,6 +93,7 @@ const OTHER_VALUES = [
   "debug",
   "enforcementMode",
   "escalationMode",
+  "sessionSteeringStrictness",
   "protectedConfigEscalation",
   "actorProfiles",
   "riskPolicy.allow.low",
@@ -125,6 +128,9 @@ const TEXTS = [
   "text",
   "standard",
   "reasoning-first",
+  "strict",
+  "balanced",
+  "permissive",
   "observe",
   "enforce",
   "manual",
@@ -355,15 +361,28 @@ describe("the published JSON Schema", () => {
     expect(Object.keys(properties)).toEqual(Object.keys(CONFIG_SCHEMA.shape));
   });
 
+  test('describes "session" as the reviewer model', () => {
+    expect(verdict({ model: "session" })).toBe("ok");
+    expect(properties.model).toMatchObject({
+      description:
+        'Reviewer model, as provider/model, or "session" for the model of the main session',
+    });
+  });
+
   test("describes every setting and gives its default", () => {
     for (const [key, property] of Object.entries(properties)) {
       expect([key, typeof property.description]).toEqual([key, "string"]);
-      if (key === "$schema") continue;
+      if (key === "$schema" || key === "variant") continue;
       expect([key, property.default]).toEqual([
         key,
         DEFAULT_CONFIG[key as keyof typeof DEFAULT_CONFIG],
       ]);
     }
+    // The variant's default follows the model it is sent to.
+    expect(properties.variant?.default).toBeUndefined();
+    expect(properties.variant?.description).toBe(
+      'Reasoning variant passed to OpenCode. Without one, a fixed model gets "medium" and the session\'s model gets none',
+    );
   });
 
   test("offers the values of a closed set, a rule's action classes among them", () => {

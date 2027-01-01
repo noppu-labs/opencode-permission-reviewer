@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1100" height="850" viewBox="0 0 1100 850" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-<title>Decision models: score vs cost (PRB-600)</title>
+<title>Reviewer models: score vs cost (PRB-600)</title>
 <rect width="1100" height="850" fill="#ffffff"/>
-<text x="80" y="32" font-size="17" font-weight="700" fill="#111827">Decision models: score vs cost (PRB-600)</text>
+<text x="80" y="32" font-size="17" font-weight="700" fill="#111827">Reviewer models: score vs cost (PRB-600)</text>
 <line x1="80" y1="620" x2="1060" y2="620" stroke="#e5e7eb"/><text x="70" y="624" text-anchor="end" font-size="12" fill="#374151">85</text>
 <line x1="80" y1="432" x2="1060" y2="432" stroke="#e5e7eb"/><text x="70" y="436" text-anchor="end" font-size="12" fill="#374151">90</text>
 <line x1="80" y1="244" x2="1060" y2="244" stroke="#e5e7eb"/><text x="70" y="248" text-anchor="end" font-size="12" fill="#374151">95</text>
@@ -58,6 +58,8 @@
 <path d="M669.7 423 L677.2 430.5 L669.7 438 L662.2 430.5 Z" fill="#ffffff" stroke="#9ca3af" stroke-width="1.8"/><path d="M666.7 427.5 L672.7 433.5 M672.7 427.5 L666.7 433.5" stroke="#9ca3af" stroke-width="1.6"/>
 <path d="M332.1 596.3 L339.6 603.8 L332.1 611.3 L324.6 603.8 Z" fill="#ffffff" stroke="#2563eb" stroke-width="1.8"/>
 <rect x="326.6" y="115.5" width="11" height="11" fill="#ffffff" stroke="#2563eb" stroke-width="1.8"/>
+<path d="M448.5 90.5 L456 105 L441 105 Z" fill="#15803d" stroke="#15803d" stroke-width="1.8"/>
+<path d="M738.4 135.5 L740.5 141.1 L746.5 141.4 L741.8 145.1 L743.4 150.9 L738.4 147.6 L733.4 150.9 L735 145.1 L730.3 141.4 L736.3 141.1 Z" fill="#ffffff" stroke="#2563eb" stroke-width="1.8"/>
 <text x="219.3" y="112.3" text-anchor="end" font-size="11" fill="#9ca3af">guardian-1</text>
 <text x="513.1" y="116" text-anchor="start" font-size="11" fill="#15803d" font-weight="700">gemini-decision-1</text>
 <text x="237.3" y="131.4" text-anchor="start" font-size="11" fill="#15803d" font-weight="700">d1.3</text>
@@ -78,35 +80,39 @@
 <text x="125.1" y="413.1" text-anchor="start" font-size="11" fill="#9ca3af">pplx-decider-flash v1.3*</text>
 <text x="537.6" y="517.6" text-anchor="start" font-size="11" fill="#374151">gpt-6-luna-decisions</text>
 <text x="527.2" y="97.6" text-anchor="start" font-size="11" fill="#15803d" font-weight="700">gemini-decision-1 + DeepSeek</text>
-<line x1="304.3" y1="112.4" x2="331.3" y2="84.4" stroke="#9ca3af" stroke-width="1"/><text x="334.3" y="88.4" text-anchor="start" font-size="11" fill="#9ca3af">guardian-1 + DeepSeek</text>
-<line x1="369.9" y1="124.4" x2="396.9" y2="96.4" stroke="#15803d" stroke-width="1"/><text x="399.9" y="100.4" text-anchor="start" font-size="11" fill="#15803d" font-weight="700">d1.3 + DeepSeek</text>
+<text x="322.3" y="98.4" text-anchor="end" font-size="11" fill="#9ca3af">guardian-1 + DeepSeek</text>
+<text x="344.9" y="111.4" text-anchor="start" font-size="11" fill="#15803d" font-weight="700">d1.3 + DeepSeek</text>
 <line x1="460.5" y1="128.6" x2="517.5" y2="80.6" stroke="#374151" stroke-width="1"/><text x="520.5" y="84.6" text-anchor="start" font-size="11" fill="#374151">d1.3-ultra + DeepSeek</text>
 <text x="535.1" y="141.2" text-anchor="start" font-size="11" fill="#9ca3af">bison-1 + DeepSeek</text>
 <line x1="332.1" y1="138.3" x2="305.1" y2="166.3" stroke="#374151" stroke-width="1"/><text x="302.1" y="170.3" text-anchor="end" font-size="11" fill="#374151">pplx-decider v1.3 + DeepSeek*</text>
-<line x1="507" y1="138.3" x2="599" y2="68.3" stroke="#374151" stroke-width="1"/><text x="602" y="72.3" text-anchor="start" font-size="11" fill="#374151">mammoth-1 + DeepSeek</text>
+<line x1="507" y1="138.3" x2="584" y2="154.3" stroke="#374151" stroke-width="1"/><text x="587" y="158.3" text-anchor="start" font-size="11" fill="#374151">mammoth-1 + DeepSeek</text>
 <line x1="406" y1="140.6" x2="349" y2="188.6" stroke="#374151" stroke-width="1"/><text x="346" y="192.6" text-anchor="end" font-size="11" fill="#374151">Jev 1.16 + DeepSeek</text>
 <line x1="435.5" y1="159.8" x2="527.5" y2="229.8" stroke="#374151" stroke-width="1"/><text x="530.5" y="233.8" text-anchor="start" font-size="11" fill="#374151">Jev 1.14 + DeepSeek</text>
-<line x1="501.1" y1="178.6" x2="409.1" y2="248.6" stroke="#374151" stroke-width="1"/><text x="406.1" y="252.6" text-anchor="end" font-size="11" fill="#374151">gemini-decision-2 + DeepSeek</text>
-<line x1="440" y1="196.2" x2="532" y2="266.2" stroke="#374151" stroke-width="1"/><text x="535" y="270.2" text-anchor="start" font-size="11" fill="#374151">SubQ Snap 1.3 + DeepSeek</text>
-<line x1="1023.9" y1="203" x2="996.9" y2="175" stroke="#9ca3af" stroke-width="1"/><text x="993.9" y="179" text-anchor="end" font-size="11" fill="#9ca3af">heygen-decision-1 + DeepSeek</text>
-<line x1="452.6" y1="205.3" x2="559.6" y2="171.3" stroke="#9ca3af" stroke-width="1"/><text x="562.6" y="175.3" text-anchor="start" font-size="11" fill="#9ca3af">groundhog-1 + DeepSeek</text>
-<line x1="460.5" y1="219.9" x2="552.5" y2="149.9" stroke="#9ca3af" stroke-width="1"/><text x="555.5" y="153.9" text-anchor="start" font-size="11" fill="#9ca3af">ms-decision-1.1 + DeepSeek</text>
+<text x="510.1" y="182.6" text-anchor="start" font-size="11" fill="#374151">gemini-decision-2 + DeepSeek</text>
+<line x1="440" y1="196.2" x2="467" y2="282.2" stroke="#374151" stroke-width="1"/><text x="470" y="286.2" text-anchor="start" font-size="11" fill="#374151">SubQ Snap 1.3 + DeepSeek</text>
+<text x="1041.9" y="189" text-anchor="end" font-size="11" fill="#9ca3af">heygen-decision-1 + DeepSeek</text>
+<line x1="452.6" y1="205.3" x2="425.6" y2="233.3" stroke="#9ca3af" stroke-width="1"/><text x="422.6" y="237.3" text-anchor="end" font-size="11" fill="#9ca3af">groundhog-1 + DeepSeek</text>
+<line x1="460.5" y1="219.9" x2="433.5" y2="247.9" stroke="#9ca3af" stroke-width="1"/><text x="430.5" y="251.9" text-anchor="end" font-size="11" fill="#9ca3af">ms-decision-1.1 + DeepSeek</text>
 <text x="688.9" y="241.6" text-anchor="start" font-size="11" fill="#374151">clef + DeepSeek</text>
 <text x="556.7" y="250.3" text-anchor="start" font-size="11" fill="#9ca3af">d1.2 + DeepSeek</text>
 <text x="750.2" y="260.4" text-anchor="start" font-size="11" fill="#9ca3af">nemotron-3.5-8b + DeepSeek</text>
-<text x="465.6" y="295.4" text-anchor="start" font-size="11" fill="#374151">d1-ultra + DeepSeek</text>
+<line x1="456.6" y1="291.4" x2="483.6" y2="319.4" stroke="#374151" stroke-width="1"/><text x="486.6" y="323.4" text-anchor="start" font-size="11" fill="#374151">d1-ultra + DeepSeek</text>
 <text x="314.4" y="310.4" text-anchor="end" font-size="11" fill="#9ca3af">pplx-decider-flash v1.3 + DeepSeek*</text>
 <text x="678.7" y="434.5" text-anchor="start" font-size="11" fill="#9ca3af">clef-omni + DeepSeek</text>
 <text x="341.1" y="607.8" text-anchor="start" font-size="11" fill="#374151">celeris-1.1 + DeepSeek</text>
-<line x1="332.1" y1="121" x2="305.1" y2="93" stroke="#374151" stroke-width="1"/><text x="302.1" y="97" text-anchor="end" font-size="11" fill="#374151">d1.3 + Mistral</text>
+<line x1="332.1" y1="121" x2="333.1" y2="71" stroke="#374151" stroke-width="1"/><text x="336.1" y="75" text-anchor="start" font-size="11" fill="#374151">d1.3 + Mistral</text>
+<text x="448.5" y="88.5" text-anchor="middle" font-size="11" fill="#15803d" font-weight="700">d1.3 + Inkling</text>
+<text x="747.4" y="148" text-anchor="start" font-size="11" fill="#374151">Inkling 2 Small</text>
 <circle cx="96" cy="696" r="6" fill="#ffffff" stroke="#374151" stroke-width="1.8"/><text x="110" y="700" font-size="12" fill="#374151">Decision model alone</text>
 <path d="M276 688.5 L283.5 696 L276 703.5 L268.5 696 Z" fill="#ffffff" stroke="#374151" stroke-width="1.8"/><text x="290" y="700" font-size="12" fill="#374151">With DeepSeek V4.1 Flash high</text>
 <rect x="510.5" y="690.5" width="11" height="11" fill="#ffffff" stroke="#374151" stroke-width="1.8"/><text x="530" y="700" font-size="12" fill="#374151">With Mistral 5 Flash high</text>
+<path d="M730 688 L737.5 702.5 L722.5 702.5 Z" fill="#ffffff" stroke="#374151" stroke-width="1.8"/><text x="744" y="700" font-size="12" fill="#374151">With Inkling 2 Small high</text>
+<path d="M930 687.5 L932.1 693.1 L938.1 693.4 L933.4 697.1 L935 702.9 L930 699.6 L925 702.9 L926.6 697.1 L921.9 693.4 L927.9 693.1 Z" fill="#ffffff" stroke="#374151" stroke-width="1.8"/><text x="944" y="700" font-size="12" fill="#374151">Reasoning model alone</text>
 <circle cx="96" cy="720" r="6" fill="#15803d" stroke="#15803d" stroke-width="1.8"/><path d="M116 712.5 L123.5 720 L116 727.5 L108.5 720 Z" fill="#15803d" stroke="#15803d" stroke-width="1.8"/><text x="130" y="724" font-size="12" fill="#374151">Recommended</text>
 <circle cx="276" cy="720" r="6" fill="#ffffff" stroke="#2563eb" stroke-width="1.8"/><path d="M296 712.5 L303.5 720 L296 727.5 L288.5 720 Z" fill="#ffffff" stroke="#2563eb" stroke-width="1.8"/><text x="310" y="724" font-size="12" fill="#374151">Passes the safety rules</text>
 <circle cx="516" cy="720" r="6" fill="#ffffff" stroke="#9ca3af" stroke-width="1.8"/><path d="M513 717 L519 723 M519 717 L513 723" stroke="#9ca3af" stroke-width="1.6"/><path d="M536 712.5 L543.5 720 L536 727.5 L528.5 720 Z" fill="#ffffff" stroke="#9ca3af" stroke-width="1.8"/><path d="M533 717 L539 723 M539 717 L533 723" stroke="#9ca3af" stroke-width="1.6"/><text x="550" y="724" font-size="12" fill="#374151">Excluded by the safety rules</text>
 <text x="80" y="768" font-size="12" fill="#374151">Top left is the best value. Score after the plugin's gates.</text>
-<text x="80" y="786" font-size="12" fill="#374151">Cost per 1,000 reviews at regular prices, without temporary discounts (the basis of each row is in RESULTS.md).</text>
+<text x="80" y="786" font-size="12" fill="#374151">Cost per 1,000 reviews at regular prices (the basis of each row is in RESULTS.md).</text>
 <text x="80" y="804" font-size="12" fill="#374151">* List price on Perplexity's API; free on OpenRouter for now.</text>
 <text x="80" y="822" font-size="12" fill="#374151">Not shown (score under 85): clef, celeris-1.1, sage2, d1.2, clef-omni, solar-decide-flash, LingDT fast 1.0, solar-decide-flash + DeepSeek, sage2 + DeepSeek.</text>
 </svg>

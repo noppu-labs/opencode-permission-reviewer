@@ -43,7 +43,7 @@ test("a Jev hand-off publishes a second reviewing status for the reasoning revie
       from: JEV,
       to: LUNA,
       trigger: "jev-failure",
-      failureKind: "error",
+      failureKind: "no key",
     },
   });
   expect(final?.handoff).toEqual(handoff?.handoff);

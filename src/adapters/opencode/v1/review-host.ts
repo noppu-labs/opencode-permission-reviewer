@@ -7,12 +7,14 @@ import type {
   ReviewerBackend,
   ReviewHost,
 } from "../../../modules/review/ports.ts";
+import { mainSessionModel } from "../../../modules/review/services/main-session-model.ts";
 import { ReviewCoordinator } from "../../../modules/review/services/review-coordinator.ts";
 import type { Logger } from "../../../utils/logger.ts";
 import { isAlreadyResolvedError } from "../transport.ts";
 import type { RuntimeContext } from "../types.ts";
 import { createV1ReviewerBackend } from "./backend-factory.ts";
 import { createV1ContextReader } from "./context-reader.ts";
+import { createV1SessionModelReader } from "./session-model-reader.ts";
 
 function createV1ReviewHost(ctx: RuntimeContext): ReviewHost {
   return {
@@ -25,6 +27,11 @@ function createV1ReviewHost(ctx: RuntimeContext): ReviewHost {
       createV1ReviewerBackend(ctx, config, log, recordReviewerMs),
     createContextReader: (signal?: AbortSignal): ContextReader =>
       createV1ContextReader(ctx.client, signal),
+    sessionModel: (sessionID: string, signal: AbortSignal) =>
+      mainSessionModel(
+        createV1SessionModelReader(ctx.client, ctx.directory, signal),
+        sessionID,
+      ),
     isAlreadyResolvedError,
   };
 }

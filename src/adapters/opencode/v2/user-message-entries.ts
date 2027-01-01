@@ -2,7 +2,7 @@ import type { SessionInfo, SessionMessageUser } from "@opencode/client";
 import { elideMiddle } from "../../../modules/context/services/prompt-budget.ts";
 import { isRecord } from "../../../utils/is-record.ts";
 import { redactSecrets } from "../../../utils/redact.ts";
-import { isInherited } from "./context-messages.ts";
+import { isInherited, isUsersOwn } from "./context-messages.ts";
 import type { ContextMessages } from "./host-api.ts";
 
 export type LoggedMessage = Pick<SessionMessageUser, "id" | "text" | "time">;
@@ -35,15 +35,6 @@ export function isKept(session: SessionInfo, directory: string): boolean {
   );
 }
 
-const NOT_THE_USERS = ["sessionOrigin", "schedule", "automation"];
-
-export function isUsersOwn(metadata: unknown): boolean {
-  return (
-    !isRecord(metadata) ||
-    NOT_THE_USERS.every((key) => metadata[key] === undefined)
-  );
-}
-
 function isMark(entry: LogEntry): entry is CompactionMark {
   return "compaction" in entry;
 }
@@ -69,6 +60,10 @@ function isEntry(value: unknown): value is LogEntry {
 
 export function parsedEntries(value: unknown): LogEntry[] | undefined {
   return Array.isArray(value) && value.every(isEntry) ? value : undefined;
+}
+
+export function holdsMessage(row: unknown): boolean {
+  return parsedEntries(row)?.some((entry) => !isMark(entry)) ?? false;
 }
 
 function startOf(entry: LogEntry): number {

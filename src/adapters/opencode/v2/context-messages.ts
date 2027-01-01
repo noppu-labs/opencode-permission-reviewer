@@ -1,5 +1,6 @@
 import type { SessionInfo } from "@opencode/client";
 import type { MessageWithParts } from "../../../modules/context/models/message.ts";
+import { isRecord } from "../../../utils/is-record.ts";
 import type { ContextMessage } from "./host-api.ts";
 
 type UserMessage = Extract<ContextMessage, { type: "user" }>;
@@ -19,6 +20,15 @@ function omittedHistoryNotice(): MessageWithParts {
   };
 }
 
+const NOT_THE_USERS = ["sessionOrigin", "schedule", "automation"];
+
+export function isUsersOwn(metadata: unknown): boolean {
+  return (
+    !isRecord(metadata) ||
+    NOT_THE_USERS.every((key) => metadata[key] === undefined)
+  );
+}
+
 export function isInherited(
   session: SessionInfo,
   message: Pick<UserMessage, "time">,
@@ -28,26 +38,27 @@ export function isInherited(
   );
 }
 
-/** A user message, demoted to synthetic assistant text when a fork inherited it. */
+/** A user message, demoted to synthetic assistant text when a fork inherited it
+ *  or it is not the user's own. */
 export function userMessage(
   session: SessionInfo,
-  message: Pick<UserMessage, "id" | "text" | "time">,
+  message: Pick<UserMessage, "id" | "text" | "time" | "metadata">,
 ): MessageWithParts {
   const inherited = isInherited(session, message);
+  const demoted = inherited || !isUsersOwn(message.metadata);
   return {
     info: {
       id: message.id,
-      role: inherited ? "assistant" : "user",
+      role: demoted ? "assistant" : "user",
       time: message.time,
-      ...(inherited
-        ? { originSessionID: session.fork?.sessionID, synthetic: true }
-        : {}),
+      ...(inherited ? { originSessionID: session.fork?.sessionID } : {}),
+      ...(demoted ? { synthetic: true } : {}),
     },
     parts: [
       {
         type: "text",
         text: message.text,
-        ...(inherited ? { synthetic: true } : {}),
+        ...(demoted ? { synthetic: true } : {}),
       },
     ],
   };

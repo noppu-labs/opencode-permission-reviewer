@@ -6,6 +6,7 @@ import {
   type PanelKey,
   type PanelSettings,
 } from "../models/panel-keys.ts";
+import type { PanelRead } from "./settings-file-io.ts";
 
 /** One sentence on what stops happening, shown before a change that removes a
  *  safeguard. Separate from the brake copy in the UI. */
@@ -16,6 +17,10 @@ const LOOSENING_COPY: Readonly<Partial<Record<PanelKey, string>>> = {
     "Escalations will wait for you instead of being denied, so an unattended session can stall on a prompt.",
   systemOneEscalation:
     "System One escalations will go to the escalation reviewer first, which can allow them instead of asking you.",
+  reasoningReviewerAllowStrictness:
+    "More of the reasoning reviewer's allows will then stand although it rated its evidence partial, instead of coming to you. With permissive, you need not have clearly asked for the action.",
+  sessionSteeringStrictness:
+    "The reviewer will then decide more requests that change or write to a session, or set up or start an automation, instead of you. With permissive, you need not have clearly asked for them.",
   systemOneDenialReview:
     "Uncertain System One denials will be sent to the escalation reviewer, which can allow them.",
   protectedConfigEscalation:
@@ -57,16 +62,38 @@ function loosens(spec: KeySpec, from: unknown, to: unknown): boolean {
   }
 }
 
+/** For an invalid stored value: looser than the resolved value or the running
+ *  one, or when the server did not answer, not the strictest choice. */
+function loosensInvalid(
+  edit: PanelEdit & { kind: "set" },
+  file: PanelSettings,
+  running: PanelSettings | undefined,
+): boolean {
+  const spec = PANEL_KEYS[edit.key];
+  if (loosens(spec, file[edit.key], edit.value)) return true;
+  if (running !== undefined)
+    return loosens(spec, running[edit.key], edit.value);
+  return (
+    spec.kind === "enum" &&
+    spec.options.some((option) => loosens(spec, option, edit.value))
+  );
+}
+
 /** The confirmation copy when `edit` loosens the value stored in the file
- *  (not the value the server is running), else undefined. */
+ *  (not the value the server is running), else undefined. An invalid stored
+ *  value also compares with the running value, or with every stricter choice
+ *  when the server did not answer. */
 export function looseningOf(
   edit: PanelEdit,
   file: PanelSettings,
+  invalid = false,
+  running?: PanelSettings,
 ): string | undefined {
   if (edit.kind !== "set") return undefined;
-  return loosens(PANEL_KEYS[edit.key], file[edit.key], edit.value)
-    ? LOOSENING_COPY[edit.key]
-    : undefined;
+  const loosensValue = invalid
+    ? loosensInvalid(edit, file, running)
+    : loosens(PANEL_KEYS[edit.key], file[edit.key], edit.value);
+  return loosensValue ? LOOSENING_COPY[edit.key] : undefined;
 }
 
 /** What an edit to `auditPath` changes, asked about on every set or removal
@@ -90,6 +117,23 @@ function auditPathCopy(
 export function confirmationOf(
   edit: PanelEdit,
   file: PanelSettings,
+  invalid = false,
+  running?: PanelSettings,
 ): string | undefined {
-  return looseningOf(edit, file) ?? auditPathCopy(edit, file);
+  return looseningOf(edit, file, invalid, running) ?? auditPathCopy(edit, file);
+}
+
+/** The confirmation before saving `edit` against a fresh read of the file,
+ *  with the running settings when the server answered. */
+export function confirmationForFile(
+  edit: PanelEdit,
+  file: Exclude<PanelRead, { status: "error" }>,
+  running?: PanelSettings,
+): string | undefined {
+  return confirmationOf(
+    edit,
+    file.settings,
+    file.invalid?.[edit.key] !== undefined,
+    running,
+  );
 }

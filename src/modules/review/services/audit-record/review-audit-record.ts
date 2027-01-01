@@ -12,7 +12,7 @@ import { REVIEWER_PROMPT_VERSION } from "../../../context/services/prompt/policy
 import { DECISION_SCHEMA_VERSION } from "../../../decision/decision.ts";
 import { configFingerprint } from "../../../evidence/ssh/verified-ssh-script.ts";
 import { type CoordinatorState, isSuperseded } from "../coordinator-state.ts";
-import type { ReviewAttempt } from "../review-attempt.ts";
+import { type ReviewAttempt, withChosenReviewer } from "../review-attempt.ts";
 import {
   actorFields,
   capabilityField,
@@ -62,6 +62,7 @@ export function buildReviewAuditRecord(
     (result.decision === undefined ? "failure-safe" : "llm-reviewer");
   const warnings = auditWarnings(evidence);
   const effectiveConfigHash = configFingerprint(scope.config);
+  const reviewConfig = withChosenReviewer(scope.config, attempt);
   const hash = actionHash(request);
   return {
     schemaVersion: 3,
@@ -83,7 +84,7 @@ export function buildReviewAuditRecord(
     promptVersion: REVIEWER_PROMPT_VERSION,
     decisionSource,
     actionHash: hash,
-    ...reviewerModelField(result, scope.config),
+    ...reviewerModelField(result, reviewConfig),
     ...escalationFields(result),
     timestamp: new Date().toISOString(),
     durationMs: Math.max(0, Date.now() - startedAt),

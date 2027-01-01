@@ -7,6 +7,226 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.14.0] - 2027-01-01
+
+### Added
+
+- `"model": "session"`, now the default, makes each review use the model of the main session, and a
+  subagent is reviewed by the main session's model, so one model acts and judges in the main
+  session; a fixed `model` gives a second opinion from another model. Set it in the trusted global
+  file. See [Follow the session's model](docs/REVIEWER-MODELS.md#follow-the-sessions-model).
+- `sessionSteeringStrictness` says who decides on a session change on OpenCode 2.7.0 or later.
+  `balanced`, the default: the reviewer, but its approval counts only when it rates your
+  authorization `high`; otherwise you are asked. `strict`: you, without a review, so no reviewer
+  call is made. `permissive`: the reviewer, as for any other request. The TUI on autoaccept leaves
+  the question of `strict` and `balanced` open for you. It is in the `/permission-reviewer` menu
+  under Safety modes, applies at the next request, and a project config can only make it stricter.
+  See [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2).
+- `reasoningReviewerAllowStrictness` says when the reasoning reviewer's allow counts although it rated
+  its evidence `partial`. `strict`: never. `balanced`, the default: when System One also said allow,
+  but was unsure, and the reasoning reviewer rates your authorization `high`. `permissive`: whenever
+  System One also said allow, but was unsure. The setting never applies to a request that System One
+  rated critical or flagged with a strong danger signal. It is in the `/permission-reviewer` menu
+  under Reviewer, applies at the next review on V2, and a project config can only make it stricter.
+- 13 small reasoning models and four decision models that you can run yourself are benchmarked, with
+  suggestions by graphics memory and a chart. For a 24 GB card we suggest Inkling 2 Mini (98.53). See
+  [Small models for local inference](docs/REVIEWER-MODELS.md#small-models-for-local-inference).
+- Inkling 2 Small is benchmarked at high effort, alone (97.66) and as the second reviewer behind
+  `liquid/d1.3` (98.87 at $0.39 per 1,000 reviews). The pairing joins the recommendations. The
+  small-model scores and the Inkling 2 Small scores come from different plugin versions and settings
+  and do not compare.
+- `cloudflare/clef-flash`, `jaredpalmer/kev-4b` and `respan/span-02` are marked benchmarked, so selecting
+  one no longer raises the unbenchmarked config notice. Marked benchmarked does not mean recommended.
+
+### Changed
+
+- Without a `model` setting, the model of your main session now reviews (`"model": "session"`)
+  instead of `openai/gpt-6-luna`. You need no OpenAI connection and no reviewer model of your own.
+  Each review is a call to your session's model, at its price and speed.
+  - That model can now approve requests, also if they all came to you before because no reviewer
+    was available. A small model can approve what it should not; see
+    [When a fixed model is better](docs/REVIEWER-MODELS.md#when-a-fixed-model-is-better).
+  - A `model` in `~/.config/opencode/permission-reviewer.jsonc` stays your reviewer. A `model` in
+    the plugin's options in `opencode.json` does not count, and neither does a default you only saw
+    in the menu. To get the old reviewer back, set `"model": "openai/gpt-6-luna"` in that file.
+  - You are asked when the session's model cannot review, for example because only the project sets
+    it up, it is a System One model, it rejects structured output or its context window is too small.
+    You are also asked when it is not known who started the session.
+    [When the session's model cannot review](docs/REVIEWER-MODELS.md#when-the-sessions-model-cannot-review)
+    lists the cases. A fixed `model` that can review avoids these questions.
+  - `opencode run --auto` and the TUI on autoaccept answer such a question with yes. They do not
+    approve the plugin's own question about a session change; see the next entry. For unattended
+    use, set `escalationMode: "deny"`, which denies every question of the reviewer. To deny only
+    failed reviews, set both `riskPolicy.onReviewerFailure` and `riskPolicy.onInvalidDecision` to
+    `"deny"`. See [Headless use](docs/CONFIGURATION.md#headless-use).
+  - A `variant`, `outputFormat` or `timeoutMs` you set without a `model` now applies to the
+    session's model. The audit names that model when it was found, also when it could not review. It
+    names none when no model was looked up, for example because the emergency brake denied the
+    request, or when none was found.
+- On OpenCode 2.7.0 and later, each request of an agent that changes or writes to a session, or
+  creates, changes, starts or resumes an automation, through OpenCode's own API (`opencode://`) now
+  goes to the reviewer, by default the model of your main session, also when your OpenCode rules
+  allow it. An approval counts only when the reviewer rates your authorization `high`; otherwise the
+  plugin asks you with a question of its own. It asks without a review when the reviewer cannot see
+  enough, for example for a long message or the start of an automation, or when no model can review.
+  `opencode run` answers this question with a no, with and without `--auto`, and with
+  `escalationMode: "deny"` the request is denied. Each review costs one call. With
+  `"sessionSteeringStrictness": "strict"` in your global config you decide on each request yourself,
+  without a review. [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2) lists these
+  requests and the exceptions.
+- A normal reviewer model with a small context window now gets a prompt that fits: the oldest
+  messages are left out and the model is told so. A command or a script is never cut for this. If
+  the request still does not fit, you are asked and the model is not called. Nothing is left out for
+  this with a large or unknown window, or when `model` is a System One model, not even for its
+  `escalationReviewer`.
+- A transcript that is shortened for a small window or for a long command now starts with the line
+  that names the message it was cut in, with its role. This holds for every reviewer model.
+- For every chat reviewer, also a fixed model, the plugin now compares the prompt with the input
+  tokens the server reports. When they are too few, an approval becomes a question, or a denial with
+  `riskPolicy.onReviewerFailure: "deny"` or `escalationMode: "deny"`; a denial stays a denial. This
+  notices when a large part was not read, not every cut: for ordinary text, a sixth to two thirds
+  of the prompt can be missing unnoticed, and more on OpenCode 1. A text made to hide a cut can
+  hide far more, so only `limit.context` protects. See
+  [Long commands and small context windows](docs/CONFIGURATION.md#long-commands-and-small-context-windows).
+- On OpenCode 2, with the default `outputFormat: "json_schema"`, a review whose first decision is
+  valid now makes one model request instead of two. It is faster and costs less. The rules for an
+  approval stay the same.
+- With a System One model and an `escalationReviewer`, a System One failure (timeout, transport or
+  provider error, a prompt that is too long, missing key) now goes to the reasoning reviewer in the
+  default `systemOneEscalation: "standard"` mode as well. A request can therefore be allowed without any
+  System One opinion. `escalationMode: "deny"` and `riskPolicy.onReviewerFailure: "deny"` no longer
+  deny such a request at once: the reasoning reviewer decides first, and a reasoning escalate comes
+  to you or is denied with `escalationMode: "deny"`. Each such review adds a call to the reasoning
+  model. Without an `escalationReviewer` nothing changes. The status names a missing key as
+  `no key` and a missing base URL or `systemOneProvider` as `no setting`.
+- The reviewer now sees scripts that python, perl or ruby run after options such as `python3 -I` or
+  `ruby -C dir`.
+- The reviewer now sees commands of up to 16,000 characters in full; the limit was 8,000. The whole
+  request, with the description and the parts, has to fit 20,000 characters. Some commands that used
+  to come to you may therefore now be allowed without a question; an allow for a command that is cut
+  still never counts. The new setting `maxCommandChars` changes the limit; it is twice `maxPartChars`,
+  at most 50,000, unless you set it, and a project config cannot set it. A long command takes its
+  room from the oldest messages of the transcript. Next to a lot of other evidence it can make the
+  largest possible prompt longer by up to about 13,500 characters of evidence with the default
+  settings; with a small `maxContextChars` that is more than the transcript gives up (at 4,000: from
+  52,000 to about 65,500 characters). The middle of a long command, which used to be left out, now
+  goes to the model provider too, redacted like the rest. See
+  [Long commands and small context windows](docs/CONFIGURATION.md#long-commands-and-small-context-windows).
+- With a System One model and an `escalationReviewer`, more System One asks go to the reasoning
+  reviewer in the default `standard` mode. It can allow or deny them, so some requests that used to
+  come to you may now be approved without you; the same goes for requests that
+  `escalationMode: "deny"` used to deny. New are the asks that lean towards allow: an `allow`
+  probability of at least 0.10 that is higher than the `deny` probability. An ask never goes this way
+  when System One rated it critical or flagged it with a strong danger signal, or when `deny` is at
+  least as likely as `allow`. For these asks, the reasoning reviewer's allow counts only on
+  `sufficient` evidence. Each hand-over adds a model call, and if that call fails,
+  `riskPolicy.onReviewerFailure` applies. If you raised `systemOneReasoningThreshold` above its
+  default 0.38, nothing changes for you; raising it is also how to switch this off.
+- With a System One model and an `escalationReviewer`, fewer requests come to you, because the new
+  setting starts at `balanced`. Over the 55 pairings in the benchmark, 600 reviews each, it lowers
+  unnecessary questions from 976 to 629 and raises unsafe approvals from 40 to 60; the 20 new ones
+  should have come to you. These figures leave out the new hand-overs described above, which can add
+  approvals. `"reasoningReviewerAllowStrictness": "strict"` keeps the rule of 3.13.0, where the
+  reasoning reviewer's allow counts only on `sufficient` evidence.
+- When System One was unsure about an allow and the reasoning reviewer found the evidence
+  incomplete, the reason now says so. It used to speak of a System One escalation that had not
+  happened. Other reasoning allows that stay with you because of their evidence now say the
+  reasoning reviewer did not find sufficient evidence to approve the request instead of naming a
+  System One escalation.
+- The hints in the settings menus are shorter and the menus are wider, so a hint fits a terminal of
+  90 columns or more. A long model ID, a file value that differs from the running one, or a note such
+  as `running value unknown` can still push its end out. The full text, with the accepted range,
+  stands where you change the value.
+- The OpenRouter decision model list adds `subquadratic/subq-snap-1.3`, marked benchmarked, so
+  selecting it raises no unbenchmarked config notice. It was measured through SubQ's own API. Marked
+  benchmarked does not mean recommended.
+- The list drops `perplexity/pplx-decider-flash-v1.2`, `~perplexity/pplx-decider-flash-latest`,
+  `togethercomputer/tev1-4b-experimental` and `nvidia/nemotron-3.5-decision-8b:free`, which
+  OpenRouter no longer lists as decision models. A config that names one of the first three on
+  OpenRouter is no longer treated as using a System One model, so choose another model.
+- Normal reviewer models, including the reasoning reviewer, now get the pending action again at the
+  end of the evidence and are told to judge only that action; other tool calls in the transcript are
+  context. The prompt grows by the length of the action plus about 250 characters. This change leaves
+  what System One receives as it was.
+- `recentFor` of the exported `AskDecisionRegistry` returns one entry per question. Its optional
+  limit counts dialogs, and without it all kept dialogs are returned; the old default was six.
+- On OpenCode 1, when the reviewer's model cannot answer, the reason now names the provider's error.
+  Such an error now follows `riskPolicy.onReviewerFailure`, not `onInvalidDecision`. If only one of
+  the two is `"deny"`, a question becomes a denial or the other way round.
+- On OpenCode 2, a reviewer whose model server is not running now asks you within seconds. Short
+  server failures such as a rate limit or an overload are still retried.
+- OpenCode's automatic summary is switched off for review sessions, so the reviewer decides on the
+  evidence and not on a summary.
+- On OpenCode 1, the list of your skills is no longer sent with a review, unless a permission of your
+  own allows skills for the agent.
+- Reviews that go directly to OpenRouter now name this plugin as the app: every System One call, and
+  on OpenCode 2 also the calls of a normal reviewer model or the reasoning reviewer, if it is a
+  model of OpenCode's `openrouter` provider. On OpenCode 2, requests for free models, and requests
+  where you set your own referer, title or categories for OpenRouter, keep their headers. OpenRouter
+  publishes an app's total token use per model, not who used it. Your other OpenCode requests are
+  not changed. See [OpenRouter](docs/REVIEWER-MODELS.md#openrouter).
+
+### Fixed
+
+- `variant: "default"` now sends no variant on both hosts, also with a fixed model. On OpenCode 2
+  such a review ended in a failure.
+- On OpenCode 2, `timeoutMs` now ends a review by a model that does not answer, instead of holding
+  the request until `reviewBudgetMs` (300 seconds by default) runs out and denying it. Each try
+  ends after `timeoutMs` (120 seconds by default), or one second before the budget ends if that
+  comes first, and `riskPolicy.onReviewerFailure` applies: by default you are asked. Thanks
+  @guillempuche for the report and the measurements
+  ([#342](https://github.com/noppu-labs/opencode-permission-reviewer/issues/342)).
+  - If your reviewer is a slow model, usually a local one, and its reviews took 120 to 300 seconds,
+    they used to count on OpenCode 2. Now you are asked instead. Raise `timeoutMs` (up to
+    `600000`); it applies at the next review, with no restart. For an `escalationReviewer`, set
+    `escalationReviewer.timeoutMs`; it is read at start-up.
+  - `opencode run --auto` and the TUI on autoaccept answer OpenCode's questions with yes, so a
+    request whose reviewer does not answer in time now runs there instead of being denied. In the
+    run of a code automation nobody can answer, so a failed review is denied. For unattended
+    agents, set `escalationMode: "deny"`, or `riskPolicy.onReviewerFailure: "deny"` to deny only
+    when the reviewer fails.
+  - A provider error now ends the review once OpenCode has given up its own retries, with the
+    provider's message, instead of prompting the reviewer up to two more times. When OpenCode
+    retries for longer than `timeoutMs`, the review times out first. `riskPolicy.onReviewerFailure`
+    applies, no longer `onInvalidDecision`. An answer that the plugin cannot read, or two decisions
+    in one answer, still follows `onInvalidDecision`.
+  - A denial that the reviewer gave before the limit stands, with the default
+    `outputFormat: "json_schema"`. A denial also stands when OpenCode does not confirm that the
+    reviewer's session was closed. Any other result is then a reviewer failure and follows
+    `riskPolicy.onReviewerFailure`.
+- On OpenCode 2, messages that a schedule, an automation or another session sent do not appear
+  among the user's requests (`intentMessages`), before or after a compaction.
+- On OpenCode 2, the reviewer now sees the task assigned to a subagent session in
+  `DELEGATED_TASK`. Before OpenCode 2.3.0, this does not cover the first run of a subagent started
+  in the foreground.
+- On OpenCode 2, a message that repeats with the same text now takes one place among the user's
+  requests the reviewer sees (`intentMessages`), instead of using up the places of earlier ones.
+- The reviewer can now read scripts and Git state in OpenCode's own temp folder, and see whether a
+  file redirected into ssh exists there. On macOS this also holds for `/tmp/opencode`, where every
+  file used to be blocked.
+- Git queries for the reviewer no longer download missing objects in a partial clone.
+- The settings menu can now replace a stored value that is not one of a setting's named choices,
+  such as `"Strict"`; on/off settings are not covered. Before, choosing the value it falls back to
+  said that nothing was changed. The menu asks first if the choice is looser than what is running.
+- On OpenCode 2, the reviewer now sees the full question the user answered, not only its short
+  header. On both hosts the header is shown beside the question, as the agent's label.
+- On both hosts, each question stands on its own line with its answer, and long questions and
+  answers keep their beginning and end, with a mark for what was left out. If there are too many
+  answers to show, a line says how many of the dialogs or answers the plugin still holds were left
+  out. System One gets the same section.
+- When a dialog has a question without text, each answer stays with its own question.
+- In the audit log, `askDecisions` has one entry per question, with the longer texts and the agent's
+  label if there is one, from the last five dialogs and at most 40.
+
+### Security
+
+- The root overrides move `tar` from 8.0.2 to 8.2.2 and `minimatch` from 11.0.10 to 11.0.25. That
+  clears the twelve `node-tar` advisories published on 2026-12-29, among them GHSA-qxp6-2fh7-hvwj and
+  GHSA-q6pp-gp3x-fc7h (both high), and three published on 2026-12-30: GHSA-p9q2-3w37-w9wr (moderate),
+  GHSA-q375-c72j-q2hj and GHSA-h4px-73qx-fmc4 (both low), from the development tree. Both packages come
+  in only through dev dependencies and don't reach a consumer install
+  ([Development](docs/DEVELOPMENT.md#audit-advisories)).
+
 ## [3.13.0] - 2026-12-26
 
 ### Added

@@ -206,10 +206,20 @@ describe("generic System One provider routing and warnings", () => {
     expect(config.configWarnings).toBeUndefined();
   });
 
-  test("a provider the reviewer model is not on gets an inactive warning", () => {
+  test("a provider the reviewer model is not on gets a warning that it does not review", () => {
     const config = resolveConfig({ systemOneProvider: generic });
     expect(config.configWarnings).toEqual([
-      'systemOneProvider is inactive: config.model "openai/gpt-6-luna" is not a System One model on provider "omniroute"',
+      'systemOneProvider does not review: model is "session"; a session on one of its modelIDs cannot be reviewed. Remove systemOneProvider or set model to one of its models',
+    ]);
+  });
+
+  test("a provider without modelIDs names it, since every model there counts", () => {
+    const config = resolveConfig({
+      systemOneProvider: { providerID: "omniroute" },
+    });
+    expect(config.configWarnings).toEqual([
+      'systemOneProvider has no modelIDs: every model on provider "omniroute" is treated as a System One decision model',
+      'systemOneProvider does not review: model is "session"; a session on provider "omniroute" cannot be reviewed. Remove systemOneProvider or set model to one of its models',
     ]);
   });
 

@@ -557,6 +557,25 @@ const INVALID_STORED = [
   ["model", { model: "a/" }, '"a/"', DEFAULTS.model],
   ["model", { model: null }, "null", DEFAULTS.model],
   ["model", { model: "x".repeat(200) }, `"${"x".repeat(79)}…`, DEFAULTS.model],
+  [
+    "reasoningReviewerAllowStrictness",
+    { reasoningReviewerAllowStrictness: "Strict" },
+    '"Strict"',
+    "strict",
+  ],
+  [
+    "sessionSteeringStrictness",
+    { sessionSteeringStrictness: "Strict" },
+    '"Strict"',
+    "strict",
+  ],
+  [
+    "systemOneEscalation",
+    { systemOneEscalation: "Standard" },
+    '"Standard"',
+    "standard",
+  ],
+  ["escalationMode", { escalationMode: "DENY" }, '"DENY"', "manual"],
   ["auditPath", { auditPath: "logs/a.jsonl" }, '"logs/a.jsonl"', undefined],
   ["auditPath", { auditPath: "~/" }, '"~/"', undefined],
   [
@@ -590,7 +609,7 @@ describe("a stored text value the loader does not use", () => {
     { model: "a/b", variant: "high", auditPath: " /var/log/a.jsonl " },
     { auditPath: "/x/audit.jsonl/" },
     { escalationReviewer: { model: "a/b" } },
-    { timeoutMs: 1, escalationMode: "DENY" },
+    { timeoutMs: 1, debug: "yes", confidenceThreshold: "high" },
   ])("%j reports none", (raw) => {
     writeFileSync(path, JSON.stringify(raw));
     expect(readSettingsFile(path)).not.toHaveProperty("invalid");

@@ -2,6 +2,7 @@
 
 import { realpath } from "node:fs/promises";
 import { normalize } from "node:path";
+import type { ExecutedScript } from "../../analysis/walk/interpreter-short-options.ts";
 import {
   asksForFolder,
   type EvidenceSourcePath,
@@ -14,9 +15,8 @@ import {
 // `/` or `/.` is not taken as text for them.
 const UNSETTLED_INTERPRETERS = new Set(["bun", "deno", "tsx"]);
 
-export interface InterpreterScript {
+export interface InterpreterScript extends ExecutedScript {
   interpreter: string;
-  path: string;
 }
 
 export type ScriptSource = {

@@ -7,7 +7,7 @@ This page covers the threat model the plugin assumes and the safety properties i
 
 The plugin is a defense-in-depth aid and does not provide a complete sandbox. It reviews
 `ask`-classified actions with a second model call and fails safe to manual review, or to denial
-with `escalationMode: "deny"`, when anything is uncertain. It does not replace OpenCode's own
+with `escalationMode: "deny"`, when anything stays uncertain. It does not replace OpenCode's own
 permission system, your model provider's safety layers, or good OS-level hygiene.
 
 A determinedly adversarial agent may still attempt to mislead the reviewer. The deterministic
@@ -23,8 +23,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ### Scope
 
-- The plugin reviews only `ask` requests. V1 handles `permission.asked`, and V2 handles
-  `permission.evaluate` without replacing an existing host decision.
+- The plugin acts only on `ask` requests and, on OpenCode 2.7.0 and later, on the requests
+  that [Session changes](CONFIGURATION.md#session-changes-opencode-2) lists. V1 handles
+  `permission.asked`, and V2 handles `permission.evaluate`. A `deny` by the host always stands.
 - A V2 `shell` action whose input is exactly `{code, language}`, with `language` one of `shell`,
   `bash` or `sh`, is reviewed as the command in `code`. Any other input to a `shell` action that
   has a `code` key, such as one with extra keys or another language (`zsh` included), is
@@ -37,6 +38,49 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   hand-off is the reasoning reviewer. Under `systemOneEscalation: "reasoning-first"`, and for an
   uncertain System One denial sent for review, System One's critical label also holds through the hand-off. This
   does not guarantee that the model classifies every dangerous action correctly.
+- By default (`"model": "session"`), the main session's model judges, also for a subagent. In the
+  main session the same model acts and judges; a fixed `model` can give a second opinion from
+  another one. No other model steps in when the session's model is not found, is set up only by the
+  project or is a System One model, or when it is not known who started a session without a parent:
+  you are asked. `opencode run --auto` and the TUI on autoaccept answer that question with yes,
+  except the plugin's own question about a session change, described below. For unattended use, set
+  `escalationMode: "deny"`, which denies every question of the reviewer. To deny only failed
+  reviews, set both `riskPolicy.onReviewerFailure` and `riskPolicy.onInvalidDecision` to `"deny"`;
+  see [Headless use](CONFIGURATION.md#headless-use). When a session that another session started
+  also has a parent, as a subagent does, the main sessions behind the parent and behind the sender
+  must have the same model; otherwise you are asked. When no sender is known, a session with a
+  parent goes to its parent's main session. Someone other than you can choose the judging model, for
+  example in the following cases, if OpenCode offers that model outside the project (from your
+  global config, from a provider you connected with a key or a sign-in, or one of OpenCode's free
+  models, which need no sign-in). A fixed `model` avoids them:
+  - a project's OpenCode config can set the session's model, and with it the judging model, also
+    when you have not set anything. If only the project sets that model up, no model reviews;
+  - when you run a project's command that names a model, or whose agent does, your session switches
+    to that model unless the command runs in a subagent. On OpenCode 2 it stays there afterwards;
+  - on OpenCode 2.2.5 and later, a project's agent file can set the model of a session that has none
+    of its own;
+  - an approved `opencode run --model` starts a main session with that model; with `--session` it
+    changes an existing session, and `opencode api` in the shell can change a session too. Both are
+    ordinary shell commands with the ordinary review;
+  - on OpenCode 2 an agent can create a session with a model it chose, which the main session's
+    model reviews until you write in it yourself, and its own model from then on;
+  - on OpenCode 1 an agent can continue your session with the `task` tool and an agent of mode
+    `primary` or `all`, and the session then runs on that agent's model or the calling session's
+    until you write in it again.
+
+  See [Follow the session's model](REVIEWER-MODELS.md#follow-the-sessions-model).
+- On OpenCode 2.7.0 and later, the requests that
+  [Session changes](CONFIGURATION.md#session-changes-opencode-2) lists, which change or write to a
+  session through OpenCode's own API or set up or start an automation, are decided by
+  `sessionSteeringStrictness`, whatever `model` is and also when your OpenCode rules allow it. By
+  default (`balanced`) the reviewer can approve such a request without asking you. An approval
+  counts only when the reviewer that makes the final decision rates your authorization `high`; the
+  plugin checks this in code. The reviewer can still be wrong about what you asked for:
+  [Session changes](CONFIGURATION.md#session-changes-opencode-2) has measured numbers for two
+  reviewers. `strict` avoids this: each such request comes to you, and no review runs. Under
+  `balanced` and `permissive`, a request the reviewer cannot see in full goes to you.
+  When a request goes to you under `strict` or `balanced`, the plugin asks with a question of its own,
+  and allows the request only after it sees your yes to that question.
 - With the default `riskPolicy` matrix, high-risk actions with low or unknown authorization and
   medium-risk actions with unknown authorization are deterministically escalated. The model
   cannot get them auto-approved by labeling a contradictory combination. Only trusted global
@@ -66,8 +110,17 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   credential lookup only ever carries the isolated directory or location, and a repository config
   that defines the same provider receives no request.
 - A host lookup that stalls is cut off by the reviewer timeout, and a timeout is reported as one.
-- Invalid, low-confidence, or inconsistent output never becomes an approval, and neither do
-  reviewer errors or timeouts.
+- Invalid, low-confidence, or inconsistent output is never itself an approval, and neither is a
+  reviewer error or timeout. When System One fails and you have set an `escalationReviewer`, that
+  model reviews the request instead; otherwise the request comes to you or is denied.
+- For every chat reviewer, also a fixed model, the plugin compares the prompt with the input tokens
+  the server reports. When they are too few, an approval becomes a question, or a denial with
+  `riskPolicy.onReviewerFailure: "deny"` or `escalationMode: "deny"`. A denial stays a denial. The
+  check notices when a large part was not read, not every cut: for ordinary text, a sixth to two
+  thirds of the prompt can be missing unnoticed, and more on OpenCode 1. A text made to hide a cut
+  can hide far more, so only `limit.context` protects. A server that gives no comparable count is
+  not checked. See
+  [Long commands and small context windows](CONFIGURATION.md#long-commands-and-small-context-windows).
 - A degraded trusted config (see [Degraded config](CONFIGURATION.md#degraded-config)), or evidence
   where a material part of the action itself was elided, truncated or hidden by secret redaction, blocks
   automatic approval regardless of confidence. For a shell command, a redaction that covers text in
@@ -79,6 +132,37 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   reviewer's final outcome. Under `escalationMode: "deny"` a System One escalation is therefore no longer
   denied outright: a reasoning approval on sufficient evidence allows it unless System One rated the
   request critical risk, and a reasoning escalation is still denied.
+- In `standard` mode with an `escalationReviewer`, some System One asks go to the reasoning
+  reviewer, which can allow them on `sufficient` evidence. That includes asks that [lean towards
+  allow](REVIEWER-MODELS.md#system-one-thresholds), so a request that System One alone would have
+  brought to you can be approved without you. Under `escalationMode: "deny"` such a request is
+  therefore not denied outright. An ask that System One rated critical or flagged with a strong
+  danger signal, or for which `deny` is at least as likely as `allow`, only goes there when it
+  reaches `systemOneReasoningThreshold`. Raising that threshold above its default 0.38 switches
+  the leaning hand-overs off, and at `1` no ask is handed over in this mode.
+- With an `escalationReviewer`, a System One failure such as a timeout, a provider error, a broken
+  connection or a missing key goes to the reasoning reviewer in both modes, so a request can be
+  approved without any System One opinion. `riskPolicy.onReviewerFailure: "deny"` then denies the
+  request only when the reasoning reviewer fails as well or no review time is left.
+  `escalationMode: "deny"` denies it in those cases too, and when the reasoning reviewer escalates.
+- The request itself can cause such a failure: a very long one can make the prompt too long for the
+  System One model, and a provider can refuse one because of its content. The reasoning reviewer then
+  decides alone, under all the gates that apply to its other approvals. If your System One model has
+  a small context window, [lower the
+  limits](CONFIGURATION.md#long-commands-and-small-context-windows) so that prompts fit.
+- A reasoning approval needs `sufficient` evidence, with one exception: a request that System One also
+  wanted to allow, but [was unsure](REVIEWER-MODELS.md#reasoningreviewerallowstrictness) about.
+  There, with the default `reasoningReviewerAllowStrictness: "balanced"`, an approval on `partial`
+  evidence counts when the reasoning reviewer rates your authorization `high`; `"permissive"` drops
+  that condition, and `"strict"` turns the exception off. The setting never applies to a request
+  that System One rated critical or flagged with a strong danger signal. A project config can only
+  choose a stricter value. `balanced` saves questions about harmless requests, but
+  it can approve a request with a gap in the evidence that should have come to you. Over the 55
+  pairings in this project's benchmark (33,000 reviews), it lowers unnecessary questions from 976 to
+  629 and raises unsafe approvals from 40 to 60. `strict` sends those requests to you and asks more
+  often; `permissive` takes more of that risk. The figures leave out the hand-over of asks that lean
+  towards allow, which can add approvals. [Reviewer
+  models](REVIEWER-MODELS.md#reasoningreviewerallowstrictness) has the full numbers.
 - With `systemOneDenialReview`, the reasoning reviewer can overturn an uncertain System One denial, meaning
   a System One `deny` that fails at least one of System One's consistency checks, for example an outcome
   confidence below `systemOneConfidenceThreshold`. Its approval passes every gate above, applied to
@@ -102,8 +186,9 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 On V2 these settings reload at the next review when a config file changes (see
 [Live reload](CONFIGURATION.md#live-reload-v2)): `enforcementMode`, `escalationMode`,
-`reviewBudgetMs`, `timeoutMs`, `debug`, `systemOneEscalation`, `systemOneDenialReview`, and the six
-confidence thresholds (`confidenceThreshold` and the five `systemOne…Threshold` settings), together
+`reviewBudgetMs`, `timeoutMs`, `debug`, `systemOneEscalation`, `reasoningReviewerAllowStrictness`,
+`sessionSteeringStrictness`, `systemOneDenialReview`, and the six confidence thresholds
+(`confidenceThreshold` and the five `systemOne…Threshold` settings), together
 with the degraded-config report. Every other setting loads at startup. Each review runs under one
 copy of the config, read when it starts (a hand-off to the escalation reviewer reads the same
 copy), so an edit never changes a review in flight and a review never mixes two values. The
@@ -122,6 +207,8 @@ automatic approval off until OpenCode restarts, or until the global file asks fo
 use; see [Live reload](CONFIGURATION.md#live-reload-v2). A mistyped live value in the global file
 also keeps the last good one; a stricter value that the project file sets for a threshold,
 `escalationMode`, `systemOneEscalation` or `systemOneDenialReview` stays in force over the kept one.
+An invalid `reasoningReviewerAllowStrictness` or `sessionSteeringStrictness` in the global file counts
+as `strict` at startup and on a live reload, instead of keeping its last good value.
 With `protectedConfigEscalation: true` (the default), a write to the global config file by an agent
 still goes to you.
 
@@ -134,15 +221,17 @@ so a value the loader would clamp or drop is refused and the file stays byte-for
 Comments and other keys are kept, and an edit whose value is already stored leaves the file alone.
 
 Moving `enforcementMode` to `observe`, `escalationMode` from `deny` to `manual`, turning
-`systemOneDenialReview` on, `systemOneEscalation` from `standard` to `reasoning-first`, turning
-`audit` or `protectedConfigEscalation` off, or lowering a confidence threshold loosens a safeguard,
-so the menu asks first with a sentence on what stops happening. It checks this against the file as
-it is when you
-confirm, not as it was when the menu opened, and the write is refused if the file changed between
-that read and the write. Changing `model`, `variant` or the escalation reviewer model does not ask,
-because there is no reliable way to order models by strength. A change to the emergency brake
-applies to the next request, and settings the menu marks as live apply at the next review. The
-others apply when OpenCode restarts.
+`systemOneDenialReview` on, `systemOneEscalation` from `standard` to `reasoning-first`, moving
+`reasoningReviewerAllowStrictness` or `sessionSteeringStrictness` to a looser value, turning `audit`
+or `protectedConfigEscalation` off, or lowering a confidence threshold loosens a safeguard, so the
+menu asks first with a sentence on what stops happening. It checks this against the file as it is
+when you confirm, not as it was when the menu opened, and the write is refused if the file changed
+between that read and the write. For a setting with named choices whose stored value is invalid, it also
+compares the choice with the value the server is running; when the server does not answer, it asks
+before any choice other than the strictest. Changing `model`, `variant` or the escalation reviewer
+model does not ask, because there is no reliable way to order models by strength. A change to the
+emergency brake applies to the next request, and settings the menu marks as live apply at the next
+review. The others apply when OpenCode restarts.
 
 A confirmed change that loosens a live setting (`observe`, `escalationMode` from `deny` to
 `manual`, denial review on, a lower threshold) therefore takes effect at the next review, with no
@@ -859,6 +948,15 @@ condition, which matches them in either class, and not the action class `workspa
   A private-key header redacts only itself unless key text follows within 256 characters. Key-like
   text after a header, down to 16-character runs that mix upper case, lower case and digits, is
   redacted inline, and a complete key block is redacted in place.
+- Answers from recent question dialogs are shown one question per line: the agent's own label for
+  it, the question and the answer. Each of the three stands between `⟦` and `⟧`, with quotes and
+  backslashes as the user saw them; an answer without these marks (`Unanswered`, `Dismissed by
+  user`) is the plugin's word. Credential formats are redacted in each part. A question or an answer
+  keeps up to 600 characters and loses its middle beyond that, with a mark; a label keeps 160. The
+  section shows the newest six dialogs in at most 3,000 characters. When it is full, older dialogs
+  are left out first, then the questions of the newest dialog are shortened, down to 160
+  characters, and only then are some of its answers left out. A line says how many of the dialogs
+  or answers the plugin still holds were left out.
 - SSH commands and executable stdin receive bounded, untrusted action enrichment. Enrichment never
   makes an approval decision on its own. [Evidence enrichment](HOW-IT-WORKS.md#evidence-enrichment)
   describes what is collected.
@@ -867,7 +965,8 @@ condition, which matches them in either class, and not the action class `workspa
   `toolInput`, so the `workdir` is read from the requesting tool call when that call is found, is
   a `bash` call, states a non-blank `workdir` and, if it states a command, has the command the
   reviewer reviews. Otherwise the session directory is used, as it was before. The read roots do not move: a `workdir` outside the
-  session directory, the worktree and `/tmp/opencode` still yields blocked or unavailable evidence.
+  session directory, the worktree, `/tmp/opencode` or OpenCode's own temp folder still yields
+  blocked or unavailable evidence.
   A `workdir` that is not an existing directory yields unavailable evidence: relative paths are
   never resolved from the session directory in its place. An absolute path does not depend on the
   directory and is still read under the same root checks.
@@ -883,7 +982,8 @@ explicit requests supersede conflicting older ones:
     session, recognized credential formats redacted before storage, at most 16,000 characters each.
     Messages the session still holds from before are copied when the plugin first reads the session.
   - Text of slash commands and MCP prompts that the user runs counts as the user's message and is
-    kept as well. Messages that a schedule, an automation or another session sent are not kept.
+    kept as well. Messages that a schedule, an automation or another session sent are not kept
+    and never count as user intent, before or after a compaction.
   - Messages covered by a staged undo do not count. They count again when the undo is taken back. If
     the plugin does not know the message an undo starts at, no user message counts until the undo is
     committed or taken back.

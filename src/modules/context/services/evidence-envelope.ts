@@ -15,7 +15,7 @@ import { resolveActionPurpose } from "./action-purpose.ts";
 import type { EvidenceAssemblyContext } from "./evidence-assembler.ts";
 import { actionCompleteness } from "./evidence-completeness.ts";
 import { scopedAskDecisions } from "./evidence-sources.ts";
-import { buildIntentHistory, buildTranscript } from "./prompt/context.ts";
+import { buildIntentHistory, buildMarkedTranscript } from "./prompt/context.ts";
 
 export interface GatheredEvidence {
   requestingTool: string | undefined;
@@ -62,11 +62,7 @@ export function envelopeFrom(gathered: GatheredEvidence): ReviewEnvelope {
     directory: ctx.directory,
     worktree: ctx.worktree,
     timings: gathered.timings,
-    transcript: buildTranscript(
-      messages,
-      ctx.config,
-      transcriptOptions(gathered),
-    ),
+    ...buildMarkedTranscript(messages, ctx.config, transcriptOptions(gathered)),
     intentHistory: buildIntentHistory(gathered.intentMessages, ctx.config, {
       delegatedSession: actor.lineage.origin !== "human-root",
     }),
@@ -119,11 +115,12 @@ function sshAuditOf(
 function transcriptOptions({
   request,
   actor,
-}: GatheredEvidence): Parameters<typeof buildTranscript>[2] {
+}: GatheredEvidence): Parameters<typeof buildMarkedTranscript>[2] {
   return {
     omitUserMessages:
       actor.lineage.origin === "human-root" &&
       actor.intent.directUserIntent.length > 0,
     ...(request.tool === undefined ? {} : { pendingTool: request.tool }),
+    request,
   };
 }

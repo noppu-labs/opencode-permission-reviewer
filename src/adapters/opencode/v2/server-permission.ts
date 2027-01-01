@@ -1,8 +1,10 @@
-// The V2 `permission.evaluate` hook: only an `ask` is reviewed; it is denied
-// while the reviewer shuts down or has lost the host event stream, denied and
-// audited at the concurrency limit of reviews, and otherwise awaited until its
-// review, and the brake's question if it raised one, has ended. The plugin's
-// own question is settled first.
+// The V2 `permission.evaluate` hook settles the plugin's own questions, the
+// emergency brake's and a session change's, first, then turns a steering
+// request that arrives as `allow` into `ask`; a `deny` stays a `deny`. Only an
+// `ask` is reviewed: it is denied while the reviewer shuts down or has lost the
+// host event stream, denied and audited at the concurrency limit of reviews,
+// and otherwise awaited until its review, and the question of the plugin it
+// raised, has ended.
 import { randomUUID } from "node:crypto";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
@@ -17,6 +19,7 @@ import { settleOwnQuestion } from "./server-brake-registry.ts";
 import { runReview } from "./server-review-run.ts";
 import type { PendingReview, ReviewRun } from "./server-state.ts";
 import { notify, type ServerRuntime } from "./server-status.ts";
+import { steeringOf } from "./session-steering.ts";
 
 const MAX_PENDING_REVIEWS = 32;
 
@@ -133,8 +136,10 @@ async function evaluatePermission(
   server: ServerRuntime,
   input: PermissionEvaluation,
 ): Promise<void> {
-  // Before the effect check: the brake's own question can arrive as allow.
+  // Before the effect check: the plugin's own question can arrive as allow.
   if (settleOwnQuestion(server, input)) return;
+  if (steeringOf(input) !== undefined && input.effect === "allow")
+    input.effect = "ask";
   if (input.effect !== "ask") return;
   if (refusedUnavailable(server, input)) return;
   if (server.requests.size >= MAX_PENDING_REVIEWS) {

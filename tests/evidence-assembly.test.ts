@@ -98,7 +98,7 @@ describe("assembleEvidence", () => {
       `collect ssh per_1 ${SCOPE}`,
       `collect local per_1 ${SCOPE}`,
       `collect late per_1 ${SCOPE}`,
-      `recentFor ${CURRENT},${CURRENT},${PARENT} undefined`,
+      `recentFor ${CURRENT},${CURRENT},${PARENT}`,
     ]);
     expect(shape(envelope)).toEqual([
       "request",
@@ -106,6 +106,7 @@ describe("assembleEvidence", () => {
       "worktree",
       "timings",
       "transcript",
+      "transcriptMarks",
       "intentHistory",
       "enrichment",
       "sshAudit",
@@ -173,7 +174,7 @@ describe("assembleEvidence", () => {
     expect(calls).toEqual([
       `messages ${CURRENT} /repo ${LIMIT}`,
       `session ${CURRENT} /repo`,
-      `recentFor ${CURRENT},${CURRENT} undefined`,
+      `recentFor ${CURRENT},${CURRENT}`,
     ]);
     expect(envelope.transcript).toBe(
       buildTranscript([USER, TOOL_MESSAGE], config, {

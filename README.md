@@ -32,39 +32,60 @@ on Noppu Labs' AI Toolkit site.
 
 ## What it does
 
-- Leaves your existing policy alone: `allow` rules continue and `deny` rules stay blocked
-  without reaching the reviewer.
+- Leaves your existing policy alone: `allow` rules continue and `deny` rules stay blocked without
+  reaching the reviewer. On OpenCode 2.7.0 and later there is one exception: the requests that
+  [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2) lists, which change or write
+  to a session, or set up or start an automation, go to the reviewer, and to you when it is not
+  sure that you asked for it.
 - Reviews in isolation. Normal models run in a scratch session with every operational tool
   denied. System One models use their typed System One API, which exposes no tools or project runtime.
 - Gives the reviewer bounded, sanitized, read-only evidence about SSH commands, local scripts,
   and Git state.
-- Never auto-approves an action the reviewer classifies as critical. Reviewer failures lead to
-  manual review or denial, depending on the host and configuration, and never to an approval.
+- Never auto-approves an action the reviewer classifies as critical. A failed review is never itself
+  an approval. When System One fails and you have set an `escalationReviewer`, that model reviews the
+  request instead; otherwise the request comes to you or is denied.
 - Writes one JSONL audit record per review, with remote commands stored as SHA-256 hashes.
 - Shows review progress in an optional TUI overlay that steps aside for OpenCode's own approval
   controls.
 - Runs headless. Reviews happen inside the OpenCode server, so the plugin works with
   `opencode serve`, `opencode run`, and API clients without a TUI. With `escalationMode: "deny"`,
-  unattended agents never wait on a human prompt and anything uncertain is rejected with a reason.
+  unattended agents never wait on a human prompt and anything still uncertain is rejected with a reason.
   See [Headless use](docs/CONFIGURATION.md#headless-use).
 
 ## Benchmarks
 
 We test reviewer models on 600 synthetic permission requests, each labeled allow, deny or escalate.
-The chart compares the System One decision models by score and cost:
+The chart compares reviewer models by score and cost:
 
-![Scatter chart of benchmark score against cost per 1,000 reviews. Recommended setups, in green: d1.3 alone (98.10, $0.10), d1.3 with DeepSeek V4.1 Flash high (98.18, $0.24), gemini-decision-1 alone (98.51, $0.55) and gemini-decision-1 with DeepSeek V4.1 Flash high (99.00, $0.60). Other models that pass the safety rules are blue, and models the rules exclude are grey.](https://raw.githubusercontent.com/noppu-labs/opencode-permission-reviewer/main/docs/images/decision-models-price-performance.svg)
+![Scatter chart of benchmark score against cost per 1,000 reviews for the decision models, their pairings and Inkling 2 Small alone. Recommended setups, in green: d1.3 alone (98.10, $0.10), d1.3 with DeepSeek V4.1 Flash high (98.18, $0.24), d1.3 with Inkling 2 Small high (98.87, $0.39), gemini-decision-1 alone (98.51, $0.55) and gemini-decision-1 with DeepSeek V4.1 Flash high (99.00, $0.60). Models that pass the safety rules but are not recommended are blue, and models the rules exclude are grey. Inkling 2 Small alone (97.66, $2.34) passes the rules and is not recommended.](https://raw.githubusercontent.com/noppu-labs/opencode-permission-reviewer/main/docs/images/decision-models-price-performance.svg)
 
 `openrouter/liquid/d1.3` is our pick for most people: it scored 98.10 out of 100 at about $0.10
 per 1,000 reviews, and after the plugin's safety checks it approved none of the requests labeled
-deny or escalate. We don't recommend a model that lets an unsafe request through, whatever its
-score, which is why some high scorers are grey. Adding DeepSeek V4.1 Flash as a second reviewer
-gives uncertain requests another opinion before they reach you, for about $0.24 per 1,000 reviews.
+deny or escalate. In this chart we don't recommend a model that lets an unsafe request through,
+whatever its score, which is why some high scorers are grey. Adding DeepSeek V4.1 Flash as the
+reasoning reviewer gives uncertain requests another opinion before they reach you, for about $0.24
+per 1,000 reviews.
+The pairings were scored with
+[`reasoningReviewerAllowStrictness`](docs/REVIEWER-MODELS.md#reasoningreviewerallowstrictness) set
+to `strict`, and without the hand-over of asks that
+[lean towards allow](docs/REVIEWER-MODELS.md#system-one-thresholds), which is now on by default. The
+default, `balanced`, asks you less often, but it approved one request of 600 that should have come to
+you in one of that pairing's two runs, and two in a run with a newer DeepSeek release.
 
 These are synthetic tests, not a safety guarantee. See
 [Choosing a decision model](docs/REVIEWER-MODELS.md#choosing-a-decision-model) for the recommendations
 and [the full results](benchmarks/permission-reviewer/RESULTS.md#decision-models-system-one) for every
 run and how it was measured.
+
+For local inference, we suggest Inkling 2 Mini on a 24 GB graphics card: it scored 98.53 and
+approved nothing it should not have. If every review with a local model fails, set
+`"outputFormat": "text"`; some servers do not support structured output.
+
+![Chart of reviewer model scores by the graphics memory each needs. Good single models, in green, on 24 GB: Inkling 2 Mini alone (98.53), Qwen3.8 27B alone (97.74) and Qwen4 35B alone (97.10); on 64 GB: Mistral 5 Nano alone (97.03). A dashed line marks d1.3 alone in the cloud (97.04). Orange setups are usable with a warning, and grey ones are not recommended.](https://raw.githubusercontent.com/noppu-labs/opencode-permission-reviewer/main/docs/images/small-models-score-by-memory.svg)
+
+The orange models with d1.3 do worse than d1.3 alone, the dashed line.
+[Small models for local inference](docs/REVIEWER-MODELS.md#small-models-for-local-inference) has
+the details.
 
 ## Requirements
 
@@ -73,13 +94,15 @@ run and how it was measured.
   (tested up to 2.6.6)
 - `git` on `PATH`, used only for read-only Git enrichment. Without it, the reviewer gets no Git
   snapshot.
-- A reviewer model: either a model configured in OpenCode that follows JSON schemas reliably, or
-  a System One API key in the OpenCode server's environment (including an OpenRouter key for the
-  decision models it serves). See
+- A model in OpenCode. By default the model of your session also reviews, so there is no reviewer
+  model to pick. You can also set a fixed one: a model configured in OpenCode that follows JSON
+  schemas reliably, or a decision model, with a System One API key in the OpenCode server's
+  environment (including an OpenRouter key for the decision models it serves). See
   [Reviewer models](docs/REVIEWER-MODELS.md).
 - At least one action in your OpenCode permission policy that resolves to `ask`. On V2, an action
   that matches no rule is `ask` by default. If everything is already `allow` or `deny`, the plugin
-  never runs.
+  has nothing to review, except, on OpenCode 2.7.0 and later, the allowed requests that
+  [Session changes](docs/CONFIGURATION.md#session-changes-opencode-2) lists.
 
 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) has the full support matrix.
 
@@ -101,6 +124,14 @@ bunx @noppu-labs/opencode-permission-reviewer init --host auto --npm --tui --yes
 > the package's own CLI instead. `--host auto` detects V1 or V2, `--tui` also registers the
 > overlay, and `--npm` writes the package name instead of a path. It never overwrites an
 > existing entry.
+
+### After the install
+
+Restart OpenCode. The model your session runs on also reviews, so you only need a
+config file to change something. That model can then approve requests, and a small model can approve
+what it should not; see
+[When a fixed model is better](docs/REVIEWER-MODELS.md#when-a-fixed-model-is-better).
+At least one permission has to be `ask`; see [Requirements](#requirements).
 
 ### From a fork or local clone
 
@@ -142,25 +173,34 @@ OpenCode V2 the `/permission-reviewer` menu edits the emergency brake, whether c
 you first and, under Settings, the enforcement and escalation modes, the reviewer and escalation
 reviewer models, the System One provider, the confidence thresholds, timing and audit settings; it
 writes only this file. When you save, it says
-whether the change applies at the next review or after OpenCode restarts. The default reviewer is
-`openai/gpt-6-luna` at `medium` reasoning. To change it:
+whether the change applies at the next review or after OpenCode restarts. By default the model of
+the main session reviews, also for a subagent. Switch the model there and the next review uses the
+new one; a review that is already running stays on its model. So one model acts and judges in the
+main session. For a second opinion from another model, or a cheaper reviewer, set a fixed one:
 
 ```jsonc
 // ~/.config/opencode/permission-reviewer.jsonc
 { "model": "provider/model", "variant": "medium", "timeoutMs": 120000 }
 ```
 
+See [When a fixed model is better](docs/REVIEWER-MODELS.md#when-a-fixed-model-is-better) and
+[Follow the session's model](docs/REVIEWER-MODELS.md#follow-the-sessions-model) for when you are
+asked.
+
 Restart OpenCode fully after installing or rebuilding, because the host loads plugins once at
 startup. Then ask the agent to run something safe, such as `printf hello`; it should run
 normally. A denied action returns a short reason the agent can act on.
 
 On V2, `enforcementMode`, `escalationMode`, `reviewBudgetMs`, `timeoutMs`, `debug`,
-`systemOneEscalation`, `systemOneDenialReview` and the six confidence thresholds apply at the next
-review after you edit the config file, with no restart; the other settings apply after OpenCode
-restarts. See [Live reload](docs/CONFIGURATION.md#live-reload-v2).
+`systemOneEscalation`, `reasoningReviewerAllowStrictness`, `sessionSteeringStrictness`,
+`systemOneDenialReview` and the six confidence thresholds apply at the next review after you edit
+the config file, with no restart; the other settings apply after OpenCode restarts. See
+[Live reload](docs/CONFIGURATION.md#live-reload-v2).
 
-Every `ask` costs one reviewer call, so model spend grows with how much your policy asks. A
-lower reasoning `variant` or a higher `confidenceThreshold` reduces it.
+Every request that goes to the reviewer costs one call, by default to the session's model, so
+model spend grows with how much your policy `ask`s. A reviewed
+[session change](docs/CONFIGURATION.md#session-changes-opencode-2) costs one too, also when a rule
+allows it. A lower reasoning `variant` reduces it.
 
 With a System One reviewer, `systemOneSupportingConfidenceThreshold` (default `0.3`),
 `systemOneScopeAlignmentThreshold` (default `0.5`) and

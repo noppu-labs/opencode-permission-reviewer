@@ -83,6 +83,7 @@ export function createExecutor(run) {
       systemOneReasoningRecommended:
         s.parsedSystemOne?.reasoningRecommended === true &&
         final.gated?.kind === "escalate",
+      systemOneSignals: s.parsedSystemOne?.scores?.signals ?? null,
       ...final,
       elapsedMs: performance.now() - start,
     };

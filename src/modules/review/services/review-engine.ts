@@ -12,6 +12,7 @@ import {
 import { globalConfigPath } from "../../config/services/loader.ts";
 import { noModelReason } from "../../config/services/startup-reasons.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
+import { applyEscalationDisposition } from "../../decision/escalation.ts";
 import { evaluatePolicy } from "../../policy/policy-engine.ts";
 import {
   checkedAsk,
@@ -23,11 +24,14 @@ import {
   PROTECTED_CONFIG_REASON,
   protectedConfigMatch,
 } from "./protected-config.ts";
+import { refusalEscalation } from "./review-refusal.ts";
 import { gateReviewedResult } from "./review-result-gates.ts";
+import { steeringBeforeReview } from "./steering-gate.ts";
 
 export interface ReviewEnginePorts {
   collect(request: PermissionRequest): Promise<ReviewEnvelope>;
   review(envelope: ReviewEnvelope): Promise<ReviewExecutionResult>;
+  refusal?(envelope: ReviewEnvelope): Promise<string | undefined>;
   active(): boolean;
   auxiliarySession(sessionID: string): boolean;
   observe(envelope: ReviewEnvelope): void;
@@ -54,7 +58,20 @@ export async function evaluateReview(
     // review context. The deterministic denials and routes above still apply.
     const noModel = noModelReason(config);
     if (noModel !== undefined)
-      return escalate(`No model reviewed this request: ${noModel}`, config);
+      return applyEscalationDisposition(
+        {
+          kind: "escalate",
+          reason: `No model reviewed this request: ${noModel}`,
+          decisionSource: "failure-safe",
+        },
+        config,
+        "general",
+      );
+    const refusal = await ports.refusal?.(envelope);
+    if (refusal !== undefined) {
+      if (!ports.active()) return superseded();
+      return refusalEscalation(refusal, config);
+    }
     const result = await ports.review(envelope);
     if (!ports.active()) return superseded();
     return gateReviewedResult(request, config, envelope, result);
@@ -102,11 +119,12 @@ function beforeCollect(
 }
 
 /** The preflight denial, the policy trace (observed before any route returns),
- *  the protected-config escalation and the static-analysis gate, in that
- *  order, before the model runs. The escalation comes after the denials so a
- *  deterministic deny still denies. An ask finding waits for the preflight
- *  denial and an enforced deny route. It takes the place of a manual route and
- *  of the protected-config escalation, and names them in its question. */
+ *  the protected-config escalation, the static-analysis gate and the steering
+ *  check, in that order, before the model runs. The escalation comes after the
+ *  denials so a deterministic deny still denies. An ask finding waits for the
+ *  preflight denial and an enforced deny route. It takes the place of a manual
+ *  route and of the protected-config escalation, and names them in its
+ *  question. */
 function beforeReview(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
@@ -145,7 +163,7 @@ function beforeReview(
       config,
     );
   }
-  return undefined;
+  return steeringBeforeReview(envelope, config);
 }
 
 /** How the request may change the reviewer's own config, if it may and the

@@ -9,6 +9,7 @@ interface KeptOption {
 export interface KeptField {
   key: string;
   title?: string | undefined;
+  description?: unknown;
   options?: KeptOption[] | undefined;
 }
 
@@ -52,6 +53,26 @@ function isField(value: unknown): value is KeptField {
       (options) => Array.isArray(options) && options.every(isOption),
     )
   );
+}
+
+/** OpenCode's question tool puts the question in the field's `description` and the header in its `title`; without a description the label is the question.
+ *  The tool titles every form "Questions", so that title is left out of the label. */
+export function formQuestion(
+  form: KeptForm,
+  field: KeptField,
+): { header?: string; question: string } {
+  const title =
+    form.title !== "Questions" && form.title.trim() !== ""
+      ? form.title
+      : undefined;
+  const fieldTitle = field.title?.trim();
+  const label = title
+    ? `${title} / ${fieldTitle || field.key}`
+    : fieldTitle || field.key;
+  const description = field.description;
+  if (typeof description === "string" && description.trim() !== "")
+    return { header: label, question: description };
+  return { question: label };
 }
 
 /** The form cut to its first `MAX_KEPT_FIELDS` fields, the only ones checked.

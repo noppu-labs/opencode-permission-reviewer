@@ -1,14 +1,17 @@
 """OpenCode V1 process harness, independent of the product V2 protocol."""
 
+import contextlib
 import functools
 import json
 import os
+import socket
 import sys
 import time
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Thread
 
 import pytest
 from hosts import V1_VERSIONS
@@ -44,6 +47,70 @@ def v1_provider(model_server):
             }
         }
     }
+
+
+COMPACTION_INSTRUCTION = "Do not continue the task or call tools"
+ERROR_PREFIX = "The reviewer's model could not answer:"
+
+
+def closed_reviewer_provider(model_server):
+    provider = v1_provider(model_server)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    provider["provider"]["down"] = {
+        "npm": "@ai-sdk/openai-compatible",
+        "name": "Stopped",
+        "options": {"baseURL": f"http://127.0.0.1:{port}/v1", "apiKey": "synthetic-fixture"},
+        "models": {"reviewer": {"name": "reviewer", "limit": {"context": 32000, "output": 1000}}},
+    }
+    return provider
+
+
+def read_audit(host) -> list[dict]:
+    path = host["root"] / "reviewer-audit.jsonl"
+    if not path.exists():
+        return []
+    try:
+        return [json.loads(line) for line in path.read_text().splitlines()]
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def wait_for_review_audit(host, session_id, timeout) -> dict:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        records = read_audit(host)
+        record = next((record for record in records if record.get("sessionID") == session_id), None)
+        if record is not None:
+            return record
+        time.sleep(0.05)
+    raise AssertionError(f"Missing reviewer audit record for {session_id}")
+
+
+def start_driver_prompt(host, session_id):
+    """A manual escalation leaves the prompt pending, so send it from a background thread."""
+
+    def run():
+        with contextlib.suppress(OSError, ValueError):
+            prompt_marker(host, session_id, timeout=120)
+
+    thread = Thread(target=run, daemon=True)
+    thread.start()
+    return thread
+
+
+def compaction_calls(model_server):
+    return [
+        call for call in model_server["calls"] if COMPACTION_INSTRUCTION in json.dumps(call.get("messages", [])[-1:])
+    ]
+
+
+def assert_manual_question(record):
+    assert record["outcome"] == "escalate", record
+    assert record["decisionSource"] == "failure-safe", record
+    assert record["escalationDisposition"] == "manual", record
+    assert record["application"] == "human-pending", record
 
 
 def v1_request(host, path, body=None, directory=None, timeout=45):
@@ -157,6 +224,57 @@ def test_v1_reviewer_applies_decision(launch_host, version, model_server, outcom
     assert records[-1]["reviewID"] != records[-1]["hostRequestID"]
     if outcome == "allow":
         assert_native_contract(host, records[-1], messages)
+
+
+@pytest.mark.parametrize("version", V1_VERSIONS)
+def test_v1_stopped_model_server_asks(launch_host, activate_host, model_server, version):
+    provider = closed_reviewer_provider(model_server)
+    binary = os.environ["OPENCODE_V1_" + version.replace(".", "_")]
+    package = os.environ.get("PLUGIN_PACKAGE_PATH", str(Path(__file__).resolve().parents[2]))
+    host = launch_host(
+        "v1",
+        binary,
+        {"plugin": [package], "permission": {"bash": "ask"}},
+        reviewer={"model": "down/reviewer"},
+        global_config=provider,
+    )
+    activate_host(host, "v1")
+    session = v1_request(host, "/session", {"title": "Compatibility stopped reviewer"}, timeout=40)
+    started = time.monotonic()
+    thread = start_driver_prompt(host, session["id"])
+    record = wait_for_review_audit(host, session["id"], 90)
+    elapsed = time.monotonic() - started
+    host["stop"]()
+    thread.join(timeout=5)
+    assert elapsed < 90, elapsed
+    assert_manual_question(record)
+    assert ERROR_PREFIX in record["reason"], record
+
+
+@pytest.mark.parametrize("version", V1_VERSIONS)
+def test_v1_context_refusal_is_named(launch_host, activate_host, model_server, version):
+    refusal = "request (20000 tokens) exceeds the available context size (8192 tokens)"
+    model_server["control"]["refuse"] = [(400, refusal)]
+    binary = os.environ["OPENCODE_V1_" + version.replace(".", "_")]
+    package = os.environ.get("PLUGIN_PACKAGE_PATH", str(Path(__file__).resolve().parents[2]))
+    host = launch_host(
+        "v1",
+        binary,
+        {"plugin": [package], "permission": {"bash": "ask"}},
+        reviewer={"model": "fixture/reviewer", "timeoutMs": 10000},
+        global_config=v1_provider(model_server),
+    )
+    activate_host(host, "v1")
+    session = v1_request(host, "/session", {"title": "Compatibility context refusal"}, timeout=40)
+    thread = start_driver_prompt(host, session["id"])
+    record = wait_for_review_audit(host, session["id"], 30)
+    host["stop"]()
+    thread.join(timeout=5)
+    assert_manual_question(record)
+    assert refusal in record["reason"], record
+    reviewer_calls = [call for call in model_server["calls"] if call.get("model") == "reviewer"]
+    assert len(reviewer_calls) == 1, model_server["calls"]
+    assert not compaction_calls(model_server), model_server["calls"]
 
 
 def inventory(host, directory):

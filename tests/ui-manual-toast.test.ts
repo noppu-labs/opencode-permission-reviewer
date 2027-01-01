@@ -249,6 +249,60 @@ describe("manual-review toast", () => {
     }
   });
 
+  test("names the session's model in words at the start of a sentence", () => {
+    expect(
+      manualToast(
+        manual({
+          model: "session",
+          resolution: "reasoning-escalated",
+          reason: "the force push targets main.",
+        }),
+        FALLBACK,
+      ).message,
+    ).toBe(
+      "The session's model reviewed this after System One; it needs your approval: the force push targets main.",
+    );
+    const reason =
+      "reasoning reviewer failed (TimeoutError): The operation timed out.";
+    expect(
+      manualToast(
+        manual({
+          model: "session",
+          resolution: "reasoning-unavailable",
+          reason,
+        }),
+        FALLBACK,
+      ).message,
+    ).toBe(
+      `The session's model failed (timeout). This permission needs your approval. ${reason}`,
+    );
+  });
+
+  test("names the session's model when a hand-off runs out of time", () => {
+    const handoff = {
+      from: JEV,
+      to: "session",
+      trigger: "jev-failure",
+      failureKind: "timeout",
+    } as const;
+    expect(
+      manualToast(
+        manual({ model: JEV, resolution: "budget-exhausted", handoff }),
+        FALLBACK,
+      ).message,
+    ).toBe(
+      "No review time left for the session's model after System One (System One timed out).",
+    );
+    const status = manual({
+      model: JEV,
+      resolution: "budget-exhausted",
+      reason: BUDGET_REASON,
+    });
+    expect(manualToast(status, FALLBACK, "session").message).toBe(
+      "No review time left for the session's model after System One (System One escalated). 4s of the review budget remain and a hand-off needs 15s. Jev was unsure.",
+    );
+  });
+
   test("a brake-question toast names the decision, shows the reason and lasts 30 seconds", () => {
     const reason =
       "Emergency brake, credential export: this command carries a key or its name, and I could not confirm that it goes only to a trusted host. Check that the key belongs to that host.";

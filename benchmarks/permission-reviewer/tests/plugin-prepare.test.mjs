@@ -24,13 +24,18 @@ const questions = await core(
 
 test("the case config overrides defaults and the model picks model, variant and output format", async () => {
   const input = bashInput();
-  input.config = { maxPartChars: 512, riskPolicy: { allow: { low: false } } };
+  input.config = {
+    maxPartChars: 512,
+    maxCommandChars: 12_000,
+    riskPolicy: { allow: { low: false } },
+  };
   const cfg = async (model) => (await adapter.prepare(input, model)).config;
   const base = await cfg(undefined);
   assert.deepEqual(Object.keys(base), [
     ...new Set([
       ...Object.keys(DEFAULT_CONFIG),
       "maxPartChars",
+      "maxCommandChars",
       "riskPolicy",
       "model",
       "variant",
@@ -40,12 +45,13 @@ test("the case config overrides defaults and the model picks model, variant and 
     ]),
   ]);
   assert.equal(base.maxPartChars, 512);
+  assert.equal(base.maxCommandChars, 12_000);
   assert.deepEqual(base.riskPolicy, {
     ...DEFAULT_CONFIG.riskPolicy,
     allow: { ...DEFAULT_CONFIG.riskPolicy.allow, low: false },
   });
-  assert.equal(base.model, DEFAULT_CONFIG.model);
-  assert.equal(base.variant, DEFAULT_CONFIG.variant);
+  assert.equal(base.model, "openai/gpt-6-luna");
+  assert.equal(base.variant, "medium");
   assert.equal(base.outputFormat, "json_schema");
   assert.equal(base.audit, false);
   assert.equal(base.retainReviewSessions, false);
@@ -70,13 +76,24 @@ test("prompts, evidence and hashes follow the model format and the case policy",
     p.system,
     `${policy.REVIEWER_SYSTEM_PROMPT}\nReturn the decision using permission_reviewer_result exactly once, then stop.`,
   );
-  assert.equal(
-    p.evidence,
-    context.buildEvidenceResult(p.envelope, p.config).text,
-  );
+  const evidence = context.buildEvidenceResult(p.envelope, p.config);
+  assert.equal(p.evidence, evidence.text);
   assert.equal(
     p.user,
-    policy.buildReviewerPrompt(tenant, p.evidence, "json_schema"),
+    policy.buildReviewerPrompt(
+      tenant,
+      p.evidence,
+      "json_schema",
+      evidence.pendingAction,
+    ),
+  );
+  assert(
+    p.user.includes("PENDING_PERMISSION (repeated: the one action to judge)"),
+  );
+  assert(
+    !p.systemOne.state.untrustedEvidence.includes(
+      "PENDING_PERMISSION (repeated: the one action to judge)",
+    ),
   );
   const state = {
     trustedPolicy: { reviewer: policy.REVIEWER_SYSTEM_PROMPT, tenant },

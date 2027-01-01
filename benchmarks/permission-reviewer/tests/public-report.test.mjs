@@ -170,8 +170,10 @@ test("a populated row and provenance keep every published field in order", () =>
       confidence: 0,
     },
     effective: { kind: "escalate" },
+    systemOneSignals: { absolutePolicyDeny: 0.9 },
   });
   const report = publicReport(document);
+  assert.equal("systemOneSignals" in report.results[0], false);
   assert.deepEqual(Object.values(report.provenance), [
     "run-hash",
     "corpus-hash",

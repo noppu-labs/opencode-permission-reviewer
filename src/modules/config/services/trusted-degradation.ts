@@ -7,7 +7,7 @@ import {
 import { systemOneProviderIssue } from "../models/system-one-provider-config.ts";
 import type { ConfigLayer } from "./layer-read.ts";
 import {
-  isProviderModelId,
+  isReviewerModel,
   isValidEscalationReviewer,
 } from "./reviewer-model.ts";
 import type { InlineOptionsTrust } from "./sources.ts";
@@ -30,7 +30,7 @@ const MODE_FIELDS = [
 ] as const;
 
 export function isInvalidModel(model: unknown): boolean {
-  return model !== undefined && !isProviderModelId(model);
+  return model !== undefined && !isReviewerModel(model);
 }
 
 /** `entries`, with one for an invalid `model` when they have none. */

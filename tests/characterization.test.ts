@@ -1,9 +1,15 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdir } from "node:fs/promises";
 import type { ClientResponse } from "../src/adapters/opencode/types.ts";
-import { DEFAULT_CONFIG } from "../src/modules/config/services/config.ts";
 import type { ReviewUiStatus } from "../src/modules/status/models/ui-protocol.ts";
-import { decision, defined, MockClient, request, runtime } from "./helpers.ts";
+import {
+  decision,
+  defined,
+  FIXED_REVIEWER,
+  MockClient,
+  request,
+  runtime,
+} from "./helpers.ts";
 
 beforeAll(async () => {
   await mkdir("/tmp/opencode", { recursive: true });
@@ -294,11 +300,11 @@ describe("characterization gaps (baseline prereq)", () => {
     expect(audit.application).toBe("reply-accepted");
     expect(audit.reviewID).not.toBe(audit.hostRequestID);
     expect(audit.decisionSchemaVersion).toBe(2);
-    expect(audit.promptVersion).toBe("2.3.2");
+    expect(audit.promptVersion).toBe("2.3.4");
     expect(audit.decisionSource).toBe("llm-reviewer");
     expect(audit.actionHash).toMatch(/^[0-9a-f]{64}$/);
     expect(audit.scopeAlignment).toBe("aligned");
-    expect(audit.reviewerModel).toBe(DEFAULT_CONFIG.model);
+    expect(audit.reviewerModel).toBe(FIXED_REVIEWER.model);
     expect(audit.timings).toBeDefined();
     expect(audit.timings?.reviewerMs).toBeGreaterThanOrEqual(0);
   });

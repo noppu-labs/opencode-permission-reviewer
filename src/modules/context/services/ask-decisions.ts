@@ -29,8 +29,7 @@ import { PendingAsks } from "./pending-asks.ts";
  *   question text is unknowable after the fact).
  * - Pending asks expire (TTL) so a very late reply cannot pair with a stale
  *   question from another context.
- * - Resolved decisions are FIFO-bounded globally; the per-review limit is
- *   applied at query time, not storage time.
+ * - Resolved dialogs are FIFO-bounded globally; readers choose how many they show.
  * - Question and answer text is redacted before storage; a credential pasted
  *   as a custom answer must never land in the registry, prompt, or audit.
  */
@@ -40,19 +39,39 @@ export const DISMISSED_ANSWER = "Dismissed by user";
 
 const MAX_RESOLVED = 500;
 
-interface ResolvedDecision extends AskDecision {
+type StoredDecision = Omit<AskDecision, "at" | "dialogID">;
+
+interface ResolvedDialog {
   requestID: string;
   sessionID: string;
+  at: number;
+  decisions: StoredDecision[];
 }
 
-/** What the evidence assembler consumes: a bounded, lineage-scoped query. */
+/** What the evidence assembler consumes: every retained decision in the lineage, or the newest `limit` dialogs. */
 export interface AskDecisionSource {
   recentFor(sessionIDs: string[], limit?: number): AskDecision[];
 }
 
+export function askDialogs(decisions: AskDecision[]): AskDecision[][] {
+  const dialogs: AskDecision[][] = [];
+  for (const decision of decisions) {
+    const last = dialogs.at(-1);
+    if (
+      decision.dialogID !== undefined &&
+      last?.at(-1)?.dialogID === decision.dialogID
+    ) {
+      last.push(decision);
+    } else {
+      dialogs.push([decision]);
+    }
+  }
+  return dialogs;
+}
+
 export class AskDecisionRegistry implements AskDecisionSource {
   private readonly pending = new PendingAsks(() => this.now());
-  private readonly resolved = new Map<string, ResolvedDecision>();
+  private readonly resolved = new Map<string, ResolvedDialog>();
   private readonly log: Logger;
   private readonly now: () => number;
 
@@ -88,21 +107,25 @@ export class AskDecisionRegistry implements AskDecisionSource {
 
   /**
    * Decisions visible to a review running in `sessionIDs` (the requesting
-   * session plus its resolved ancestors), oldest first, bounded to the most
-   * recent `limit`. Sibling and unrelated sessions are never visible.
+   * session plus its resolved ancestors): every retained dialog in scope (or
+   * the newest `limit` dialogs), oldest first, one decision per question in
+   * question order. Sibling and unrelated sessions are never visible.
    */
-  recentFor(sessionIDs: string[], limit = 6): AskDecision[] {
-    if (sessionIDs.length === 0 || limit <= 0) return [];
+  recentFor(sessionIDs: string[], limit?: number): AskDecision[] {
+    if (sessionIDs.length === 0 || (limit !== undefined && limit <= 0))
+      return [];
     const scope = new Set(sessionIDs);
     const visible = [...this.resolved.values()]
-      .filter((decision) => scope.has(decision.sessionID))
+      .filter((dialog) => scope.has(dialog.sessionID))
       .sort((a, b) => a.at - b.at);
-    // `slice(-limit)` would return everything for limit 0; guarded above.
-    return visible.slice(-limit).map((decision) => ({
-      at: decision.at,
-      question: decision.question,
-      answer: decision.answer,
-    }));
+    const selected = limit === undefined ? visible : visible.slice(-limit);
+    return selected.flatMap((dialog) =>
+      dialog.decisions.map((decision) => ({
+        at: dialog.at,
+        dialogID: dialog.requestID,
+        ...decision,
+      })),
+    );
   }
 
   /** Observed-but-unresolved asks (diagnostics only). */
@@ -110,7 +133,7 @@ export class AskDecisionRegistry implements AskDecisionSource {
     return this.pending.size;
   }
 
-  /** Resolved decisions retained (diagnostics only). */
+  /** Resolved dialogs retained (diagnostics only). */
   resolvedCount(): number {
     return this.resolved.size;
   }
@@ -128,14 +151,16 @@ export class AskDecisionRegistry implements AskDecisionSource {
     if (reply === undefined) return;
     const pending = this.pending.take(reply.requestID);
     if (pending === undefined) return;
+    const at = this.now();
     this.store(reply.requestID, pending.sessionID, {
-      at: this.now(),
-      question: pending.questions.join(" | "),
-      // Clamp to the asked questions: missing slots are unanswered, and
-      // extra slots in a malformed event are orphan noise.
-      answer: pending.questions
-        .map((_, index) => reply.answers[index] ?? UNANSWERED)
-        .join(" | "),
+      at,
+      decisions: pending.questions.map((question, index) => {
+        // Extra answers in a malformed reply belong to no question and are dropped.
+        const answer = reply.answers[index];
+        return answer === undefined
+          ? { ...question, answer: UNANSWERED, noAnswer: true as const }
+          : { ...question, answer };
+      }),
     });
     this.log("ask decision captured", {
       requestID: reply.requestID,
@@ -148,10 +173,14 @@ export class AskDecisionRegistry implements AskDecisionSource {
     if (target === undefined) return;
     const pending = this.pending.take(target.requestID);
     if (pending === undefined) return;
+    const at = this.now();
     this.store(target.requestID, pending.sessionID, {
-      at: this.now(),
-      question: pending.questions.join(" | "),
-      answer: DISMISSED_ANSWER,
+      at,
+      decisions: pending.questions.map((question) => ({
+        ...question,
+        answer: DISMISSED_ANSWER,
+        noAnswer: true as const,
+      })),
     });
     this.log("ask dismissed by user", {
       requestID: target.requestID,
@@ -162,9 +191,9 @@ export class AskDecisionRegistry implements AskDecisionSource {
   private store(
     requestID: string,
     sessionID: string,
-    decision: AskDecision,
+    dialog: Omit<ResolvedDialog, "requestID" | "sessionID">,
   ): void {
-    this.resolved.set(requestID, { ...decision, requestID, sessionID });
+    this.resolved.set(requestID, { ...dialog, requestID, sessionID });
     while (this.resolved.size > MAX_RESOLVED) {
       const oldest = this.resolved.keys().next().value;
       if (oldest === undefined) break;

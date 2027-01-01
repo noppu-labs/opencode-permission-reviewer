@@ -4,6 +4,8 @@ import type { ToolContext } from "@opencode/plugin/promise/tool";
 import type { z } from "zod";
 import { REVIEWER_SYSTEM_PROMPT } from "../../../modules/context/services/prompt/policy.ts";
 import { parseDecision } from "../../../modules/decision/decision.ts";
+import { countChars } from "../../../modules/decision/whole-prompt.ts";
+import { labelOpenRouterRequest } from "./v2-review-attribution.ts";
 import {
   type PendingGeneration,
   rejectionNote,
@@ -23,11 +25,10 @@ function captureDecision(
   const decision = parseDecision(input);
   if (!decision) {
     // Older hosts do not report our own errors to execute.after.
-    if (pending.results.length === 0) pending.rejection = rejectionNote(input);
+    pending.rejection = rejectionNote(input);
     throw new Error("Invalid review decision");
   }
   pending.results.push(decision);
-  delete pending.rejection;
   if (pending.results.length > 1)
     throw new Error("Multiple review decisions are ambiguous");
   return {
@@ -36,48 +37,63 @@ function captureDecision(
 }
 
 /** Replace a reviewer session's context with its own prompt and decision tool. */
-function isolateContext(
+async function isolateContext(
+  ctx: Context,
   pending: PendingGeneration | undefined,
   event: SessionContext,
-): void {
+): Promise<void> {
   if (!pending) {
     delete event.tools[TOOL];
     return;
   }
   if (pending.closing || !pending.attempt.active())
     throw new Error("Review no longer active");
-  event.system = [
-    {
-      type: "text",
-      text:
-        REVIEWER_SYSTEM_PROMPT +
-        (pending.structured
-          ? `\nReturn the decision using ${TOOL} exactly once, then stop.`
-          : ""),
-    },
-  ];
+  if (pending.results.length > 0) {
+    // Without the interrupt the session fails, and the TUI shows that to the user.
+    await ctx.session.interrupt({ sessionID: event.sessionID });
+    throw new Error("Decision captured; no further step");
+  }
+  const systemText =
+    REVIEWER_SYSTEM_PROMPT +
+    (pending.structured
+      ? `\nReturn the decision using ${TOOL} exactly once, then stop.`
+      : "");
+  const note = pending.rejection ? `\n${pending.rejection}` : "";
+  event.system = [{ type: "text", text: systemText }];
   event.messages = [
     {
       role: "user",
       content: pending.rejection
         ? [
             { type: "text", text: pending.prompt },
-            { type: "text", text: `\n${pending.rejection}` },
+            { type: "text", text: note },
           ]
         : [{ type: "text", text: pending.prompt }],
     },
   ];
+  pending.countedChars =
+    countChars(systemText) + countChars(pending.prompt) + countChars(note);
   const definition = event.tools[TOOL];
-  event.tools =
-    pending.structured && pending.results.length === 0 && definition
-      ? { [TOOL]: definition }
-      : {};
+  event.tools = pending.structured && definition ? { [TOOL]: definition } : {};
 }
 
 function guardTool(pending: PendingGeneration | undefined, tool: string): void {
   if (pending && (pending.closing || tool !== TOOL)) {
     throw new Error("Operational tools are disabled in reviewer sessions");
   }
+}
+
+// OpenCode 2.0 writes `ConnectionRefused`, later versions `ECONNREFUSED`.
+const CONNECTION_REFUSED = /ECONNREFUSED|ConnectionRefused/;
+
+function isConnectionRefused(error: {
+  type: string;
+  message: string;
+}): boolean {
+  return (
+    error.type === "provider.transport" &&
+    CONNECTION_REFUSED.test(error.message)
+  );
 }
 
 /** Register the decision tool and the reviewer session guards; undo all on failure. */
@@ -104,7 +120,22 @@ export async function registerReviewerHooks(
     );
     registrations.push(
       await ctx.session.hook("context", (event) =>
-        isolateContext(sessions.get(event.sessionID), event),
+        isolateContext(ctx, sessions.get(event.sessionID), event),
+      ),
+    );
+    registrations.push(
+      await ctx.session.hook("retry", (event) => {
+        if (sessions.has(event.sessionID) && isConnectionRefused(event.error))
+          event.decision = { retry: false };
+      }),
+    );
+    // Only for this provider: the host sends hooked requests through an extra HTTP
+    // layer, which can hide a refused connection from the retry hook above.
+    registrations.push(
+      await ctx.session.hook(
+        "http.request",
+        (event) => labelOpenRouterRequest(sessions, event),
+        { providerID: "openrouter" },
       ),
     );
     registrations.push(
@@ -119,8 +150,7 @@ export async function registerReviewerHooks(
           if (
             !pending?.structured ||
             event.tool !== TOOL ||
-            event.status !== "error" ||
-            pending.results.length > 0
+            event.status !== "error"
           )
             return;
           pending.rejection = rejectionNote(event.input);

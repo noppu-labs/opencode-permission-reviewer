@@ -125,7 +125,13 @@ export async function routedRow(row, reasoning, identity, reconciled) {
   };
 }
 /** The combined run's manifest: the System One run's, with the combined model and the reasoning run's subset. */
-export function combinedRun(systemOneRun, reasoningRun, model, fingerprint) {
+export function combinedRun(
+  systemOneRun,
+  reasoningRun,
+  model,
+  fingerprint,
+  dangerSignals,
+) {
   return {
     ...systemOneRun,
     models: [model],
@@ -134,6 +140,7 @@ export function combinedRun(systemOneRun, reasoningRun, model, fingerprint) {
       difficultSubset: structuredClone(reasoningRun.options.difficultSubset),
     },
     protocol: HYBRID_PROTOCOL,
+    dangerSignals,
     combinedFrom: {
       systemOne: {
         fingerprint: systemOneRun.fingerprint,

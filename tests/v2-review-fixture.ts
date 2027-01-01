@@ -7,11 +7,15 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { OpenCodeClient } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin";
+import type { V2HostApi } from "../src/adapters/opencode/v2/host-api.ts";
+import { createInProcessHost } from "../src/adapters/opencode/v2/in-process-host.ts";
 import { V2ReviewerBackend } from "../src/adapters/opencode/v2/reviewer-backend.ts";
+import { withAbort } from "../src/adapters/opencode/v2/with-abort.ts";
 import type { ReviewExecutionResult } from "../src/kernel/review-result.ts";
 import type { ReviewerConfig } from "../src/kernel/reviewer-config.ts";
 import type { LiveKey } from "../src/modules/config/models/live-keys.ts";
 import type { ReviewEnvelope } from "../src/modules/context/models/review-envelope.ts";
+import type { ReviewerModelFacts } from "../src/modules/review/services/model-window.ts";
 import { ReviewAttempt } from "../src/modules/review/services/review-attempt.ts";
 import type { ReviewOptions } from "../src/modules/reviewer/ports.ts";
 import { config, decision, request } from "./helpers.ts";
@@ -19,7 +23,10 @@ import { config, decision, request } from "./helpers.ts";
 type Context = Parameters<Plugin.Plugin["setup"]>[0];
 type Registration = { dispose(): Promise<void> };
 export type StubInput = { sessionID?: string } & Record<string, unknown>;
-export type Stub = (input: StubInput) => Promise<unknown>;
+export type Stub = (
+  input: StubInput,
+  options?: { signal?: AbortSignal },
+) => Promise<unknown>;
 export const TOOL = "permission_reviewer_result";
 
 const registered = async (): Promise<Registration> => ({
@@ -30,6 +37,18 @@ export const returns =
   (value: unknown): Stub =>
   async (): Promise<unknown> =>
     value;
+
+interface RetryEvent {
+  sessionID: string;
+  error?: unknown;
+  decision?: unknown;
+}
+
+interface HttpRequestEvent {
+  sessionID: string;
+  model: { id: string; providerID: string };
+  request: unknown;
+}
 
 /** The hooks the reviewer registers in its isolated location. */
 interface ReviewHost {
@@ -42,7 +61,9 @@ interface ReviewHost {
     system: unknown[];
     messages: unknown[];
     tools: Record<string, unknown>;
-  }): void;
+  }): Promise<void>;
+  retry(event: RetryEvent): void;
+  httpRequest(event: HttpRequestEvent): void;
   toolHook(event: { sessionID: string; tool: string }): void;
   toolAfter(event: {
     sessionID: string;
@@ -54,13 +75,19 @@ interface ReviewHost {
 
 export interface V2ReviewFixture {
   backend: V2ReviewerBackend;
+  client: V2HostApi;
   host: ReviewHost;
   stubs: Record<string, Stub>;
   calls: Array<[string, unknown]>;
+  interrupts: StubInput[];
   review: (
     attempt?: ReviewAttempt,
     options?: ReviewOptions,
   ) => Promise<ReviewExecutionResult>;
+  modelFacts: (
+    attempt?: ReviewAttempt,
+    model?: string,
+  ) => Promise<ReviewerModelFacts | undefined>;
 }
 
 const scratchBases: string[] = [];
@@ -84,6 +111,41 @@ export function cleanUpV2ReviewFixtures(): void {
   });
 }
 
+export const reviewUser = {
+  type: "user",
+  id: "inbox_review",
+  text: "evidence",
+} as const;
+
+export const assistantMessage = (
+  content: unknown[] = [],
+  error?: Record<string, unknown>,
+): Record<string, unknown> => ({
+  type: "assistant",
+  id: "reply",
+  content,
+  ...(error === undefined ? {} : { finish: "error", error }),
+});
+
+export const idleMessage = (
+  outcome: "succeeded" | "failed" | "interrupted",
+  error?: Record<string, unknown>,
+): Record<string, unknown> => ({
+  type: "idle",
+  id: "turn",
+  outcome,
+  ...(error === undefined ? {} : { error }),
+});
+
+export const capturesDecision =
+  (run: V2ReviewFixture, outcome: "allow" | "deny"): Stub =>
+  async (input: StubInput): Promise<unknown> => {
+    await run.host.tool.execute(decision(outcome), {
+      sessionID: `${input.sessionID}`,
+    });
+    return { id: "inbox_review" };
+  };
+
 /** The context reply to a review prompt: the admitted user message, then `content`. */
 export const answer = (...content: unknown[]): unknown[] => [
   { type: "user", id: "inbox_review", text: "evidence" },
@@ -97,12 +159,43 @@ export const completed = (name = TOOL, status = "completed"): unknown => ({
   state: { status },
 });
 
+export const noCapture = returns({ id: "inbox_review" });
+
+export const AMBIGUOUS_OUTPUT =
+  "Reviewer returned missing, invalid, or ambiguous output.";
+
+export const unreadableAssistant = assistantMessage([], {
+  type: "provider.invalid-output",
+  message: "unreadable output",
+});
+
+const interrupted = (
+  content: unknown[],
+  error?: Record<string, unknown>,
+): unknown[] => [
+  reviewUser,
+  assistantMessage(content, error),
+  idleMessage("interrupted"),
+];
+export const incompleteInterrupted = interrupted([completed(TOOL, "error")], {
+  type: "aborted",
+  message: "The turn was aborted",
+});
+export const completedInterrupted = interrupted([completed()]);
+
+export const refreshFailed = idleMessage("failed", {
+  type: "provider.auth",
+  message: "Token refresh failed",
+});
+
 export function v2ReviewFixture(
   overrides: Partial<ReviewerConfig> = {},
   liveKeys?: readonly LiveKey[],
+  { inProcess }: { inProcess?: boolean } = {},
 ): V2ReviewFixture {
   const host = {} as ReviewHost;
   const calls: Array<[string, unknown]> = [];
+  const interrupts: StubInput[] = [];
   const loaded = new Map<string, Promise<string>>();
   const ctx = {
     tool: {
@@ -130,11 +223,24 @@ export function v2ReviewFixture(
     },
     session: {
       hook: (
-        _name: string,
-        hook: ReviewHost["context"],
+        name: string,
+        hook:
+          | ReviewHost["context"]
+          | ReviewHost["retry"]
+          | ReviewHost["httpRequest"],
       ): Promise<Registration> => {
-        host.context = hook;
+        if (name === "context") host.context = hook as ReviewHost["context"];
+        else if (name === "retry") host.retry = hook as ReviewHost["retry"];
+        else if (name === "http.request")
+          host.httpRequest = hook as ReviewHost["httpRequest"];
+        else throw new Error(`Unexpected session hook: ${name}`);
         return registered();
+      },
+      interrupt: async (input: StubInput): Promise<unknown> => {
+        interrupts.push(input);
+        const stub = stubs["session.interrupt"];
+        if (!stub) throw new Error("fixture has no session.interrupt stub");
+        return stub(input);
       },
     },
     mcp: { transform: registered },
@@ -188,9 +294,12 @@ export function v2ReviewFixture(
   for (const name of Object.keys(stubs)) {
     const [group = "", method = ""] = name.split(".");
     client[group] ??= {};
-    client[group][method] = (input: StubInput): Promise<unknown> => {
+    client[group][method] = (
+      input: StubInput,
+      options?: { signal?: AbortSignal },
+    ): Promise<unknown> => {
       calls.push([name, input]);
-      return (stubs[name] as Stub)(input);
+      return (stubs[name] as Stub)(input, options);
     };
   }
   const startupConfig = config({
@@ -214,11 +323,31 @@ export function v2ReviewFixture(
     enrichment: "",
     sshAudit: [],
   };
+  const hostClient = inProcess
+    ? {
+        ...createInProcessHost(client as unknown as Context),
+        model: {
+          list: (
+            input: StubInput,
+            options?: { signal?: AbortSignal },
+          ): Promise<unknown> => {
+            const list = client.model?.list;
+            if (!list) throw new Error("fixture has no model.list stub");
+            const signal = options?.signal;
+            const pending = list(input);
+            return signal ? withAbort(pending, signal) : pending;
+          },
+        },
+        plugin: client.plugin,
+      }
+    : client;
   return {
     backend,
+    client: hostClient as unknown as V2HostApi,
     host,
     stubs,
     calls,
+    interrupts,
     review: (
       attempt = new ReviewAttempt("generation_fixture", 5000),
       options?: ReviewOptions,
@@ -226,9 +355,18 @@ export function v2ReviewFixture(
       backend.review(
         envelope,
         attempt,
-        client as unknown as OpenCodeClient,
+        hostClient as unknown as OpenCodeClient,
         undefined,
         { ...options, config: options?.config ?? startupConfig },
+      ),
+    modelFacts: (
+      attempt = new ReviewAttempt("generation_fixture", 5000),
+      model = startupConfig.model,
+    ): Promise<ReviewerModelFacts | undefined> =>
+      backend.modelFacts(
+        hostClient as unknown as OpenCodeClient,
+        attempt,
+        model,
       ),
   };
 }

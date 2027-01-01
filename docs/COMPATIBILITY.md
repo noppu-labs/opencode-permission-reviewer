@@ -49,12 +49,15 @@ change without notice. If startup fails, see
 
 V2 evaluates pending permissions through `permission.evaluate`. `shell` and `subagent` map to the
 shared internal `bash` and `task` labels. Input that is already marked allow or deny is neither
-elevated nor reviewed.
+elevated nor reviewed. On OpenCode 2.7.0 and later there is one exception: the allowed requests
+that [Session changes](CONFIGURATION.md#session-changes-opencode-2) lists, which change or write
+to a session, or set up or start an automation, go to the reviewer, and to you when it is not
+sure that you asked for it.
 
 An `emergencyBrake` rule set to `"ask"` needs OpenCode V2 2.4.4 or later, where the plugin raises
 its own question with `Allow once` and `Reject`. On V1 and earlier V2 it counts as on and gives a
 config warning. An editor connected over ACP that approves everything by itself also approves the
-brake's question, without showing it to you.
+brake's question and a question about a session change, without showing it to you.
 
 ## Platform notes
 
@@ -71,10 +74,19 @@ underlying executable instead; see [Development](./DEVELOPMENT.md#3-compatibilit
 
 ### Every `ask` escalates
 
-The reviewer model is not found, or its provider is not configured. Check the model ID in the
-global `permission-reviewer.jsonc`. On V2, the plugin looks the model up in the host's catalog
-before each review, so a missing model, or a `variant` the model does not offer, fails at once. On
-V1, the review fails when the host rejects the prompt or `timeoutMs` expires.
+With a fixed `model`, the reviewer model is not found, or its provider is not configured. Check the
+model ID in the global `permission-reviewer.jsonc`. On V2, the plugin looks the model up in the
+host's catalog before each review, so a missing model, or a `variant` a fixed model does not offer,
+fails at once; `default` and a missing `medium` use the model's default. On V1, the review fails
+when the host rejects the prompt or `timeoutMs` expires.
+
+By default, and with `"model": "session"`, a variant the model does not offer is left out. You are
+asked when the session's model is not known or OpenCode does not offer it outside the project (from
+your global config, from a provider you connected with a key or a sign-in, or one of OpenCode's
+free models, which need no sign-in). When the model rejects structured output, set
+`"outputFormat": "text"` and restart OpenCode.
+[When the session's model cannot review](REVIEWER-MODELS.md#when-the-sessions-model-cannot-review)
+lists all cases.
 
 ### The plugin does nothing
 
@@ -98,7 +110,12 @@ authentication, then restart.
 
 ### Reviews always time out
 
-`timeoutMs` is too low for the model. Raise `timeoutMs` (up to 600000).
+`timeoutMs` is too low for the model. On OpenCode 2, the reason contains
+`Reviewer timed out after 120000 ms (timeoutMs; the maximum is 600000)`. Raise `timeoutMs` (up to
+600000); for an `escalationReviewer`, raise `escalationReviewer.timeoutMs`.
+
+If you set `reviewBudgetMs` and the reason contains `all that reviewBudgetMs left`, raise or remove
+`reviewBudgetMs`; raising `timeoutMs` alone does not help.
 
 ### `GIT_STATE_ANALYSIS` shows `spawn git ENOENT`
 

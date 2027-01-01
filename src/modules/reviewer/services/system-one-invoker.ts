@@ -9,11 +9,9 @@ import type {
 import { redactSecrets } from "../../../utils/redact.ts";
 import { systemOneProviderFor } from "../../config/services/reviewer-model.ts";
 import type { ReviewEnvelope } from "../../context/models/review-envelope.ts";
-import { buildEvidenceResult } from "../../context/services/prompt/context.ts";
-import {
-  DEFAULT_TENANT_POLICY,
-  REVIEWER_SYSTEM_PROMPT,
-} from "../../context/services/prompt/policy.ts";
+import { reviewerEvidence } from "../../context/services/prompt/context.ts";
+import { REVIEWER_SYSTEM_PROMPT } from "../../context/services/prompt/policy.ts";
+import { tenantPolicy } from "../../context/services/prompt/tenant-policy.ts";
 import type { ProviderCredentialResolver } from "../ports.ts";
 import type { SystemOneState } from "./review.ts";
 import { hostCredentials, requestFailure } from "./system-one-bound.ts";
@@ -21,7 +19,7 @@ import {
   type Fetch,
   genericEndpoint,
   withoutRedirects,
-  withUserAgent,
+  withRequestHeaders,
 } from "./system-one-endpoint.ts";
 import { withoutKey } from "./system-one-key-scrub.ts";
 import { SYSTEM_ONE_QUESTIONS } from "./system-one-questions.ts";
@@ -39,14 +37,11 @@ export function systemOneState(
   envelope: ReviewEnvelope,
   config: ReviewerConfig,
 ): SystemOneState {
-  const evidence = buildEvidenceResult(envelope, config);
-  envelope.actionEvidenceComplete =
-    envelope.actionEvidenceComplete !== false &&
-    evidence.actionEvidenceComplete;
+  const evidence = reviewerEvidence(envelope, config);
   return {
     trustedPolicy: {
       reviewer: REVIEWER_SYSTEM_PROMPT,
-      tenant: redactSecrets(config.policy ?? DEFAULT_TENANT_POLICY),
+      tenant: redactSecrets(tenantPolicy(config, envelope)),
     },
     untrustedEvidence: evidence.text,
   };
@@ -65,7 +60,7 @@ function buildClient(
     logLevel: "off",
     timeout: config.timeoutMs,
     retry: { maxRetries: 0 },
-    fetch: withUserAgent(fetchImpl),
+    fetch: withRequestHeaders(fetchImpl),
   });
 }
 

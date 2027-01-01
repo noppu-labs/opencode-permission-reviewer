@@ -1,7 +1,9 @@
-import type {
-  EscalationReviewerConfig,
-  ReviewerConfig,
-  SystemOneProviderConfig,
+import {
+  type EscalationReviewerConfig,
+  FIXED_MODEL_VARIANT,
+  MODEL_DEFAULT_VARIANT,
+  SESSION_MODEL,
+  type SystemOneProviderConfig,
 } from "../../../kernel/reviewer-config.ts";
 import { nonEmptyStringOr } from "../models/config-fields.ts";
 import { boundedInteger } from "../models/config-knobs.ts";
@@ -78,6 +80,31 @@ export function isProviderModelId(value: unknown): value is string {
   );
 }
 
+export function isReviewerModel(value: unknown): value is string {
+  return value === SESSION_MODEL || isProviderModelId(value);
+}
+
+/** A followed session model: a provider, a slash, then a model that may begin
+ *  with a slash, as `llamacpp//models/q.gguf` does, with no blanks around either. */
+export function isFollowedModelId(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const slash = value.indexOf("/");
+  if (slash === -1) return false;
+  return (
+    isUnpaddedText(value.slice(0, slash)) &&
+    isUnpaddedText(value.slice(slash + 1))
+  );
+}
+
+/** The variant for the model that was RESOLVED: the one the config sets, else
+ *  the built-in default for that model. */
+export function resolveVariant(model: string, variant: unknown): string {
+  return nonEmptyStringOr(
+    variant,
+    model === SESSION_MODEL ? MODEL_DEFAULT_VARIANT : FIXED_MODEL_VARIANT,
+  );
+}
+
 /** The escalation reviewer object with a provider/model id that is not a
  *  System One model, or undefined when the value cannot be one. */
 function escalationReviewerSource(
@@ -97,21 +124,16 @@ function escalationReviewerSource(
 
 export function resolveEscalationReviewer(
   value: unknown,
-  defaults: ReviewerConfig,
+  timeoutMs: number,
   generic?: SystemOneProviderConfig,
 ): EscalationReviewerConfig | undefined {
   const source = escalationReviewerSource(value, generic);
   if (source === undefined) return;
   return {
     model: source.model,
-    variant: nonEmptyStringOr(source.variant, defaults.variant),
+    variant: nonEmptyStringOr(source.variant, FIXED_MODEL_VARIANT),
     outputFormat: source.outputFormat === "text" ? "text" : "json_schema",
-    timeoutMs: boundedInteger(
-      source.timeoutMs,
-      defaults.timeoutMs,
-      5_000,
-      600_000,
-    ),
+    timeoutMs: boundedInteger(source.timeoutMs, timeoutMs, 5_000, 600_000),
   };
 }
 

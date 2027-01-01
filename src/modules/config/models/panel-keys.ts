@@ -1,4 +1,5 @@
 import type { SystemOneProviderConfig } from "../../../kernel/reviewer-config.ts";
+import { STRICTNESS_ORDER } from "./config-fields.ts";
 import {
   CONFIDENCE_FLOORS,
   REVIEW_BUDGET_BOUNDS,
@@ -38,16 +39,21 @@ export type KeySpec = BaseSpec &
         readonly max: number;
         readonly loosen?: "lower";
       }
-    | { readonly kind: "text"; readonly shape?: "provider/model" | "file-path" }
+    | {
+        readonly kind: "text";
+        readonly shape?: "provider/model" | "file-path" | "reviewer-model";
+      }
   );
 
 export type PanelKey =
   | "enforcementMode"
   | "escalationMode"
+  | "sessionSteeringStrictness"
   | "model"
   | "variant"
   | "escalationReviewerModel"
   | "systemOneEscalation"
+  | "reasoningReviewerAllowStrictness"
   | "systemOneDenialReview"
   | "protectedConfigEscalation"
   | "confidenceThreshold"
@@ -63,6 +69,12 @@ export type PanelKey =
   | "askDecisions"
   | "retainReviewSessions"
   | "debug";
+
+const LOOSER_STRICTNESS = [
+  ["strict", "balanced"],
+  ["strict", "permissive"],
+  ["balanced", "permissive"],
+] as const;
 
 /** A threshold: bounds from the loader's own table, lowering loosens it. */
 function threshold<K extends keyof typeof CONFIDENCE_FLOORS>(
@@ -96,10 +108,16 @@ export const PANEL_KEYS = {
     options: ["manual", "deny"],
     loosen: [["deny", "manual"]],
   },
+  sessionSteeringStrictness: {
+    kind: "enum",
+    path: ["sessionSteeringStrictness"],
+    options: STRICTNESS_ORDER,
+    loosen: LOOSER_STRICTNESS,
+  },
   model: {
     kind: "text",
     path: ["model"],
-    shape: "provider/model",
+    shape: "reviewer-model",
   },
   variant: { kind: "text", path: ["variant"] },
   escalationReviewerModel: {
@@ -114,6 +132,12 @@ export const PANEL_KEYS = {
     path: ["systemOneEscalation"],
     options: ["standard", "reasoning-first"],
     loosen: [["standard", "reasoning-first"]],
+  },
+  reasoningReviewerAllowStrictness: {
+    kind: "enum",
+    path: ["reasoningReviewerAllowStrictness"],
+    options: STRICTNESS_ORDER,
+    loosen: LOOSER_STRICTNESS,
   },
   systemOneDenialReview: {
     kind: "bool",

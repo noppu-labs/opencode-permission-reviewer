@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import type { Strictness } from "../src/kernel/reviewer-config.ts";
+import { resolveStrictness } from "../src/modules/config/models/config-fields.ts";
 import {
   resolveConfig,
   reviewBudgetMs,
@@ -58,6 +60,37 @@ describe("invalid System One routing values", () => {
     expect(
       resolveConfig({ configWarnings: ["injected"] }).configWarnings,
     ).toBeUndefined();
+  });
+});
+
+const STRICTNESS_KEYS = [
+  ["reasoningReviewerAllowStrictness", "balanced"],
+  ["sessionSteeringStrictness", "balanced"],
+] as const;
+
+test("only an absent strictness takes the default", () => {
+  expect(resolveStrictness(undefined, "permissive")).toBe("permissive");
+  expect(resolveStrictness("strict", "permissive")).toBe("strict");
+  expect(resolveStrictness("Strict", "permissive")).toBe("strict");
+});
+
+describe.each(STRICTNESS_KEYS)("%s", (key, absent) => {
+  const warning = `${key} is not "strict", "balanced" or "permissive"; using "strict"`;
+  test.each<
+    readonly [string, unknown, Strictness | "the default", string[] | undefined]
+  >([
+    ["absent", undefined, "the default", undefined],
+    ["strict", "strict", "strict", undefined],
+    ["balanced", "balanced", "balanced", undefined],
+    ["permissive", "permissive", "permissive", undefined],
+    ["another text", "loose", "strict", [warning]],
+    ["null", null, "strict", [warning]],
+    ["a number", 1, "strict", [warning]],
+  ])("%s", (_row, value, expected, warnings) => {
+    const config = resolveConfig(value === undefined ? {} : { [key]: value });
+    expect(config[key]).toBe(expected === "the default" ? absent : expected);
+    expect(config.configWarnings).toEqual(warnings);
+    expect(config.configDegraded).toBeUndefined();
   });
 });
 
@@ -239,13 +272,13 @@ describe("System One model warnings", () => {
   test.each([
     ["openrouter/typesafe/jev-1.14", []],
     ["openrouter/typesafe/jev-1.14:nitro", []],
+    ["openrouter/cloudflare/clef-flash", []],
+    ["openrouter/jaredpalmer/kev-4b", []],
+    ["openrouter/respan/span-02", []],
+    ["openrouter/cloudflare/clef-2", [unbenchmarked("cloudflare/clef-2")]],
     [
-      "openrouter/cloudflare/clef-flash",
-      [unbenchmarked("cloudflare/clef-flash")],
-    ],
-    [
-      "openrouter/cloudflare/clef-flash:nitro",
-      [unbenchmarked("cloudflare/clef-flash:nitro")],
+      "openrouter/cloudflare/clef-2:nitro",
+      [unbenchmarked("cloudflare/clef-2:nitro")],
     ],
     ["openrouter/typesafe/jev-1.15", [unbenchmarked("typesafe/jev-1.15")]],
     [
@@ -284,7 +317,7 @@ describe("System One model warnings", () => {
   test("follows the invalid-value and routing warnings and precedes the budget floor", () => {
     expect(
       resolveConfig({
-        model: "openrouter/cloudflare/clef-flash",
+        model: "openrouter/cloudflare/clef-2",
         escalationReviewer: REVIEWER,
         systemOneEscalation: "on",
         timeoutMs: 10_000,
@@ -292,7 +325,7 @@ describe("System One model warnings", () => {
       }).configWarnings,
     ).toEqual([
       'systemOneEscalation is not "standard" or "reasoning-first"; using "standard"',
-      unbenchmarked("cloudflare/clef-flash"),
+      unbenchmarked("cloudflare/clef-2"),
       "reviewBudgetMs 20000 leaves less than 15000 ms after timeoutMs; hand-offs to the reasoning reviewer will escalate to you instead",
     ]);
   });

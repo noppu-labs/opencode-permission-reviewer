@@ -21,6 +21,10 @@ export interface OpenCodeClientLike {
   tool: {
     ids(options?: unknown): Promise<ClientResponse<string[]>>;
   };
+  /** Host agent list, read to classify a session's stored agent. */
+  app?: {
+    agents?(options: unknown): Promise<ClientResponse<unknown>>;
+  };
   /** Host MCP inventory, keyed by server name. The V1 host exposes
    *  `mcp.status({ query: { directory } })` and returns `{}` for a location
    *  whose config excludes MCP. Optional so narrow clients still typecheck;

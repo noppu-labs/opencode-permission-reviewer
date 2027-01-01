@@ -161,6 +161,12 @@ jobs:
             uv run --frozen --no-build pytest \
               tests/compatibility/test_opencode_v2.py \
               tests/compatibility/test_v2_reviewer.py \
+              tests/compatibility/test_v2_reviewer_model.py \
+              tests/compatibility/test_session_model.py \
+              tests/compatibility/test_first_review.py \
+              tests/compatibility/test_empty_session.py \
+              tests/compatibility/test_session_steering.py \
+              tests/compatibility/test_session_questions.py \
               tests/compatibility/test_v2_compaction_intent.py \
               tests/compatibility/test_v2_analysis_regressions.py \
               tests/compatibility/test_v2_brake_question.py \

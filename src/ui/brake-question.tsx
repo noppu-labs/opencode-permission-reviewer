@@ -61,16 +61,17 @@ export function promptedRequests(
 
 function ownReason(request: OpenPermission): string | undefined {
   const { metadata, message } = request;
-  return typeof metadata?.brakeQuestion === "string" &&
-    metadata.required === true &&
-    message !== ""
+  const own =
+    typeof metadata?.brakeQuestion === "string" ||
+    typeof metadata?.sessionQuestion === "string";
+  return own && metadata.required === true && message !== ""
     ? message
     : undefined;
 }
 
-/** The reason of the brake's own question, or nothing when the host's prompt may
- *  show a request without that reason: a missing reason is better than one above
- *  another command. */
+/** The reason of the plugin's own question, or nothing when the host's prompt
+ *  may show a request without that reason: a missing reason is better than one
+ *  above another request. */
 export function brakeQuestionReason(
   prompted: readonly OpenPermission[],
 ): string | undefined {

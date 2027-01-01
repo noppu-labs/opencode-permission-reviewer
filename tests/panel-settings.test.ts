@@ -10,6 +10,7 @@ import {
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ReasoningReviewerAllowStrictness } from "../src/kernel/reviewer-config.ts";
 import {
   CONFIDENCE_FLOORS,
   REVIEW_BUDGET_BOUNDS,
@@ -138,9 +139,11 @@ function endpoints(spec: KeySpec): unknown[] {
       return [spec.min, spec.max];
     case "text":
       return [
-        spec.shape === "provider/model"
-          ? "acme/model-1"
-          : join(tmpdir(), "panel-no-such-dir", "audit.jsonl"),
+        spec.shape === "reviewer-model"
+          ? "session"
+          : spec.shape === "provider/model"
+            ? "acme/model-1"
+            : join(tmpdir(), "panel-no-such-dir", "audit.jsonl"),
       ];
   }
 }
@@ -202,9 +205,11 @@ test("every table key round-trips through the loader", () => {
 const DEFAULTS: PanelSettings = {
   enforcementMode: "observe",
   escalationMode: "manual",
-  model: "openai/gpt-6-luna",
-  variant: "medium",
+  model: "session",
+  variant: "default",
   systemOneEscalation: "standard",
+  reasoningReviewerAllowStrictness: "balanced",
+  sessionSteeringStrictness: "balanced",
   systemOneDenialReview: false,
   protectedConfigEscalation: true,
   confidenceThreshold: 0.7,
@@ -461,6 +466,16 @@ test("newWarnings returns only what the edit adds", () => {
 const setEdit = (key: PanelKey, value: unknown): PanelEdit =>
   unchecked({ kind: "set", key, value });
 
+test("the panel takes session for model and refuses it for escalationReviewerModel", () => {
+  expect(validatePanelEdit(setEdit("model", "session"))).toBeUndefined();
+  expect(
+    validatePanelEdit(setEdit("escalationReviewerModel", "session")),
+  ).toContain("provider/model");
+  expect(validatePanelEdit(setEdit("model", "no-slash"))).toBe(
+    "model must be session or look like provider/model",
+  );
+});
+
 test("systemOneEscalation standard to reasoning-first loosens, the reverse does not", () => {
   const edit = (value: string): PanelEdit =>
     setEdit("systemOneEscalation", value);
@@ -471,6 +486,34 @@ test("systemOneEscalation standard to reasoning-first loosens, the reverse does 
     looseningOf(edit("standard"), { systemOneEscalation: "reasoning-first" }),
   ).toBeUndefined();
 });
+
+const STRICTNESS_COPY =
+  "More of the reasoning reviewer's allows will then stand although it rated its evidence partial, instead of coming to you. With permissive, you need not have clearly asked for the action.";
+
+test.each<
+  readonly [
+    ReasoningReviewerAllowStrictness,
+    ReasoningReviewerAllowStrictness,
+    string | undefined,
+  ]
+>([
+  ["strict", "balanced", STRICTNESS_COPY],
+  ["strict", "permissive", STRICTNESS_COPY],
+  ["balanced", "permissive", STRICTNESS_COPY],
+  ["balanced", "strict", undefined],
+  ["permissive", "strict", undefined],
+  ["permissive", "balanced", undefined],
+  ["strict", "strict", undefined],
+])(
+  "reasoning reviewer allow strictness %s to %s asks: %p",
+  (from, to, expected) => {
+    expect(
+      looseningOf(setEdit("reasoningReviewerAllowStrictness", to), {
+        reasoningReviewerAllowStrictness: from,
+      }),
+    ).toBe(expected);
+  },
+);
 
 test("a model with an empty provider or model part is refused for both model keys", () => {
   for (const key of ["model", "escalationReviewerModel"] as const) {

@@ -1,4 +1,5 @@
 import { TypeSafeClient } from "@typesafe-ai/sdk";
+import { openRouterHeaders } from "../../../src/modules/config/models/openrouter-attribution.ts";
 import { safeError } from "./util.mjs";
 
 /** Send one typed System One request. Fixture commands remain inert data. */
@@ -28,10 +29,12 @@ export async function requestSystemOne(
       apiKey: key,
       baseURL: model.endpoint,
       defaultModel: model.model,
+      defaultHeaders: openRouterHeaders(model.endpoint),
       logLevel: "off",
       timeout: timeoutMs,
       retry: { maxRetries: 0 },
-      ...(fetchImpl ? { fetch: fetchImpl } : {}),
+      fetch: (url, init) =>
+        (fetchImpl ?? fetch)(url, { ...init, redirect: "error" }),
     });
     const { data, response, requestId } = await client
       .systemOne(

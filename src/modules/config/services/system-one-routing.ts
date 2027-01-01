@@ -1,6 +1,7 @@
-import type {
-  ReviewerConfig,
-  SystemOneProviderConfig,
+import {
+  type ReviewerConfig,
+  SESSION_MODEL,
+  type SystemOneProviderConfig,
 } from "../../../kernel/reviewer-config.ts";
 import { trimmedText } from "../models/config-fields.ts";
 import { systemOneProviderWarnings } from "../models/system-one-provider-config.ts";
@@ -80,10 +81,20 @@ export function systemOneModelWarnings(config: ReviewerConfig): string[] {
   return warning === undefined ? [] : [warning];
 }
 
+function followsSessionWarning(provider: SystemOneProviderConfig): string {
+  const session =
+    provider.modelIDs === undefined
+      ? `a session on provider "${provider.providerID}"`
+      : "a session on one of its modelIDs";
+  // OpenCode 1 cuts a warning at 200 characters.
+  return `systemOneProvider does not review: model is "${SESSION_MODEL}"; ${session} cannot be reviewed. Remove systemOneProvider or set model to one of its models`;
+}
+
 function inactiveProviderWarning(
   model: string,
   provider: SystemOneProviderConfig,
 ): string | undefined {
+  if (model === SESSION_MODEL) return followsSessionWarning(provider);
   if (systemOneProviderFor(model, provider)?.provider.generic === true) return;
   const cause =
     systemOneProviderFor(model)?.providerID === provider.providerID
@@ -116,15 +127,32 @@ function invalidValueWarnings(
   source: Record<string, unknown>,
 ): string[] {
   const warnings: string[] = [];
-  const { systemOneEscalation: escalation, systemOneDenialReview: denial } =
-    source;
+  const {
+    systemOneEscalation: escalation,
+    reasoningReviewerAllowStrictness: strictness,
+    systemOneDenialReview: denial,
+    sessionSteeringStrictness: steering,
+  } = source;
   if (escalation !== undefined && escalation !== config.systemOneEscalation) {
     warnings.push(
       'systemOneEscalation is not "standard" or "reasoning-first"; using "standard"',
     );
   }
+  if (
+    strictness !== undefined &&
+    strictness !== config.reasoningReviewerAllowStrictness
+  ) {
+    warnings.push(
+      'reasoningReviewerAllowStrictness is not "strict", "balanced" or "permissive"; using "strict"',
+    );
+  }
   if (denial !== undefined && denial !== config.systemOneDenialReview) {
     warnings.push("systemOneDenialReview is not a boolean; using false");
+  }
+  if (steering !== undefined && steering !== config.sessionSteeringStrictness) {
+    warnings.push(
+      'sessionSteeringStrictness is not "strict", "balanced" or "permissive"; using "strict"',
+    );
   }
   if (
     trimmedText(source.auditPath) !== undefined &&

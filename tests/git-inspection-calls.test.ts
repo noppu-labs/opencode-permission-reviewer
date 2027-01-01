@@ -23,6 +23,8 @@ const env = {
   GIT_OPTIONAL_LOCKS: process.env.GIT_OPTIONAL_LOCKS,
   GIT_TERMINAL_PROMPT: process.env.GIT_TERMINAL_PROMPT,
   GIT_CONFIG_NOSYSTEM: process.env.GIT_CONFIG_NOSYSTEM,
+  GIT_NO_LAZY_FETCH: process.env.GIT_NO_LAZY_FETCH,
+  GIT_ALLOW_PROTOCOL: process.env.GIT_ALLOW_PROTOCOL,
 };
 appendFileSync(process.env.FAKE_GIT_LOG, JSON.stringify({ argv, cwd: process.cwd(), env }) + "\\n");
 let start = 0;
@@ -54,6 +56,8 @@ const INSPECTION_ENV = {
   GIT_OPTIONAL_LOCKS: "0",
   GIT_TERMINAL_PROMPT: "0",
   GIT_CONFIG_NOSYSTEM: "1",
+  GIT_NO_LAZY_FETCH: "1",
+  GIT_ALLOW_PROTOCOL: "",
 };
 const BASE = "1".repeat(40);
 const HEAD = "2".repeat(40);

@@ -1,11 +1,27 @@
 import type { EmergencyBrakeSettings } from "./emergency-brake-settings.ts";
 import type { UserAuthorization } from "./review-decision.ts";
 
+/** The reviewer uses the model of the main session. */
+export const SESSION_MODEL = "session";
+
+/** No variant is sent; the model's own default applies. */
+export const MODEL_DEFAULT_VARIANT = "default";
+
+/** The variant a fixed reviewer model gets when the config sets none, and the
+ *  one `selectVariant` lets go when a model does not offer it. */
+export const FIXED_MODEL_VARIANT = "medium";
+
 /** How final escalations are disposed after reviewer/policy/fail-safe produce them. */
 export type EscalationMode = "manual" | "deny";
 
 /** Where an escalation that starts at Jev goes; `reasoning-first` sends every one to the escalation reviewer. */
 export type SystemOneEscalationMode = "standard" | "reasoning-first";
+
+/** From strictest to loosest. */
+export type Strictness = "strict" | "balanced" | "permissive";
+
+/** When the reasoning reviewer's allow counts on partial evidence. */
+export type ReasoningReviewerAllowStrictness = Strictness;
 
 /** Deterministic risk×authorization matrix that gates reviewer `allow`
  *  outcomes. For each risk level, lists the authorization levels that permit an
@@ -111,13 +127,15 @@ export interface ReviewerConfig {
    *  OpenCode's structured-output format (requires provider support); `text`
    *  asks the model to emit JSON in plain text and parses it locally. */
   outputFormat: ReviewerOutputFormat;
-  /** Optional reasoning reviewer for valid System One decisions that remain
-   *  uncertain or conflict with deterministic review gates. */
+  /** Optional reasoning reviewer for System One failures and for valid System
+   *  One decisions that remain uncertain or conflict with deterministic
+   *  review gates. */
   escalationReviewer?: EscalationReviewerConfig;
   /** Calibrated outcome-confidence floor for System One decisions. */
   systemOneConfidenceThreshold: number;
   /** Minimum combined non-escalate probability for routing an explicit
-   *  System One escalation to the optional reasoning reviewer. */
+   *  System One escalation to the optional reasoning reviewer. Up to its
+   *  default, one that leans towards allow can go there too. */
   systemOneReasoningThreshold: number;
   /** Weakest-supporting-choice confidence below which an allow is difficult. Default 0.3. */
   systemOneSupportingConfidenceThreshold: number;
@@ -129,6 +147,7 @@ export interface ReviewerConfig {
   systemOneProvider?: SystemOneProviderConfig;
   /** Read through resolveSystemOneRouting, which applies the Jev and escalationReviewer conditions. */
   systemOneEscalation: SystemOneEscalationMode;
+  reasoningReviewerAllowStrictness: ReasoningReviewerAllowStrictness;
   /** Send uncertain Jev denials to the escalation reviewer. Read through resolveSystemOneRouting. */
   systemOneDenialReview: boolean;
   timeoutMs: number;
@@ -136,6 +155,9 @@ export interface ReviewerConfig {
   reviewBudgetMs?: number;
   maxContextChars: number;
   maxPartChars: number;
+  /** Longest pending command shown in full, never below maxPartChars; default
+   *  twice maxPartChars, at most 50000. */
+  maxCommandChars?: number;
   maxEnrichmentChars: number;
   maxIntentChars: number;
   transcriptMessages: number;
@@ -157,6 +179,9 @@ export interface ReviewerConfig {
    *   (non-interactive fail-closed). Never relaxes an explicit deny.
    */
   escalationMode: EscalationMode;
+  /** Who decides on a request that changes or writes to a session, or sets up or
+   *  starts an automation, through OpenCode's API. */
+  sessionSteeringStrictness: Strictness;
   /** When true (default), requests that could change the reviewer's global
    *  config are escalated to a human without review. When false, the normal
    *  reviewer handles them like any other request. */

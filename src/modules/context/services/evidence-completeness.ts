@@ -5,13 +5,31 @@ import type { PermissionRequest } from "../../../kernel/permission-request.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import type { VerifiedScriptEvidence } from "../../evidence/ssh/verified-ssh-script.ts";
 import type { ActorResolution } from "../models/unknown-resolution.ts";
-import { pendingPermissionSection } from "./pending-permission.ts";
+import {
+  type PendingSectionResult,
+  pendingPermissionSection,
+} from "./pending-permission.ts";
 
 interface ActionCompleteness {
   purposeOk: boolean;
   /** False also when the verified script could not stand in for its content. */
   actionEvidenceComplete: boolean;
   reasons: string[];
+}
+
+/** Why the pending section does not show the action in full. */
+export function pendingReasons({
+  elidedOrTruncated,
+  redactionHidesAction,
+}: PendingSectionResult): string[] {
+  return [
+    ...(elidedOrTruncated
+      ? ["pending action was elided or truncated in the evidence"]
+      : []),
+    ...(redactionHidesAction
+      ? ["secret redaction hid part of the pending action from the reviewer"]
+      : []),
+  ];
 }
 
 export function actionCompleteness(
@@ -29,14 +47,8 @@ export function actionCompleteness(
   // (no elided command middle, no truncated PENDING_PERMISSION section, no
   // part hidden by secret redaction). The engine's allow gate blocks
   // automatic approval when this is false.
-  const { actionEvidenceComplete, elidedOrTruncated, redactionHidesAction } =
-    pendingPermissionSection(request, config);
-  if (elidedOrTruncated)
-    reasons.push("pending action was elided or truncated in the evidence");
-  if (redactionHidesAction)
-    reasons.push(
-      "secret redaction hid part of the pending action from the reviewer",
-    );
+  const pending = pendingPermissionSection(request, config);
+  reasons.push(...pendingReasons(pending));
   const scriptUnavailable = verifiedScript?.status === "unavailable";
   if (scriptUnavailable)
     reasons.push(
@@ -44,7 +56,8 @@ export function actionCompleteness(
     );
   return {
     purposeOk,
-    actionEvidenceComplete: actionEvidenceComplete && !scriptUnavailable,
+    actionEvidenceComplete:
+      pending.actionEvidenceComplete && !scriptUnavailable,
     reasons,
   };
 }

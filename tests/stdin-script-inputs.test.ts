@@ -159,6 +159,27 @@ describe("an empty or `-` operand of an interpreter", () => {
   });
 });
 
+describe("interpreter options before a stdin script", () => {
+  test.each(["python3 -I x.py", "perl -W x.pl"])(
+    "%s treats stdin as data",
+    (head) => {
+      for (const command of fed(head))
+        expect(createsCode(command)).not.toBe(true);
+    },
+  );
+
+  test.each([
+    "python3 -I",
+    "python3 -s",
+    "python3 -I -",
+    "python3 -W ignore",
+    "perl -I lib",
+    "ruby -E utf-8",
+  ])("%s reads its program from stdin", (head) => {
+    for (const command of fed(head)) expect(createsCode(command)).toBe(true);
+  });
+});
+
 describe("a shell without `&>`", () => {
   // dash and other POSIX shells end the command at the `&` and run the rest.
   test.each([

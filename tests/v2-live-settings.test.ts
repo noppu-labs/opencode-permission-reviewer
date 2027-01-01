@@ -39,6 +39,10 @@ import {
 
 const { start, held, release, quietErrors } = lifecycle();
 
+/** The model the fixture's session runs on. It reviews when a file sets no
+ *  `model`. */
+const MAIN_MODEL = "fixture/model-a";
+
 type LiveChange = Partial<
   Omit<LiveSettings, "reviewBudgetMs" | "configDegraded">
 > & {
@@ -250,6 +254,7 @@ async function seenPerStep(
         ],
         () => startup,
       ),
+      sessionModel: MAIN_MODEL,
       ...(result && { result }),
       emit: async (name: string, payload: unknown): Promise<void> => {
         if (name === "review.updated")
@@ -290,7 +295,7 @@ test("a model invalid at startup is never reviewed for, before or after the file
       effect: "ask",
       reviews: 0,
       shown: NOT_SHOWN,
-      record: { decisionSource: "deterministic-policy" },
+      record: { decisionSource: "failure-safe" },
     });
     expect(seen?.record).not.toHaveProperty("reviewerModel");
   }
@@ -654,9 +659,11 @@ const EDITS: readonly [key: string, value: unknown][] = [
   ["systemOneScopeAlignmentThreshold", 0.65],
   ["systemOneIncompleteEvidenceConfidenceThreshold", 0.95],
   ["systemOneEscalation", "reasoning-first"],
+  ["reasoningReviewerAllowStrictness", "permissive"],
   ["systemOneDenialReview", true],
   ["timeoutMs", 90_000],
   ["escalationMode", "deny"],
+  ["sessionSteeringStrictness", "permissive"],
 ];
 
 for (const [key, value] of EDITS) {

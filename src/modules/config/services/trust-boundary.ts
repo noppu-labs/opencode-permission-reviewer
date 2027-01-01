@@ -1,4 +1,9 @@
 import { isRecord } from "../../../utils/is-record.ts";
+import {
+  atLeastAsStrict,
+  isStrictness,
+  resolveStrictness,
+} from "../models/config-fields.ts";
 import { asProjectRules } from "../models/config-policy-rules.ts";
 import { DEFAULT_RISK_POLICY } from "../models/config-risk-policy.ts";
 import { DEFAULT_CONFIG } from "./config.ts";
@@ -34,6 +39,8 @@ export function mergeWithTrustBoundary(
   clampProjectRiskPolicy(clamped, trusted);
   clampEscalationMode(clamped, trusted);
   clampSystemOneRouting(clamped);
+  clampStrictness("reasoningReviewerAllowStrictness", clamped, trusted);
+  clampStrictness("sessionSteeringStrictness", clamped, trusted);
   combinePolicyRules(clamped, trusted);
   return { ...trusted, ...clamped };
 }
@@ -117,6 +124,25 @@ function clampSystemOneRouting(clamped: Record<string, unknown>): void {
   }
   if (clamped.systemOneDenialReview !== false) {
     delete clamped.systemOneDenialReview;
+  }
+}
+
+/** reasoningReviewerAllowStrictness and sessionSteeringStrictness: a project
+ *  may tighten either strictness but not loosen it. Invalid values, including
+ *  null, are dropped so the trusted value stays. */
+function clampStrictness(
+  key: "reasoningReviewerAllowStrictness" | "sessionSteeringStrictness",
+  clamped: Record<string, unknown>,
+  trusted: Record<string, unknown>,
+): void {
+  const value = clamped[key];
+  if (!isStrictness(value)) {
+    delete clamped[key];
+    return;
+  }
+  const baseline = resolveStrictness(trusted[key], DEFAULT_CONFIG[key]);
+  if (!atLeastAsStrict(value, baseline)) {
+    delete clamped[key];
   }
 }
 

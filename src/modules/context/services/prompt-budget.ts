@@ -6,11 +6,15 @@ import { redactSecrets } from "../../../utils/redact.ts";
 export function truncate(value: string, max: number): string {
   // Redact secrets before measuring/truncating so a credential can never slip
   // through because its surrounding text was chopped at a budget boundary.
-  const redacted = redactSecrets(value);
-  if (redacted.length <= max) return redacted;
-  const omitted = redacted.length - max;
+  return truncateRedacted(redactSecrets(value), max);
+}
+
+/** `truncate` for text that is already redacted. */
+export function truncateRedacted(value: string, max: number): string {
+  if (value.length <= max) return value;
+  const omitted = value.length - max;
   const marker = `\n<truncated characters="${omitted}" />`;
-  return `${redacted.slice(0, Math.max(0, max - marker.length))}${marker.slice(0, max)}`;
+  return `${value.slice(0, Math.max(0, max - marker.length))}${marker.slice(0, max)}`;
 }
 
 /** Elide the middle of an over-long command, keeping head and tail: the head
@@ -22,6 +26,45 @@ export function elideMiddle(value: string, max: number): string {
   const head = Math.floor(max * 0.5);
   const tail = Math.floor(max * 0.3);
   return `${value.slice(0, head)}<elided characters="${omitted}" />${value.slice(-tail)}`;
+}
+
+// What a cut keeps or drops whole: redaction marks, earlier elision marks and characters made of two code units.
+const UNSPLIT =
+  /\[REDACTED:[a-z]{1,16}\]| <elided characters="(\d{1,9})" \/>|[\u{10000}-\u{10FFFF}]/gu;
+
+/** `elideMiddle` for redacted text; a cut never splits an `UNSPLIT` match, and an earlier mark in the cut adds its count.
+ *  Keep the space before the mark: without it the second redaction reads `token: ma<elided` as one value.
+ *  `max` must leave room for the mark (from 160 on). */
+export function elideRedacted(value: string, max: number): string {
+  if (value.length <= max) return value;
+  let head = Math.floor(max * 0.5);
+  let tail = value.length - Math.floor(max * 0.3);
+  for (const { 0: mark, index } of value.matchAll(UNSPLIT)) {
+    const end = index + mark.length;
+    if (index < head && head < end) head = index;
+    if (index < tail && tail < end) tail = end;
+  }
+  let omitted = tail - head;
+  for (const { 0: mark, index, 1: elided } of value.matchAll(UNSPLIT)) {
+    const end = index + mark.length;
+    if (elided !== undefined && index >= head && end <= tail)
+      omitted += Number(elided) - mark.length;
+  }
+  return `${value.slice(0, head)} <elided characters="${omitted}" />${value.slice(tail)}`;
+}
+
+/** Redacted text cut to `max` characters, ellipsis included, never inside an `UNSPLIT` match. */
+export function clipRedacted(value: string, max: number): string {
+  if (value.length <= max) return value;
+  let cut = max - 2;
+  for (const { 0: mark, index } of value.matchAll(UNSPLIT)) {
+    const end = index + mark.length;
+    if (index < cut && cut < end) {
+      cut = index;
+      break;
+    }
+  }
+  return `${value.slice(0, cut)} …`;
 }
 
 /** Tail-preserving truncation for recency-sensitive content: when a budget cut
