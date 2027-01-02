@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createV1ReviewerBackend } from "../../src/adapters/opencode/v1/backend-factory.ts";
 import { V1ReviewerBackend } from "../../src/adapters/opencode/v1/reviewer-backend.ts";
 import { createV2ReviewerBackend } from "../../src/adapters/opencode/v2/backend-factory.ts";
@@ -496,7 +499,8 @@ describe("host factories with a reasoning reviewer in standard mode", () => {
       V2ReviewerBackend.prototype,
       "review",
     ).mockImplementation(async () => reasoningAllow("sufficient"));
-    const backend = createV2ReviewerBackend({} as V2Context, config, undefined);
+    const base = await mkdtemp(join(tmpdir(), "reviewer-isolated-v2-test-"));
+    const backend = createV2ReviewerBackend({} as V2Context, config, base);
     const attempt = new ReviewAttempt("generation", 60_000);
     try {
       const result = await backend.review(
@@ -517,6 +521,7 @@ describe("host factories with a reasoning reviewer in standard mode", () => {
       attempt.close("finished");
       secondary.mockRestore();
       await backend.dispose();
+      await rm(base, { recursive: true, force: true });
     }
   });
 });

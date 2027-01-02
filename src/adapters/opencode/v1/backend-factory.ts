@@ -8,6 +8,7 @@ import {
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
 import type { ReviewerBackend } from "../../../modules/review/ports.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
+import { reviewWithinWindow } from "../../../modules/review/services/second-reviewer-window.ts";
 import type { ProviderCredentialResolver } from "../../../modules/reviewer/ports.ts";
 import { SystemOneReviewerBackend } from "../../../modules/reviewer/services/backend.ts";
 import type { Logger } from "../../../utils/logger.ts";
@@ -59,11 +60,17 @@ export function createV1ReviewerBackend(
     : undefined;
   const primary = new SystemOneReviewerBackend(
     config,
-    secondary
+    secondary && secondaryConfig
       ? (
           envelope: ReviewEnvelope,
           attempt: ReviewAttempt,
-        ): Promise<ReviewExecutionResult> => secondary.review(envelope, attempt)
+        ): Promise<ReviewExecutionResult> =>
+          reviewWithinWindow(
+            envelope,
+            secondaryConfig,
+            () => secondary.modelFacts(attempt, secondaryConfig.model),
+            () => secondary.review(envelope, attempt),
+          )
       : undefined,
     secondaryConfig?.model,
     undefined,

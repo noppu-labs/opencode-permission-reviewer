@@ -2,7 +2,10 @@ import type { Plugin } from "@opencode/plugin";
 import type { OnHandoff } from "../../../kernel/review-handoff.ts";
 import type { ReviewExecutionResult } from "../../../kernel/review-result.ts";
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
-import { ESCALATION_BACKEND_KEYS } from "../../../modules/config/models/live-keys.ts";
+import {
+  ESCALATION_BACKEND_KEYS,
+  overlayLive,
+} from "../../../modules/config/models/live-keys.ts";
 import {
   isSystemOneReviewerModel,
   systemOneProviderFor,
@@ -10,6 +13,7 @@ import {
 import type { ReviewEnvelope } from "../../../modules/context/models/review-envelope.ts";
 import type { ReviewerModelFacts } from "../../../modules/review/services/model-window.ts";
 import type { ReviewAttempt } from "../../../modules/review/services/review-attempt.ts";
+import { reviewWithinWindow } from "../../../modules/review/services/second-reviewer-window.ts";
 import { SystemOneReviewerBackend } from "../../../modules/reviewer/services/backend.ts";
 import type { V2HostApi } from "./host-api.ts";
 import { V2ReviewerBackend, type V2ReviewOptions } from "./reviewer-backend.ts";
@@ -94,11 +98,24 @@ export function createV2ReviewerBackend(
       primary.review(
         envelope,
         attempt,
-        secondary
-          ? (value: ReviewEnvelope, current: ReviewAttempt) =>
-              secondary.review(value, current, client, undefined, {
-                config: options.config,
-              })
+        secondary && secondaryConfig
+          ? (value: ReviewEnvelope, current: ReviewAttempt) => {
+              const liveConfig = overlayLive(
+                secondaryConfig,
+                options.config,
+                ESCALATION_BACKEND_KEYS,
+              );
+              return reviewWithinWindow(
+                value,
+                liveConfig,
+                () =>
+                  secondary.modelFacts(client, current, secondaryConfig.model),
+                () =>
+                  secondary.review(value, current, client, undefined, {
+                    config: options.config,
+                  }),
+              );
+            }
           : undefined,
         onHandoff,
         {
