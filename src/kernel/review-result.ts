@@ -52,7 +52,8 @@ export interface ReviewExecutionResult {
   /** Primary model, routing reason and hand-off trigger when a second
    *  reviewer was used. */
   reviewerEscalatedFrom?: EscalatedFrom;
-  /** Jev's scores whenever it returned a parsed decision. */
+  /** Jev's scores whenever its parsed decision was used. Absent for an
+   *  approval of a partly read request. */
   systemOne?: SystemOneScores;
   /**
    * Structured outcome from the reviewer LLM before gates/disposition.

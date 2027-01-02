@@ -12,6 +12,9 @@ const MAX_CHARS_PER_TOKEN = 6;
 const PARTIAL_PROMPT_REASON =
   "The model read only part of this review, so its approval does not count. Give it a larger context window (Ollama: num_ctx).";
 
+export const SYSTEM_ONE_PARTIAL_REASON =
+  "The model read only part of this review, so its approval does not count. Its context window may be too small, or its server reports too few input tokens.";
+
 export const NOT_COMPARED_WARNING =
   "the reported token count leaves out cached tokens in this model's format, so it was not compared with the prompt";
 
@@ -111,6 +114,24 @@ export function promptTokenVerdict(
   if (read === 0 || countedChars / read <= MAX_CHARS_PER_TOKEN) return "whole";
   if (cachedTokenCount(tokens) > 0) return "partial";
   return "needs-package";
+}
+
+/** False when the answer says it was shortened or reports too few input tokens. */
+export function systemOneReadWhole(
+  sentChars: number,
+  response: unknown,
+): boolean {
+  if (!isRecord(response)) return true;
+  if (response.truncated === true) return false;
+  const usage = response.usage;
+  if (!isRecord(usage)) return true;
+  // A server that reports these two leaves the cached part out of input_tokens.
+  const read =
+    positiveNumber(usage.input_tokens) +
+    positiveNumber(usage.cache_read_input_tokens) +
+    positiveNumber(usage.cache_creation_input_tokens);
+  if (read === 0) return true;
+  return sentChars / read <= MAX_CHARS_PER_TOKEN;
 }
 
 export function addNotComparedWarning(envelope: {

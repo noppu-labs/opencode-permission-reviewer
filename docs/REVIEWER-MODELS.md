@@ -31,8 +31,7 @@ The model options are:
 - `timeoutMs`: the review timeout.
 
 Whichever model you pick should follow structured output reliably. With a small context window, the
-plugin leaves out old messages or asks you. A System One model and its `escalationReviewer` need
-lower limits instead; see
+plugin leaves out old messages or asks you. A System One model needs lower limits instead; see
 [Long commands and small context windows](CONFIGURATION.md#long-commands-and-small-context-windows).
 
 Model mistakes can cause unsupported approvals as well as unnecessary escalations, so compare both
@@ -598,10 +597,11 @@ with deterministic confidence and consistency checks.
   resolve them.
 - Without `escalationReviewer`, final escalations follow `escalationMode` and the failure
   settings.
-- In the default `systemOneEscalation: "standard"` mode, provider failures, timeouts, and missing
-  keys invoke the second model when one is configured; invalid responses do not. After a failure
-  the reasoning reviewer decides alone, and its `allow` counts only on `sufficient` evidence. An
-  answer cut off by a broken connection counts as a failure, whatever part of it arrived.
+- In the default `systemOneEscalation: "standard"` mode, provider failures, timeouts, missing keys,
+  and approvals of a partly read request invoke the second model when one is configured; invalid
+  responses do not. After a failure the reasoning reviewer decides alone, and its `allow` counts
+  only on `sufficient` evidence. An answer cut off by a broken connection counts as a failure,
+  whatever part of it arrived.
 
 #### `systemOneEscalation: "reasoning-first"`
 
@@ -610,16 +610,16 @@ goes to the reasoning reviewer before it can reach you. System One never sends a
 directly, unless less than 15 seconds of the review budget remain. In `standard` mode, the threshold
 below is `systemOneReasoningThreshold`.
 
-| System One result                                          | `standard`                                                                                             | `reasoning-first`                      |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| Clean allow or deny                                        | final                                                                                                  | final                                  |
-| Allow with contradictions, gated or not                    | reasoning reviewer                                                                                     | reasoning reviewer                     |
-| `escalate` below the threshold, leaning towards allow      | reasoning reviewer, unless critical, with a strong danger signal or with a threshold above the default | reasoning reviewer                     |
-| `escalate` below the threshold, other                      | you                                                                                                    | reasoning reviewer                     |
-| `escalate` at or above the threshold                       | reasoning reviewer                                                                                     | reasoning reviewer                     |
-| Consistent allow stopped by a gate                         | you                                                                                                    | reasoning reviewer                     |
-| Invalid or ambiguous answer                                | you, or a deny per `onInvalidDecision`                                                                 | reasoning reviewer, without its scores |
-| Failure: timeout, transport or provider error, missing key | reasoning reviewer                                                                                     | reasoning reviewer                     |
+| System One result                                                                                 | `standard`                                                                                             | `reasoning-first`                      |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| Clean deny, or clean allow of a request read whole                                                | final                                                                                                  | final                                  |
+| Allow with contradictions, gated or not                                                           | reasoning reviewer                                                                                     | reasoning reviewer                     |
+| `escalate` below the threshold, leaning towards allow                                             | reasoning reviewer, unless critical, with a strong danger signal or with a threshold above the default | reasoning reviewer                     |
+| `escalate` below the threshold, other                                                             | you                                                                                                    | reasoning reviewer                     |
+| `escalate` at or above the threshold                                                              | reasoning reviewer                                                                                     | reasoning reviewer                     |
+| Consistent allow stopped by a gate                                                                | you                                                                                                    | reasoning reviewer                     |
+| Invalid or ambiguous answer                                                                       | you, or a deny per `onInvalidDecision`                                                                 | reasoning reviewer, without its scores |
+| Failure: timeout, transport or provider error, missing key, or an allow of a request read in part | reasoning reviewer                                                                                     | reasoning reviewer                     |
 
 Under `reasoning-first`, `systemOneReasoningThreshold` is ignored.
 
@@ -649,10 +649,10 @@ evidence:
 System One was unsure when its `allow` failed at least one of the plugin's consistency checks, for
 example an outcome confidence below `systemOneConfidenceThreshold`.
 
-In every mode, a `partial` approval does not count after System One asked, denied or gave no valid
-answer, when its `allow` passed those checks and a gate stopped it, or when System One rated the
-request critical or reported a strong danger signal. Those requests come to you. A project config can
-only choose a stricter value than yours.
+In every mode, a `partial` approval does not count after System One asked, denied, gave no valid
+answer or read only part of the request, when its `allow` passed those checks and a gate stopped
+it, or when System One rated the request critical or reported a strong danger signal. Those requests
+come to you. A project config can only choose a stricter value than yours.
 
 `balanced` is the default because it saves questions about harmless requests. The price is that it
 can approve a request with a gap in the evidence that should have come to you.

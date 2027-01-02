@@ -163,7 +163,7 @@ function reconcileReasoningEscalation(
 }
 
 /** The reasoning reviewer's final result, credited to it unless it names its
- *  own model, with Jev's scores when Jev answered. Its own disposition, if
+ *  own model, with Jev's scores when Jev's answer was used. Its own disposition, if
  *  any, stands; Jev's is never applied. */
 export function reasoningResult(
   result: ReviewExecutionResult,

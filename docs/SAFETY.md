@@ -125,10 +125,13 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 - For every chat reviewer, also a fixed model, the plugin compares the prompt with the input tokens
   the server reports. When they are too few, an approval becomes a question, or a denial with
   `riskPolicy.onReviewerFailure: "deny"` or `escalationMode: "deny"`. A denial stays a denial. The
-  check notices when a large part was not read, not every cut: for ordinary text, a sixth to two
-  thirds of the prompt can be missing unnoticed, and more on OpenCode 1. A text made to hide a cut
-  can hide far more, so only `limit.context` protects. A server that gives no comparable count is
-  not checked. See
+  check covers System One models too; there the approval counts as a failed review, so the
+  `escalationReviewer` decides if there is one. The check notices when a large part was not read,
+  not every cut: for ordinary text, a sixth to two thirds of the prompt can be missing unnoticed,
+  and more on OpenCode 1. A text made to hide a cut can hide far more, so only `limit.context`
+  protects. A server that gives no comparable count is not checked. For a System One model, how
+  much the check notices depends on how its server counts tokens, so lower the limits for one with
+  a small window. See
   [Long commands and small context windows](CONFIGURATION.md#long-commands-and-small-context-windows).
 - A degraded trusted config (see [Degraded config](CONFIGURATION.md#degraded-config)), or evidence
   where a material part of the action itself was elided, truncated or hidden by secret redaction, blocks
@@ -150,9 +153,10 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
   reaches `systemOneReasoningThreshold`. Raising that threshold above its default 0.38 switches
   the leaning hand-overs off, and at `1` no ask is handed over in this mode.
 - With an `escalationReviewer`, a System One failure such as a timeout, a provider error, a broken
-  connection or a missing key goes to the reasoning reviewer in both modes, so a request can be
-  approved without any System One opinion. `riskPolicy.onReviewerFailure: "deny"` then denies the
-  request only when the reasoning reviewer fails as well or no review time is left.
+  connection, a missing key or an approval of a partly read request goes to the reasoning reviewer
+  in both modes, so a request can be approved without any System One opinion.
+  `riskPolicy.onReviewerFailure: "deny"` then denies the request only when the reasoning reviewer
+  fails as well or no review time is left.
   `escalationMode: "deny"` denies it in those cases too, and when the reasoning reviewer escalates.
 - The request itself can cause such a failure: a very long one can make the prompt too long for the
   System One model, and a provider can refuse one because of its content. The reasoning reviewer then

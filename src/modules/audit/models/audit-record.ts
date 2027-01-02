@@ -97,8 +97,9 @@ export interface ReviewAuditRecord {
   /** Warnings on the resolved config (inert or invalid settings); present
    *  only when there are any. Not the evidence `warnings` below. */
   configWarnings?: string[];
-  /** Jev's scores whenever it returned a parsed decision, including when a
-   *  reasoning reviewer made the final call. */
+  /** Jev's scores whenever its parsed decision was used, including when a
+   *  reasoning reviewer made the final call. Absent for an approval of a
+   *  partly read request. */
   systemOne?: SystemOneScores;
   /** Per-phase timings. Absent on legacy v1 records and on deterministic paths
    *  that never reach that phase. */
