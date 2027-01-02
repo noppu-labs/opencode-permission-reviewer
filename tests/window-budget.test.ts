@@ -376,6 +376,7 @@ describe("fitReviewToWindow", () => {
     expect(env.transcript.length).toBeLessThan(transcript.length);
     expect(env.transcript).toContain(NEWEST);
     expect(env.evidenceCompleteness?.reasons).toEqual([SHORTENED_REASON]);
+    expect(promptOf(env, base)).toContain("EVIDENCE_GAPS\n");
     expect(promptOf(env, base)).toContain(SHORTENED_REASON);
     expect(promptLength(env, base)).toBeLessThanOrEqual(limitFor(16_000));
   });
@@ -393,6 +394,7 @@ describe("fitReviewToWindow", () => {
       })),
     ).toBeUndefined();
     expect(env.evidenceCompleteness?.reasons).toEqual([]);
+    expect(promptOf(env, base)).not.toContain("EVIDENCE_GAPS");
     expect(promptOf(env, base)).not.toContain(SHORTENED_REASON);
   });
 

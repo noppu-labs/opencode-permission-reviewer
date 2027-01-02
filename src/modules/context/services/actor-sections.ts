@@ -1,8 +1,7 @@
-// The actor-context prompt sections: actor identity, session lineage, intent blocks and evidence completeness.
+// The actor-context prompt sections: actor identity, session lineage and intent blocks.
 
 import type {
   ActorContext,
-  EvidenceCompleteness,
   IntentBlock,
   Provenanced,
   SessionLineage,
@@ -73,25 +72,6 @@ export function renderIntentBlocks(
       (block) =>
         `INTENT actor=${block.actor} session=${block.sessionID} message=${block.messageID}${block.createdAt === undefined ? "" : ` created=${block.createdAt}`}\n${block.text}`,
     ),
-    max,
-  );
-}
-
-export function renderCompleteness(
-  c: EvidenceCompleteness,
-  max: number,
-): string {
-  return stableJson(
-    {
-      overall: c.overall,
-      actor: c.actor,
-      lineage: c.lineage,
-      directUserIntent: c.directUserIntent,
-      delegatedTask: c.delegatedTask,
-      purpose: c.purpose,
-      capability: c.capability,
-      ...(c.reasons.length === 0 ? {} : { reasons: c.reasons }),
-    },
     max,
   );
 }

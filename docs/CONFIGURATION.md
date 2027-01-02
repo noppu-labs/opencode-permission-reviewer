@@ -1017,7 +1017,7 @@ before it receives new records. Each record (`schemaVersion: 3`) contains:
 - Optional `reviewerEvidence`, how the reviewer rated its own evidence (`sufficient`, `partial`,
   `insufficient` or `unknown`). `evidenceCompleteness` is a different thing: it scores how much of
   the session's context the plugin found, such as the agent and your request, and does not say
-  whether the reviewer saw the whole command.
+  whether the reviewer saw the whole command. The reviewer is not told this score.
 - Optional `reviewerRationale`, the reasoning of a reasoning or chat reviewer when the recorded
   `reason` is a sentence of the plugin instead. Bounded and redacted like `reason`. Both fields are
   absent when no model reviewed the request, and when the plugin threw the answer away, for example

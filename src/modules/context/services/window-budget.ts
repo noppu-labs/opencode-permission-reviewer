@@ -1,5 +1,6 @@
 import type { ReviewerConfig } from "../../../kernel/reviewer-config.ts";
 import type { ReviewEnvelope } from "../models/review-envelope.ts";
+import { TRANSCRIPT_SHORTENED_REASON } from "./evidence-completeness.ts";
 import { transcriptFloor } from "./evidence-layout.ts";
 import { redactedTranscript } from "./evidence-text.ts";
 import { buildEvidenceResult } from "./prompt/context.ts";
@@ -20,9 +21,6 @@ export const CHARS_PER_TOKEN = 3.2;
 const PROMPT_OVERHEAD_CHARS = 3_000;
 
 const MIN_EVIDENCE_ROOM_CHARS = 8_000;
-
-const TRANSCRIPT_SHORTENED_REASON =
-  "older messages were left out to fit the model's context window";
 
 export type WindowFit =
   MarkedTranscript | { transcript?: undefined } | { refusal: string };
