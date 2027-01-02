@@ -88,7 +88,7 @@ export function response(overrides: Record<string, unknown> = {}): {
   return {
     model: "jev-1.13.0",
     answers,
-    usage: { input_tokens: 10, output_tokens: 0 },
+    usage: { input_tokens: 20000, output_tokens: 0 },
   };
 }
 

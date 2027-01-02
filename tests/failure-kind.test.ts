@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { formatFailureReason } from "../src/modules/decision/failure-reason.ts";
+import { SYSTEM_ONE_PARTIAL_REASON } from "../src/modules/decision/whole-prompt.ts";
 import { failureKind } from "../src/modules/status/models/failure-kind.ts";
 
 function named(name: string, message: string): Error {
@@ -69,6 +70,14 @@ describe("failure kind", () => {
         formatFailureReason("System One reviewer", named("AbortError", "stop")),
       ),
     ).toBe("abort");
+  });
+
+  test("reads a whole-prompt failure as too long", () => {
+    expect(
+      failureKind(
+        `System One reviewer failed (Error): ${SYSTEM_ONE_PARTIAL_REASON}`,
+      ),
+    ).toBe("too long");
   });
 
   test.each([

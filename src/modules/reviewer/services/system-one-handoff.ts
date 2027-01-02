@@ -15,7 +15,8 @@ import { withinStrongSignalLimits } from "./system-one-consistency.ts";
 import type { ParsedSystemOneReview } from "./system-one-verdict.ts";
 
 /** What came back from Jev: a parsed and enforced verdict, an invalid
- *  answer, or a thrown error. */
+ *  answer, or a failure: a thrown error, or an approval of a partly read
+ *  request. */
 export type JevOutcome =
   | {
       kind: "valid";
