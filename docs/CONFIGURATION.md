@@ -234,12 +234,13 @@ that, the provider refuses it and the review counts as failed. If that happens t
 and you have set an `escalationReviewer`, the reasoning reviewer decides alone, so a very long
 request can go without a System One opinion.
 
-For a normal reviewer model, the plugin looks up the context window that OpenCode reports. If a
-prompt does not fit, the oldest messages of the transcript are left out, and the model is told so. An
-old message with a reason to deny can then be missing, so the decision can be different, also an
-approval. A command or a script is never cut for this: if the request still does not fit, you are
-asked and the model is not called. `riskPolicy.onReviewerFailure` can turn these questions into
-denials.
+For a normal reviewer model, the plugin looks up the context window that OpenCode reports. A lookup
+that fails changes nothing. If a prompt does not fit, the oldest messages of the transcript are left
+out, and the model is told so. An old message with a reason to deny can then be missing, so the
+decision can be different, also an approval. A command or a script is never cut for this: if the
+request still does not fit, you are asked and the model is not called.
+`riskPolicy.onReviewerFailure: "deny"` or `escalationMode: "deny"` turns these questions into
+denials. All of this also holds for the `escalationReviewer` behind a System One model.
 
 By default the context window is that of the session's model, and everything in
 this section holds for it.
@@ -257,7 +258,10 @@ refuses the prompt and you are asked. Choose a larger window for those.
   answer, you are asked.
 - **Long commands and scripts:** with 16,000 tokens, above all on OpenCode 1, they often do not fit
   and you are asked. For those, use a window of 32,000 tokens or more.
-- **Unknown window:** if OpenCode does not report the window, nothing is left out for it.
+- **Unknown window:** if OpenCode does not report the window, nothing is left out for it. OpenCode 2
+  counts a model that you set up without `limit.context` as 200,000 tokens, so nothing is left out
+  there either. Set `limit.context` for a local model to what its server really runs with, not what
+  the model supports. OpenCode 1 reports no window for such a model.
 - **Ollama:** OpenCode 2 reads the model's maximum window, not what is loaded, so set `num_ctx` to
   40,000 or more. OpenCode 1 knows only the `limit.context` you set for the model in your OpenCode
   config; set it to your `num_ctx`.
@@ -274,19 +278,27 @@ refuses the prompt and you are asked. Choose a larger window for those.
   tokens, because their count covers only the uncached part; if such a count is too small for the
   prompt, the audit record's `warnings` say that it was not compared. If the package is not
   recognized, or a gateway leaves the cached tokens out of its count, you can be asked although the
-  prompt was read.
+  prompt was read; a server that leaves the questions to a System One model out of its count has
+  the same effect. The check covers System One models too. There an answer that says it was
+  shortened (`"truncated": true`) counts as partly read as well, and the exception for Anthropic's
+  message format does not apply. An approval of a partly read request then counts as a failed
+  System One review: the `escalationReviewer` decides if there is one, else you are asked or the
+  request is denied, as above. This includes an approval that System One was unsure about, unless
+  it rated the request critical; that one keeps its usual route. The text is
+  `System One reviewer failed (Error): The model read only part of this review, so its approval does not count. Its context window may be too small, or its server reports too few input tokens.`
 - **What the check can miss:** For ordinary text, how much can be missing unnoticed depends on the
   text: about a sixth to two fifths for commands and code, about half for minified JSON, up to two
   thirds for Chinese. It is more on OpenCode 1, whose own text counts as tokens too. A text made to
   hide a cut can hide far more, so only `limit.context` protects: set it to the size the server
-  loads, and the prompt is made to fit before it is sent.
+  loads, and the prompt is made to fit before it is sent. For a System One model it depends on how
+  its server counts tokens, so lower the limits below for one with a small window.
 - **Answer length on OpenCode 1:** it asks for up to `limit.output` answer tokens, whatever the
   prompt needs. For a model with a small window, set it low in your OpenCode config, for example to
   4,000.
 
-The plugin does not look up the window when `model` is a System One model, nor that of an
-`escalationReviewer` behind it. If one of the two has a small window, lower `maxContextChars`,
-`maxEnrichmentChars`, `maxPartChars` and `maxIntentChars`, and `maxCommandChars` if you set it.
+The plugin does not look up the window of a System One model. If that model has a small
+window, lower `maxContextChars`, `maxEnrichmentChars`, `maxPartChars` and `maxIntentChars`, and
+`maxCommandChars` if you set it.
 Count about 3.6 characters per token for the usual review text, 3.2 to be careful, and fewer for
 JSON, minified code and older tokenizers.
 
@@ -322,7 +334,9 @@ either `systemOneEscalation` mode; without one, or with less than 15 seconds of 
 left, it follows `riskPolicy.onReviewerFailure`. A lasting mistake shows after every hand-over: the
 status says `System One failed (no setting)` for a missing base URL, `(no key)` for a missing key
 and `(auth)` for a key the provider refuses. Other mistakes in these settings, such as an invalid
-base URL, show as `(error)`.
+base URL, show as `(error)`. `(too long)` is no mistake in these settings: with any System One model
+it means that the model read only part of that one request. A request that the provider itself
+refuses for its length shows `(bad-request)`.
 
 | Field               | Type     | Required | Validation                                                                                                                                                                        |
 | ------------------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1067,8 +1081,9 @@ own scores. It is present even when a reasoning reviewer made the final call and
 The model ID is capped at 128 characters and redacted like other free text. Everything else is
 numbers and fixed labels, never evidence or command text.
 
-The field is absent when System One never ran (a deterministic route), when its answer was invalid or its
-call failed, and on V1 hosts when a manual answer superseded the automatic review.
+The field is absent when System One never ran (a deterministic route), when its answer was invalid, its
+call failed or its approval was for a partly read request, and on V1 hosts when a manual answer
+superseded the automatic review.
 
 ```json
 "systemOne": {

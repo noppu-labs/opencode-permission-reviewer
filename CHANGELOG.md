@@ -45,6 +45,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   harmless requests could come to you. The prompt now says only what was cut or hidden, that a
   script could not be checked, or that working out the session failed. A command that was cut or
   partly hidden is still never approved automatically.
+- The `escalationReviewer` behind a System One model gets a request that fits its context window. If
+  the request does not fit, that reviewer is not called and you are asked, or the request is denied
+  with `riskPolicy.onReviewerFailure: "deny"` or `escalationMode: "deny"`.
+- The check that a reviewer read the whole request covers System One models too. An approval of a
+  partly read request counts as a failed System One review: the `escalationReviewer` decides if
+  there is one, else you are asked, or the request is denied by the same two settings.
 
 ## [3.14.0] - 2027-01-01
 
